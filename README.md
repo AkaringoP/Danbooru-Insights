@@ -105,6 +105,8 @@ Visit any Wiki page (`/wiki_pages/TAG_NAME`) or Artist page (`/artists/NUMERIC_I
 
 The script auto-updates from the GitHub `build` branch — new releases reach you without manual reinstall.
 
+If you installed an early version (v5.x to v8) from the old `AkaringoP/JavaScripts` repository, remove that copy from your UserScript manager: it still runs beside the new one and changes the saved data. Since v9.13 this no longer stops the script, and the diagnostic panel (`#di_diag`) shows an **Old copy trace** line while it is there.
+
 ---
 
 ## Usage

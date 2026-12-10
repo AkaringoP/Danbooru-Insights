@@ -40,6 +40,34 @@ export function onBlocked(): void {
   );
 }
 
+/**
+ * Signs that an old copy of the script has opened the database (T-806).
+ * Copies from v5.x–v8 load Dexie unpinned, so they now run Dexie 4, which
+ * opens a database at whatever version it holds and, when an index or
+ * store it declares is missing, adds it by raising the native version by
+ * one. A version Dexie declared is always a multiple of 10 (`verno × 10`),
+ * so any other number is such a patch; `bubble_data` is a store only
+ * v5–v7 declared (dropped in v8). The extra indexes and the store are left
+ * in place (decision D-2): taking them out would make an old copy still
+ * installed put them back on every page load.
+ * @return One line per sign found; empty when there is none.
+ */
+export function oldCopyTraces(
+  nativeVersion: number,
+  storeNames: readonly string[],
+): string[] {
+  const traces: string[] = [];
+  if (nativeVersion % 10 !== 0) {
+    traces.push(
+      `native version ${nativeVersion} is not a multiple of 10 (a Dexie 4 schema patch)`,
+    );
+  }
+  if (storeNames.includes('bubble_data')) {
+    traces.push('bubble_data store present (declared only by v5–v7)');
+  }
+  return traces;
+}
+
 // --- 1.5 Database (Dexie.js) ---
 /**
  * Dexie.js database for caching Danbooru Grass data.
@@ -243,5 +271,20 @@ export class Database extends Dexie {
     // "Upgrade 'DanbooruGrassDB' blocked by other connection ..." in S5.
     this.on('versionchange', () => onVersionChange(this));
     this.on('blocked', () => onBlocked());
+    // Once per page (a non-sticky subscriber): say so when an old copy has
+    // been here, since only the user can remove it.
+    this.on('ready', () => {
+      const idb = this.backendDB();
+      const traces = oldCopyTraces(
+        idb.version,
+        Array.from(idb.objectStoreNames),
+      );
+      if (traces.length > 0) {
+        log.warn(
+          'An older copy of Danbooru Insights has opened this database — remove it from the userscript manager',
+          {traces},
+        );
+      }
+    });
   }
 }

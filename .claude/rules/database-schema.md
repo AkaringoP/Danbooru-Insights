@@ -21,3 +21,15 @@ Schema changes require a new version number in `database.ts` (Dexie.js migration
 | `tag_implications_cache` | tagName, fetchedAt | Global cache for top-level (implication antecedent) flags, shared by tag pages and user pies via `core/top-level-tags.ts`; 180d TTL (v12), expired rows deleted by `pruneImplicationCache` in the tag page's daily sweep (T-309) and in the stale-user cleanup after a user sync (T-505) |
 
 Key compound indexes: `[uploader_id+no]` (milestone lookups), `[uploader_id+created_at]` (per-user last-sync lookup, v11), `[tag+yearMonth]` (monthly count cache, v12). `[uploader_id+score]` was dropped in v13 (no reader since v9.8.0). Before adding a query on a `posts` field, check it has an index — `where` / `orderBy` on an unindexed field throws.
+
+## Native versions and older copies (v9.13)
+
+Dexie opens IndexedDB at `verno × 10` (schema v13 → native 130). A native version that is **not a multiple of 10** was set by a Dexie 4 schema patch: Dexie 4 opens a database at the version it holds, and when an index or store it declares is missing it adds it by reopening at the native version + 1.
+
+Copies of the script from v5.x to v8 (installed from the old `AkaringoP/JavaScripts` repository) `@require` Dexie unpinned from unpkg and so run Dexie 4. Their schema declares the `posts` indexes v13 dropped (`no, created_at, score, rating, tag_count_general`) and, for v5–v7, `bubble_data`. An old copy that opens a v13 database puts them back and leaves it at 131. Dexie 3.2.7 (v9 up to v9.12.2) refused a database above its own version (`VersionError`); Dexie 4.4.7 (v9.13) opens it, and the extra indexes cost only write time.
+
+- **Leave the extra indexes and stores** (decision D-2). Removing them would need a version above the old copy's, and a still-installed old copy would raise it again on its next load; each raise reloads the open v9 tabs (`onVersionChange`).
+- `oldCopyTraces` (`core/database.ts`) warns once per page when it finds either sign; the diagnostic panel's System section shows the same as **Old copy trace** (`dev/diagnostic.ts`, its own copy of the check — `dev/` may not import `core/`).
+- A schema change still bumps `this.version(N)`: a declared version must stay above any native version an old copy can leave (it raises by one from a multiple of 10, so `N × 10` stays above it).
+- Real-IndexedDB tests: `test/database-migration.test.ts` (every starting state, the old copy's patch simulated and checked against the real Dexie 4) and `test/e2e/db-migration.spec.ts` (Chromium's own IndexedDB).
+

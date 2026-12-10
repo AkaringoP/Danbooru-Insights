@@ -527,6 +527,24 @@ function fmtAge(isoStr: string | null | undefined): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
+/**
+ * Whether an old copy of the script (v5.x–v8, Dexie 4 from an unpinned
+ * `@require`) has opened the database: a native version that is not a
+ * multiple of 10 is a Dexie 4 schema patch, and `bubble_data` is a store
+ * only v5–v7 declared. The same check as `oldCopyTraces` in
+ * `core/database.ts`, which `dev/` may not import.
+ */
+function oldCopyTrace(db: IDBDatabase): string {
+  const traces: string[] = [];
+  if (db.version % 10 !== 0) traces.push('version not a multiple of 10');
+  if (db.objectStoreNames.contains('bubble_data')) {
+    traces.push('bubble_data present');
+  }
+  return traces.length > 0
+    ? `${traces.join(', ')} — remove the older copy from the userscript manager`
+    : 'none';
+}
+
 // ─── Section builders ────────────────────────────────────────────────
 
 function buildSystemSection(panel: DiagPanel, db: IDBDatabase | null): void {
@@ -540,6 +558,7 @@ function buildSystemSection(panel: DiagPanel, db: IDBDatabase | null): void {
   if (db) {
     panel.addLine(sec, 'DB version', String(db.version));
     panel.addLine(sec, 'DB stores', Array.from(db.objectStoreNames).join(', '));
+    panel.addLine(sec, 'Old copy trace', oldCopyTrace(db));
   } else {
     panel.addLine(sec, 'DB', 'Failed to open');
   }
