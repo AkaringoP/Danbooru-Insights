@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DB migration Harness — DanbooruInsights e2e</title>
+    <!--
+      No CDN globals: the dev server resolves `dexie` to node_modules (the
+      version package.json pins, as the userscript's @require). The spec
+      drives the database from page.evaluate through window.__di.
+    -->
+  </head>
+  <body>
+    <script type="module">
+      import Dexie from 'dexie';
+      import {Database} from '/src/core/database.ts';
+      window.__di = {Dexie, Database};
+      document.body.dataset.ready = '1';
+    </script>
+  </body>
+</html>
