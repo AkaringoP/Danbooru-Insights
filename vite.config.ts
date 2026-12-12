@@ -52,7 +52,7 @@ export default defineConfig({
           'https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js',
           'https://cdn.jsdelivr.net/npm/d3-cloud@1.2.7/build/d3.layout.cloud.min.js',
           'https://cdn.jsdelivr.net/npm/cal-heatmap@4.2.4/dist/cal-heatmap.min.js',
-          'https://cdn.jsdelivr.net/npm/dexie@3.2.7/dist/dexie.min.js',
+          'https://cdn.jsdelivr.net/npm/dexie@4.4.7/dist/dexie.min.js',
         ],
       },
       build: {

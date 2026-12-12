@@ -32,6 +32,7 @@ While the gate is on, console output is captured from page load (before any app 
 
 #### System
 - Script version, page URL, User-Agent, DB version, IndexedDB store list
+- **Old copy trace** (v9.13): `none`, or what an older copy of the script (v5.x–v8, which runs Dexie 4 from an unpinned `@require`) left — a DB version that is not a multiple of 10 (Dexie 4 raised it by one to put back indexes it declares) and/or a `bubble_data` store. Tell the user to remove the old copy from the userscript manager; the data itself stays usable
 - All `di*` / `danbooru*` localStorage keys and their values
 
 #### Logs (v9.10)

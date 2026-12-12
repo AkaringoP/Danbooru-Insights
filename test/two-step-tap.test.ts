@@ -1,5 +1,5 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
-import {createTwoStepTap} from '../src/ui/two-step-tap';
+import {createTwoStepTap, isTouchDevice} from '../src/ui/two-step-tap';
 
 beforeEach(() => {
   vi.stubGlobal('document', {
@@ -90,5 +90,47 @@ describe('createTwoStepTap navigateOnSameTap', () => {
     expect(onFirstTap).toHaveBeenCalledTimes(2);
     expect(onSecondTap).not.toHaveBeenCalled();
     expect(ctrl.active).toBe('b');
+  });
+});
+
+describe('isTouchDevice', () => {
+  const withWindow = (
+    win: Record<string, unknown>,
+    maxTouchPoints: number,
+  ): boolean => {
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('navigator', {maxTouchPoints});
+    return isTouchDevice();
+  };
+  const media = (hoverNone: boolean) =>
+    vi.fn((q: string) => ({matches: q === '(hover: none)' && hoverNone}));
+
+  it('is false on a PC that reports a touch point but hovers (Firefox on Windows)', () => {
+    // Measured on the reporter's PC: maxTouchPoints 1, no ontouchstart.
+    expect(withWindow({matchMedia: media(false)}, 1)).toBe(false);
+  });
+
+  it('is false on a touchscreen laptop used with a mouse', () => {
+    expect(withWindow({matchMedia: media(false), ontouchstart: null}, 10)).toBe(
+      false,
+    );
+  });
+
+  it('is true on a phone or tablet (no hover)', () => {
+    expect(withWindow({matchMedia: media(true), ontouchstart: null}, 5)).toBe(
+      true,
+    );
+  });
+
+  it('asks the (hover: none) query', () => {
+    const matchMedia = media(true);
+    withWindow({matchMedia}, 0);
+    expect(matchMedia).toHaveBeenCalledWith('(hover: none)');
+  });
+
+  it('falls back to touch capability without matchMedia', () => {
+    expect(withWindow({ontouchstart: null}, 0)).toBe(true);
+    expect(withWindow({}, 2)).toBe(true);
+    expect(withWindow({}, 0)).toBe(false);
   });
 });

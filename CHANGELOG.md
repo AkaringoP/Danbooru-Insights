@@ -4,6 +4,78 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## v9.13.0 — The database opens after an older copy of the script has touched it; PC Firefox gets the desktop layout; full-disk syncs recover
+
+### Fixed
+- **A sync could keep failing on a full disk.** When the browser's storage
+  for Danbooru was full, the script is meant to drop the saved posts of
+  the user you looked at longest ago (never the one on screen) and try
+  again, but it only recognised the error in one of the forms browsers
+  report it in. It now recognises every form, so the sync carries on.
+- **"Unable to load contribution data … the stored database is a higher
+  version than the version requested", and the dashboard stuck at
+  "Synced: 0".** It happened when an older copy of the script (v5.x to v8,
+  installed from the old repository) ran on the same browser after v9 had
+  updated the saved data, for example when the old copy was still
+  installed beside the new one. Only deleting the saved data got the
+  script going again. The saved data now opens in that state, with
+  nothing lost, and stays usable if the old copy is still installed.
+  Remove the old copy anyway: the diagnostic panel says when it has been
+  there.
+- **Firefox on a PC showed the phone layout** (the 📋 button beside the
+  sync gear, no hover preview on 📊, no post hover cards, tap-twice charts)
+  when Windows reported a touch point — a pen tablet driver, a
+  touch-capable monitor. The script now asks whether the mouse can hover,
+  not whether touch exists: such a PC, and a touchscreen laptop used with
+  a mouse or touchpad, get the desktop layout. Phones and tablets are
+  unchanged.
+
+### Internal
+- `isTouchDevice` (`ui/two-step-tap.ts`) is `matchMedia('(hover: none)')`,
+  the same test as the `@media (hover: hover)` rules, instead of
+  `'ontouchstart' in window || navigator.maxTouchPoints > 0`; the old
+  check stays only where `matchMedia` is missing (jsdom). Reported PC:
+  Firefox with `maxTouchPoints` 1, no `ontouchstart`, `(hover: none)`
+  false.
+- **Dexie 3.2.7 → 4.4.7** (`@require`, `package.json`, the e2e harnesses).
+  The old copies load Dexie unpinned from unpkg, so they now run Dexie 4,
+  which opens a database at the version it holds and, when an index it
+  declares is missing, adds it by raising the native version by one.
+  Schema v13 dropped five `posts` indexes the old copies declare, so an
+  old copy took the database from 130 to 131, and Dexie 3 refuses a
+  database above the version it asks for. Dexie 4 opens it. The indexes
+  and `bubble_data` an old copy adds are left in place (decision D-2):
+  removing them would make an old copy still installed raise the version
+  on every page load, and the open v9 tab reload each time.
+- `oldCopyTraces` in `core/database.ts` warns once per page when the
+  native version is not a multiple of 10 or `bubble_data` exists, and the
+  diagnostic panel's System section has an **Old copy trace** line.
+- The first tests on a real IndexedDB (`fake-indexeddb`): opening from
+  nothing, from v5 / v7 / v10 / v12, after an old copy's patch, with an old
+  copy left installed, after a newer schema (a roll back), the
+  `versionchange` reload (`test/database-migration.test.ts`); and the app's
+  own queries and transactions — resume point, milestone lookup, numbering
+  check, stale-user cleanup, quota eviction, `sync_meta` merges, the Grass
+  fill from synced rows, the tag cache cleanup
+  (`test/database-real-idb.test.ts`). A new e2e spec
+  (`test/e2e/db-migration.spec.ts`) runs the incident in Chromium's own
+  IndexedDB, with no CDN and no screenshot baseline. Tests 1447 → 1486 (with the `isTouchDevice` and quota tests).
+- **Quota errors in every shape (T-809).** Dexie (3 and 4 alike) rejects
+  a write over the storage quota in one of three shapes, by when the
+  browser reports it: `AbortError` with the QuotaExceededError in `.inner`
+  (at the commit), a `BulkError` of QuotaExceededErrors (on the requests),
+  or a `BulkError` of `AbortError`s (the transaction aborted while the
+  requests were pending — the quota error is not passed on). `bulkPutSafe`
+  read only the first, so in the other two the write failed with no
+  eviction. `classifyWriteError` (`core/quota-manager.ts`) reads all
+  three; the last counts as a quota error only while
+  `navigator.storage.estimate()` reports more than 80% used, since a
+  transaction also aborts for other reasons. `unwrapAbortError` adds a
+  BulkError's failure names to the logs. Which shape Chrome and Firefox
+  produce is not established; real-IndexedDB tests make all three.
+
+---
+
 ## v9.12.2 — The profile's Statistics table keeps its own layout
 
 ### Fixed
