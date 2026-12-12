@@ -12,6 +12,8 @@ import Dexie from 'dexie';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {Database} from '../src/core/database';
 import {
+  bulkPutSafe,
+  classifyWriteError,
   evictOldestNonCurrentUser,
   unwrapAbortError,
 } from '../src/core/quota-manager';
@@ -59,40 +61,128 @@ function postsOf(
 }
 
 /**
- * Makes the transaction of the next `put` on a store abort with a
- * QuotaExceededError once its requests are placed, as a browser does when
- * a write passes the origin's quota (the error comes with the commit, not
- * with one request).
+ * When the browser reports a write over the quota, and so which shape the
+ * error takes once Dexie has it (T-809):
+ *   - `commit`: every request succeeds, the commit aborts the transaction
+ *     with QuotaExceededError;
+ *   - `requests`: each put request fails with QuotaExceededError;
+ *   - `pending`: the transaction aborts with QuotaExceededError while the
+ *     requests are still pending, which then fail with AbortError.
+ * Which of these Chrome and Firefox do is not established; the code has to
+ * read all three.
  */
-function failNextPutWithQuota(): void {
+type QuotaShape = 'commit' | 'requests' | 'pending';
+
+type FakeTx = {
+  _abort(name: string): void;
+  _requests: Array<{operation: () => unknown}>;
+};
+
+/** Makes the next bulk write over `posts` fail the `shape` way. */
+function failNextWriteWithQuota(shape: QuotaShape): void {
+  const quota = () => new DOMException('over quota', 'QuotaExceededError');
+  if (shape === 'commit') {
+    const proto = IDBTransaction.prototype;
+    const original = proto.commit;
+    proto.commit = function (this: IDBTransaction) {
+      proto.commit = original;
+      (this as unknown as FakeTx)._abort('QuotaExceededError');
+    };
+    return;
+  }
   const proto = IDBObjectStore.prototype;
   const original = proto.put;
+  let first = true;
   proto.put = function (
     this: IDBObjectStore,
     ...args: [unknown, IDBValidKey?]
   ) {
-    proto.put = original;
-    const tx = this.transaction as unknown as {_abort(name: string): void};
-    queueMicrotask(() => tx._abort('QuotaExceededError'));
-    return original.apply(this, args);
+    const tx = this.transaction as unknown as FakeTx;
+    const req = original.apply(this, args);
+    if (shape === 'pending') {
+      proto.put = original;
+      queueMicrotask(() => tx._abort('QuotaExceededError'));
+    } else {
+      // Every put of this write fails; the next write is left alone.
+      const queued = tx._requests[tx._requests.length - 1];
+      queued.operation = () => {
+        throw quota();
+      };
+      if (first) {
+        first = false;
+        queueMicrotask(() => (proto.put = original));
+      }
+    }
+    return req;
   };
 }
 
+/** `navigator.storage.estimate()` reporting `ratio` of the quota used. */
+function storageAt(ratio: number): void {
+  Object.defineProperty(navigator, 'storage', {
+    configurable: true,
+    value: {estimate: async () => ({usage: ratio * 1000, quota: 1000})},
+  });
+}
+
 describe('quota handling', () => {
-  // What a bulkPut over the quota rejects with, on Dexie 3.2.7 and 4.4.7
-  // alike: a BulkError whose failures are the requests' AbortErrors; the
-  // QuotaExceededError is only on the aborted transaction. `bulkPutSafe`
-  // looks for AbortError + `.inner` QuotaExceededError, so it does not see
-  // this as a quota error and does not evict (found by this test, not fixed
-  // with the Dexie move: TASK T-809).
-  it('a bulkPut over the quota rejects as a BulkError of AbortErrors', async () => {
-    failNextPutWithQuota();
-    const error = await db.posts.bulkPut(postsOf(7, 3, 100)).catch(e => e);
-    expect(error.name).toBe('BulkError');
-    expect(
-      (error as {failures: Array<{name: string}>}).failures.map(f => f.name),
-    ).toEqual(['AbortError', 'AbortError', 'AbortError']);
-    expect(unwrapAbortError(error)).toEqual({name: 'BulkError'});
+  afterEach(() => {
+    delete (navigator as unknown as {storage?: unknown}).storage;
+  });
+
+  it.each([
+    ['commit', 'AbortError', {innerName: 'QuotaExceededError'}, 'quota'],
+    ['requests', 'BulkError', {failureNames: ['QuotaExceededError']}, 'quota'],
+    ['pending', 'BulkError', {failureNames: ['AbortError']}, 'aborted'],
+  ] as const)(
+    'a write over the quota at %s rejects as %s',
+    async (shape, name, detail, kind) => {
+      failNextWriteWithQuota(shape);
+      const error = await db.posts.bulkPut(postsOf(7, 3, 100)).catch(e => e);
+      expect(unwrapAbortError(error)).toEqual({name, ...detail});
+      expect(classifyWriteError(error)).toBe(kind);
+      expect(await db.posts.count()).toBe(0);
+    },
+  );
+
+  it.each(['commit', 'requests'] as const)(
+    'bulkPutSafe evicts and writes again (quota at %s)',
+    async shape => {
+      vi.spyOn(Math, 'random').mockReturnValue(1); // no pre-emptive check
+      storageAt(0.1); // not consulted for these shapes
+      failNextWriteWithQuota(shape);
+      const evictor = vi.fn(async () => null);
+
+      await bulkPutSafe(db.posts, postsOf(7, 3, 100), evictor);
+
+      expect(evictor).toHaveBeenCalledOnce();
+      expect(await db.posts.count()).toBe(3);
+    },
+  );
+
+  it('bulkPutSafe reads an aborted write as quota while storage is near full', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    storageAt(0.95);
+    failNextWriteWithQuota('pending');
+    const evictor = vi.fn(async () => null);
+
+    await bulkPutSafe(db.posts, postsOf(7, 3, 100), evictor);
+
+    expect(evictor).toHaveBeenCalledOnce();
+    expect(await db.posts.count()).toBe(3);
+  });
+
+  it('bulkPutSafe does not evict for an aborted write with room left', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    storageAt(0.3);
+    failNextWriteWithQuota('pending');
+    const evictor = vi.fn(async () => null);
+
+    await expect(
+      bulkPutSafe(db.posts, postsOf(7, 3, 100), evictor),
+    ).rejects.toMatchObject({name: 'BulkError'});
+
+    expect(evictor).not.toHaveBeenCalled();
     expect(await db.posts.count()).toBe(0);
   });
 

@@ -5,8 +5,24 @@
  * Used by tag cloud, pie chart, and CalHeatmap widgets.
  */
 
-/** Detect touch-capable device. Shared across all widgets. */
+/**
+ * Whether the page should behave as on a touch device (tap paths, the 📋
+ * mini-report button, no hover popovers). Shared across all widgets.
+ *
+ * Asks whether the primary pointer can hover — `(hover: none)`, the same
+ * test as the `@media (hover: hover)` rules in styles.ts — rather than
+ * whether touch is available. A PC whose Windows reports a touch point (a
+ * pen tablet driver, a touch-capable monitor or digitizer) has
+ * `navigator.maxTouchPoints > 0`, and Firefox there got the phone UI with
+ * a mouse in hand (measured: `maxTouchPoints` 1, `ontouchstart` absent,
+ * `(hover: none)` false). A touchscreen laptop used with a mouse or
+ * touchpad gets the desktop UI too. The capability check remains only
+ * where `matchMedia` is missing (jsdom, very old browsers).
+ */
 export function isTouchDevice(): boolean {
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia('(hover: none)').matches;
+  }
   return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 }
 

@@ -10,6 +10,7 @@ import type {Table} from 'dexie';
 import {
   bulkPutSafe,
   checkQuota,
+  classifyWriteError,
   evictOldestNonCurrentUser,
   requestPersistence,
   unwrapAbortError,
@@ -40,6 +41,16 @@ interface MemoryStorage {
   removeItem: (k: string) => void;
 }
 
+/** Dexie's BulkError: one failure per request that failed (T-809). */
+function makeBulkError(...failureNames: string[]): Error {
+  const e = new Error('bulkPut(): n of n operations failed');
+  e.name = 'BulkError';
+  (e as Error & {failures: unknown[]}).failures = failureNames.map(name => ({
+    name,
+  }));
+  return e;
+}
+
 function makeMemoryLocalStorage(): MemoryStorage {
   const store = new Map<string, string>();
   return {
@@ -66,6 +77,17 @@ describe('unwrapAbortError', () => {
     expect(unwrapAbortError(makeWrappedQuotaError())).toEqual({
       name: 'AbortError',
       innerName: 'QuotaExceededError',
+    });
+  });
+
+  it("lists a BulkError's distinct failure names", () => {
+    expect(
+      unwrapAbortError(
+        makeBulkError('AbortError', 'QuotaExceededError', 'AbortError'),
+      ),
+    ).toEqual({
+      name: 'BulkError',
+      failureNames: ['AbortError', 'QuotaExceededError'],
     });
   });
 
@@ -203,6 +225,82 @@ describe('bulkPutSafe', () => {
 // ---------------------------------------------------------------------------
 // evictOldestNonCurrentUser
 // ---------------------------------------------------------------------------
+
+describe('classifyWriteError (T-809)', () => {
+  it('reads every shape Dexie gives a write over the quota', () => {
+    expect(classifyWriteError(makeQuotaError())).toBe('quota');
+    expect(classifyWriteError(makeWrappedQuotaError())).toBe('quota');
+    expect(classifyWriteError(makeBulkError('QuotaExceededError'))).toBe(
+      'quota',
+    );
+    expect(
+      classifyWriteError(makeBulkError('AbortError', 'QuotaExceededError')),
+    ).toBe('quota');
+    expect(classifyWriteError(makeBulkError('AbortError', 'AbortError'))).toBe(
+      'aborted',
+    );
+  });
+
+  it('leaves other failures alone', () => {
+    expect(classifyWriteError(new Error('schema mismatch'))).toBe('other');
+    expect(classifyWriteError(makeBulkError('ConstraintError'))).toBe('other');
+    expect(
+      classifyWriteError(makeBulkError('AbortError', 'ConstraintError')),
+    ).toBe('other');
+    expect(classifyWriteError(makeBulkError())).toBe('other');
+    expect(classifyWriteError(null)).toBe('other');
+  });
+});
+
+describe('bulkPutSafe on an aborted bulk write (T-809)', () => {
+  beforeEach(() => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99); // no pre-emptive check
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const table = (bulkPut: ReturnType<typeof vi.fn>) =>
+    ({bulkPut}) as unknown as Table<{x: number}, unknown>;
+
+  it('a BulkError of quota failures evicts and retries', async () => {
+    const bulkPut = vi
+      .fn()
+      .mockRejectedValueOnce(makeBulkError('QuotaExceededError'))
+      .mockResolvedValueOnce(undefined);
+    const evictor = vi.fn().mockResolvedValue(undefined);
+
+    await bulkPutSafe(table(bulkPut), [{x: 1}], evictor);
+
+    expect(evictor).toHaveBeenCalledOnce();
+    expect(bulkPut).toHaveBeenCalledTimes(2);
+  });
+
+  it('an aborted write evicts only when the estimate says storage is near full', async () => {
+    const run = async (estimate: unknown) => {
+      vi.stubGlobal('navigator', estimate);
+      const bulkPut = vi
+        .fn()
+        .mockRejectedValueOnce(makeBulkError('AbortError'))
+        .mockResolvedValueOnce(undefined);
+      const evictor = vi.fn().mockResolvedValue(undefined);
+      const outcome = await bulkPutSafe(table(bulkPut), [{x: 1}], evictor)
+        .then(() => 'written')
+        .catch((e: Error) => e.name);
+      return {outcome, evicted: evictor.mock.calls.length};
+    };
+    const at = (usage: number) => ({
+      storage: {estimate: vi.fn().mockResolvedValue({usage, quota: 100})},
+    });
+
+    expect(await run(at(95))).toEqual({outcome: 'written', evicted: 1});
+    expect(await run(at(30))).toEqual({outcome: 'BulkError', evicted: 0});
+    // No estimate to go on: never evict on a guess.
+    expect(await run({})).toEqual({outcome: 'BulkError', evicted: 0});
+  });
+});
 
 describe('evictOldestNonCurrentUser', () => {
   let storage: MemoryStorage;
