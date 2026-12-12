@@ -4,7 +4,7 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
-## v9.13.0 — The database opens after an older copy of the script has touched it
+## v9.13.0 — The database opens after an older copy of the script has touched it; PC Firefox gets the desktop layout
 
 ### Fixed
 - **"Unable to load contribution data … the stored database is a higher
@@ -17,8 +17,21 @@ All notable changes to Danbooru Insights are documented here.
   nothing lost, and stays usable if the old copy is still installed.
   Remove the old copy anyway: the diagnostic panel says when it has been
   there.
+- **Firefox on a PC showed the phone layout** (the 📋 button beside the
+  sync gear, no hover preview on 📊, no post hover cards, tap-twice charts)
+  when Windows reported a touch point — a pen tablet driver, a
+  touch-capable monitor. The script now asks whether the mouse can hover,
+  not whether touch exists: such a PC, and a touchscreen laptop used with
+  a mouse or touchpad, get the desktop layout. Phones and tablets are
+  unchanged.
 
 ### Internal
+- `isTouchDevice` (`ui/two-step-tap.ts`) is `matchMedia('(hover: none)')`,
+  the same test as the `@media (hover: hover)` rules, instead of
+  `'ontouchstart' in window || navigator.maxTouchPoints > 0`; the old
+  check stays only where `matchMedia` is missing (jsdom). Reported PC:
+  Firefox with `maxTouchPoints` 1, no `ontouchstart`, `(hover: none)`
+  false.
 - **Dexie 3.2.7 → 4.4.7** (`@require`, `package.json`, the e2e harnesses).
   The old copies load Dexie unpinned from unpkg, so they now run Dexie 4,
   which opens a database at the version it holds and, when an index it
@@ -41,7 +54,7 @@ All notable changes to Danbooru Insights are documented here.
   fill from synced rows, the tag cache cleanup
   (`test/database-real-idb.test.ts`). A new e2e spec
   (`test/e2e/db-migration.spec.ts`) runs the incident in Chromium's own
-  IndexedDB, with no CDN and no screenshot baseline. Tests 1447 → 1470.
+  IndexedDB, with no CDN and no screenshot baseline. Tests 1447 → 1475 (with the `isTouchDevice` tests).
 - Known: a `bulkPut` over the storage quota rejects as a `BulkError` of
   `AbortError`s on Dexie 3 and 4 alike, which `bulkPutSafe` does not read
   as a quota error, so the eviction and retry (v9.4) do not run. Found by
