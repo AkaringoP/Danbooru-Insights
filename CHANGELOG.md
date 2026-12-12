@@ -4,9 +4,14 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
-## v9.13.0 — The database opens after an older copy of the script has touched it; PC Firefox gets the desktop layout
+## v9.13.0 — The database opens after an older copy of the script has touched it; PC Firefox gets the desktop layout; full-disk syncs recover
 
 ### Fixed
+- **A sync could keep failing on a full disk.** When the browser's storage
+  for Danbooru was full, the script is meant to drop the saved posts of
+  the user you looked at longest ago (never the one on screen) and try
+  again, but it only recognised the error in one of the forms browsers
+  report it in. It now recognises every form, so the sync carries on.
 - **"Unable to load contribution data … the stored database is a higher
   version than the version requested", and the dashboard stuck at
   "Synced: 0".** It happened when an older copy of the script (v5.x to v8,
@@ -54,11 +59,20 @@ All notable changes to Danbooru Insights are documented here.
   fill from synced rows, the tag cache cleanup
   (`test/database-real-idb.test.ts`). A new e2e spec
   (`test/e2e/db-migration.spec.ts`) runs the incident in Chromium's own
-  IndexedDB, with no CDN and no screenshot baseline. Tests 1447 → 1475 (with the `isTouchDevice` tests).
-- Known: a `bulkPut` over the storage quota rejects as a `BulkError` of
-  `AbortError`s on Dexie 3 and 4 alike, which `bulkPutSafe` does not read
-  as a quota error, so the eviction and retry (v9.4) do not run. Found by
-  the new tests; not changed in this release.
+  IndexedDB, with no CDN and no screenshot baseline. Tests 1447 → 1486 (with the `isTouchDevice` and quota tests).
+- **Quota errors in every shape (T-809).** Dexie (3 and 4 alike) rejects
+  a write over the storage quota in one of three shapes, by when the
+  browser reports it: `AbortError` with the QuotaExceededError in `.inner`
+  (at the commit), a `BulkError` of QuotaExceededErrors (on the requests),
+  or a `BulkError` of `AbortError`s (the transaction aborted while the
+  requests were pending — the quota error is not passed on). `bulkPutSafe`
+  read only the first, so in the other two the write failed with no
+  eviction. `classifyWriteError` (`core/quota-manager.ts`) reads all
+  three; the last counts as a quota error only while
+  `navigator.storage.estimate()` reports more than 80% used, since a
+  transaction also aborts for other reasons. `unwrapAbortError` adds a
+  BulkError's failure names to the logs. Which shape Chrome and Firefox
+  produce is not established; real-IndexedDB tests make all three.
 
 ---
 

@@ -9,8 +9,9 @@
  *   - `evictOldestNonCurrentUser()` is the default LRU evictor — it
  *     deletes the non-current user with the oldest sync timestamp,
  *     and *never* touches the current user
- *   - `unwrapAbortError()` extracts the inner cause that Dexie hides
- *     behind AbortError (where IndexedDB QuotaExceededError ends up)
+ *   - `unwrapAbortError()` / `classifyWriteError()` read the shapes a
+ *     quota failure takes once Dexie has wrapped it (`.inner` of an
+ *     AbortError, or a BulkError's `failures`)
  *
  * Constraint: `bulkPutSafe` opens its own retry path and therefore MUST
  * NOT be invoked inside an active `db.transaction(...)` callback —
@@ -72,29 +73,82 @@ export async function checkQuota(): Promise<QuotaSnapshot> {
   }
 }
 
-/** Surface both the outer and inner names from a Dexie/IndexedDB
- *  exception. Dexie wraps QuotaExceededError as AbortError with the
- *  real cause in `.inner`, so the bare `e.name === 'QuotaExceededError'`
- *  check misses the common case. */
+/** Surface the names in a Dexie/IndexedDB exception for logs and for
+ *  {@link classifyWriteError}: the outer name, the cause Dexie wraps in
+ *  `.inner` (an aborted transaction's error), and for a `BulkError` the
+ *  distinct names of its per-request `failures`. */
 export function unwrapAbortError(e: unknown): {
   name: string;
   innerName?: string;
+  failureNames?: string[];
 } {
   if (typeof e !== 'object' || e === null) {
     return {name: 'Unknown'};
   }
-  const err = e as {name?: unknown; inner?: {name?: unknown}};
+  const err = e as {
+    name?: unknown;
+    inner?: {name?: unknown};
+    failures?: unknown;
+  };
   const name = typeof err.name === 'string' ? err.name : 'Unknown';
-  const innerName =
-    err.inner && typeof err.inner.name === 'string'
-      ? err.inner.name
-      : undefined;
-  return innerName ? {name, innerName} : {name};
+  const out: {name: string; innerName?: string; failureNames?: string[]} = {
+    name,
+  };
+  if (err.inner && typeof err.inner.name === 'string') {
+    out.innerName = err.inner.name;
+  }
+  if (Array.isArray(err.failures) && err.failures.length > 0) {
+    const names = new Set<string>();
+    for (const f of err.failures as Array<{name?: unknown} | null>) {
+      names.add(f && typeof f.name === 'string' ? f.name : 'Unknown');
+    }
+    out.failureNames = [...names];
+  }
+  return out;
 }
 
-function isQuotaExceeded(e: unknown): boolean {
-  const {name, innerName} = unwrapAbortError(e);
-  return name === 'QuotaExceededError' || innerName === 'QuotaExceededError';
+const QUOTA = 'QuotaExceededError';
+
+/**
+ * What a failed `bulkPut` says about the storage quota (T-809). Dexie 3 and
+ * 4 reject a write over the quota in one of three shapes, by when the
+ * browser reports it:
+ *   - at the commit, once every request succeeded: `AbortError` with the
+ *     transaction's QuotaExceededError in `.inner` → `'quota'`;
+ *   - on the requests themselves: a `BulkError` whose `failures` hold
+ *     QuotaExceededErrors → `'quota'`;
+ *   - by aborting the transaction while requests are pending: a
+ *     `BulkError` whose `failures` are all `AbortError`, the quota error
+ *     only on the transaction, which Dexie does not pass on →
+ *     `'aborted'`. A transaction aborts for other reasons too (a closing
+ *     connection), so this alone does not prove a full disk.
+ * Through v9.12 only the first shape (and a bare QuotaExceededError) was
+ * recognised: in the others the write failed with no eviction.
+ */
+export function classifyWriteError(e: unknown): 'quota' | 'aborted' | 'other' {
+  const {name, innerName, failureNames} = unwrapAbortError(e);
+  if (name === QUOTA || innerName === QUOTA) return 'quota';
+  if (name === 'BulkError' && failureNames) {
+    if (failureNames.includes(QUOTA)) return 'quota';
+    if (failureNames.every(n => n === 'AbortError')) return 'aborted';
+  }
+  return 'other';
+}
+
+/** Whether a failed write is a quota error. An aborted bulk write counts
+ *  only while storage is near full (`QUOTA_PRESSURE_THRESHOLD`), so an
+ *  abort for another reason never evicts another user's data. */
+async function isQuotaExceeded(e: unknown): Promise<boolean> {
+  const kind = classifyWriteError(e);
+  if (kind !== 'aborted') return kind === 'quota';
+  const snapshot = await checkQuota();
+  const pressed =
+    snapshot.available && snapshot.ratio > QUOTA_PRESSURE_THRESHOLD;
+  log.warn('bulkPut aborted', {
+    readAsQuota: pressed,
+    ratio: snapshot.available ? Number(snapshot.ratio.toFixed(3)) : null,
+  });
+  return pressed;
 }
 
 /**
@@ -136,7 +190,7 @@ export async function bulkPutSafe<T, TKey>(
     await table.bulkPut(records as T[]);
     return;
   } catch (e) {
-    if (!isQuotaExceeded(e)) {
+    if (!(await isQuotaExceeded(e))) {
       log.error('bulkPut failed', {
         error: unwrapAbortError(e),
         records: records.length,
