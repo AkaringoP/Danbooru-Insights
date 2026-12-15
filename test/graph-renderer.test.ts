@@ -813,6 +813,29 @@ describe('GraphRenderer — keeps the current month in view (v9.13.1)', () => {
     expect(align).toHaveBeenCalledTimes(2);
   });
 
+  it('holds the box at its own width so a passing layout cannot clamp it', async () => {
+    const {scroll, align} = await setUp();
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue({
+      width: 612.5,
+    } as DOMRect);
+    // The container is watched too: a real change shows on it even while the
+    // held box keeps its width.
+    observerOf(scroll.parentElement!).fire();
+    expect(scroll.style.maxWidth).toBe('612.5px');
+    expect(align).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps holding the width after the user scrolled, without aligning', async () => {
+    const {scroll, align} = await setUp();
+    scroll.dispatchEvent(new Event('pointerdown'));
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue({
+      width: 480,
+    } as DOMRect);
+    observerOf(scroll).fire();
+    expect(scroll.style.maxWidth).toBe('480px');
+    expect(align).toHaveBeenCalledTimes(1);
+  });
+
   it('aligns again when the box changes width', async () => {
     const {scroll, align} = await setUp();
     observerOf(scroll).fire();

@@ -1124,20 +1124,30 @@ export class GraphRenderer {
    * `scrollToCurrentMonth` runs once after paint, but the page can take the
    * scroll position away afterwards. Seen with Danbooru Profile Customizer,
    * which moves `#danbooru-grass-wrapper` to the bottom of a customised
-   * profile once its server answers, then lays the page out again and again:
+   * profile once its server answers, then lays the page out again whenever
+   * something on it changes size (pictures arriving, a resize):
+   *  - its layout passes clear and reset the margins around the graph in one
+   *    task to measure. For that moment the scroll box would be wide enough
+   *    for the whole year and the browser would clamp its scroll to 0, and
+   *    the box ends at its old width, so nothing reports it (v9.13.2 aligned
+   *    again on the clamp's `scroll` event, one frame later: each pass showed
+   *    January for a frame). The box's width is now held with an inline
+   *    `max-width` equal to its own width, so a pass that widens the
+   *    container for a moment leaves the box and its scroll alone. A
+   *    ResizeObserver on the box and its container sees a real change (a
+   *    window resize, the move into a wider place, a drag of the resize
+   *    handle), measures the box again without the cap, holds the new width
+   *    and aligns, all before the frame is painted;
    *  - a box taken out of the document and put back starts at 0. A
    *    MutationObserver sees the box (or an ancestor) leave its parent and
    *    aligns on the next frame;
-   *  - a layout pass that widens the box for a moment (the customizer clears
-   *    and resets its margins in one task to measure) clamps the scroll to 0
-   *    and gives it back the same width, so no resize is reported. The clamp
-   *    fires a `scroll` event (checked in Chromium): any scroll the user did
-   *    not start is aligned again (v9.13.2);
-   *  - a ResizeObserver sees a real width change (a window resize).
-   * All three stop once the user scrolls the heatmap themselves: a pointer,
-   * mouse, touch or key on it (a scrollbar drag starts with a pointerdown), or a wheel with a horizontal part (Shift + wheel,
-   * a trackpad). A plain vertical wheel over the heatmap scrolls the page,
-   * not the heatmap, and does not count.
+   *  - any other scroll the user did not start (a `scroll` event) aligns too.
+   * Aligning stops once the user scrolls the heatmap themselves: a pointer,
+   * mouse, touch or key on it (a scrollbar drag starts with a pointerdown),
+   * or a wheel with a horizontal part (Shift + wheel, a trackpad). A plain
+   * vertical wheel over the heatmap scrolls the page, not the heatmap, and
+   * does not count. The width is held either way, so a layout pass does not
+   * move what the user chose either.
    *
    * Called after every paint. A new scroll box (every renderGraph makes one)
    * starts afresh; a repaint into the same box (theme change, `keepState`)
@@ -1172,11 +1182,21 @@ export class GraphRenderer {
     }
     el.addEventListener('wheel', onWheel, {passive: true});
     el.addEventListener('scroll', realign, {passive: true});
+    const holdWidth = (): void => {
+      el.style.maxWidth = '';
+      const width = el.getBoundingClientRect().width;
+      if (width > 0) el.style.maxWidth = `${width}px`;
+    };
     const ro =
       typeof ResizeObserver === 'undefined'
         ? null
-        : new ResizeObserver(realign);
+        : new ResizeObserver(() => {
+            if (!el.isConnected) return;
+            holdWidth();
+            realign();
+          });
     ro?.observe(el);
+    if (el.parentElement) ro?.observe(el.parentElement);
     let frameQueued = false;
     const mo = new MutationObserver(records => {
       if (frameQueued) return;

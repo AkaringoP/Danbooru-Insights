@@ -11,23 +11,34 @@ All notable changes to Danbooru Insights are documented here.
   by Danbooru Profile Customizer.** v9.13.1 aligned the graph again after
   the customizer moved it, but the customizer then lays its page out again
   several times (as it loads, as pictures arrive, on resize), and each
-  time it measures, the graph's scroll is pushed back to the start. The
-  graph now returns to the current month after each of these. A vertical
-  mouse wheel over the graph, which scrolls the page and not the graph,
-  no longer counts as you scrolling the graph yourself.
+  time it measures, the graph's scroll was pushed back to the start. The
+  graph now keeps its place through these passes: it goes to the current
+  month once, without flicking back to January in between, and follows
+  only real changes such as a window resize. A vertical mouse wheel over
+  the graph, which scrolls the page and not the graph, no longer counts as
+  you scrolling the graph yourself.
 
 ### Internal
 - To measure, the customizer clears and resets the margins of its
   `.dpc-tail` in one task. For that moment the scroll box is wide enough
   for the whole year, the browser clamps its scroll to 0, and the box ends
-  at its old width, so the ResizeObserver reports nothing. The clamp fires
-  a `scroll` event (checked in Chromium): `followCurrentMonth` now aligns
-  on any scroll the user did not start, until a pointer, mouse, touch or
-  key event on the box, or a wheel with a horizontal part (Shift + wheel,
-  a trackpad). Reproduced with the customizer's own script on a local copy
-  of a profile page (its server answered by a stub), in both load orders
-  and at server delays of 0.1 s, 1.5 s and 3 s: v9.13.1 ended on January,
-  this build on the current month. Tests 1497 → 1501.
+  at its old width, so the ResizeObserver reports nothing.
+  `followCurrentMonth` now holds the box at its own width with an inline
+  `max-width`, so a passing layout leaves the box and its scroll alone. A
+  ResizeObserver on the box and its container sees a real change, measures
+  the box again without the cap, holds the new width and aligns, before
+  the frame is painted. A `scroll` event the user did not start aligns too.
+  Aligning stops on a pointer, mouse, touch or key event on the box, or a
+  wheel with a horizontal part (Shift + wheel, a trackpad); the width is
+  held either way.
+- Reproduced with the customizer's own script on a local copy of a profile
+  page (its server answered by a stub), in both load orders, at server
+  delays of 0.1 s, 1.5 s and 3 s and at 1000 and 1280 px, painted frame by
+  frame: v9.13.1 ended on January; aligning on the `scroll` event alone
+  reached the current month but painted January for a frame on every
+  later layout pass (two to three times in 5 s); holding the width paints
+  January only before the first alignment. A window resize realigns, and a
+  position the user chose survives one. Tests 1497 → 1503.
 
 ---
 
