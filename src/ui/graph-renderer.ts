@@ -1074,6 +1074,13 @@ export class GraphRenderer {
    *  previous one is removed before re-registering — otherwise theme changes
    *  fan out to N stale handlers (each doing its own destroy()+paint()). */
   private themeChangeHandler: (() => void) | null = null;
+  /** The heatmap scroll box being kept on the current month, and whether the
+   *  user has scrolled it since it was painted (see followCurrentMonth). */
+  private monthFollow: {
+    el: HTMLElement;
+    userMoved: boolean;
+    stop: () => void;
+  } | null = null;
 
   /**
    * @param {SettingsManager} settingsManager The settings manager instance.
@@ -1110,6 +1117,78 @@ export class GraphRenderer {
     } else {
       scrollContainer.scrollLeft = scrollContainer.scrollWidth;
     }
+  }
+
+  /**
+   * Keep the heatmap on the current month after the page moves or resizes it.
+   * `scrollToCurrentMonth` runs once after paint, but a browser resets an
+   * element's scroll to 0 when it is taken out of the document and put back:
+   * another userscript that moves `#danbooru-grass-wrapper` after our paint
+   * (Danbooru Profile Customizer puts it at the bottom of the page once its
+   * server answers) left the heatmap on January. Two observers align it
+   * again, until the user scrolls the heatmap themselves (wheel, pointer,
+   * touch or key on it), which is then left alone:
+   *  - a MutationObserver sees the box (or an ancestor) leave its parent and
+   *    aligns on the next frame, once the box is back in the document. A
+   *    ResizeObserver alone misses a move to a place of the same width (a
+   *    narrow window, or the graph below the statistics, is full width on
+   *    both sides of the move: checked in Chromium);
+   *  - a ResizeObserver sees the box change width (a window resize, the box
+   *    shown again after being hidden).
+   *
+   * Called after every paint. A new scroll box (every renderGraph makes one)
+   * starts afresh; a repaint into the same box (theme change, `keepState`)
+   * keeps what the user did.
+   * @param keepState True when the paint kept the old scroll position.
+   */
+  private followCurrentMonth(keepState: boolean): void {
+    const el = document.getElementById('cal-heatmap-scroll');
+    const follow = this.monthFollow;
+    if (follow && follow.el === el) {
+      if (!keepState) follow.userMoved = false;
+      return;
+    }
+    follow?.stop();
+    this.monthFollow = null;
+    if (!el) return;
+
+    const state = {el, userMoved: false, stop: () => {}};
+    const realign = (): void => {
+      if (state.userMoved || !el.isConnected || el.clientWidth <= 0) return;
+      this.scrollToCurrentMonth();
+    };
+    const markMoved = (): void => {
+      state.userMoved = true;
+    };
+    const inputs = ['wheel', 'pointerdown', 'touchstart', 'keydown'];
+    for (const type of inputs) {
+      el.addEventListener(type, markMoved, {passive: true});
+    }
+    const ro =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(realign);
+    ro?.observe(el);
+    let frameQueued = false;
+    const mo = new MutationObserver(records => {
+      if (frameQueued) return;
+      const moved = records.some(r =>
+        Array.from(r.removedNodes).some(n => n.contains(el)),
+      );
+      if (!moved) return;
+      frameQueued = true;
+      requestAnimationFrame(() => {
+        frameQueued = false;
+        realign();
+      });
+    });
+    mo.observe(document.body, {childList: true, subtree: true});
+    state.stop = () => {
+      ro?.disconnect();
+      mo.disconnect();
+      for (const type of inputs) el.removeEventListener(type, markMoved);
+    };
+    this.monthFollow = state;
   }
 
   /**
@@ -1971,6 +2050,7 @@ export class GraphRenderer {
       const isTouch = isTouchDevice();
 
       if (!args.skipScroll) this.scrollToCurrentMonth();
+      this.followCurrentMonth(args.skipScroll);
 
       this.attachCellInteractions({
         tooltip,

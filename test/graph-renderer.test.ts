@@ -671,3 +671,193 @@ describe('GraphRenderer month popover — tap path', () => {
     expect(headerText()).not.toContain('January');
   });
 });
+
+describe('GraphRenderer — keeps the current month in view (v9.13.1)', () => {
+  /** One observer per observed element, as the stub records them. */
+  interface FakeObserver {
+    target: Element;
+    fire: () => void;
+    disconnected: boolean;
+  }
+  let observers: FakeObserver[];
+
+  async function flush(): Promise<void> {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  }
+
+  async function paint(gr: GraphRenderer, year = 2026): Promise<HTMLElement> {
+    await gr.renderGraph(
+      {daily: {}, hourly: new Array(24).fill(0)},
+      year,
+      'uploads',
+      {name: 'fixture_user', id: '42'} as TargetUser,
+      [2025, 2026],
+      () => {},
+      () => {},
+    );
+    await flush();
+    vi.advanceTimersByTime(300);
+    const el = document.getElementById('cal-heatmap-scroll')!;
+    // jsdom lays nothing out: give the box a width so it counts as shown.
+    Object.defineProperty(el, 'clientWidth', {value: 600, configurable: true});
+    return el;
+  }
+
+  async function setUp(): Promise<{
+    gr: GraphRenderer;
+    scroll: HTMLElement;
+    align: ReturnType<typeof vi.spyOn>;
+  }> {
+    buildProfileDom();
+    const gr = new GraphRenderer(new SettingsManager(), {} as Database);
+    const align = vi.spyOn(gr, 'scrollToCurrentMonth');
+    await gr.injectSkeleton(makeDataManager(), '42');
+    const scroll = await paint(gr);
+    return {gr, scroll, align};
+  }
+
+  function observerOf(el: Element): FakeObserver {
+    const found = observers.filter(o => o.target === el && !o.disconnected);
+    expect(found).toHaveLength(1);
+    return found[0];
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'));
+    // A frame is a 16 ms timer here, so the fake clock drives it.
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) =>
+      setTimeout(cb, 16),
+    );
+    observers = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly mine: FakeObserver[] = [];
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element): void {
+          const o = {target, fire: this.callback, disconnected: false};
+          this.mine.push(o);
+          observers.push(o);
+        }
+        disconnect(): void {
+          for (const o of this.mine) o.disconnected = true;
+        }
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** Move the wrapper as Profile Customizer does: out of the page into a
+   *  detached slot, then the slot into the page, in one task. */
+  function moveWrapper(): void {
+    const wrapper = document.getElementById('danbooru-grass-wrapper')!;
+    const slot = document.createElement('div');
+    slot.appendChild(wrapper);
+    document.body.appendChild(slot);
+  }
+
+  /** Let the MutationObserver's records arrive and its frame run. */
+  async function nextFrame(): Promise<void> {
+    await flush();
+    vi.advanceTimersByTime(20);
+  }
+
+  it('aligns again when another script moves the heatmap after paint', async () => {
+    const {align} = await setUp();
+    expect(align).toHaveBeenCalledTimes(1); // the post-paint alignment
+
+    // No resize reported: a move to a place of the same width.
+    moveWrapper();
+    await nextFrame();
+
+    expect(align).toHaveBeenCalledTimes(2);
+  });
+
+  it('aligns once for a burst of moves', async () => {
+    const {align} = await setUp();
+    moveWrapper();
+    await flush();
+    moveWrapper();
+    await nextFrame();
+    expect(align).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores mutations elsewhere on the page', async () => {
+    const {align} = await setUp();
+    const other = document.createElement('p');
+    document.body.appendChild(other);
+    other.remove();
+    await nextFrame();
+    expect(align).toHaveBeenCalledTimes(1);
+  });
+
+  it('aligns again when the box changes width', async () => {
+    const {scroll, align} = await setUp();
+    observerOf(scroll).fire();
+    expect(align).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits while the box is detached or has no width', async () => {
+    const {scroll, align} = await setUp();
+    const wrapper = document.getElementById('danbooru-grass-wrapper')!;
+    wrapper.remove();
+    await nextFrame();
+    observerOf(scroll).fire();
+    expect(align).toHaveBeenCalledTimes(1);
+
+    document.body.appendChild(wrapper);
+    Object.defineProperty(scroll, 'clientWidth', {value: 0});
+    observerOf(scroll).fire();
+    expect(align).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['wheel', 'pointerdown', 'touchstart', 'keydown'])(
+    'leaves the heatmap alone once the user scrolled it (%s)',
+    async type => {
+      const {scroll, align} = await setUp();
+      scroll.dispatchEvent(new Event(type));
+      moveWrapper();
+      await nextFrame();
+      observerOf(scroll).fire();
+      expect(align).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('starts afresh on the next render (a new scroll box)', async () => {
+    const {gr, scroll, align} = await setUp();
+    scroll.dispatchEvent(new Event('wheel'));
+
+    const next = await paint(gr, 2025);
+    expect(next).not.toBe(scroll);
+    expect(observers.filter(o => o.target === scroll)[0].disconnected).toBe(
+      true,
+    );
+    align.mockClear();
+    observerOf(next).fire();
+    expect(align).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the user’s scroll through a theme repaint', async () => {
+    const {scroll, align} = await setUp();
+    scroll.dispatchEvent(new Event('wheel'));
+
+    window.dispatchEvent(new Event('DanbooruInsights:ThemeChanged'));
+    await flush();
+    vi.advanceTimersByTime(300);
+    align.mockClear();
+    // Renderers of earlier tests still listen for the theme event and
+    // observe the same id, so fire every live observer of the box; only
+    // this renderer's alignment is spied on.
+    const live = observers.filter(o => o.target === scroll && !o.disconnected);
+    expect(live.length).toBeGreaterThan(0);
+    for (const o of live) o.fire();
+
+    expect(align).not.toHaveBeenCalled();
+  });
+});
