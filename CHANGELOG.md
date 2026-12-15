@@ -4,6 +4,33 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## v9.13.1 — The contribution graph stays on the current month when another script moves it
+
+### Fixed
+- **The contribution graph could open on January instead of the current
+  month.** It scrolls to the current month once it is drawn, but a browser
+  puts a scroll box back at the start when the page takes it out and puts
+  it somewhere else. Danbooru Profile Customizer moves the graph to the
+  bottom of a customised profile once its server has answered, which is
+  often after the graph was drawn, so whether the graph showed the current
+  month depended on which script was faster. The graph now scrolls back to
+  the current month after any such move, and when it changes width (a
+  window resize, too). Once you scroll the graph yourself it is left where
+  you put it, until the next year or metric is drawn.
+
+### Internal
+- `followCurrentMonth` in `ui/graph-renderer.ts`, called after every paint:
+  a MutationObserver on the page sees the scroll box (or an ancestor) leave
+  its parent and aligns on the next frame; a ResizeObserver on the box sees
+  a width change. Both are needed: checked in Chromium, a ResizeObserver
+  alone misses a move to a place of the same width (a narrow window, or
+  the graph below the statistics), and a MutationObserver misses a resize.
+  A wheel, pointer, touch or key event on the box stops it until the next
+  render; a theme repaint into the same box keeps that.
+  Tests 1486 → 1497.
+
+---
+
 ## v9.13.0 — The database opens after an older copy of the script has touched it; PC Firefox gets the desktop layout; full-disk syncs recover
 
 ### Fixed
