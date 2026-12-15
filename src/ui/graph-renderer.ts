@@ -1121,20 +1121,23 @@ export class GraphRenderer {
 
   /**
    * Keep the heatmap on the current month after the page moves or resizes it.
-   * `scrollToCurrentMonth` runs once after paint, but a browser resets an
-   * element's scroll to 0 when it is taken out of the document and put back:
-   * another userscript that moves `#danbooru-grass-wrapper` after our paint
-   * (Danbooru Profile Customizer puts it at the bottom of the page once its
-   * server answers) left the heatmap on January. Two observers align it
-   * again, until the user scrolls the heatmap themselves (wheel, pointer,
-   * touch or key on it), which is then left alone:
-   *  - a MutationObserver sees the box (or an ancestor) leave its parent and
-   *    aligns on the next frame, once the box is back in the document. A
-   *    ResizeObserver alone misses a move to a place of the same width (a
-   *    narrow window, or the graph below the statistics, is full width on
-   *    both sides of the move: checked in Chromium);
-   *  - a ResizeObserver sees the box change width (a window resize, the box
-   *    shown again after being hidden).
+   * `scrollToCurrentMonth` runs once after paint, but the page can take the
+   * scroll position away afterwards. Seen with Danbooru Profile Customizer,
+   * which moves `#danbooru-grass-wrapper` to the bottom of a customised
+   * profile once its server answers, then lays the page out again and again:
+   *  - a box taken out of the document and put back starts at 0. A
+   *    MutationObserver sees the box (or an ancestor) leave its parent and
+   *    aligns on the next frame;
+   *  - a layout pass that widens the box for a moment (the customizer clears
+   *    and resets its margins in one task to measure) clamps the scroll to 0
+   *    and gives it back the same width, so no resize is reported. The clamp
+   *    fires a `scroll` event (checked in Chromium): any scroll the user did
+   *    not start is aligned again (v9.13.2);
+   *  - a ResizeObserver sees a real width change (a window resize).
+   * All three stop once the user scrolls the heatmap themselves: a pointer,
+   * mouse, touch or key on it (a scrollbar drag starts with a pointerdown), or a wheel with a horizontal part (Shift + wheel,
+   * a trackpad). A plain vertical wheel over the heatmap scrolls the page,
+   * not the heatmap, and does not count.
    *
    * Called after every paint. A new scroll box (every renderGraph makes one)
    * starts afresh; a repaint into the same box (theme change, `keepState`)
@@ -1160,10 +1163,15 @@ export class GraphRenderer {
     const markMoved = (): void => {
       state.userMoved = true;
     };
-    const inputs = ['wheel', 'pointerdown', 'touchstart', 'keydown'];
+    const onWheel = (e: WheelEvent): void => {
+      if (e.deltaX !== 0 || e.shiftKey) state.userMoved = true;
+    };
+    const inputs = ['pointerdown', 'mousedown', 'touchstart', 'keydown'];
     for (const type of inputs) {
       el.addEventListener(type, markMoved, {passive: true});
     }
+    el.addEventListener('wheel', onWheel, {passive: true});
+    el.addEventListener('scroll', realign, {passive: true});
     const ro =
       typeof ResizeObserver === 'undefined'
         ? null
@@ -1187,6 +1195,8 @@ export class GraphRenderer {
       ro?.disconnect();
       mo.disconnect();
       for (const type of inputs) el.removeEventListener(type, markMoved);
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('scroll', realign);
     };
     this.monthFollow = state;
   }

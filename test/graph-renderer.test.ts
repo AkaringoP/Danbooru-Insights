@@ -797,6 +797,22 @@ describe('GraphRenderer — keeps the current month in view (v9.13.1)', () => {
     expect(align).toHaveBeenCalledTimes(1);
   });
 
+  it('aligns again when a layout pass clamps the scroll (v9.13.2)', async () => {
+    // Profile Customizer measures its layout by clearing and resetting its
+    // margins in one task: the box is wider for a moment, the scroll is
+    // clamped to 0, and only a scroll event tells.
+    const {scroll, align} = await setUp();
+    scroll.dispatchEvent(new Event('scroll'));
+    expect(align).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not count a vertical wheel over the heatmap as scrolling it', async () => {
+    const {scroll, align} = await setUp();
+    scroll.dispatchEvent(new WheelEvent('wheel', {deltaY: 120}));
+    scroll.dispatchEvent(new Event('scroll'));
+    expect(align).toHaveBeenCalledTimes(2);
+  });
+
   it('aligns again when the box changes width', async () => {
     const {scroll, align} = await setUp();
     observerOf(scroll).fire();
@@ -817,11 +833,22 @@ describe('GraphRenderer — keeps the current month in view (v9.13.1)', () => {
     expect(align).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['wheel', 'pointerdown', 'touchstart', 'keydown'])(
+  it.each<[string, () => Event]>([
+    ['pointerdown', () => new Event('pointerdown')],
+    ['mousedown', () => new Event('mousedown')],
+    ['touchstart', () => new Event('touchstart')],
+    ['keydown', () => new Event('keydown')],
+    ['horizontal wheel', () => new WheelEvent('wheel', {deltaX: 40})],
+    [
+      'Shift + wheel',
+      () => new WheelEvent('wheel', {deltaY: 40, shiftKey: true}),
+    ],
+  ])(
     'leaves the heatmap alone once the user scrolled it (%s)',
-    async type => {
+    async (_name, make) => {
       const {scroll, align} = await setUp();
-      scroll.dispatchEvent(new Event(type));
+      scroll.dispatchEvent(make());
+      scroll.dispatchEvent(new Event('scroll'));
       moveWrapper();
       await nextFrame();
       observerOf(scroll).fire();
@@ -831,7 +858,7 @@ describe('GraphRenderer — keeps the current month in view (v9.13.1)', () => {
 
   it('starts afresh on the next render (a new scroll box)', async () => {
     const {gr, scroll, align} = await setUp();
-    scroll.dispatchEvent(new Event('wheel'));
+    scroll.dispatchEvent(new WheelEvent('wheel', {deltaX: 40}));
 
     const next = await paint(gr, 2025);
     expect(next).not.toBe(scroll);
@@ -845,7 +872,7 @@ describe('GraphRenderer — keeps the current month in view (v9.13.1)', () => {
 
   it('keeps the user’s scroll through a theme repaint', async () => {
     const {scroll, align} = await setUp();
-    scroll.dispatchEvent(new Event('wheel'));
+    scroll.dispatchEvent(new WheelEvent('wheel', {deltaX: 40}));
 
     window.dispatchEvent(new Event('DanbooruInsights:ThemeChanged'));
     await flush();
