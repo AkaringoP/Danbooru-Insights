@@ -4,6 +4,9 @@
  * server times out (layer 2), and one count per month as the last resort
  * (layer 3). Before this, every first visit cost one count per month
  * since the tag's first post, counted in the viewer's time zone.
+ *
+ * No page here, so the account's time zone is Danbooru's default, US
+ * Eastern (`tz:America/New_York`), unless a test sets one.
  */
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../src/core/database';
@@ -22,7 +25,7 @@ vi.mock('../src/core/quota-manager', () => ({
 import {
   REPORT_HISTORY_MAX_REQUESTS,
   TagAnalyticsDataService,
-  hasUtcHistory,
+  hasAccountHistory,
 } from '../src/apps/tag-analytics-data';
 
 const NOW = new Date('2026-11-13T10:00:00Z');
@@ -35,7 +38,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
+
+/** A page of a viewer whose account has `zone` and `level`. */
+function onPage(zone: string, level = 20): void {
+  vi.stubGlobal('document', {
+    body: {
+      dataset: {currentUserTimeZone: zone, currentUserLevel: String(level)},
+    },
+  });
+}
 
 type Reply = {ok: boolean; status: number; json: () => Promise<unknown>};
 const reply = (status: number, body: unknown = {}): Reply => ({
@@ -61,8 +74,9 @@ function months(from: string, to: string): string[] {
 
 /**
  * A reports reply the way Danbooru builds it: a row for every month from
- * `from` to `to`, newest first. A month counts its posts only if its first
- * day is inside `[from, to)`, since `to` reaches just 00:00 of its day.
+ * `from` to `to`, newest first. `to` counts its whole day, so a month
+ * counts its posts (all on its first day here) when that day is inside
+ * `[from, to]`.
  */
 function reportRows(
   from: string,
@@ -72,7 +86,7 @@ function reportRows(
   return months(from.slice(0, 7), to.slice(0, 7))
     .map(month => {
       const first = `${month}-01`;
-      const inside = first >= from && first < to;
+      const inside = first >= from && first <= to;
       return {date: first, posts: inside ? postsIn(month) : 0};
     })
     .reverse();
@@ -141,9 +155,10 @@ describe('fetchMonthlyHistory — layer 1', () => {
     expect(result.layer).toBe(1);
     expect(result.partial).toBe(false);
     expect(reportCalls()).toHaveLength(1);
+    // A day past today in US Eastern: `to` counts its whole day.
     expect(rangeOf(reportCalls()[0])).toEqual({
       from: '2005-01-01',
-      to: '2026-11-15',
+      to: '2026-11-14',
     });
     expect(countCalls()).toEqual([]);
     expect(monthly.bulkPut).not.toHaveBeenCalled();
@@ -152,6 +167,19 @@ describe('fetchMonthlyHistory — layer 1', () => {
     expect(h[0]).toEqual({date: '2015-01-01', count: 1, cumulative: 1});
     expect(h.at(-1)).toEqual({date: '2026-11-01', count: 1, cumulative: 143});
     expect(h).toHaveLength(143);
+  });
+
+  it("ends `to` a day past today in the account's zone", async () => {
+    // 20:00 UTC on November 13 is already 05:00 the 14th in Seoul.
+    vi.setSystemTime(new Date('2026-11-13T20:00:00Z'));
+    const eastern = makeService(() => reply(200, []));
+    await eastern.service.fetchMonthlyHistory('test_tag');
+    expect(rangeOf(eastern.reportCalls()[0]).to).toBe('2026-11-14');
+
+    onPage('Seoul');
+    const seoul = makeService(() => reply(200, []));
+    await seoul.service.fetchMonthlyHistory('test_tag');
+    expect(rangeOf(seoul.reportCalls()[0]).to).toBe('2026-11-15');
   });
 
   it('asks a report that hit the reports limit (429) once more', async () => {
@@ -188,6 +216,10 @@ describe('fetchMonthlyHistory — layer 2', () => {
     expect(result.layer).toBe(2);
     expect(result.partial).toBe(false);
     expect(reportCalls()).toHaveLength(3);
+    // The first half ends the day before the second starts: Danbooru
+    // counts `to`'s whole day, so halves sharing a date counted it twice.
+    const [, firstHalf, secondHalf] = reportCalls().map(rangeOf);
+    expect(firstHalf.to < secondHalf.from).toBe(true);
     // The month the halves meet in is complete, not 0 and not 2.
     const counts = result.history.map(e => e.count);
     expect(new Set(counts)).toEqual(new Set([1]));
@@ -216,26 +248,46 @@ describe('fetchMonthlyHistory — layer 2', () => {
     expect(result.history.at(-1)?.cumulative).toBe(143);
   });
 
-  it('does not read month rows saved before UTC months', async () => {
+  it("marks the rows with the account's zone", async () => {
     const cache = new Map<string, MonthlyCountRecord>();
     await makeService(timesOutPast(150), cache).service.fetchMonthlyHistory(
       'test_tag',
     );
-    // The same rows as an older version wrote them: no `basis`.
-    for (const [ym, r] of cache) {
-      cache.set(ym, {
-        tag: r.tag,
-        yearMonth: ym,
-        count: r.count,
-        fetchedAt: r.fetchedAt,
-      });
-    }
+    expect(cache.get('2015-01')?.basis).toBe('tz:America/New_York');
 
-    const again = makeService(timesOutPast(150), cache);
-    await again.service.fetchMonthlyHistory('test_tag');
-
-    expect(rangeOf(again.reportCalls()[0]).from).toBe('2005-01-01');
+    onPage('UTC');
+    const utc = new Map<string, MonthlyCountRecord>();
+    await makeService(timesOutPast(150), utc).service.fetchMonthlyHistory(
+      'test_tag',
+    );
+    // UTC keeps the mark of the rows written before months followed the
+    // account's zone, so a UTC account's cache stays good.
+    expect(utc.get('2015-01')?.basis).toBe('utc');
   });
+
+  for (const [label, basis] of [
+    ['without a mark (the browser months)', undefined],
+    ['of UTC months, for a US Eastern account', 'utc'],
+    ['of another zone', 'tz:Asia/Seoul'],
+  ] as const) {
+    it(`does not read month rows ${label}`, async () => {
+      const cache = new Map<string, MonthlyCountRecord>();
+      await makeService(timesOutPast(150), cache).service.fetchMonthlyHistory(
+        'test_tag',
+      );
+      for (const [ym, r] of cache) {
+        const row: MonthlyCountRecord = {...r};
+        if (basis) row.basis = basis;
+        else delete row.basis;
+        cache.set(ym, row);
+      }
+
+      const again = makeService(timesOutPast(150), cache);
+      await again.service.fetchMonthlyHistory('test_tag');
+
+      expect(rangeOf(again.reportCalls()[0]).from).toBe('2005-01-01');
+    });
+  }
 
   it('starts from 2005 again once a cached month has expired', async () => {
     const cache = new Map<string, MonthlyCountRecord>();
@@ -257,11 +309,11 @@ describe('fetchMonthlyHistory — layer 3', () => {
   function reportsDown(url: string): Reply {
     if (url.startsWith('/reports/')) return reply(500);
     const tags = decodeURIComponent(url.split('tags=')[1] ?? '');
-    if (tags.includes('date:2026-08-01T00:00:00Z')) return reply(502);
+    if (tags.includes('date:2026-08-01...')) return reply(502);
     return reply(200, {counts: {posts: 2}});
   }
 
-  it('counts month by month in UTC when the reports cannot give it, marked partial when a month is lost', async () => {
+  it("counts month by month in the account's zone when the reports cannot give it, marked partial when a month is lost", async () => {
     const {service, reportCalls, countCalls} = makeService(reportsDown);
 
     const result = await service.fetchMonthlyHistory('test_tag', {
@@ -279,9 +331,14 @@ describe('fetchMonthlyHistory — layer 3', () => {
       ['2026-10-01', 2],
       ['2026-11-01', 2],
     ]);
-    // Explicit UTC instants, not dates read in the viewer's time zone.
+    // Bare dates: Danbooru reads them as midnights in the account's zone,
+    // the zone the months are counted in.
     expect(countCalls()).toContain(
-      '/counts/posts.json?tags=test_tag status:any date:2026-09-01T00:00:00Z...2026-10-01T00:00:00Z',
+      '/counts/posts.json?tags=test_tag status:any date:2026-09-01...2026-10-01',
+    );
+    // The current month ends now.
+    expect(countCalls()).toContain(
+      `/counts/posts.json?tags=test_tag status:any date:2026-11-01...${NOW.toISOString()}`,
     );
   });
 
@@ -316,11 +373,37 @@ describe('fetchMonthlyHistory — layer 3', () => {
   });
 });
 
-describe('hasUtcHistory', () => {
-  it('is true only for records marked as UTC months', () => {
-    expect(hasUtcHistory({historyBasis: 'utc'})).toBe(true);
-    expect(hasUtcHistory({})).toBe(false);
-    expect(hasUtcHistory(null)).toBe(false);
-    expect(hasUtcHistory(undefined)).toBe(false);
+describe('fetchMonthlyHistory — logged out', () => {
+  it('asks nothing and says the history is locked', async () => {
+    onPage('Eastern Time (US & Canada)', 0);
+    const {service, rl} = makeService(() => reply(200, []));
+
+    const result = await service.fetchMonthlyHistory('test_tag', {
+      startDate: '2015-01-01',
+    });
+
+    expect(result).toEqual({
+      history: [],
+      layer: 0,
+      partial: false,
+      locked: true,
+    });
+    expect(rl.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('hasAccountHistory', () => {
+  it("is true only for records marked with the account's zone", () => {
+    expect(hasAccountHistory({historyBasis: 'tz:America/New_York'})).toBe(true);
+    expect(hasAccountHistory({historyBasis: 'utc'})).toBe(false);
+    expect(hasAccountHistory({})).toBe(false);
+    expect(hasAccountHistory(null)).toBe(false);
+    expect(hasAccountHistory(undefined)).toBe(false);
+  });
+
+  it("takes UTC months for a UTC account, the old records' mark", () => {
+    onPage('UTC');
+    expect(hasAccountHistory({historyBasis: 'utc'})).toBe(true);
+    expect(hasAccountHistory({historyBasis: 'tz:Asia/Seoul'})).toBe(false);
   });
 });

@@ -109,6 +109,29 @@ describe('fetchRankingsAndResolve', () => {
     expect(result.uploaderAll).toHaveLength(1);
   });
 
+  it('sends a logged-out viewer no report: every slot is failed', async () => {
+    vi.stubGlobal('document', {body: {dataset: {currentUserLevel: '0'}}});
+    try {
+      const fetch = vi.fn(async () => reply(200, []));
+      const {service} = makeService(fetch);
+      const result = await service.fetchRankingsAndResolve(
+        'tag',
+        '2025-06-01',
+        '2026-06-02',
+        passThrough,
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(result.failed).toEqual([
+        'uploaderAll',
+        'approverAll',
+        'uploaderYear',
+        'approverYear',
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('has no `failed` when every report came back', async () => {
     const {service} = makeService(async () => reply(200, []));
     const result = await service.fetchRankingsAndResolve(
@@ -295,10 +318,10 @@ describe('a ranking Danbooru did not return', () => {
       failed,
     );
 
-  it('says a logged-out search timed out, instead of "No Data"', () => {
+  it('says a logged-out viewer needs a login, instead of "No Data"', () => {
     viewer('0');
     const html = column(true);
-    expect(html).toContain('logged-out searches stop after 3 seconds');
+    expect(html).toContain('rankings need a login');
     expect(html).not.toContain('No Data');
   });
 

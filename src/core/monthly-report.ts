@@ -3,34 +3,40 @@
  * (`/reports/posts.json` with `search[period]=month`): one request for the
  * whole history instead of one count per month (TASK.md T-301, PLAN.md 4.2).
  *
- * What the server does (danbooru/danbooru `production`,
- * `ReportsController#show` and `Aggregatable#timeseries`):
+ * What the server does (danbooru/danbooru `75a7dcc`,
+ * `ReportsController#show`, `Report#dataframe`, `Aggregatable#timeseries`):
+ * - Reports need a login: a logged-out request gets 403 (`ReportPolicy`,
+ *   since `0b537fc`, 2026-11-15).
  * - The reply is an array of rows `{date: "YYYY-MM-DD", posts: n}`, newest
  *   month first. Every month between `from` and `to` has a row: months
  *   without posts come back as 0 (`generate_series` + `COALESCE`).
- * - Months are UTC calendar months (`date_trunc('month', created_at)`).
- * - `from` and `to` are cut to dates and compared with `BETWEEN`, so `to`
- *   counts only up to 00:00 of that day. That is why the default `to` is a
- *   couple of days ahead: today's posts must fall inside it. The month the
- *   margin reaches into can come back as a future bucket, which
- *   {@link trimMonthlyCounts} drops.
- * - A range split in two meets at one instant (the shared date's 00:00), so
- *   the month containing the split is reported partly by each half; adding
- *   the halves ({@link mergeMonthlyCounts}) gives the month back.
+ * - Months are calendar months in the viewer's account time zone
+ *   (`core/account-time-zone.ts`), and so are `from` and `to`: `from` from
+ *   its midnight, `to` up to the end of its day (`from...to.next_day`). The
+ *   default `to` is a day ahead of today, in case the browser's clock is
+ *   behind; the month that day reaches into can come back as a future
+ *   bucket, which {@link trimMonthlyCounts} drops.
+ * - Searches read a bare date as midnight in the same zone, so the month
+ *   a bar counts is `date:YYYY-MM-01...<next month>-01`
+ *   ({@link monthPostsQuery}).
+ *
+ * Until 2026-11-25 (danbooru `cb1bf4c`) months were UTC months and `to`
+ * stopped at its 00:00; the history was built for that through v9.13.
  *
  * No network here: the data service (T-302) sends the request through the
  * shared rate limiter, where `/reports/` has its own lane.
  */
+import {accountIanaZone, zonedDateString} from './account-time-zone';
 import type {HistoryEntry} from '../types';
 
-/** Posts per UTC month, keyed `YYYY-MM`. */
+/** Posts per month of the account's time zone, keyed `YYYY-MM`. */
 export type MonthlyCounts = Map<string, number>;
 
 /** Earliest `from` worth asking for: Danbooru's first posts are from 2005. */
 export const MONTHLY_REPORT_FROM = '2005-01-01';
 
-/** Days past today (UTC) that the default `to` reaches; see the module doc. */
-const MONTHLY_REPORT_TO_MARGIN_DAYS = 2;
+/** Days past today that the default `to` reaches; see the module doc. */
+const MONTHLY_REPORT_TO_MARGIN_DAYS = 1;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -42,23 +48,25 @@ export class MonthlyReportFormatError extends Error {
   }
 }
 
-/** `YYYY-MM-DD` of `date` in UTC. */
-export function utcDateString(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-/** `YYYY-MM` of `date` in UTC. */
-function utcMonthKey(date: Date): string {
-  return date.toISOString().slice(0, 7);
+/** `YYYY-MM-DD` of the day `date` falls in, in `zone` (the account's). */
+export function zonedDayString(
+  date: Date,
+  zone: string = accountIanaZone(),
+): string {
+  return zonedDateString(date, zone) ?? date.toISOString().slice(0, 10);
 }
 
 /**
- * The default `to`: today (UTC) plus {@link MONTHLY_REPORT_TO_MARGIN_DAYS},
- * so that today's posts fall inside the range.
+ * The default `to`: today in `zone` plus
+ * {@link MONTHLY_REPORT_TO_MARGIN_DAYS}; `to` counts its whole day.
  */
-export function defaultReportTo(now: Date = new Date()): string {
-  return utcDateString(
+export function defaultReportTo(
+  now: Date = new Date(),
+  zone: string = accountIanaZone(),
+): string {
+  return zonedDayString(
     new Date(now.getTime() + MONTHLY_REPORT_TO_MARGIN_DAYS * DAY_MS),
+    zone,
   );
 }
 
@@ -68,8 +76,7 @@ export function defaultReportTo(now: Date = new Date()): string {
  * search stays at one term for any viewer.
  *
  * @param range `from` / `to` as `YYYY-MM-DD`; default from
- *     {@link MONTHLY_REPORT_FROM} to today (UTC) plus
- *     {@link MONTHLY_REPORT_TO_MARGIN_DAYS}.
+ *     {@link MONTHLY_REPORT_FROM} to {@link defaultReportTo}.
  */
 export function buildMonthlyReportUrl(
   tagName: string,
@@ -121,9 +128,9 @@ export function parseMonthlyReport(body: unknown): MonthlyCounts {
 
 /**
  * Adds up the replies for parts of one range (layer 2 of T-302, which halves
- * a range the server could not finish). The month a split falls in is
- * reported partly by each part, so the same month is summed, never replaced
- * (PLAN.md N-02).
+ * a range the server could not finish). A month that two parts both report
+ * is summed, never replaced (PLAN.md N-02); the halves of
+ * {@link splitReportRange} share no day, so each month is in one of them.
  */
 export function mergeMonthlyCounts(parts: MonthlyCounts[]): MonthlyCounts {
   const merged: MonthlyCounts = new Map();
@@ -155,53 +162,58 @@ function monthStart(index: number): string {
   return `${year}-${String((index % 12) + 1).padStart(2, '0')}-01`;
 }
 
-/**
- * `YYYY-MM-DD` of the UTC day an instant falls in, or null when it cannot
- * be read. The tag dashboard shows every date this way, like its months:
- * Danbooru's `created_at` carries the viewer's account time zone, and the
- * browser's calendar may differ from both.
- */
-export function utcDayOf(timestamp: string | number): string | null {
-  const t = new Date(timestamp).getTime();
-  if (Number.isNaN(t)) return null;
-  return utcDateString(new Date(t));
+/** The `YYYY-MM-01` after `month` (`YYYY-MM…`). */
+export function nextMonthStart(month: string): string {
+  return monthStart(monthIndex(month) + 1);
 }
 
 /**
- * `YYYY-MM-01` of the UTC month an instant falls in (the history bar a
- * post belongs to), or null when `timestamp` cannot be read.
+ * `YYYY-MM-DD` of the day an instant falls in, in the account's time zone
+ * (or `zone`), or null when it cannot be read. The tag dashboard shows
+ * every date this way, like its months and like Danbooru: `created_at` is
+ * written in that zone, and the browser's calendar may differ from it.
  */
-export function utcMonthStartOf(timestamp: string): string | null {
-  const t = new Date(timestamp).getTime();
-  if (Number.isNaN(t)) return null;
-  return `${new Date(t).toISOString().slice(0, 7)}-01`;
+export function accountDayOf(
+  timestamp: string | number,
+  zone: string = accountIanaZone(),
+): string | null {
+  return zonedDateString(timestamp, zone);
 }
 
 /**
- * The post search a history bar opens: `tagName`'s posts in the UTC month
- * starting `month` (`YYYY-MM-01`). The bounds are explicit UTC instants:
- * a bare date would be read in the viewer's Danbooru time zone
- * (`Time.zone.parse`) and open a different month than the bar counts.
+ * `YYYY-MM-01` of the month an instant falls in, in the account's time zone
+ * (or `zone`): the history bar a post belongs to. Null when `timestamp`
+ * cannot be read.
+ */
+export function accountMonthStartOf(
+  timestamp: string | number,
+  zone: string = accountIanaZone(),
+): string | null {
+  const day = zonedDateString(timestamp, zone);
+  return day ? `${day.slice(0, 7)}-01` : null;
+}
+
+/**
+ * The post search a history bar opens: `tagName`'s posts in the month
+ * starting `month` (`YYYY-MM-01`). Bare dates: Danbooru reads them as
+ * midnight in the account's time zone, the zone the bars count in, and
  * `a...b` excludes `b`. Built from the string alone, so the browser's time
- * zone cannot shift it either.
+ * zone cannot shift it.
  */
 export function monthPostsQuery(tagName: string, month: string): string {
   const start = `${month.slice(0, 7)}-01`;
-  const next = monthStart(monthIndex(month) + 1);
-  return `${tagName} date:${start}T00:00:00Z...${next}T00:00:00Z`;
+  return `${tagName} date:${start}...${nextMonthStart(month)}`;
 }
 
 /**
  * The `date:` term of the search for a tag's first `posts` posts, from its
  * history: from the first month to the start of the month after the one
- * whose running total reaches `posts`, as explicit UTC instants (`a...b`
- * excludes `b`); open-ended when the total never gets there, null for an
- * empty history.
+ * whose running total reaches `posts` (`a...b` excludes `b`; bare dates,
+ * midnights in the account's time zone like the months); open-ended when
+ * the total never gets there, null for an empty history.
  *
- * A narrow range keeps the search small. The open `date:>=<first month>`
- * matched the whole tag (1.1M posts for touhou) and could answer 500, and
- * its bare date was read in the viewer's Danbooru time zone, which west of
- * UTC left out the first hours of the month.
+ * A narrow range keeps the search small: the open `date:>=<first month>`
+ * matched the whole tag (1.1M posts for touhou) and could answer 500.
  */
 export function firstPostsDateTerm(
   history: HistoryEntry[],
@@ -209,11 +221,10 @@ export function firstPostsDateTerm(
 ): string | null {
   const first = history[0];
   if (!first) return null;
-  const start = `${first.date.slice(0, 7)}-01T00:00:00Z`;
+  const start = `${first.date.slice(0, 7)}-01`;
   const reached = history.find(h => h.cumulative >= posts);
   if (!reached) return `date:>=${start}`;
-  const end = monthStart(monthIndex(reached.date) + 1);
-  return `date:${start}...${end}T00:00:00Z`;
+  return `date:${start}...${nextMonthStart(reached.date)}`;
 }
 
 /** Every `YYYY-MM` from `from` to `to`, both included (empty if reversed). */
@@ -227,33 +238,37 @@ export function monthKeysBetween(from: string, to: string): string[] {
 
 /**
  * Where to halve a report range the server could not finish in time
- * (layer 2 of T-302): the first day of the month in the middle, or null
+ * (layer 2 of T-302) at the first day of the month in the middle, or null
  * when either half would cover fewer than `minMonths` months — the
  * smallest piece worth asking for on its own.
  *
- * The halves are `[from, mid]` and `[mid, to]`: they meet at 00:00 of
- * `mid`, and {@link mergeMonthlyCounts} adds up the month that falls in.
+ * The halves are `[from, firstTo]` and `[secondFrom, to]`, `firstTo` the
+ * day before `secondFrom`: Danbooru counts `to`'s whole day, so halves
+ * meeting on one date counted that day twice.
  */
 export function splitReportRange(
   from: string,
   to: string,
   minMonths: number,
-): string | null {
+): {firstTo: string; secondFrom: string} | null {
   const first = monthIndex(from);
   const months = monthIndex(to) - first + 1;
   const half = Math.floor(months / 2);
   if (half < minMonths || months - half < minMonths) return null;
-  return monthStart(first + half);
+  const secondFrom = monthStart(first + half);
+  const [y, m] = secondFrom.split('-').map(Number);
+  const firstTo = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
+  return {firstTo, secondFrom};
 }
 
 /**
  * The history the chart shows: one entry per month, in order, from the
  * tag's first month with posts to the last month asked for (at most the
- * current UTC month), with a running total.
+ * current month in `zone`, the account's time zone), with a running total.
  *
  * - Months before the first one with posts are dropped (the request starts
  *   in 2005 for every tag).
- * - Months after the current UTC month are dropped (the `to` margin).
+ * - Months after the current month are dropped (the `to` margin).
  * - Months without posts in between, and up to the last month asked for,
  *   stay as 0. The server sends them as 0; one missing in between is
  *   filled with 0 too, so the chart always gets consecutive months.
@@ -263,8 +278,9 @@ export function splitReportRange(
 export function trimMonthlyCounts(
   counts: MonthlyCounts,
   now: Date = new Date(),
+  zone: string = accountIanaZone(),
 ): HistoryEntry[] {
-  const current = utcMonthKey(now);
+  const current = zonedDayString(now, zone).slice(0, 7);
   const months = [...counts.keys()].filter(m => m <= current).sort();
   const first = months.find(m => (counts.get(m) ?? 0) > 0);
   if (first === undefined) return [];

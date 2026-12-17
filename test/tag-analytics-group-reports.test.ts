@@ -18,7 +18,12 @@ import {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
+
+/** A logged-out viewer's page: reports need a login. */
+const loggedOut = () =>
+  vi.stubGlobal('document', {body: {dataset: {currentUserLevel: '0'}}});
 
 const reply = (status: number, body: unknown) =>
   ({
@@ -129,6 +134,26 @@ describe('fetchRatingCounts', () => {
   });
 });
 
+describe('fetchRatingCounts — logged out', () => {
+  it('counts each rating, with no report', async () => {
+    loggedOut();
+    const {service, calls} = makeService(() => reply(200, []), {
+      'touhou rating:g': 1,
+      'touhou rating:s': 2,
+      'touhou rating:q': 3,
+      'touhou rating:e': 4,
+    });
+
+    expect(await service.fetchRatingCounts('touhou')).toEqual({
+      g: 1,
+      s: 2,
+      q: 3,
+      e: 4,
+    });
+    expect(calls().filter(u => u.startsWith('/reports/'))).toEqual([]);
+  });
+});
+
 describe('fetchStatusCounts', () => {
   const statusCounts = {
     'touhou status:appealed': 1,
@@ -187,6 +212,15 @@ describe('fetchStatusCounts', () => {
       pending: 4,
     });
     // Six counts, as before the report: nothing fetched twice.
+    expect(calls().filter(u => u.startsWith('/counts/'))).toHaveLength(6);
+  });
+
+  it('counts deleted and active for a logged-out viewer, with no report', async () => {
+    loggedOut();
+    const {service, calls} = makeService(() => reply(200, []), statusCounts);
+
+    expect((await service.fetchStatusCounts('touhou')).active).toBe(900);
+    expect(calls().filter(u => u.startsWith('/reports/'))).toEqual([]);
     expect(calls().filter(u => u.startsWith('/counts/'))).toHaveLength(6);
   });
 });

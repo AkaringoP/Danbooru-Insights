@@ -939,11 +939,14 @@ export interface MonthlyCountRecord {
   /** Fetch timestamp in ms since epoch. */
   fetchedAt: number;
   /**
-   * `'utc'` for counts of a UTC calendar month (written since T-303).
-   * Older rows counted the month in the viewer's time zone and are not
-   * read back. Not indexed, so adding it needed no schema version.
+   * The time zone whose calendar month this counts
+   * (`core/account-time-zone.ts` `historyBasisOf`): `'utc'` for UTC (the
+   * only mark from T-303 until months followed the account's zone),
+   * `tz:<IANA id>` for any other. Only rows of the viewer's account zone
+   * are read; rows without a mark (the browser's months) are swept. Not
+   * indexed, so adding it needed no schema version.
    */
-  basis?: 'utc';
+  basis?: string;
 }
 
 /**
@@ -1034,11 +1037,18 @@ export interface TagAnalyticsMeta {
   timeToHundred?: number;
   historyData: HistoryEntry[];
   /**
-   * `'utc'` when `historyData` counts UTC calendar months (reports and
-   * UTC-bounded counts, T-302). Records without it predate that and count
-   * months in the viewer's time zone; see `hasUtcHistory`.
+   * The time zone whose calendar months `historyData` counts, marked as
+   * `MonthlyCountRecord.basis`. A record is used only when it is the
+   * viewer's account zone (`hasAccountHistory`); records without it
+   * predate T-302 and counted the browser's months.
    */
-  historyBasis?: 'utc';
+  historyBasis?: string;
+  /**
+   * The history was not asked for: the viewer was logged out, and
+   * Danbooru's reports need a login. `historyData` and the milestones are
+   * empty; a logged-in viewer does not use such a record.
+   */
+  historyLocked?: boolean;
   precalculatedMilestones: MilestoneEntry[];
   rankings: {
     uploader: {
@@ -1055,7 +1065,8 @@ export interface TagAnalyticsMeta {
   /**
    * Report rankings Danbooru did not return, with nothing cached in their
    * place: their list is empty and shows as unavailable, not as "No Data"
-   * (a logged-out search of a large tag times out after 3 seconds).
+   * (a report that timed out, or a logged-out viewer, who is not asked:
+   * reports need a login).
    */
   rankingsFailed?: RankingSlot[];
   statusCounts: TagCountMap;

@@ -1,5 +1,5 @@
 /**
- * Milestone posts of a tag page (T-304): the month comes from the UTC
+ * Milestone posts of a tag page (T-304): the month comes from the
  * history, the post from its place in that month, with a page size that
  * keeps the page number within every account's page limit, three lookups
  * at a time.
@@ -46,15 +46,15 @@ describe('milestoneLookup', () => {
     expect((l.page - 1) * l.limit + l.index + 1).toBe(offset);
   });
 
-  it('starts the month at its UTC instant, in id order, deleted posts included', () => {
+  it('starts the month at its first midnight in the account zone (a bare date), in id order, deleted posts included', () => {
     expect(milestoneLookup('touhou', history, 51)?.query).toBe(
-      'touhou status:any date:>=2024-03-01T00:00:00Z order:id',
+      'touhou status:any date:>=2024-03-01 order:id',
     );
   });
 
   it('counts from the first month for an early milestone', () => {
     const l = milestoneLookup('touhou', history, 1)!;
-    expect(l.query).toContain('date:>=2024-02-01T00:00:00Z');
+    expect(l.query).toContain('date:>=2024-02-01 ');
     expect(l).toMatchObject({milestone: 1, limit: 1, page: 1, index: 0});
   });
 
