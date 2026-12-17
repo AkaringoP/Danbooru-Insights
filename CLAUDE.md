@@ -147,7 +147,7 @@ Dependency direction: `core/ → ui/ → apps/`. A lower layer must not import a
 | Action | Limit | Source |
 |---|---|---|
 | `/counts/posts.json` | 1 req/s, burst 15 (since 2026-11-05) | `app/policies/post_query_policy.rb` |
-| `/reports/*` | 1 req / 3 s, burst 15 | `app/policies/report_policy.rb` |
+| `/reports/posts.json` (logged-in viewers only; a logged-out request gets 403 before the limit is checked) | 1 req / 3 s, burst 15 | `app/policies/report_policy.rb` (`show?`, `rate_limit_for_show`) |
 | `/related_tag.json` | 1 req/s, burst 30 | `app/policies/related_tag_query_policy.rb` |
 | Other reads (`/posts.json`, …) | no Rails limit | `rate_limit_for_read` in `app/policies/application_policy.rb` |
 
@@ -206,6 +206,7 @@ The baseline images are **per platform** (`…-chromium-win32.png`, `…-chromiu
 
 ## References (level-3 documents — load when needed)
 - **Danbooru server source**: the **`production` branch** of [danbooru/danbooru](https://github.com/danbooru/danbooru) (what the site actually runs; may differ from `master`). Limits and search rules change often, so read the source before trusting numbers in the docs — `app/models/user.rb` (tag, page and timeout limits per level), `app/logical/post_query.rb` (free metatags, count cache), `app/policies/*_policy.rb` (`rate_limit_for_*`), `config/initializers/content_security_policy.rb`
+- **Danbooru facts wiki**: `docs/danbooru/` in `AkaringoP/JavaScripts` (`../JavaScripts/docs/danbooru/` in cloud sessions, where it is checked out next to this repository; [on GitHub](https://github.com/AkaringoP/JavaScripts/tree/main/docs/danbooru)): one page per topic (search tag limit, rate limits, posts API, notes, markup…), each fact with its source and the commit it was checked at. Start from its `README.md` and look there before checking the source; when a check finds something new or changed, update the page and its `log.md` as well as the notes here. The facts this file states stay here: the wiki is where they are checked and kept current
 - [.claude/rules/api-endpoints.md](.claude/rules/api-endpoints.md) — catalogue of the Danbooru API endpoints
 - [.claude/rules/database-schema.md](.claude/rules/database-schema.md) — Dexie.js table layout & compound indexes
 - [.claude/rules/sync-strategies.md](.claude/rules/sync-strategies.md) — Grass / User / Tag sync algorithms
