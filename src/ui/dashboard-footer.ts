@@ -12,7 +12,7 @@ import {
  * helper so any tweak (wording, link, styling) propagates to both apps.
  *
  * @param note An extra line under the credits, as plain text (escaped
- *     here) — e.g. the tag dashboard's "UTC months" note.
+ *     here) — e.g. the tag dashboard's time zone note.
  */
 export function dashboardFooterHtml(note?: string): string {
   const noteHtml = note

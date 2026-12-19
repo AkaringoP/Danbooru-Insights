@@ -4,6 +4,38 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## v9.13.3 — The tag dashboard counts months as Danbooru does, and asks no reports when logged out
+
+### Fixed
+- **The monthly history and dates on tag pages were in UTC, while Danbooru
+  counts in your account's time zone.** Since late November Danbooru's
+  reports count each month in the time zone set in your account, so the
+  bars, the posts a click on a month opened and the milestones could
+  disagree near the start and end of a month. The history, the month
+  searches, the milestones and every date on the tag dashboard now use
+  your account's time zone, named by the chart's title and in the footer.
+  A tag analysed before is analysed again once.
+- **A history split in two counted one day twice.** When Danbooru was too
+  slow for the whole history at once, the two halves both counted the day
+  they met on.
+- **Logged out, a large tag sent requests that could not succeed.**
+  Danbooru's reports now need a login. The tag dashboard no longer sends
+  them for a logged-out viewer: the monthly history and the milestones say
+  to log in instead of counting month by month for minutes, the rankings
+  say rankings need a login, and the rating and status pies are counted
+  directly. A small tag (1,200 posts or fewer) is analysed as before.
+
+### Internal
+- `core/account-time-zone.ts` maps the Rails zone name on
+  `<body data-current-user-time-zone>` to an IANA id (ActiveSupport 8.1.4.1's
+  table, as Danbooru runs it); searches use bare dates, which Danbooru reads
+  in that zone. Reports and month rows are marked with the zone
+  (`historyBasis` / `basis`: `'utc'` or `tz:<IANA id>`); a UTC account keeps
+  its earlier records. A logged-out viewer's report is saved with
+  `historyLocked` and not used once logged in.
+
+---
+
 ## v9.13.2 — The contribution graph really stays on the current month beside Profile Customizer
 
 ### Fixed

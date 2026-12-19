@@ -8,23 +8,26 @@ import {
   claimDailySweep,
   fetchRemoteCount,
 } from '../core/data-manager';
+import {accountHistoryBasis} from '../core/account-time-zone';
 import {classifySyncFetchError} from '../core/fetch-retry';
 import {createLogger} from '../core/logger';
 import {
   MONTHLY_REPORT_FROM,
   buildMonthlyReportUrl,
   defaultReportTo,
+  accountMonthStartOf,
   mergeMonthlyCounts,
   monthKeysBetween,
+  nextMonthStart,
   parseMonthlyReport,
   splitReportRange,
   trimMonthlyCounts,
-  utcDateString,
+  zonedDayString,
   type MonthlyCounts,
 } from '../core/monthly-report';
 import {bulkPutSafe, evictOldestNonCurrentUser} from '../core/quota-manager';
 import {RateLimitedFetch} from '../core/rate-limiter';
-import {fitsViewerTagLimit} from '../core/search-terms';
+import {fitsViewerTagLimit, isAnonymousViewer} from '../core/search-terms';
 import {getTopLevelFlags, pruneImplicationCache} from '../core/top-level-tags';
 import type {Database} from '../core/database';
 import type {
@@ -50,15 +53,24 @@ type MonthlyCountsData = HistoryEntry[] & {partial?: boolean};
 
 /** A tag's monthly history from {@link TagAnalyticsDataService.fetchMonthlyHistory}. */
 export type MonthlyHistory = {
-  /** Consecutive UTC months from the first one with posts, running total. */
+  /**
+   * Consecutive months of the account's time zone from the first one with
+   * posts, running total.
+   */
   history: HistoryEntry[];
   /**
    * How it was fetched: 1 one report for the whole range, 2 the range in
-   * pieces (or a remainder after cached months), 3 one count per month.
+   * pieces (or a remainder after cached months), 3 one count per month;
+   * 0 not at all (`locked`).
    */
-  layer: 1 | 2 | 3;
+  layer: 0 | 1 | 2 | 3;
   /** Some month was lost (layer 3 only): show it, but do not cache it. */
   partial: boolean;
+  /**
+   * Not asked for: the viewer is logged out, and reports need a login. The
+   * history is empty and the dashboard says why.
+   */
+  locked: boolean;
 };
 
 /**
@@ -71,16 +83,21 @@ export const REPORT_HISTORY_MAX_REQUESTS = 24;
 const REPORT_HISTORY_MIN_SPLIT_MONTHS = 12;
 
 /**
- * Whether a cached tag report's history is in UTC months (`historyBasis`).
- * Records saved before T-302 counted months in the viewer's time zone (and
- * could hold a lost month as 0); their history and the tag's monthly count
- * cache are dropped once rather than mixed with UTC months (PLAN.md 4.2).
+ * Whether a cached tag report's history counts the months of the viewer's
+ * account time zone (`historyBasis`, {@link accountHistoryBasis}), the
+ * months Danbooru's reports and searches use. Records without a mark
+ * predate T-302 (the browser's months, maybe a lost month as 0); `'utc'`
+ * ones were UTC months (T-302 through v9.13), still right for a UTC
+ * account. Any other history is fetched again rather than mixed in.
  */
-export function hasUtcHistory(
+export function hasAccountHistory(
   meta: Pick<TagAnalyticsMeta, 'historyBasis'> | null | undefined,
 ): boolean {
-  return meta?.historyBasis === 'utc';
+  return meta?.historyBasis === accountHistoryBasis();
 }
+
+/** A date without a time: `YYYY-MM-DD`. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Milestone posts fetched at a time (the shared limiter paces them). */
 const MILESTONE_CONCURRENCY = 3;
@@ -94,7 +111,7 @@ const MILESTONE_MAX_PAGE = 1000;
 /** Where to find one milestone post: the search, the page, the row. */
 export type MilestoneLookup = {
   milestone: number;
-  /** `<tag> status:any date:>=<UTC month start> order:id`. */
+  /** `<tag> status:any date:>=<month start> order:id`. */
   query: string;
   limit: number;
   page: number;
@@ -106,10 +123,10 @@ export type MilestoneLookup = {
  * Where the `target`-th post of the tag is (T-304): the month the running
  * total reaches it, then its place among that month's posts in id order.
  *
- * - The month starts at its UTC instant, like the history's months. The
- *   old `date:>` the previous month's last day was a bare date (read in the
- *   viewer's time zone) and let that day's posts in, so the post found was
- *   ahead of the milestone by them.
+ * - The month starts at its first midnight in the account's time zone, as
+ *   the history's months do: Danbooru reads the bare date in that zone.
+ *   The old `date:>` the previous month's last day let that day's posts
+ *   in, so the post found was ahead of the milestone by them.
  * - The page size grows with the offset, `limit = ceil(offset / 1000)` up
  *   to 200, so the page number stays within 1000 — the page limit of every
  *   account level — up to 200,000 posts into the month.
@@ -136,7 +153,7 @@ export function milestoneLookup(
   if (page > MILESTONE_MAX_PAGE) return null;
   return {
     milestone: target,
-    query: `${tagName} status:any date:>=${month.date.slice(0, 7)}-01T00:00:00Z order:id`,
+    query: `${tagName} status:any date:>=${month.date.slice(0, 7)}-01 order:id`,
     limit,
     page,
     index: (offset - 1) % limit,
@@ -447,16 +464,19 @@ export const MONTHLY_CACHE_DRIFT_THRESHOLD = 0.02;
 export const MONTHLY_CACHE_FULL_RESCAN_MS = 90 * CACHE_DAY_MS;
 
 /**
- * Distance in whole months from `yearMonth` (`YYYY-MM`) to `now`.
- * Returns 0 for the current month, 1 for last month, and so on. Negative
- * values (future months) should not occur in practice but are handled.
+ * Distance in whole months from `yearMonth` (`YYYY-MM`) to `now`'s month in
+ * the account's time zone (or `zone`). Returns 0 for the current month, 1
+ * for last month, and so on. Negative values (future months) should not
+ * occur in practice but are handled.
  */
 export function computeMonthsDistance(
   yearMonth: string,
   now: Date = new Date(),
+  zone?: string,
 ): number {
   const [y, m] = yearMonth.split('-').map(Number);
-  return (now.getUTCFullYear() - y) * 12 + (now.getUTCMonth() + 1 - m);
+  const [ny, nm] = zonedDayString(now, zone).split('-').map(Number);
+  return (ny - y) * 12 + (nm - m);
 }
 
 /**
@@ -643,9 +663,11 @@ export class TagAnalyticsDataService {
    * Loads the tag analytics report from the cache if not expired.
    * Cache is considered stale after 24 hours.
    *
-   * A report saved before histories were UTC months (no `historyBasis`) is
-   * not used: the analysis runs again, and this tag's monthly count rows go
-   * with it, so viewer-time-zone months never mix with UTC ones (T-303).
+   * A report whose history counts other months than the account's time
+   * zone ({@link hasAccountHistory}) is not used: the analysis runs again,
+   * and this tag's monthly count rows go with it. Nor is one saved for a
+   * logged-out viewer without a history (`historyLocked`) once the viewer
+   * is logged in: reports can be asked now.
    *
    * @return {Promise<?Object>} The cached data object or null if not found/expired.
    */
@@ -653,11 +675,18 @@ export class TagAnalyticsDataService {
     if (!this.db || !this.db.tag_analytics) return null;
     try {
       const cached = await this.db.tag_analytics.get(this.tagName);
-      if (cached && !hasUtcHistory(cached.data)) {
-        log.debug('Cached report predates UTC history, refetching', {
+      if (cached && !hasAccountHistory(cached.data)) {
+        log.debug('Cached report counts other months, refetching', {
           tag: this.tagName,
+          basis: cached.data.historyBasis,
         });
         await this.invalidateMonthlyCountsCache();
+        return null;
+      }
+      if (cached?.data.historyLocked && !isAnonymousViewer()) {
+        log.debug('Cached report has no history, logged in now', {
+          tag: this.tagName,
+        });
         return null;
       }
       if (cached) {
@@ -733,7 +762,8 @@ export class TagAnalyticsDataService {
   /**
    * Bulk-reads monthly count cache entries for this tag.
    * Returns a Map keyed by `yearMonth` (missing entries are simply absent).
-   * Rows from before UTC months (no `basis`) count as missing.
+   * Rows of other months than the account's time zone (another `basis`)
+   * count as missing.
    */
   private async readMonthlyCountsCache(
     yearMonths: string[],
@@ -743,8 +773,9 @@ export class TagAnalyticsDataService {
     try {
       const keys = yearMonths.map(ym => [this.tagName, ym] as [string, string]);
       const records = await this.db.tag_monthly_counts.bulkGet(keys);
+      const basis = accountHistoryBasis();
       records.forEach((r, i) => {
-        if (r?.basis === 'utc') result.set(yearMonths[i], r);
+        if (r?.basis === basis) result.set(yearMonths[i], r);
       });
     } catch (e) {
       log.warn('Failed to read monthly counts cache', {error: e});
@@ -762,12 +793,13 @@ export class TagAnalyticsDataService {
     if (!this.db?.tag_monthly_counts || entries.length === 0) return;
     try {
       const now = Date.now();
+      const basis = accountHistoryBasis();
       const records: MonthlyCountRecord[] = entries.map(e => ({
         tag: this.tagName,
         yearMonth: e.yearMonth,
         count: e.count,
         fetchedAt: now,
-        basis: 'utc',
+        basis,
       }));
       // Tag pages have no current-user context; pass `0` so the evictor
       // can pick any user's posts as the LRU victim if quota is hit.
@@ -948,8 +980,9 @@ export class TagAnalyticsDataService {
   }
 
   /**
-   * Daily: drops monthly count rows of viewer-time-zone months (no
-   * `basis: 'utc'`, never read since T-303) and rows no report owns. A row
+   * Daily: drops monthly count rows of the browser's months (no `basis`,
+   * never read since T-303) and rows no report owns. Rows of another time
+   * zone's months stay, as another account on the browser reads them. A row
    * without a report but fetched inside the retention period is kept: a
    * first visit writes its months before it saves its report (maybe in
    * another tab), and a partial history caches its months without one.
@@ -960,9 +993,7 @@ export class TagAnalyticsDataService {
     const db = this.db!;
     const owned = new Set(await db.tag_analytics.toCollection().primaryKeys());
     return db.tag_monthly_counts
-      .filter(
-        r => r.basis !== 'utc' || (r.fetchedAt < cutoff && !owned.has(r.tag)),
-      )
+      .filter(r => !r.basis || (r.fetchedAt < cutoff && !owned.has(r.tag)))
       .delete();
   }
 
@@ -1254,22 +1285,25 @@ export class TagAnalyticsDataService {
    * (`Post.active`), and a post that is pending or flagged is never deleted
    * (deleting clears both) — so active = not deleted − pending − flagged.
    * Pending, flagged, appealed and banned stay counts. When the report
-   * fails, deleted and active are counted as before. A count that could
-   * not be had is `null`, and so is active when pending or flagged is
-   * (T-308).
+   * fails, deleted and active are counted as before, and so they are for a
+   * logged-out viewer, who is not sent the report (it needs a login). A
+   * count that could not be had is `null`, and so is active when pending
+   * or flagged is (T-308).
    *
    * @param {string} tagName - The tag to analyze.
    * @return {Promise<Object>} - Map of status strings to counts.
    */
   async fetchStatusCounts(tagName: string): Promise<TagCountMap> {
-    const deletedGroups = this.fetchReportGroups(
-      tagName,
-      'is_deleted',
-      MONTHLY_REPORT_FROM,
-    ).catch((e: unknown) => {
-      log.warn('Deleted report failed, counting statuses', {error: e});
-      return null;
-    });
+    const deletedGroups = isAnonymousViewer()
+      ? Promise.resolve(null)
+      : this.fetchReportGroups(
+          tagName,
+          'is_deleted',
+          MONTHLY_REPORT_FROM,
+        ).catch((e: unknown) => {
+          log.warn('Deleted report failed, counting statuses', {error: e});
+          return null;
+        });
     const counted = ['appealed', 'banned', 'flagged', 'pending'] as const;
     const [groups, ...counts] = await Promise.all([
       deletedGroups,
@@ -1296,7 +1330,8 @@ export class TagAnalyticsDataService {
 
   /**
    * Fetches post counts for all ratings (g, s, q, e) for a tag, from one
-   * `rating` report (T-306); counted one rating at a time if it fails.
+   * `rating` report (T-306); counted one rating at a time if it fails, and
+   * for a logged-out viewer, who is not sent the report (it needs a login).
    * @param {string} tagName The tag name.
    * @param {?string} startDate Optional start date (YYYY-MM-DD) to optimize query.
    * @return {Promise<!Object<string, number>>} Map of rating characters to counts.
@@ -1305,6 +1340,7 @@ export class TagAnalyticsDataService {
     tagName: string,
     startDate: string | null = null,
   ): Promise<TagCountMap> {
+    if (isAnonymousViewer()) return this.countRatings(tagName, startDate);
     try {
       const groups = await this.fetchReportGroups(
         tagName,
@@ -1422,14 +1458,15 @@ export class TagAnalyticsDataService {
   /**
    * Merges `patch` into this tag's cached report without touching its age,
    * so a later refinement (exact related counts, T-307) outlives the page.
-   * Nothing is written when there is no current (UTC-history) report: a
-   * run that was not saved, e.g. a partial history, stays unsaved.
+   * Nothing is written when there is no current report (one whose history
+   * counts the account's months, {@link hasAccountHistory}): a run that was
+   * not saved, e.g. a partial history, stays unsaved.
    */
   async patchCachedReport(patch: Partial<TagAnalyticsMeta>): Promise<void> {
     if (!this.db?.tag_analytics) return;
     try {
       const record = await this.db.tag_analytics.get(this.tagName);
-      if (!record || !hasUtcHistory(record.data)) return;
+      if (!record || !hasAccountHistory(record.data)) return;
       await this.db.tag_analytics.put({
         ...record,
         data: {...record.data, ...patch},
@@ -1585,8 +1622,8 @@ export class TagAnalyticsDataService {
   // -----------------------------------
 
   /**
-   * The tag's monthly history (UTC months) from Danbooru's reports, in up
-   * to three layers (PLAN.md 4.2, T-302):
+   * The tag's monthly history (months of the account's time zone) from
+   * Danbooru's reports, in up to three layers (PLAN.md 4.2, T-302):
    *
    * 1. One report for the whole range, 2005 to today. Most tags end here,
    *    with no monthly count cache involved.
@@ -1602,6 +1639,10 @@ export class TagAnalyticsDataService {
    *    `startDate`, through {@link fetchMonthlyCounts}. A lost month there
    *    makes the result `partial`.
    *
+   * A logged-out viewer gets nothing (`locked`, no request): reports need a
+   * login, and one count per month of a tag this large is minutes of
+   * requests.
+   *
    * @param opts `startDate` (the tag's first post) bounds layer 3;
    *     `totalCount` feeds its drift guard.
    */
@@ -1609,6 +1650,10 @@ export class TagAnalyticsDataService {
     tagName: string,
     opts: {startDate?: Date | string; totalCount?: number} = {},
   ): Promise<MonthlyHistory> {
+    if (isAnonymousViewer()) {
+      log.debug('Logged out, monthly history not asked', {tag: tagName});
+      return {history: [], layer: 0, partial: false, locked: true};
+    }
     const now = new Date();
     const cached = await this.readCachedMonthPrefix(now);
     const state = {requests: 0, split: false, failed: false};
@@ -1627,6 +1672,7 @@ export class TagAnalyticsDataService {
         ),
         layer: state.split || cached.counts.size > 0 ? 2 : 1,
         partial: false,
+        locked: false,
       };
     } catch (e) {
       log.warn('Monthly report failed, counting month by month', {
@@ -1641,7 +1687,12 @@ export class TagAnalyticsDataService {
       opts.startDate ?? MONTHLY_REPORT_FROM,
       {isFullScan: true, totalCount: opts.totalCount},
     );
-    return {history: [...counted], layer: 3, partial: !!counted.partial};
+    return {
+      history: [...counted],
+      layer: 3,
+      partial: !!counted.partial,
+      locked: false,
+    };
   }
 
   /**
@@ -1661,22 +1712,22 @@ export class TagAnalyticsDataService {
     try {
       return await this.fetchMonthlyReport(tagName, from, to);
     } catch (e) {
-      const mid = isReportTimeout(e)
+      const split = isReportTimeout(e)
         ? splitReportRange(from, to, REPORT_HISTORY_MIN_SPLIT_MONTHS)
         : null;
       if (
         state.failed ||
-        !mid ||
+        !split ||
         state.requests + 2 > REPORT_HISTORY_MAX_REQUESTS
       ) {
         state.failed = true;
         throw e;
       }
       state.split = true;
-      log.debug('Monthly report timed out, splitting', {from, mid, to});
+      log.debug('Monthly report timed out, splitting', {from, split, to});
       const halves = await Promise.all([
-        this.fetchReportRange(tagName, from, mid, state),
-        this.fetchReportRange(tagName, mid, to, state),
+        this.fetchReportRange(tagName, from, split.firstTo, state),
+        this.fetchReportRange(tagName, split.secondFrom, to, state),
       ]);
       return mergeMonthlyCounts(halves);
     }
@@ -1709,7 +1760,8 @@ export class TagAnalyticsDataService {
   private async readCachedMonthPrefix(
     now: Date,
   ): Promise<{counts: MonthlyCounts; nextFrom: string}> {
-    const months = monthKeysBetween(MONTHLY_REPORT_FROM, utcDateString(now));
+    const today = zonedDayString(now);
+    const months = monthKeysBetween(MONTHLY_REPORT_FROM, today);
     const records = await this.readMonthlyCountsCache(months);
     const counts: MonthlyCounts = new Map();
     for (const month of months) {
@@ -1720,7 +1772,7 @@ export class TagAnalyticsDataService {
       counts.set(month, r.count);
     }
     // Unreachable in practice: the current month is never valid.
-    return {counts, nextFrom: utcDateString(now)};
+    return {counts, nextFrom: today};
   }
 
   /**
@@ -1740,7 +1792,7 @@ export class TagAnalyticsDataService {
 
   /**
    * Fetches monthly post counts for the tag since the start date, one
-   * count per UTC month. Layer 3 of {@link fetchMonthlyHistory}; months
+   * count per month of the account's time zone. Layer 3 of {@link fetchMonthlyHistory}; months
    * whose count is lost read as 0 and mark the result `partial`.
    *
    * Cache-aware path: when the `tag_monthly_counts` table has entries for
@@ -1769,54 +1821,38 @@ export class TagAnalyticsDataService {
       skipCache?: boolean;
     } = {},
   ): Promise<MonthlyCountsData> {
-    const startDateObj =
-      startDate instanceof Date ? startDate : new Date(startDate);
-
-    // UTC months, like the reports (layers 1-2) and the small-tag path.
-    // Local getters started a month early west of UTC.
-    const startYear = startDateObj.getUTCFullYear();
-    const startMonth = startDateObj.getUTCMonth(); // 0-based
-
+    // Months of the account's time zone, like the reports (layers 1-2) and
+    // the small-tag path. Bare dates: Danbooru reads them as midnights in
+    // that zone, and `a...b` excludes `b`.
     const now = new Date();
     const nowMs = now.getTime();
+    // A `YYYY-MM-DD` string is a date already; an instant is placed in the
+    // account's zone.
+    const firstMonth =
+      (typeof startDate === 'string' && DATE_ONLY.test(startDate)
+        ? `${startDate.slice(0, 7)}-01`
+        : accountMonthStartOf(
+            startDate instanceof Date ? startDate.getTime() : startDate,
+          )) ?? MONTHLY_REPORT_FROM;
+    const currentMonth = `${zonedDayString(now).slice(0, 7)}-01`;
 
-    // Iterate Month by Month
-    // Example full range: 2005 to 2026 = 21 years * 12 = 252 requests @ 6rps ≈ 42s.
+    // Example full range: 2005 to 2026 = 21 years * 12 = 252 requests.
     // The cache layer below lets revisits reuse most of that work.
     type Task = {dateStr: string; yearMonth: string; queryDate: string};
     const tasks: Task[] = [];
-    // Use UTC to avoid timezone shifts in labels (April appearing as March)
-    const current = new Date(Date.UTC(startYear, startMonth, 1));
-
-    while (current <= now) {
-      const y = current.getUTCFullYear();
-      const m = current.getUTCMonth() + 1; // 1-based for API
-      const dateStr = `${y}-${String(m).padStart(2, '0')}-01`;
-      const yearMonth = `${y}-${String(m).padStart(2, '0')}`;
-
-      // Next Month for Range
-      const nextMonth = new Date(current);
-      nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
-      const nextY = nextMonth.getUTCFullYear();
-      const nextM = nextMonth.getUTCMonth() + 1;
-
-      // Danbooru counts API needs the date filter INSIDE the tags parameter.
-      // Explicit UTC instants: a bare date is read in the viewer's time zone
-      // (`Time.zone.parse`), which shifted every month by its offset.
-      // `a...b` excludes `b`.
-      let rangeEnd = `${nextY}-${String(nextM).padStart(2, '0')}-01T00:00:00Z`;
-
-      // [OPTIMIZATION] Cap range at NOW when the month is the current one to
-      // avoid race conditions with posts added during the fetch.
-      if (nextMonth > now) {
-        rangeEnd = now.toISOString();
-      }
-
-      const queryDate = `${y}-${String(m).padStart(2, '0')}-01T00:00:00Z...${rangeEnd}`;
-
-      tasks.push({dateStr, yearMonth, queryDate});
-
-      current.setUTCMonth(current.getUTCMonth() + 1);
+    for (
+      let dateStr = firstMonth;
+      dateStr <= currentMonth;
+      dateStr = nextMonthStart(dateStr)
+    ) {
+      // The current month ends now: posts added during the fetch stay out.
+      const rangeEnd =
+        dateStr === currentMonth ? now.toISOString() : nextMonthStart(dateStr);
+      tasks.push({
+        dateStr,
+        yearMonth: dateStr.slice(0, 7),
+        queryDate: `${dateStr}...${rangeEnd}`,
+      });
     }
 
     // -------------------------------------------------------------------
@@ -1996,7 +2032,7 @@ export class TagAnalyticsDataService {
    * Three lookups at a time; the shared rate limiter paces them.
    *
    * @param tagName The tag name.
-   * @param monthlyData The history, oldest month first (UTC months).
+   * @param monthlyData The history, oldest month first.
    * @param targets The milestone targets (e.g., [1, 100, 1000]).
    * @return The milestones found; a target whose post could not be fetched
    *     is left out.
@@ -2270,40 +2306,28 @@ export class TagAnalyticsDataService {
         new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
     );
 
-    const counts: Record<string, number> = {}; // "YYYY-MM" -> count
-
+    // Months of the account's time zone, as the reports count them.
+    const counts: Record<string, number> = {}; // "YYYY-MM-01" -> count
+    let firstMonth: string | null = null;
     sorted.forEach(p => {
-      const d = new Date(p.created_at);
-      if (isNaN(d.getTime())) return;
-      // Use UTC components to match fetchMonthlyCounts labels
-      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-      counts[key] = (counts[key] || 0) + 1;
+      const month = accountMonthStartOf(p.created_at);
+      if (!month) return;
+      firstMonth ??= month;
+      counts[month] = (counts[month] || 0) + 1;
     });
+    if (!firstMonth) return [];
 
-    const startDate = new Date(sorted[0].created_at);
-    const now = new Date();
-    const history = [];
+    const currentMonth = `${zonedDayString(new Date()).slice(0, 7)}-01`;
+    const history: HistoryEntry[] = [];
     let cumulative = 0;
-
-    // Start from the month of the first post (using UTC to prevent timezone shifts)
-    const current = new Date(
-      Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), 1),
-    );
-
-    while (current <= now) {
-      const key = `${current.getUTCFullYear()}-${String(current.getUTCMonth() + 1).padStart(2, '0')}`;
-      const count = counts[key] || 0;
+    for (
+      let month: string = firstMonth;
+      month <= currentMonth;
+      month = nextMonthStart(month)
+    ) {
+      const count = counts[month] || 0;
       cumulative += count;
-
-      const dateStr = `${current.getUTCFullYear()}-${String(current.getUTCMonth() + 1).padStart(2, '0')}-${String(current.getUTCDate()).padStart(2, '0')}`;
-
-      history.push({
-        date: dateStr, // Store as string for consistency with fetchMonthlyCounts
-        count: count,
-        cumulative: cumulative,
-      });
-
-      current.setUTCMonth(current.getUTCMonth() + 1);
+      history.push({date: month, count, cumulative});
     }
     return history;
   }
@@ -2385,15 +2409,22 @@ export class TagAnalyticsDataService {
     measure: <T>(label: string, promise: Promise<T>) => Promise<T>,
   ): Promise<RankingResult> {
     // 1. Fetch all rankings in parallel (the reports lane paces them). A
-    // failed report is listed in `failed`, never passed off as empty.
+    // failed report is listed in `failed`, never passed off as empty; so
+    // is every report for a logged-out viewer, who is not sent them
+    // (reports need a login).
     const failed: RankingSlot[] = [];
+    const loggedOut = isAnonymousViewer();
     const report = (
       slot: RankingSlot,
       label: string,
       group: 'uploader' | 'approver',
       from: string,
-    ): Promise<ReportEntry[]> =>
-      measure(
+    ): Promise<ReportEntry[]> => {
+      if (loggedOut) {
+        failed.push(slot);
+        return Promise.resolve([]);
+      }
+      return measure(
         label,
         this.fetchReportRanking(tagName, group, from, dateStrTomorrow),
       ).catch((e: unknown) => {
@@ -2401,6 +2432,7 @@ export class TagAnalyticsDataService {
         failed.push(slot);
         return [];
       });
+    };
     const [uAll, aAll, uYear, aYear] = await Promise.all([
       report('uploaderAll', 'Ranking (Uploader All)', 'uploader', '2005-01-01'),
       report('approverAll', 'Ranking (Approver All)', 'approver', '2005-01-01'),

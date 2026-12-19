@@ -4,15 +4,20 @@
  * Danbooru limits some actions with their own token bucket, separate from
  * everything else (danbooru `production`, `app/policies/*_policy.rb`):
  * `/counts/posts.json` 1/s burst 15, `/reports/*` 1 per 3 s burst 15,
- * `/related_tag.json` 1/s burst 30. Every response from such an action
- * carries the bucket as an `X-Rate-Limit` header — on 200s and 429s alike,
- * because the controller sets it before deciding.
+ * `/related_tag.json` 1/s burst 30. A response from such an action carries
+ * the bucket as an `X-Rate-Limit` header — on 200s and 429s alike, because
+ * the controller sets it before deciding — except a response cached
+ * publicly, which drops it (`skip_session_if_publicly_cached`). Most
+ * `/related_tag.json` answers are (4 hours, a search that does not depend
+ * on the viewer), so that lane mostly runs on its own estimate. A 429 is
+ * never cached publicly and keeps the header.
  *
  * A {@link RateLane} keeps a local estimate of that bucket so the limiter
  * holds a lane's requests back *before* the server refuses them, and only
  * that lane waits: a count backlog no longer stalls a sync. The estimate
- * starts at the documented limits and is corrected from every header, so
- * other tabs spending the same per-user / per-IP bucket are accounted for.
+ * starts at the documented limits and is corrected from every header that
+ * comes, so other tabs spending the same per-user / per-IP bucket are
+ * accounted for; a reply without one leaves it as sending made it.
  */
 
 /** The parts of an `X-Rate-Limit` header the client uses. */

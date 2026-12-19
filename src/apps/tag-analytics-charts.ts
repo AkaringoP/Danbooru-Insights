@@ -1,9 +1,10 @@
 import * as d3 from 'd3';
+import {accountTimeZone} from '../core/account-time-zone';
 import {createLogger} from '../core/logger';
 import {
+  accountDayOf,
+  accountMonthStartOf,
   monthPostsQuery,
-  utcDateString,
-  utcMonthStartOf,
 } from '../core/monthly-report';
 import {isAnonymousViewer} from '../core/search-terms';
 import {createBodyTooltip} from '../ui/popover-utils';
@@ -173,8 +174,7 @@ export function buildPieSlices(
 
 /** In place of a report ranking a logged-out viewer did not get. */
 const RANKING_FAILED_ANONYMOUS =
-  'Danbooru timed out on this ranking: logged-out searches stop after ' +
-  '3 seconds. Log in to see it.';
+  "Danbooru's rankings need a login. Log in to see this one.";
 /** In place of a report ranking a logged-in viewer did not get. */
 const RANKING_FAILED =
   'Danbooru could not return this ranking. It is fetched again on the ' +
@@ -797,17 +797,22 @@ export class TagAnalyticsChartRenderer {
     titleEl.style.textAlign = 'left'; // Left aligned
     titleEl.style.borderLeft = '4px solid var(--di-link, #007bff)';
     titleEl.style.paddingLeft = '10px';
-    // The bars are UTC calendar months (T-305), which can differ from the
-    // viewer's own month near its edges.
-    const utcNote = document.createElement('span');
-    utcNote.textContent = 'UTC';
-    utcNote.title =
-      'Months are UTC calendar months. Clicking a month opens the posts of that UTC month.';
-    utcNote.style.marginLeft = '6px';
-    utcNote.style.fontSize = '11px';
-    utcNote.style.fontWeight = 'normal';
-    utcNote.style.color = 'var(--di-text-muted, #888)';
-    titleEl.appendChild(utcNote);
+    // The bars are calendar months of the viewer's Danbooru account time
+    // zone, as Danbooru counts them, which can differ from the browser's
+    // own month near its edges.
+    const zone = accountTimeZone();
+    const zoneNote = document.createElement('span');
+    zoneNote.className = 'di-history-zone';
+    zoneNote.textContent = zone;
+    zoneNote.title =
+      'Months are calendar months in the time zone of your Danbooru ' +
+      `account (${zone}), as Danbooru counts them. Clicking a month ` +
+      'opens the posts of that month.';
+    zoneNote.style.marginLeft = '6px';
+    zoneNote.style.fontSize = '11px';
+    zoneNote.style.fontWeight = 'normal';
+    zoneNote.style.color = 'var(--di-text-muted, #888)';
+    titleEl.appendChild(zoneNote);
     container.appendChild(titleEl);
 
     // 2. Main Wrapper (Flexbox to separate Fixed Y and Scrollable Content)
@@ -902,9 +907,9 @@ export class TagAnalyticsChartRenderer {
     // 4. Clickable Monthly Overlays (Full height clickable area)
     const overlayGroups = svg.append('g').attr('class', 'monthly-overlays');
     data.forEach(d => {
-      // HistoryEntry.date is always a YYYY-MM-01 string: a UTC month. The
-      // click opens exactly that UTC month (T-305), not the month in the
-      // viewer's Danbooru time zone that a bare date range would give.
+      // HistoryEntry.date is always a YYYY-MM-01 string: a month of the
+      // account's time zone. The click opens exactly that month (T-305):
+      // Danbooru reads the search's bare dates in the same zone.
       const dateStr = d.date;
       const searchUrl = `/posts?tags=${encodeURIComponent(monthPostsQuery(tagName, dateStr))}`;
 
@@ -937,9 +942,7 @@ export class TagAnalyticsChartRenderer {
           window.open(searchUrl, '_blank');
         })
         .append('title')
-        .text(
-          `${dateStr.slice(0, 7)} (UTC)\nCount: ${d.count.toLocaleString()}`,
-        );
+        .text(`${dateStr.slice(0, 7)}\nCount: ${d.count.toLocaleString()}`);
     });
 
     // 4. Bars
@@ -986,9 +989,9 @@ export class TagAnalyticsChartRenderer {
         if (!m.post) return;
         if (m.milestone !== 1 && m.milestone % 1000 !== 0) return;
 
-        // The UTC month, like the bars. The browser's month put a post
-        // from the first or last hours of a month on the neighbouring bar.
-        const mKey = utcMonthStartOf(m.post.created_at);
+        // The account's month, like the bars. The browser's month put a
+        // post from the first or last hours of a month on the next bar.
+        const mKey = accountMonthStartOf(m.post.created_at);
         if (!mKey) return;
         if (!milestonesByMonth[mKey]) milestonesByMonth[mKey] = [];
         milestonesByMonth[mKey].push(m);
@@ -1043,12 +1046,12 @@ export class TagAnalyticsChartRenderer {
               .style('pointer-events', 'all')
               .text('★');
 
-            // The UTC date, like the star's bar and the milestone card;
-            // the browser's date could show the next or previous day.
+            // The account's date, like the star's bar and the milestone
+            // card; the browser's date could show the next or previous day.
             star
               .append('title')
               .text(
-                `Milestone #${m.milestone} (${utcDateString(new Date(m.post.created_at))})`,
+                `Milestone #${m.milestone} (${accountDayOf(m.post.created_at) ?? ''})`,
               );
           });
         }

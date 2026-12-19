@@ -13,7 +13,12 @@ import {
   DASHBOARD_THEME_SELECT_HTML,
 } from '../ui/popover-utils';
 import {createLogger} from '../core/logger';
-import {firstPostsDateTerm, utcDayOf} from '../core/monthly-report';
+import {accountHistoryBasis, accountTimeZone} from '../core/account-time-zone';
+import {
+  accountDayOf,
+  accountMonthStartOf,
+  firstPostsDateTerm,
+} from '../core/monthly-report';
 import {escapeHtml, getBestThumbnailUrl} from '../utils';
 import {THUMB_FALLBACK_CLASS, installThumbFallback} from '../ui/thumb-fallback';
 import type {Database} from '../core/database';
@@ -59,10 +64,22 @@ const log = createLogger('TagAnalytics');
  */
 const OLDER_POSTS_RANGE = 200;
 
-/** Footer line of the tag dashboard: its dates and months are UTC. */
-const TAG_HISTORY_UTC_NOTE =
-  'Dates are in UTC, and the monthly history counts UTC calendar months; ' +
-  'clicking a month opens that UTC month.';
+/**
+ * Footer line of the tag dashboard: its dates and months are those of the
+ * viewer's Danbooru account time zone, as Danbooru's own.
+ */
+function tagHistoryZoneNote(): string {
+  return (
+    'Dates and months are in the time zone of your Danbooru account ' +
+    `(${accountTimeZone()}), as Danbooru counts them.`
+  );
+}
+
+/** What the history and milestones show for a logged-out viewer. */
+const HISTORY_LOCKED_MESSAGE =
+  "🔒 Danbooru's reports need a login. Log in to see the monthly history.";
+const MILESTONES_LOCKED_MESSAGE =
+  '🔒 Milestones are found through the monthly history. Log in to see them.';
 
 /** Result from _checkCache(). null = served from cache (caller should return). */
 interface CacheCheckResult {
@@ -181,7 +198,7 @@ export class TagAnalyticsApp {
       if (rawCache) {
         const age = Date.now() - rawCache.updatedAt;
         const isStale = age >= CONFIG.CACHE_EXPIRY_MS;
-        const date = utcDayOf(rawCache.updatedAt) ?? 'N/A';
+        const date = accountDayOf(rawCache.updatedAt) ?? 'N/A';
 
         if (isStale) {
           statusLabel.textContent = `Updated: ${date} · Sync needed`;
@@ -208,7 +225,7 @@ export class TagAnalyticsApp {
   _showUpdatedStatus(updatedAt: number): void {
     const statusLabel = document.getElementById('tag-analytics-status');
     if (!statusLabel) return;
-    const date = utcDayOf(updatedAt) ?? 'N/A';
+    const date = accountDayOf(updatedAt) ?? 'N/A';
     statusLabel.textContent = `Updated: ${date}`;
     statusLabel.style.color = '#28a745';
     statusLabel.style.display = 'inline';
@@ -561,8 +578,9 @@ export class TagAnalyticsApp {
 
     // Attach Data
     meta.historyData = historyData;
-    // calculateHistoryFromPosts buckets by UTC month.
-    meta.historyBasis = 'utc';
+    // calculateHistoryFromPosts buckets by the account's months.
+    meta.historyBasis = accountHistoryBasis();
+    delete meta.historyLocked;
     meta.firstPost = firstPost ?? undefined;
     meta.hundredthPost = hundredthPost ?? undefined;
     meta.timeToHundred = timeToHundred ?? undefined;
@@ -898,7 +916,9 @@ export class TagAnalyticsApp {
 
     // Assembly (Phase 2 fields)
     meta.historyData = historyData;
-    meta.historyBasis = 'utc';
+    meta.historyBasis = accountHistoryBasis();
+    if (monthlyHistory.locked) meta.historyLocked = true;
+    else delete meta.historyLocked;
     meta.precalculatedMilestones = milestones;
     meta.firstPost = firstPost ?? undefined;
     meta.hundredthPost = hundredthPost ?? undefined;
@@ -1283,7 +1303,7 @@ export class TagAnalyticsApp {
    * The condition used to be "the backward month-by-month scan found
    * older months"; the scan is gone, the history now covers 2005 on.
    *
-   * The search is the history's narrow UTC range that holds the first
+   * The search is the history's narrow range that holds the first
    * posts (`firstPostsDateTerm`), and a failure is retried once: the open
    * `date:>=<first month>` over all of touhou (1.1M posts) answered 500 in
    * a browser check (2026-11-14), leaving the later first posts in place.
@@ -1297,7 +1317,8 @@ export class TagAnalyticsApp {
     const firstMonth = history[0]?.date.slice(0, 7);
     const start =
       startDate && !Number.isNaN(startDate.getTime()) ? startDate : new Date();
-    if (!firstMonth || firstMonth >= start.toISOString().slice(0, 7)) return;
+    const startMonth = accountMonthStartOf(start.getTime())?.slice(0, 7);
+    if (!firstMonth || !startMonth || firstMonth >= startMonth) return;
 
     this.injectAnalyticsButton(
       null,
@@ -1852,9 +1873,9 @@ export class TagAnalyticsApp {
               <h2 style="color: ${titleColor};">${escapeHtml(tagData.name.replace(/_/g, ' '))}</h2>
               <div class="di-tag-header-meta">
                   <span class="di-category-badge">${categoryLabel}</span>
-                  <span class="di-tag-header-date">Created: ${(tagData.created_at && utcDayOf(tagData.created_at)) || 'N/A'}</span>
+                  <span class="di-tag-header-date">Created: ${(tagData.created_at && accountDayOf(tagData.created_at)) || 'N/A'}</span>
                   <span class="di-tag-header-date di-tag-header-date-updated" id="tag-updated-at">
-                      Updated: ${(tagData.updatedAt && utcDayOf(tagData.updatedAt)) || 'N/A'}
+                      Updated: ${(tagData.updatedAt && accountDayOf(tagData.updatedAt)) || 'N/A'}
                       <span id="tag-settings-anchor"></span>
                   </span>
               </div>
@@ -1890,7 +1911,7 @@ export class TagAnalyticsApp {
             </a>
          </div>
          <div class="di-nsfw-monitor-label">Latest</div>
-         <div class="di-nsfw-monitor-sublabel">${utcDayOf(tagData.latestPost.created_at) ?? ''}</div>
+         <div class="di-nsfw-monitor-sublabel">${accountDayOf(tagData.latestPost.created_at) ?? ''}</div>
       </div>
     `
       : '';
@@ -2085,7 +2106,7 @@ export class TagAnalyticsApp {
       ${this.buildMainGrid(tagData)}
       ${this.buildRankingsSection(tagData)}
       ${this.buildBottomSections()}
-      ${dashboardFooterHtml(TAG_HISTORY_UTC_NOTE)}
+      ${dashboardFooterHtml(tagHistoryZoneNote())}
     `;
 
     // Inject Header Controls (Settings, Reset)
@@ -2182,6 +2203,16 @@ export class TagAnalyticsApp {
     // When historyData is missing, leave the "Loading History Data…"
     // placeholder from buildBottomSections visible — Phase 2 update will
     // either fill it or flip it to "No history data available." below.
+    // A logged-out viewer's history was not asked for: say why instead.
+    if (data.length === 0 && tagData.historyLocked) {
+      if (loading) loading.textContent = HISTORY_LOCKED_MESSAGE;
+      const milestones = document.getElementById('tag-analytics-milestones');
+      const milestonesLoading = document.getElementById('milestones-loading');
+      if (milestones && milestonesLoading) {
+        milestones.style.display = 'block';
+        milestonesLoading.textContent = MILESTONES_LOCKED_MESSAGE;
+      }
+    }
   }
 
   /** Binds click handlers to the pie-chart category tabs. */

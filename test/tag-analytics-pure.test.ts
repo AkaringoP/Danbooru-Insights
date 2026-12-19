@@ -164,9 +164,9 @@ describe('calculateHistoryFromPosts', () => {
 
   it('groups posts by month and computes cumulative', () => {
     const posts = [
-      {created_at: '2024-01-15T00:00:00Z'},
-      {created_at: '2024-01-20T00:00:00Z'},
-      {created_at: '2024-03-10T00:00:00Z'},
+      {created_at: '2024-01-15T12:00:00Z'},
+      {created_at: '2024-01-20T12:00:00Z'},
+      {created_at: '2024-03-10T12:00:00Z'},
     ];
     const history = dataService.calculateHistoryFromPosts(posts);
 
@@ -186,8 +186,8 @@ describe('calculateHistoryFromPosts', () => {
 
   it('sorts unsorted posts correctly', () => {
     const posts = [
-      {created_at: '2024-06-01T00:00:00Z'},
-      {created_at: '2024-01-01T00:00:00Z'},
+      {created_at: '2024-06-01T12:00:00Z'},
+      {created_at: '2024-01-01T12:00:00Z'},
     ];
     const history = dataService.calculateHistoryFromPosts(posts);
     expect(history[0].date).toBe('2024-01-01');
@@ -195,7 +195,7 @@ describe('calculateHistoryFromPosts', () => {
 
   it('skips posts with invalid dates', () => {
     const posts = [
-      {created_at: '2024-05-01T00:00:00Z'},
+      {created_at: '2024-05-01T12:00:00Z'},
       {created_at: 'not-a-date'},
     ];
     const history = dataService.calculateHistoryFromPosts(posts);
@@ -205,14 +205,29 @@ describe('calculateHistoryFromPosts', () => {
 
   it('fills gap months with zero counts', () => {
     const posts = [
-      {created_at: '2024-01-01T00:00:00Z'},
-      {created_at: '2024-04-01T00:00:00Z'},
+      {created_at: '2024-01-01T12:00:00Z'},
+      {created_at: '2024-04-01T12:00:00Z'},
     ];
     const history = dataService.calculateHistoryFromPosts(posts);
     const feb = history.find((h: HistoryEntry) => h.date === '2024-02-01');
     const mar = history.find((h: HistoryEntry) => h.date === '2024-03-01');
     expect(feb!.count).toBe(0);
     expect(mar!.count).toBe(0);
+  });
+
+  it("buckets by the account's time zone, as Danbooru's reports do", () => {
+    vi.stubGlobal('document', {
+      body: {dataset: {currentUserTimeZone: 'Seoul'}},
+    });
+    try {
+      // 05:00 on April 1 in Seoul, still March in UTC.
+      const history = dataService.calculateHistoryFromPosts([
+        {created_at: '2024-03-31T20:00:00Z'},
+      ]);
+      expect(history[0]).toEqual({date: '2024-04-01', count: 1, cumulative: 1});
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
