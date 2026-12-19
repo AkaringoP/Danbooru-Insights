@@ -82,8 +82,8 @@ function viewerLevel(): number | null {
 }
 
 /**
- * Whether the viewer is logged out (level 0). Danbooru gives a logged-out
- * search 3 seconds before it cancels it (500), a logged-in one 10.
+ * Whether the viewer is logged out (level 0). Such a viewer is sent no
+ * report: `/reports/posts.json` needs a login (`ReportPolicy#show?`, 403).
  */
 export function isAnonymousViewer(): boolean {
   const level = viewerLevel();

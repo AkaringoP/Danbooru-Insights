@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Every date on the tag dashboard is a UTC day, like its months (T-305
- * follow-up). The header and the status label used the browser's calendar,
- * and the latest post's date was cut from `created_at`, which Danbooru
- * gives in the viewer's account time zone.
+ * Every date on the tag dashboard is a day of the viewer's Danbooru account
+ * time zone, like its months and like Danbooru's own (T-305 follow-up).
+ * The header and the status label used the browser's calendar; UTC days
+ * came between.
  */
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../src/core/database';
@@ -20,6 +20,7 @@ const ORIGINAL_TZ = process.env.TZ;
 afterEach(() => {
   process.env.TZ = ORIGINAL_TZ;
   document.body.innerHTML = '';
+  delete document.body.dataset.currentUserTimeZone;
 });
 
 /** Seoul, checking the switch took effect (else the test proves nothing). */
@@ -47,7 +48,8 @@ function makeApp() {
 const LATE_UTC = '2026-11-13T15:00:00-05:00';
 
 describe('tag dashboard dates', () => {
-  it('shows the created and updated dates as UTC days', () => {
+  it("shows the created and updated dates as the account's days, not the browser's", () => {
+    // The account is in US Eastern (no zone on the page), the browser in Seoul.
     inSeoul();
     const {internals} = makeApp();
     const html = internals.buildDashboardHeader(
@@ -63,7 +65,7 @@ describe('tag dashboard dates', () => {
     expect(html).toMatch(/Updated: 2026-11-13\b/);
   });
 
-  it('shows the latest post date as its UTC day, not the account time zone', () => {
+  it('shows the latest post date as its day in the account zone, not UTC', () => {
     const {internals} = makeApp();
     // 22:00 in New York is 03:00 the next day in UTC.
     const latestPost = {
@@ -76,10 +78,19 @@ describe('tag dashboard dates', () => {
       historyData: [],
       latestPost,
     } as unknown as TagAnalyticsMeta);
-    expect(html).toContain('di-nsfw-monitor-sublabel">2026-11-14<');
+    expect(html).toContain('di-nsfw-monitor-sublabel">2026-11-13<');
+
+    // The same post seen by an account in Seoul, where it is noon the 14th.
+    document.body.dataset.currentUserTimeZone = 'Seoul';
+    const seoul = internals.buildMainGrid({
+      name: 'touhou',
+      historyData: [],
+      latestPost,
+    } as unknown as TagAnalyticsMeta);
+    expect(seoul).toContain('di-nsfw-monitor-sublabel">2026-11-14<');
   });
 
-  it('shows the status label next to the button as a UTC day', () => {
+  it("shows the status label next to the button as the account's day", () => {
     inSeoul();
     document.body.innerHTML = '<span id="tag-analytics-status"></span>';
     const {app} = makeApp();

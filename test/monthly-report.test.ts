@@ -3,6 +3,8 @@ import {
   MONTHLY_REPORT_FROM,
   MonthlyReportFormatError,
   buildMonthlyReportUrl,
+  accountDayOf,
+  accountMonthStartOf,
   defaultReportTo,
   firstPostsDateTerm,
   mergeMonthlyCounts,
@@ -11,27 +13,37 @@ import {
   parseMonthlyReport,
   splitReportRange,
   trimMonthlyCounts,
-  utcDateString,
-  utcDayOf,
-  utcMonthStartOf,
+  zonedDayString,
 } from '../src/core/monthly-report';
 
 describe('monthPostsQuery', () => {
-  it('searches the UTC month with explicit instants, end excluded', () => {
+  it('searches the month with bare dates (the account zone), end excluded', () => {
     expect(monthPostsQuery('touhou', '2024-02-01')).toBe(
-      'touhou date:2024-02-01T00:00:00Z...2024-03-01T00:00:00Z',
+      'touhou date:2024-02-01...2024-03-01',
     );
     expect(monthPostsQuery('a', '2023-12-01')).toBe(
-      'a date:2023-12-01T00:00:00Z...2024-01-01T00:00:00Z',
+      'a date:2023-12-01...2024-01-01',
     );
   });
 });
 
-describe('utcMonthStartOf', () => {
-  it('is the UTC month of the instant', () => {
-    expect(utcMonthStartOf('2024-04-01T05:00:00+09:00')).toBe('2024-03-01');
-    expect(utcMonthStartOf('2024-02-29T20:00:00-08:00')).toBe('2024-03-01');
-    expect(utcMonthStartOf('not a date')).toBeNull();
+describe('accountMonthStartOf', () => {
+  it('is the month of the instant in the zone', () => {
+    expect(accountMonthStartOf('2024-04-01T05:00:00+09:00', 'Etc/UTC')).toBe(
+      '2024-03-01',
+    );
+    expect(accountMonthStartOf('2024-04-01T05:00:00+09:00', 'Asia/Seoul')).toBe(
+      '2024-04-01',
+    );
+    expect(
+      accountMonthStartOf('2024-02-29T20:00:00-08:00', 'America/Los_Angeles'),
+    ).toBe('2024-02-01');
+    expect(accountMonthStartOf('not a date', 'Etc/UTC')).toBeNull();
+  });
+
+  it("defaults to Danbooru's zone for an account without one (US Eastern)", () => {
+    // No page: the logged-out default.
+    expect(accountMonthStartOf('2024-03-01T03:00:00Z')).toBe('2024-02-01');
   });
 });
 
@@ -50,36 +62,46 @@ describe('firstPostsDateTerm', () => {
       h('2006-01-01', 500, 730),
     ];
     expect(firstPostsDateTerm(history, 200)).toBe(
-      'date:2005-05-01T00:00:00Z...2006-01-01T00:00:00Z',
+      'date:2005-05-01...2006-01-01',
     );
     expect(firstPostsDateTerm(history, 40)).toBe(
-      'date:2005-05-01T00:00:00Z...2005-06-01T00:00:00Z',
+      'date:2005-05-01...2005-06-01',
     );
   });
 
   it('stays open when the total never gets there, and is null without a history', () => {
     expect(firstPostsDateTerm([h('2015-01-01', 3, 3)], 200)).toBe(
-      'date:>=2015-01-01T00:00:00Z',
+      'date:>=2015-01-01',
     );
     expect(firstPostsDateTerm([], 200)).toBeNull();
   });
 });
 
-describe('utcDayOf', () => {
-  it('is the UTC day of the instant, whatever offset it carries', () => {
+describe('accountDayOf', () => {
+  it('is the day of the instant in the zone, whatever offset it carries', () => {
     // Danbooru gives created_at in the viewer's account time zone.
-    expect(utcDayOf('2005-07-25T20:30:00-04:00')).toBe('2005-07-26');
-    expect(utcDayOf('2005-07-26T05:00:00+09:00')).toBe('2005-07-25');
-    expect(utcDayOf(Date.UTC(2026, 10, 13, 23, 59))).toBe('2026-11-13');
-    expect(utcDayOf('not a date')).toBeNull();
+    expect(accountDayOf('2005-07-25T20:30:00-04:00', 'Etc/UTC')).toBe(
+      '2005-07-26',
+    );
+    expect(accountDayOf('2005-07-25T20:30:00-04:00', 'America/New_York')).toBe(
+      '2005-07-25',
+    );
+    expect(accountDayOf('2005-07-26T05:00:00+09:00', 'Asia/Seoul')).toBe(
+      '2005-07-26',
+    );
+    expect(accountDayOf(Date.UTC(2026, 10, 13, 23, 59), 'Etc/UTC')).toBe(
+      '2026-11-13',
+    );
+    expect(accountDayOf('not a date', 'Etc/UTC')).toBeNull();
   });
 });
 
 describe('defaultReportTo', () => {
-  it('is two days past the UTC date', () => {
-    expect(defaultReportTo(new Date('2026-11-30T23:59:00Z'))).toBe(
-      '2026-12-02',
-    );
+  it('is a day past the date in the zone (Danbooru counts all of `to`)', () => {
+    const now = new Date('2026-11-30T23:59:00Z');
+    expect(defaultReportTo(now, 'Etc/UTC')).toBe('2026-12-01');
+    // Already December 1 in Seoul.
+    expect(defaultReportTo(now, 'Asia/Seoul')).toBe('2026-12-02');
   });
 });
 
@@ -99,8 +121,23 @@ describe('monthKeysBetween', () => {
 describe('splitReportRange', () => {
   it('halves a range at the first day of its middle month', () => {
     // 2005-01 .. 2026-11 is 263 months: 131 before the split, 132 from it.
-    expect(splitReportRange('2005-01-01', '2026-11-15', 12)).toBe('2015-12-01');
-    expect(splitReportRange('2020-01-01', '2021-12-31', 12)).toBe('2021-01-01');
+    expect(splitReportRange('2005-01-01', '2026-11-15', 12)).toEqual({
+      firstTo: '2015-11-30',
+      secondFrom: '2015-12-01',
+    });
+    expect(splitReportRange('2020-01-01', '2021-12-31', 12)).toEqual({
+      firstTo: '2020-12-31',
+      secondFrom: '2021-01-01',
+    });
+  });
+
+  it('ends the first half the day before the second starts', () => {
+    // Danbooru counts the whole `to` day: halves meeting on one date
+    // counted that day twice.
+    expect(splitReportRange('2020-01-01', '2020-04-30', 2)).toEqual({
+      firstTo: '2020-02-29',
+      secondFrom: '2020-03-01',
+    });
   });
 
   it('will not cut a piece below the minimum', () => {
@@ -117,6 +154,7 @@ function paramsOf(url: string): Record<string, string> {
 
 describe('buildMonthlyReportUrl', () => {
   it('asks for the whole history by month, deleted posts included', () => {
+    // 05:00 on the 13th in US Eastern, the zone without a page.
     const now = new Date('2026-11-13T10:00:00Z');
     const url = buildMonthlyReportUrl('touhou', {}, now);
 
@@ -125,16 +163,16 @@ describe('buildMonthlyReportUrl', () => {
       'search[tags]': 'touhou status:any',
       'search[period]': 'month',
       'search[from]': MONTHLY_REPORT_FROM,
-      // `to` counts only up to 00:00 of its day, so it reaches past today.
-      'search[to]': '2026-11-15',
+      // `to` counts its whole day; one more covers a clock behind.
+      'search[to]': '2026-11-14',
     });
   });
 
-  it('takes the default `to` from the UTC date, not the local one', () => {
-    // 23:30 UTC on the 31st is already the 1st in UTC+9.
-    const now = new Date('2026-12-31T23:30:00Z');
+  it("takes the default `to` from the account's date, not UTC's", () => {
+    // 03:30 UTC on January 1 is still December 31 in US Eastern.
+    const now = new Date('2027-01-01T03:30:00Z');
     expect(paramsOf(buildMonthlyReportUrl('a', {}, now))['search[to]']).toBe(
-      '2027-01-02',
+      '2027-01-01',
     );
   });
 
@@ -157,11 +195,11 @@ describe('buildMonthlyReportUrl', () => {
   });
 });
 
-describe('utcDateString', () => {
-  it('is the UTC calendar date', () => {
-    expect(utcDateString(new Date('2026-03-01T00:30:00+09:00'))).toBe(
-      '2026-02-28',
-    );
+describe('zonedDayString', () => {
+  it('is the calendar date in the zone', () => {
+    const t = new Date('2026-03-01T00:30:00+09:00');
+    expect(zonedDayString(t, 'Etc/UTC')).toBe('2026-02-28');
+    expect(zonedDayString(t, 'Asia/Seoul')).toBe('2026-03-01');
   });
 });
 
@@ -296,16 +334,19 @@ describe('trimMonthlyCounts', () => {
     ]);
   });
 
-  it('treats the month by UTC: the 1st in UTC+9 is still last month', () => {
-    // 2026-12-01 05:00 in UTC+9 is 2026-11-30 20:00 UTC.
+  it("treats the month by the account's zone", () => {
+    // 2026-11-30 20:00 UTC is already December 1, 05:00 in Seoul.
     const lateNovember = new Date('2026-11-30T20:00:00Z');
     const counts = new Map([
       ['2026-11', 1],
       ['2026-12', 0],
     ]);
-    expect(trimMonthlyCounts(counts, lateNovember).map(e => e.date)).toEqual([
-      '2026-11-01',
-    ]);
+    expect(
+      trimMonthlyCounts(counts, lateNovember, 'Etc/UTC').map(e => e.date),
+    ).toEqual(['2026-11-01']);
+    expect(
+      trimMonthlyCounts(counts, lateNovember, 'Asia/Seoul').map(e => e.date),
+    ).toEqual(['2026-11-01', '2026-12-01']);
   });
 
   it('gives an empty history for a tag without posts or an empty reply', () => {

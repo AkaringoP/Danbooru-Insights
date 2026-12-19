@@ -110,7 +110,11 @@ describe('patchCachedReport', () => {
     const record = {
       tagName: 'touhou',
       updatedAt: 1234,
-      data: {historyBasis: 'utc', characterCounts: {a: 1}, post_count: 9},
+      data: {
+        historyBasis: 'tz:America/New_York',
+        characterCounts: {a: 1},
+        post_count: 9,
+      },
     };
     const {db, put} = makeDb(record);
     const {service} = makeService(() => reply(200, {}), db);
@@ -120,7 +124,11 @@ describe('patchCachedReport', () => {
     expect(put).toHaveBeenCalledWith({
       tagName: 'touhou',
       updatedAt: 1234,
-      data: {historyBasis: 'utc', characterCounts: {a: 2}, post_count: 9},
+      data: {
+        historyBasis: 'tz:America/New_York',
+        characterCounts: {a: 2},
+        post_count: 9,
+      },
     });
   });
 

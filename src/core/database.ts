@@ -229,8 +229,9 @@ export class Database extends Dexie {
     // [v12] Tag analytics caching layer for sync-time optimization.
     // - tag_monthly_counts: per-tag, per-month post counts. Since T-301–T-303
     //   only the monthly history's fallback layers write them (summed
-    //   report halves, or one count per month), in UTC months (`basis:
-    //   'utc'`), so a later run asks only for what follows the closed months
+    //   report halves, or one count per month), in months of the viewer's
+    //   account time zone (`basis`: `'utc'` or `tz:<IANA id>`), so a later
+    //   run asks only for what follows the closed months
     //   (`fetchMonthlyHistory`). Compound PK `[tag+yearMonth]`,
     //   `tag` index for bulk per-tag reads and deletes, `fetchedAt` for the
     //   distance-based TTL (checked on read). Rows go with their tag's report

@@ -50,6 +50,16 @@ describe('RateLane', () => {
     expect(lane.waitMs(0)).toBe(1000);
   });
 
+  it('keeps its estimate on a reply without a header (a publicly cached one)', () => {
+    const lane = new RateLane('related', {rate: 1, burst: 30}, 0);
+    lane.onSend(0);
+    lane.onResponse(0, 0, header(20, 1, 30));
+    lane.onSend(0);
+    lane.onResponse(0, 0, null);
+    expect(lane.pointsAt(0)).toBeCloseTo(19);
+    expect(lane.inFlight).toBe(0);
+  });
+
   it('holds new requests while its in-flight slots are full', () => {
     const lane = new RateLane('counts', counts, 0);
     for (let i = 0; i < LANE_MAX_IN_FLIGHT; i++) lane.onSend(0);
