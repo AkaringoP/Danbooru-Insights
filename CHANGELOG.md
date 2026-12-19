@@ -4,7 +4,7 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
-## Unreleased — The tag dashboard counts months as Danbooru does, and asks no reports when logged out
+## v9.13.3 — The tag dashboard counts months as Danbooru does, and asks no reports when logged out
 
 ### Fixed
 - **The monthly history and dates on tag pages were in UTC, while Danbooru
