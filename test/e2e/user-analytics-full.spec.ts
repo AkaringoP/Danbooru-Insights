@@ -114,9 +114,10 @@ async function pinUploadCard(page: Page, ms: number): Promise<void> {
 }
 
 /**
- * The top-level block of the dashboard that holds `anchor`, as a clip
- * rectangle. The widgets have no ids of their own, so a state of one
- * widget is photographed as the block around something inside it.
+ * The top-level block of the dashboard's widget list (`.di-widget-list`: a
+ * widget, or a row of two) that holds `anchor`, as a clip rectangle. The
+ * widgets have no ids of their own, so a state of one widget is photographed
+ * as the block around something inside it.
  */
 async function blockAround(page: Page, anchor: string) {
   const read = () =>
@@ -124,7 +125,7 @@ async function blockAround(page: Page, anchor: string) {
       ([content, selector]) => {
         const root = document.querySelector(content);
         let el = root?.querySelector(selector) ?? null;
-        while (el && el.parentElement?.parentElement !== root) {
+        while (el && !el.parentElement?.classList.contains('di-widget-list')) {
           el = el.parentElement;
         }
         if (!el) return null;

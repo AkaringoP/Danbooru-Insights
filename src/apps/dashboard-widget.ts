@@ -11,7 +11,6 @@
  * is in `user-widgets/registry.ts`, and its context type there too.
  */
 import {createLogger} from '../core/logger';
-import {renderWidgetLockedPlaceholder} from '../ui/widget-locked-placeholder';
 
 const log = createLogger('Dashboard');
 
@@ -38,7 +37,7 @@ export interface WidgetContextBase {
 /** A widget that is not drawn below a number of uploads. */
 interface WidgetLock {
   minUploads: number;
-  /** Why, in a sentence, for the placeholder drawn in its place. */
+  /** Why, in a sentence: the layout editor shows it beside the widget. */
   message: string;
 }
 
@@ -73,9 +72,19 @@ export interface WidgetDef<C extends WidgetContextBase> {
 }
 
 /** A dashboard's mounted widgets. */
-export interface MountedDashboard {
+export interface MountedDashboard<
+  C extends WidgetContextBase,
+  D extends WidgetDef<C> = WidgetDef<C>,
+> {
   /** Passes an NSFW change to every mounted widget, in order. */
   applyNsfw(enabled: boolean): Promise<void>;
+  /**
+   * Shows `defs`, in this order (locked ones are not drawn): a widget no
+   * longer listed is released and its cell removed, a widget not shown yet
+   * is prepared and mounted in its place, and the others are moved, not
+   * redrawn. Resolves once the new widgets are mounted.
+   */
+  setWidgets(defs: readonly D[]): Promise<void>;
   /** Releases every widget and every listener taken through the context. */
   destroy(): void;
 }
@@ -118,36 +127,35 @@ function createHalfRow(first: boolean): HTMLElement {
 }
 
 /**
- * Makes one host per widget in `parent`, in order: consecutive half-width
- * widgets share a row two at a time (a half without a partner fills its row),
- * a full-width widget gets a block of its own.
+ * Puts `entries`' hosts into `list`, in order, replacing what it held:
+ * consecutive half-width widgets share a row two at a time (a half without a
+ * partner fills its row), a full-width widget gets a block of its own. Hosts
+ * already in the document are moved, not redrawn.
  */
-function layoutHosts<C extends WidgetContextBase>(
-  parent: HTMLElement,
-  defs: ReadonlyArray<WidgetDef<C>>,
-): HTMLElement[] {
-  const hosts: HTMLElement[] = [];
+function arrangeHosts(
+  list: HTMLElement,
+  entries: ReadonlyArray<{width: WidgetWidth; host: HTMLElement}>,
+): void {
+  const blocks: HTMLElement[] = [];
   let row: HTMLElement | null = null;
   let rowCount = 0;
   let inRow = 0;
-  for (const def of defs) {
-    const host = document.createElement('div');
-    if (def.width === 'half') {
+  for (const {width, host} of entries) {
+    if (width === 'half') {
       if (!row || inRow === 2) {
         row = createHalfRow(rowCount === 0);
         rowCount++;
         inRow = 0;
-        parent.appendChild(row);
+        blocks.push(row);
       }
       row.appendChild(host);
       inRow++;
     } else {
       row = null;
-      parent.appendChild(host);
+      blocks.push(host);
     }
-    hosts.push(host);
   }
-  return hosts;
+  list.replaceChildren(...blocks);
 }
 
 /**
@@ -168,7 +176,7 @@ export function widgetsInLayout<D extends {readonly id: string}>(
   });
 }
 
-/** Whether `def` is drawn as its locked placeholder for this account. */
+/** Whether `def` is locked for this account (it is then not drawn). */
 export function isWidgetLocked<C extends WidgetContextBase>(
   def: WidgetDef<C>,
   totalUploads: number,
@@ -176,78 +184,170 @@ export function isWidgetLocked<C extends WidgetContextBase>(
   return def.lock !== undefined && totalUploads < def.lock.minUploads;
 }
 
-/** Draws the placeholder a locked widget leaves in its place. */
-function mountLocked<C extends WidgetContextBase>(
-  host: HTMLElement,
-  def: WidgetDef<C>,
-  lock: WidgetLock,
-  ctx: C,
-): void {
-  host.classList.add('di-widget-spaced');
-  renderWidgetLockedPlaceholder(host, {
-    widgetTitle: def.title,
-    icon: def.icon,
-    currentCount: ctx.totalUploads,
-    requiredCount: lock.minUploads,
-    unlockMessage: lock.message,
-  });
+/** One widget on the dashboard. */
+interface WidgetEntry<D> {
+  readonly def: D;
+  readonly host: HTMLElement;
+  /** The widget's own lifetime, ended when it is hidden or the dashboard goes. */
+  readonly life: WidgetLifetime;
+  handle?: WidgetHandle;
+  /** Hidden since it was added; a mount still running drops its handle. */
+  removed: boolean;
+}
+
+/** Options of {@link mountWidgets}. */
+export interface MountWidgetsOptions<D> {
+  /** Wraps each mount (the app's `dbi:render:widget:<id>` perf span). */
+  span: <T>(id: string, run: () => T) => T;
+  /**
+   * Called before a widget shown later ({@link MountedDashboard.setWidgets})
+   * mounts: the app loads what it needs. A rejection is logged and the
+   * widget is not mounted.
+   */
+  prepare?: (def: D) => Promise<void>;
 }
 
 /**
  * Lays out and mounts `defs` into `parent`, one after another (a mount that
- * returns a promise is waited for before the next starts). The returned
- * dashboard can be told about NSFW changes before every widget is mounted:
- * it tells the ones mounted so far.
+ * returns a promise is waited for before the next starts). A locked widget
+ * is not drawn. The widgets go in a list of their own, so whatever the
+ * caller adds to `parent` after them stays after them.
+ *
+ * Each widget gets the context with a lifetime of its own (`signal`,
+ * `listen`), ended when it is hidden or when the dashboard is destroyed.
+ *
+ * The returned dashboard can be told about NSFW changes and given a new list
+ * of widgets before every widget is mounted: each operation waits for the
+ * ones before it.
  *
  * A mount that throws is logged (`Widget <id> failed to mount`) and the rest
- * go on. `span` wraps each mount (the app's `dbi:render:widget:<id>` perf
- * span).
- * A mount that returns no promise is not awaited, so widgets drawn
+ * go on. A mount that returns no promise is not awaited, so widgets drawn
  * synchronously are drawn in one task, as they always were.
  */
-export function mountWidgets<C extends WidgetContextBase>(
+export function mountWidgets<
+  C extends WidgetContextBase,
+  D extends WidgetDef<C> = WidgetDef<C>,
+>(
   parent: HTMLElement,
-  defs: ReadonlyArray<WidgetDef<C>>,
+  defs: readonly D[],
   ctx: C,
   lifetime: WidgetLifetime,
-  span: <T>(id: string, run: () => T) => T,
-): {dashboard: MountedDashboard; mounted: Promise<void>} {
-  const handles: WidgetHandle[] = [];
+  options: MountWidgetsOptions<D>,
+): {dashboard: MountedDashboard<C, D>; mounted: Promise<void>} {
+  const list = document.createElement('div');
+  list.className = 'di-widget-list';
+  parent.appendChild(list);
+  let entries: Array<WidgetEntry<D>> = [];
   let destroyed = false;
-  const hosts = layoutHosts(parent, defs);
+  let queue: Promise<void> = Promise.resolve();
+  const enqueue = (op: () => Promise<void>): Promise<void> => {
+    queue = queue.then(op);
+    return queue;
+  };
 
-  const mounted = (async () => {
-    for (let i = 0; i < defs.length; i++) {
-      if (destroyed) return;
-      const def = defs[i];
-      if (def.lock && isWidgetLocked(def, ctx.totalUploads)) {
-        mountLocked(hosts[i], def, def.lock, ctx);
+  const newEntry = (def: D): WidgetEntry<D> => {
+    const life = createWidgetLifetime();
+    lifetime.signal.addEventListener('abort', () => life.end(), {once: true});
+    return {def, host: document.createElement('div'), life, removed: false};
+  };
+  const drawn = (list: readonly D[]) =>
+    list.filter(def => !isWidgetLocked(def, ctx.totalUploads));
+
+  /**
+   * Mounts one widget. A mount that returns no promise is done when this
+   * returns (nothing to await), so synchronous widgets are drawn in one task.
+   */
+  const mountOne = (entry: WidgetEntry<D>): Promise<void> | undefined => {
+    const widgetCtx = {
+      ...ctx,
+      signal: entry.life.signal,
+      listen: entry.life.listen,
+    };
+    const keep = (handle: WidgetHandle | void) => {
+      if (!handle) return;
+      if (entry.removed || destroyed) handle.destroy?.();
+      else entry.handle = handle;
+    };
+    // One widget that throws leaves its cell empty, not the rest of the
+    // dashboard: the failure is logged under its id and the next mounts.
+    const failed = (e: unknown) =>
+      log.warn(`Widget ${entry.def.id} failed to mount`, {error: e});
+    try {
+      const result = options.span(entry.def.id, () =>
+        entry.def.mount(entry.host, widgetCtx),
+      );
+      if (result instanceof Promise) return result.then(keep, failed);
+      keep(result);
+    } catch (e: unknown) {
+      failed(e);
+    }
+    return undefined;
+  };
+
+  const release = (entry: WidgetEntry<D>): void => {
+    entry.removed = true;
+    entry.life.end();
+    entry.handle?.destroy?.();
+    entry.handle = undefined;
+  };
+
+  const show = async (next: readonly D[]): Promise<void> => {
+    if (destroyed) return;
+    const byId = new Map(entries.map(e => [e.def.id, e]));
+    const nextEntries = drawn(next).map(
+      def => byId.get(def.id) ?? newEntry(def),
+    );
+    const kept = new Set(nextEntries);
+    for (const entry of entries) if (!kept.has(entry)) release(entry);
+    const added = nextEntries.filter(e => !byId.has(e.def.id));
+    entries = nextEntries;
+    arrangeHosts(
+      list,
+      entries.map(e => ({width: e.def.width, host: e.host})),
+    );
+    for (const entry of added) {
+      if (destroyed || entry.removed) continue;
+      try {
+        await options.prepare?.(entry.def);
+      } catch (e: unknown) {
+        log.warn(`Widget ${entry.def.id} could not load`, {error: e});
         continue;
       }
-      // One widget that throws leaves its cell empty, not the rest of the
-      // dashboard: the failure is logged under its id and the next mounts.
-      try {
-        const result = span(def.id, () => def.mount(hosts[i], ctx));
-        const handle = result instanceof Promise ? await result : result;
-        if (handle) handles.push(handle);
-      } catch (e: unknown) {
-        log.warn(`Widget ${def.id} failed to mount`, {error: e});
-      }
+      if (!destroyed && !entry.removed) await mountOne(entry);
+    }
+  };
+
+  const first = drawn(defs).map(newEntry);
+  entries = first;
+  arrangeHosts(
+    list,
+    first.map(e => ({width: e.def.width, host: e.host})),
+  );
+  // Started here, not queued: the widgets drawn synchronously are drawn
+  // before this returns.
+  const mounted = (async () => {
+    for (const entry of first) {
+      if (destroyed) return;
+      const pending = entry.removed ? undefined : mountOne(entry);
+      if (pending) await pending;
     }
   })();
+  queue = mounted;
 
-  const dashboard: MountedDashboard = {
+  const dashboard: MountedDashboard<C, D> = {
     async applyNsfw(enabled) {
-      for (const handle of [...handles]) {
-        await handle.onNsfwChange?.(enabled);
+      for (const entry of [...entries]) {
+        await entry.handle?.onNsfwChange?.(enabled);
       }
+    },
+    setWidgets(next) {
+      return enqueue(() => show(next));
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       lifetime.end();
-      for (const handle of handles) handle.destroy?.();
-      handles.length = 0;
+      for (const entry of entries) release(entry);
     },
   };
   return {dashboard, mounted};

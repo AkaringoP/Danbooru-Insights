@@ -337,6 +337,39 @@ function builtRevalidators(resources: ResourceStore<UserResources>): {
   };
 }
 
+/** Names of the revalidates `resources` can start now. */
+function startableRevalidates(
+  resources: ResourceStore<UserResources>,
+): Set<string> {
+  const {pie, other} = builtRevalidators(resources);
+  return new Set(
+    [...pie, ...other].filter(([, start]) => start).map(([name]) => name),
+  );
+}
+
+/**
+ * Loads what a widget shown on the open dashboard needs (the layout editor
+ * turned it on), then schedules the revalidates of the resources that load
+ * built, as the first paint does for the rest: the pie's visible tab now and
+ * its other tabs when opened, the others at once.
+ */
+async function prepareShownWidget(
+  resources: ResourceStore<UserResources>,
+  def: UserWidgetDef,
+  signal: AbortSignal,
+): Promise<void> {
+  const before = startableRevalidates(resources);
+  await resources.load([[def.id, def.needs]]);
+  const isNew = ([name, start]: [string, Starter]) =>
+    start !== undefined && !before.has(name);
+  const {pie, other} = builtRevalidators(resources);
+  const newPie = pie.filter(isNew);
+  if (newPie.length > 0) {
+    schedulePieRevalidate(newPie, 'copyright_dist', signal);
+  }
+  scheduleRevalidateAll(other.filter(isNew));
+}
+
 /**
  * What runs once the dashboard is painted: the SWR revalidates of the
  * resources this open built, the change catch-up and, after a sync, the
@@ -883,7 +916,8 @@ export class UserAnalyticsApp {
    *  (they are no longer force-refreshed on the blocking path — audit R2). */
   private syncJustRan = false;
   /** The open dashboard's widgets, destroyed when the next render starts. */
-  private dashboard: MountedDashboard | null = null;
+  private dashboard: MountedDashboard<UserWidgetContext, UserWidgetDef> | null =
+    null;
 
   /** The dashboard hover/pinned preview popover, created once in
    *  injectButton(). Hoisted to an instance field so updateHeaderStatus()
@@ -1888,7 +1922,10 @@ export class UserAnalyticsApp {
       widgets,
       ctx,
       lifetime,
-      widgetSpan,
+      {
+        span: widgetSpan,
+        prepare: def => prepareShownWidget(resources, def, lifetime.signal),
+      },
     );
     this.dashboard = dashboard;
     nsfw.apply = () => dashboard.applyNsfw(nsfw.enabled);
