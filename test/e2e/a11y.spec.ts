@@ -24,8 +24,10 @@ import {
  * (`cursor: pointer`) that a keyboard cannot reach: not a link, button,
  * form control or `[tabindex]` itself, nor inside a link, button or form
  * control, nor a `<label>` (it forwards to its control). A focusable
- * scroll box does not count for the bars or words inside it. axe has no
- * rule for a `<span>` or an SVG shape with a click handler.
+ * scroll box does not count for the bars or words inside it. Nor does a
+ * drawing hidden from assistive tech (`aria-hidden="true"`) because its
+ * clicks are links beside it (the pie and its legend). axe has no rule
+ * for a `<span>` or an SVG shape with a click handler.
  *
  * axe's `incomplete` results (mostly text over an image or a gradient,
  * whose contrast it cannot measure) are not counted.
@@ -64,6 +66,7 @@ function countPointerOnly(root: string): number {
   for (const el of [top, ...Array.from(top.querySelectorAll('*'))]) {
     if (!isPointer(el) || el.matches('label')) continue;
     if (el.matches(focusable) || el.closest(control)) continue;
+    if (el.closest('[aria-hidden="true"]')) continue;
     // A child of a clickable element inherits its cursor: count the
     // outermost one only.
     if (el.parentElement && isPointer(el.parentElement)) continue;
@@ -210,6 +213,61 @@ test.describe('accessibility of the user dashboard', () => {
     await page.keyboard.press('Escape');
     await expect(settings).toHaveCount(0);
     await expect(gear).toBeFocused();
+    expectCleanRun(mock, errors);
+  });
+
+  test('the scatter plot by keyboard', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+    const count = page.locator('.di-scatter-count');
+    const all = await count.textContent();
+
+    // A rating is a switch: Space turns it off and back on.
+    const rating = page.getByRole('button', {name: 'Rating G'});
+    await rating.focus();
+    await expect(rating).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Space');
+    await expect(rating).toHaveAttribute('aria-pressed', 'false');
+    await expect(count).not.toHaveText(all ?? '');
+    await page.keyboard.press('Space');
+    await expect(rating).toHaveAttribute('aria-pressed', 'true');
+    await expect(count).toHaveText(all ?? '');
+
+    // A grid label's focus counts the posts above it, as the hover does,
+    // and keeps the focus through the redraw.
+    const hit = page.getByRole('link', {name: /^Filter posts with score >= /});
+    await hit.first().focus();
+    await expect(count).not.toHaveText(all ?? '');
+    await expect(hit.first()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(hit.nth(1)).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(count).toHaveText(all ?? '');
+
+    // Tag Count mode: Enter on the line at 10 opens its tooltip with the
+    // focus on its first link; Tab stays in it, Escape gives it back.
+    await page.getByRole('button', {name: 'Tag Count'}).click();
+    const y10 = page.getByRole('button', {
+      name: 'Show posts with less than 10 tags',
+    });
+    await y10.focus();
+    await page.keyboard.press('Enter');
+    const tip = page.getByRole('dialog', {
+      name: 'Posts with less than 10 tags',
+    });
+    await expect(tip).toBeVisible();
+    const links = tip.getByRole('link');
+    await expect(links.first()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(links.nth(1)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(links.first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(tip).toBeHidden();
+    await expect(y10).toBeFocused();
+    // The dashboard stays open: Escape closed the tooltip only.
+    await expect(page.locator(OVERLAY)).toBeVisible();
     expectCleanRun(mock, errors);
   });
 });
