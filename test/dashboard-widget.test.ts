@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The dashboard's widget mounting (v10 stage 1): layout of half / full hosts,
- * locked widgets, mount order, NSFW fan-out and the dashboard's lifetime.
+ * The dashboard's widget mounting (v10 stages 1 and 3): layout of half / full
+ * hosts, locked widgets, mount order, NSFW fan-out, the dashboard's and each
+ * widget's lifetime, and a new list of widgets on the open dashboard.
  */
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import {
@@ -15,7 +16,10 @@ import {
 type Ctx = WidgetContextBase;
 type Def = WidgetDef<Ctx>;
 
-const noSpan = <T>(_id: string, run: () => T): T => run();
+const noSpan = {span: <T>(_id: string, run: () => T): T => run()};
+
+/** The list the widgets are drawn in. */
+const listOf = (parent: HTMLElement) => parent.firstElementChild as HTMLElement;
 
 function def(
   id: string,
@@ -57,7 +61,7 @@ describe('mountWidgets — layout', () => {
     ];
     await mountWidgets(parent, defs, ctx, lifetime, noSpan).mounted;
 
-    const children = Array.from(parent.children) as HTMLElement[];
+    const children = Array.from(listOf(parent).children) as HTMLElement[];
     expect(children.map(c => c.textContent)).toEqual([
       'a',
       'bc',
@@ -79,7 +83,7 @@ describe('mountWidgets — layout', () => {
     const {lifetime, ctx, parent} = setup();
     const defs = [def('a', 'half'), def('b', 'half'), def('c', 'half')];
     await mountWidgets(parent, defs, ctx, lifetime, noSpan).mounted;
-    const rows = Array.from(parent.children);
+    const rows = Array.from(listOf(parent).children);
     expect(rows[0].className).toBe('di-widget-row di-summary-grid');
     expect(rows[1].className).toBe('di-widget-row');
   });
@@ -106,18 +110,20 @@ describe('widgetsInLayout', () => {
 });
 
 describe('mountWidgets — locked widgets', () => {
-  it('draws the placeholder instead of mounting under the threshold', async () => {
+  it('does not draw a widget under its threshold', async () => {
     const {lifetime, ctx, parent} = setup(42);
     const mount = vi.fn();
     const defs = [
+      def('a', 'half'),
       def('cloud', 'full', mount, {minUploads: 100, message: 'Needs 100.'}),
+      def('b', 'half'),
     ];
     await mountWidgets(parent, defs, ctx, lifetime, noSpan).mounted;
     expect(mount).not.toHaveBeenCalled();
-    expect(parent.textContent).toContain('Needs 100.');
-    expect(
-      parent.firstElementChild?.classList.contains('di-widget-spaced'),
-    ).toBe(true);
+    expect(parent.textContent).not.toContain('Needs 100.');
+    // The halves around it share a row, as if it were not listed.
+    expect(listOf(parent).children).toHaveLength(1);
+    expect(listOf(parent).textContent).toBe('ab');
   });
 
   it('mounts at the threshold', async () => {
@@ -170,7 +176,7 @@ describe('mountWidgets — order', () => {
       [def('a', 'full'), def('b', 'half')],
       ctx,
       lifetime,
-      span,
+      {span},
     ).mounted;
     expect(ids).toEqual(['a', 'b']);
   });
@@ -258,5 +264,201 @@ describe('mountWidgets — NSFW and lifetime', () => {
     await mounted;
     expect(destroyA).toHaveBeenCalledTimes(1);
     expect(mountC).not.toHaveBeenCalled();
+  });
+});
+
+describe("mountWidgets — each widget's lifetime", () => {
+  it('gives each widget a signal of its own, ended with the dashboard', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const signals: AbortSignal[] = [];
+    const defs = ['a', 'b'].map(id =>
+      def(id, 'full', (_host, c) => {
+        signals.push(c.signal);
+      }),
+    );
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      defs,
+      ctx,
+      lifetime,
+      noSpan,
+    );
+    await mounted;
+    expect(signals[0]).not.toBe(signals[1]);
+    expect(signals[0]).not.toBe(ctx.signal);
+    dashboard.destroy();
+    expect(signals.every(s => s.aborted)).toBe(true);
+  });
+
+  it('keeps what the caller adds to the parent after the widgets', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      [def('a', 'full')],
+      ctx,
+      lifetime,
+      noSpan,
+    );
+    await mounted;
+    parent.insertAdjacentHTML('beforeend', '<p>footer</p>');
+    await dashboard.setWidgets([def('b', 'full'), def('a', 'full')]);
+    expect(parent.lastElementChild?.textContent).toBe('footer');
+    expect(listOf(parent).textContent).toBe('ba');
+  });
+});
+
+describe('mountWidgets — setWidgets', () => {
+  it('releases a widget no longer listed and removes its cell', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const destroyB = vi.fn();
+    const heard = vi.fn();
+    let bSignal: AbortSignal | undefined;
+    const a = def('a', 'half');
+    const b = def('b', 'half', (host, c) => {
+      host.textContent = 'b';
+      bSignal = c.signal;
+      c.listen(window, 'di-test-event', heard);
+      return {destroy: destroyB};
+    });
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      [a, b],
+      ctx,
+      lifetime,
+      noSpan,
+    );
+    await mounted;
+    await dashboard.setWidgets([a]);
+    window.dispatchEvent(new Event('di-test-event'));
+    expect(destroyB).toHaveBeenCalledTimes(1);
+    expect(heard).not.toHaveBeenCalled();
+    expect(bSignal?.aborted).toBe(true);
+    expect(ctx.signal.aborted).toBe(false);
+    expect(listOf(parent).textContent).toBe('a');
+  });
+
+  it('moves the widgets it keeps without mounting them again', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const mountA = vi.fn((host: HTMLElement) => {
+      host.textContent = 'a';
+    });
+    const a = def('a', 'half', mountA);
+    const b = def('b', 'full');
+    const c = def('c', 'half');
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      [a, b, c],
+      ctx,
+      lifetime,
+      noSpan,
+    );
+    await mounted;
+    const hostA = listOf(parent).firstElementChild?.firstElementChild;
+    await dashboard.setWidgets([b, a, c]);
+    expect(mountA).toHaveBeenCalledTimes(1);
+    const blocks = Array.from(listOf(parent).children);
+    expect(blocks.map(x => x.textContent)).toEqual(['b', 'ac']);
+    // a and c now share a row, the first one: it has the phone rule.
+    expect(blocks[1].className).toBe('di-widget-row di-summary-grid');
+    expect(blocks[1].firstElementChild).toBe(hostA);
+  });
+
+  it('prepares a widget shown later before mounting it, in its place', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const seen: string[] = [];
+    const a = def('a', 'full');
+    const b = def('b', 'full', host => {
+      seen.push('mount b');
+      host.textContent = 'b';
+    });
+    const {dashboard, mounted} = mountWidgets(parent, [a], ctx, lifetime, {
+      ...noSpan,
+      prepare: async d => {
+        seen.push(`prepare ${d.id}`);
+      },
+    });
+    await mounted;
+    await dashboard.setWidgets([b, a]);
+    expect(seen).toEqual(['prepare b', 'mount b']);
+    expect(listOf(parent).textContent).toBe('ba');
+  });
+
+  it('logs a widget whose preparing failed and does not mount it', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const mountB = vi.fn();
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      [def('a', 'full')],
+      ctx,
+      lifetime,
+      {
+        ...noSpan,
+        prepare: () => Promise.reject(new Error('load failed')),
+      },
+    );
+    await mounted;
+    await dashboard.setWidgets([def('a', 'full'), def('b', 'full', mountB)]);
+    expect(mountB).not.toHaveBeenCalled();
+  });
+
+  it('waits for the first mounts before it changes anything', async () => {
+    const {lifetime, ctx, parent} = setup();
+    let release: () => void = () => {};
+    const seen: string[] = [];
+    const a = def(
+      'a',
+      'full',
+      () =>
+        new Promise<{destroy: () => void}>(resolve => {
+          release = () => resolve({destroy: () => seen.push('destroy a')});
+        }),
+    );
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      [a],
+      ctx,
+      lifetime,
+      noSpan,
+    );
+    const changed = dashboard.setWidgets([]);
+    release();
+    await mounted;
+    await changed;
+    expect(seen).toEqual(['destroy a']);
+  });
+
+  it('does not draw a locked widget it is given', async () => {
+    const {lifetime, ctx, parent} = setup(42);
+    const mount = vi.fn();
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      [def('a', 'full')],
+      ctx,
+      lifetime,
+      noSpan,
+    );
+    await mounted;
+    await dashboard.setWidgets([
+      def('a', 'full'),
+      def('cloud', 'full', mount, {minUploads: 100, message: 'Needs 100.'}),
+    ]);
+    expect(mount).not.toHaveBeenCalled();
+    expect(listOf(parent).children).toHaveLength(1);
+  });
+
+  it('does nothing once the dashboard is destroyed', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const mountB = vi.fn();
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      [def('a', 'full')],
+      ctx,
+      lifetime,
+      noSpan,
+    );
+    await mounted;
+    dashboard.destroy();
+    await dashboard.setWidgets([def('b', 'full', mountB)]);
+    expect(mountB).not.toHaveBeenCalled();
   });
 });

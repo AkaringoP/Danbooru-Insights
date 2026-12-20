@@ -5,7 +5,15 @@ import {
 } from '../ui/theme-palette';
 import {AnalyticsDataManager} from '../core/analytics-data-manager';
 import {GrassLoadGate} from '../core/grass-load-gate';
-import {loadDashboardLayout} from '../core/dashboard-layout';
+import {
+  loadDashboardLayout,
+  saveDashboardLayout,
+} from '../core/dashboard-layout';
+import {
+  closeLayoutEditor,
+  type LayoutEditorState,
+  toggleLayoutEditor,
+} from '../ui/dashboard-layout-editor';
 import type {RateLimitedFetch} from '../core/rate-limiter';
 import {
   SettingsManager,
@@ -337,6 +345,39 @@ function builtRevalidators(resources: ResourceStore<UserResources>): {
   };
 }
 
+/** Names of the revalidates `resources` can start now. */
+function startableRevalidates(
+  resources: ResourceStore<UserResources>,
+): Set<string> {
+  const {pie, other} = builtRevalidators(resources);
+  return new Set(
+    [...pie, ...other].filter(([, start]) => start).map(([name]) => name),
+  );
+}
+
+/**
+ * Loads what a widget shown on the open dashboard needs (the layout editor
+ * turned it on), then schedules the revalidates of the resources that load
+ * built, as the first paint does for the rest: the pie's visible tab now and
+ * its other tabs when opened, the others at once.
+ */
+async function prepareShownWidget(
+  resources: ResourceStore<UserResources>,
+  def: UserWidgetDef,
+  signal: AbortSignal,
+): Promise<void> {
+  const before = startableRevalidates(resources);
+  await resources.load([[def.id, def.needs]]);
+  const isNew = ([name, start]: [string, Starter]) =>
+    start !== undefined && !before.has(name);
+  const {pie, other} = builtRevalidators(resources);
+  const newPie = pie.filter(isNew);
+  if (newPie.length > 0) {
+    schedulePieRevalidate(newPie, 'copyright_dist', signal);
+  }
+  scheduleRevalidateAll(other.filter(isNew));
+}
+
 /**
  * What runs once the dashboard is painted: the SWR revalidates of the
  * resources this open built, the change catch-up and, after a sync, the
@@ -522,13 +563,30 @@ function buildDashboardHeader(
             <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
             Enable NSFW
          </label>
+         <span class="di-dash-header-buttons">
+          <button type="button" id="analytics-layout-btn" class="di-dash-layout-btn" title="Dashboard widgets" aria-label="Choose dashboard widgets" aria-haspopup="dialog" aria-expanded="false">🧩</button>
           <button id="analytics-reset-btn" class="di-dash-reset-btn" title="Full Reset (Delete All Data)" style="
              background: none;
              border: 1px solid var(--di-border-light, #eee);
           ">🗑️</button>
+         </span>
        </div>
     `;
   const dBtn = header.querySelector('#analytics-reset-btn') as HTMLElement;
+  const layoutBtn = header.querySelector(
+    '#analytics-layout-btn',
+  ) as HTMLButtonElement;
+  // A widget a release added that the viewer has not seen in the editor.
+  if (app.hasFreshWidgets()) {
+    const dot = document.createElement('span');
+    dot.className = 'di-dash-layout-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    layoutBtn.append(dot);
+  }
+  layoutBtn.addEventListener('click', () => {
+    layoutBtn.querySelector('.di-dash-layout-dot')?.remove();
+    app.toggleLayoutEditor(layoutBtn, true);
+  });
 
   // Defer event wiring by one tick — original code did the same so the
   // header is in the DOM by the time the handlers attach. Functionally
@@ -882,8 +940,11 @@ export class UserAnalyticsApp {
    *  count-cache TTL, so their per-tag counts converge to fresh after a sync
    *  (they are no longer force-refreshed on the blocking path — audit R2). */
   private syncJustRan = false;
+  /** The upload count the open dashboard's locks were decided with. */
+  private dashboardTotal: number | null = null;
   /** The open dashboard's widgets, destroyed when the next render starts. */
-  private dashboard: MountedDashboard | null = null;
+  private dashboard: MountedDashboard<UserWidgetContext, UserWidgetDef> | null =
+    null;
 
   /** The dashboard hover/pinned preview popover, created once in
    *  injectButton(). Hoisted to an instance field so updateHeaderStatus()
@@ -1524,6 +1585,54 @@ export class UserAnalyticsApp {
     return reportBtn;
   }
 
+  /** Whether a widget a release added is not yet seen in the editor. */
+  hasFreshWidgets(): boolean {
+    return loadDashboardLayout(USER_WIDGETS.map(w => w.id)).fresh.size > 0;
+  }
+
+  /**
+   * Opens the dashboard layout editor below `anchor`, or closes it. Opening
+   * it marks every widget seen (no NEW mark next time) and saves the layout
+   * as it stands. A change is saved at once and, when `live` (opened from the
+   * open dashboard's header), applied to that dashboard.
+   *
+   * A widget is shown locked by the upload count the dashboard used, or
+   * outside it the one the header last had; without either, none is.
+   */
+  toggleLayoutEditor(anchor: HTMLElement, live: boolean): void {
+    const ids = USER_WIDGETS.map(w => w.id);
+    const layout = loadDashboardLayout(ids);
+    const total = live ? this.dashboardTotal : this.totalPostCount;
+    const save = (state: LayoutEditorState) =>
+      saveDashboardLayout({
+        order: state.order,
+        hidden: state.hidden,
+        seen: ids,
+      });
+    save(layout);
+    toggleLayoutEditor({
+      anchor,
+      items: USER_WIDGETS.map(w => ({
+        id: w.id,
+        title: w.title,
+        icon: w.icon,
+        lockedMessage:
+          total !== null && isWidgetLocked(w, total)
+            ? w.lock?.message
+            : undefined,
+      })),
+      state: layout,
+      fresh: layout.fresh,
+      dark:
+        resolveEffectiveDashboardTheme(this.settings.getDarkMode()) === 'dark',
+      onChange: state => {
+        save(state);
+        if (live)
+          void this.dashboard?.setWidgets(widgetsInLayout(USER_WIDGETS, state));
+      },
+    });
+  }
+
   /**
    * Shows the Sync Settings Popover.
    * @param {HTMLElement} target The settings button element.
@@ -1535,6 +1644,7 @@ export class UserAnalyticsApp {
       existing.remove();
       return;
     }
+    closeLayoutEditor();
 
     const settingsManager = new SettingsManager();
     const currentVal = settingsManager.getSyncThreshold();
@@ -1557,6 +1667,7 @@ export class UserAnalyticsApp {
     const originalDarkMode = settingsManager.getDarkMode();
 
     popover.innerHTML = `
+      <button type="button" id="popover-layout-btn" class="di-dash-pop-link">🧩 Dashboard widgets…</button>
       <div class="di-dash-pop-block">
         <strong>Partial Sync Threshold</strong><br>
         Allow report view without sync if: <br>
@@ -1623,6 +1734,14 @@ export class UserAnalyticsApp {
     };
 
     cancelBtn.onclick = closePopover;
+    // The layout editor takes the popover's place, below the same gear.
+    // Unsaved changes here are dropped, as Cancel drops them.
+    (
+      popover.querySelector('#popover-layout-btn') as HTMLButtonElement
+    ).onclick = () => {
+      closePopover();
+      this.toggleLayoutEditor(target, false);
+    };
 
     saveBtn.onclick = () => {
       const syncThreshVal = parseInt(syncThreshInput.value, 10);
@@ -1863,6 +1982,7 @@ export class UserAnalyticsApp {
   ): Promise<WidgetLifetime> {
     const {resources, dataManager} = open;
     const user = this.context.targetUser;
+    this.dashboardTotal = totalUploads;
     const dashboardDiv = document.createElement('div');
     content.appendChild(dashboardDiv);
 
@@ -1888,7 +2008,10 @@ export class UserAnalyticsApp {
       widgets,
       ctx,
       lifetime,
-      widgetSpan,
+      {
+        span: widgetSpan,
+        prepare: def => prepareShownWidget(resources, def, lifetime.signal),
+      },
     );
     this.dashboard = dashboard;
     nsfw.apply = () => dashboard.applyNsfw(nsfw.enabled);
@@ -1910,6 +2033,8 @@ export class UserAnalyticsApp {
     // scatter of its popover on <body>) before this one replaces them.
     this.dashboard?.destroy();
     this.dashboard = null;
+    this.dashboardTotal = null;
+    closeLayoutEditor();
 
     const perfMeta = {
       path: 'unknown' as 'quickSync' | 'syncSkipped' | 'resumeSync' | 'unknown',

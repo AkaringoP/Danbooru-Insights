@@ -114,9 +114,10 @@ async function pinUploadCard(page: Page, ms: number): Promise<void> {
 }
 
 /**
- * The top-level block of the dashboard that holds `anchor`, as a clip
- * rectangle. The widgets have no ids of their own, so a state of one
- * widget is photographed as the block around something inside it.
+ * The top-level block of the dashboard's widget list (`.di-widget-list`: a
+ * widget, or a row of two) that holds `anchor`, as a clip rectangle. The
+ * widgets have no ids of their own, so a state of one widget is photographed
+ * as the block around something inside it.
  */
 async function blockAround(page: Page, anchor: string) {
   const read = () =>
@@ -124,7 +125,7 @@ async function blockAround(page: Page, anchor: string) {
       ([content, selector]) => {
         const root = document.querySelector(content);
         let el = root?.querySelector(selector) ?? null;
-        while (el && el.parentElement?.parentElement !== root) {
+        while (el && !el.parentElement?.classList.contains('di-widget-list')) {
           el = el.parentElement;
         }
         if (!el) return null;
@@ -278,6 +279,49 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await page.setViewportSize({width: 1280, height: 2500});
     const {mock, errors} = await openDashboard(page, {theme: 'dark'});
     await expect.soft(page).toHaveScreenshot('dashboard-dark.png', EXACT);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp dashboard layout editor', () => {
+  test('desktop, light: the editor, and the dashboard it changes', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+
+    await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    await expect(editor).toBeVisible();
+    await expect.soft(editor).toHaveScreenshot('layout-editor.png', EXACT);
+
+    // Distribution off; Score Distribution moved from last to first.
+    await editor.getByRole('switch').nth(3).uncheck();
+    const up = editor.getByRole('button', {name: 'Move Score Distribution up'});
+    while (await up.isEnabled()) await up.click();
+    // The tag cloud off and on again: drawn anew in its place.
+    const cloudSwitch = editor
+      .locator('li[data-id="tagCloud"]')
+      .getByRole('switch');
+    await cloudSwitch.uncheck();
+    await expect(page.locator('.di-tag-cloud-word')).toHaveCount(0);
+    await cloudSwitch.check();
+    await expect(page.locator('.di-tag-cloud-word').first()).toBeVisible();
+    await editor.getByRole('button', {name: 'Done'}).click();
+    await expect(editor).toHaveCount(0);
+
+    await expect(page.locator('.pie-content')).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
+    await expect
+      .soft(page)
+      .toHaveScreenshot('dashboard-layout-changed.png', EXACT);
+
+    const saved = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('di.dashboard.layout') ?? 'null'),
+    );
+    expect(saved.order[0]).toBe('scatter');
+    expect(saved.hidden).toEqual(['pie']);
     expectCleanRun(mock, errors);
   });
 });
