@@ -326,4 +326,56 @@ test.describe('accessibility of the user dashboard', () => {
     await expect(tooltip).toHaveCSS('opacity', '0');
     expectCleanRun(mock, errors);
   });
+
+  test('the monthly chart by keyboard', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+    const chart = page.getByRole('group', {name: 'Monthly activity chart'});
+    const months = chart.locator('.month-column');
+    const tooltip = page.locator('.di-monthly-tooltip');
+    // One Tab stop: the latest month, where the chart opens.
+    await expect(chart.locator('[tabindex="0"]')).toHaveCount(1);
+    await expect(months.last()).toHaveAttribute('tabindex', '0');
+    await months.last().focus();
+    await expect(tooltip).toHaveCSS('opacity', '1');
+    const latest = (await months.last().getAttribute('aria-label')) ?? '';
+    await expect(tooltip).toHaveText(latest.replace(': ', ' — '));
+
+    // The arrows move the stop and the tooltip with it; the chart scrolls.
+    const box = page.locator('.di-monthly-scroll');
+    const scrolled = await box.evaluate(el => el.scrollLeft);
+    await page.keyboard.press('Home');
+    await expect(months.first()).toBeFocused();
+    await expect(tooltip).toHaveText(
+      ((await months.first().getAttribute('aria-label')) ?? '').replace(
+        ': ',
+        ' — ',
+      ),
+    );
+    expect(await box.evaluate(el => el.scrollLeft)).toBeLessThan(scrolled);
+    await page.keyboard.press('ArrowRight');
+    await expect(months.nth(1)).toBeFocused();
+    await expect(months.first()).toHaveAttribute('tabindex', '-1');
+
+    // Enter opens the month's search, as a click does.
+    await page.evaluate(() => {
+      const opened: string[] = [];
+      Object.assign(window, {opened});
+      window.open = (url?: string | URL) => {
+        opened.push(String(url));
+        return null;
+      };
+    });
+    await page.keyboard.press('Enter');
+    const opened = await page.evaluate(
+      () => (window as unknown as {opened: string[]}).opened,
+    );
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatch(/^\/posts\?tags=user:\S+\+date:\S+$/);
+
+    // Tab leaves the chart; the tooltip goes with the focus.
+    await page.keyboard.press('Tab');
+    await expect(tooltip).toHaveCSS('opacity', '0');
+    expectCleanRun(mock, errors);
+  });
 });

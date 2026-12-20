@@ -5,7 +5,8 @@ import type {
 } from '../../core/analytics-data-manager';
 import {escapeHtml} from '../../utils';
 import type {MilestoneEntry} from '../../types';
-import {isTouchDevice} from '../../ui/two-step-tap';
+import {calcTooltipPositionAbove} from '../../ui/popover-utils';
+import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {ChartContext} from './shared/chart-context';
 
 // ============================================================
@@ -19,6 +20,8 @@ import type {ChartContext} from './shared/chart-context';
  * @param context The chart context providing user information.
  * @param milestones1k Pre-fetched 1k milestone posts.
  * @param levelChanges Pre-fetched level change events.
+ * @param signal Ends the chart's tooltip and touch listeners when aborted
+ *     (the widget's lifetime).
  */
 export async function renderHistoryChart(
   container: HTMLElement,
@@ -26,6 +29,7 @@ export async function renderHistoryChart(
   context: ChartContext,
   milestones1k: MilestoneEntry[],
   levelChanges: LevelChangeEvent[],
+  signal?: AbortSignal,
 ): Promise<void> {
   let minDate = null;
   if (levelChanges.length > 0) {
@@ -66,8 +70,8 @@ export async function renderHistoryChart(
 
   const chartWrapper = document.createElement('div');
   chartWrapper.className = 'scroll-wrapper di-monthly-scroll';
-  // Scrolls sideways on a narrow screen: a keyboard can reach it.
-  chartWrapper.tabIndex = 0;
+  // The months are its Tab stop (the latest first); the arrow keys move
+  // between them and scroll the chart with them.
   chartWrapper.setAttribute('role', 'group');
   chartWrapper.setAttribute('aria-label', 'Monthly activity chart');
   mainWrapper.appendChild(chartWrapper);
@@ -127,11 +131,13 @@ export async function renderHistoryChart(
     }
     const searchUrl = `/posts?tags=user:${encodeURIComponent(context.targetUser.normalizedName)}+${dateFilter}`;
 
+    const label = escapeHtml(m.label);
+    const posts = `${m.count.toLocaleString()} posts`;
+    const isLast = idx === monthly.length - 1;
     svg += `
-      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}">
+      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
         <rect class="column-overlay" x="${colX}" y="0" width="${colWidth}" height="${vHeight - padBottom}" fill="transparent" />
         <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" fill="#40c463" rx="2" />
-        <title>${m.label}: ${m.count} posts</title>
       </g>
     `;
 
@@ -225,15 +231,9 @@ export async function renderHistoryChart(
 
   chartDiv.innerHTML = chartHtml;
   chartWrapper.innerHTML = svg;
-  // Month click → that month's post search. One delegated listener rather
-  // than an inline `onclick`: Danbooru's CSP blocks inline handlers (see
-  // ui/thumb-fallback.ts). Milestone stars are siblings of the columns, not
-  // children, so a star click never matches `.month-column`.
-  chartWrapper.addEventListener('click', e => {
-    const column = (e.target as Element | null)?.closest?.('.month-column');
-    const url = column?.getAttribute('data-search-url');
-    if (url) window.open(url, '_blank');
-  });
+  // Month click → that month's post search; hover, keyboard and touch
+  // show the month's count (wireMonthColumns).
+  wireMonthColumns(chartWrapper, isTouch2, signal);
   chartDiv.appendChild(mainWrapper);
 
   container.appendChild(chartDiv);
@@ -244,5 +244,159 @@ export async function renderHistoryChart(
 
   requestAnimationFrame(() => {
     chartWrapper.scrollLeft = chartWrapper.scrollWidth;
+  });
+}
+
+/**
+ * The month columns' tooltip, keys and clicks, on listeners delegated to
+ * the chart's scroll box: the SVG is markup, and Danbooru's CSP blocks
+ * inline handlers (see ui/thumb-fallback.ts). Milestone stars are siblings
+ * of the columns, not children, so a star never counts as its month.
+ *
+ * - Mouse: a column's hover shows its tooltip over the bar; a click opens
+ *   the month's search.
+ * - Keyboard: one Tab stop (the latest month at first); the arrow keys,
+ *   Home and End move it, a keyboard focus shows the tooltip, and Enter or
+ *   Space opens the search.
+ * - Touch: a tap shows the tooltip, a tap on it opens the search, a second
+ *   tap on the month (or a tap elsewhere, or a scroll) hides it.
+ */
+function wireMonthColumns(
+  chartWrapper: HTMLElement,
+  isTouch: boolean,
+  signal?: AbortSignal,
+): void {
+  const tooltip = document.createElement('div');
+  tooltip.className = isTouch
+    ? 'di-monthly-tooltip di-monthly-tooltip--touch'
+    : 'di-monthly-tooltip';
+  tooltip.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(tooltip);
+
+  let shown: Element | null = null;
+  let keyShown = false;
+  const columnOf = (target: EventTarget | null) =>
+    (target as Element | null)?.closest?.('.month-column') ?? null;
+  const openSearch = (column: Element) => {
+    const url = column.getAttribute('data-search-url');
+    if (url) window.open(url, '_blank');
+  };
+  const place = (column: Element) => {
+    const bar = column.querySelector('.monthly-bar') ?? column;
+    const {top, left} = calcTooltipPositionAbove(
+      bar,
+      tooltip.offsetWidth,
+      tooltip.offsetHeight,
+    );
+    tooltip.style.top = `${top}px`;
+    tooltip.style.left = `${left}px`;
+  };
+  const show = (column: Element) => {
+    shown?.classList.remove('di-monthly-column--active');
+    shown = column;
+    column.classList.add('di-monthly-column--active');
+    const strong = document.createElement('strong');
+    strong.textContent = column.getAttribute('data-label') ?? '';
+    tooltip.replaceChildren(
+      strong,
+      ` — ${column.getAttribute('data-posts') ?? ''}`,
+    );
+    tooltip.classList.add('di-monthly-tooltip--shown');
+    place(column);
+  };
+  const hide = () => {
+    shown?.classList.remove('di-monthly-column--active');
+    shown = null;
+    keyShown = false;
+    tooltip.classList.remove('di-monthly-tooltip--shown');
+  };
+
+  const tap = isTouch
+    ? createTwoStepTap<Element>({
+        insideElements: () => [chartWrapper, tooltip],
+        onFirstTap: show,
+        onSecondTap: column => {
+          openSearch(column);
+          hide();
+        },
+        onReset: hide,
+        resetOnScroll: true,
+        navigateOnSameTap: false,
+      })
+    : null;
+  if (tap) tooltip.addEventListener('click', () => tap.navigateActive());
+
+  chartWrapper.addEventListener('click', e => {
+    const column = columnOf(e.target);
+    if (!column) return;
+    if (!tap) {
+      openSearch(column);
+    } else if (tap.active === column) {
+      tap.reset();
+    } else {
+      tap.tap(column);
+    }
+  });
+  if (!isTouch) {
+    chartWrapper.addEventListener('mouseover', e => {
+      const column = columnOf(e.target);
+      if (!column || column === shown) return;
+      show(column);
+      keyShown = false;
+    });
+    chartWrapper.addEventListener('mouseout', e => {
+      const column = columnOf(e.target);
+      if (column && column !== columnOf(e.relatedTarget) && !keyShown) {
+        hide();
+      }
+    });
+  }
+  // A click or a tap must not focus the column: Chrome draws a focus ring
+  // on any focused SVG element, and the ring stayed after the click. Only
+  // the keyboard moves the focus here.
+  chartWrapper.addEventListener('mousedown', e => {
+    if (columnOf(e.target)) e.preventDefault();
+  });
+  chartWrapper.addEventListener('focusin', e => {
+    const column = columnOf(e.target);
+    if (!column?.matches(':focus-visible')) return;
+    show(column);
+    keyShown = true;
+  });
+  chartWrapper.addEventListener('focusout', () => {
+    if (keyShown) hide();
+  });
+  chartWrapper.addEventListener('keydown', e => {
+    const column = columnOf(e.target);
+    if (!column) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!e.repeat) openSearch(column);
+      return;
+    }
+    const columns = Array.from(chartWrapper.querySelectorAll('.month-column'));
+    const i = columns.indexOf(column);
+    const target: Record<string, number> = {
+      ArrowRight: Math.min(i + 1, columns.length - 1),
+      ArrowLeft: Math.max(i - 1, 0),
+      Home: 0,
+      End: columns.length - 1,
+    };
+    const next = columns[target[e.key] ?? -1] as SVGGElement | undefined;
+    if (!next) return;
+    e.preventDefault();
+    column.setAttribute('tabindex', '-1');
+    next.setAttribute('tabindex', '0');
+    next.focus();
+  });
+  // The chart scrolls sideways (a keyboard move scrolls the focused month
+  // into view): the tooltip follows its column.
+  chartWrapper.addEventListener('scroll', () => {
+    if (shown) place(shown);
+  });
+
+  signal?.addEventListener('abort', () => {
+    tap?.destroy();
+    tooltip.remove();
   });
 }

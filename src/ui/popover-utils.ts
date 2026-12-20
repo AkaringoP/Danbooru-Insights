@@ -114,6 +114,32 @@ export function calcPopoverPositionBelow(
   return {top, left, caretLeft, width};
 }
 
+/**
+ * Document-coordinate position for a tooltip placed **above** `target`
+ * (8px gap) and centred on it, clamped so a `width`-wide tooltip keeps 8px
+ * from either side of the viewport. `width` and `height` are the tooltip's
+ * measured size. Used by the user dashboard's monthly chart, whose tooltip
+ * stands over the month's bar.
+ */
+export function calcTooltipPositionAbove(
+  target: Element,
+  width: number,
+  height: number,
+): {top: number; left: number} {
+  const rect = target.getBoundingClientRect();
+  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const viewportWidth =
+    document.documentElement.clientWidth || window.innerWidth;
+  const margin = 8;
+  const centred = rect.left + rect.width / 2 - width / 2;
+  const maxLeft = Math.max(margin, viewportWidth - width - margin);
+  return {
+    top: rect.top + scrollTop - height - margin,
+    left: Math.min(Math.max(margin, centred), maxLeft) + scrollLeft,
+  };
+}
+
 export interface ClickOutsideOptions {
   /**
    * Elements (in addition to `container`) whose clicks should NOT trigger
