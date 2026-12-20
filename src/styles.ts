@@ -156,6 +156,210 @@ const GLOBAL_CSS = `
       overflow-y: auto;
       flex: 1;
     }
+    /* User dashboard shell (apps/user-analytics-app.ts): header, empty,
+       resume-sync and quick-sync views, the stale-data bubble, the sync
+       settings popover. Values moved from inline styles unchanged (v10
+       stage 1, step 9). What stays inline there: display on
+       #analytics-header-controls and #analytics-main-progress (shown by
+       JS), the progress bars' width and background (written while syncing),
+       the reset button's background / border (its hover handlers write
+       them) and the start button's background-color / color / cursor /
+       box-shadow (Danbooru's button hover and disabled rules, and the JS
+       that disables it). The start button names its element
+       (button.di-…): Danbooru's :focus-visible (0,1,0) sets border-color,
+       which the inline border used to beat. The number inputs name theirs
+       for the same reason. The phone #analytics-header-controls rule has
+       !important and still wins as it did over the inline style. */
+    .di-dash-placeholder-title {
+        margin-top: 0;
+        color: var(--di-text, #333333);
+    }
+    .di-dash-placeholder-text {
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 25px;
+    }
+    .di-dash-zero-header {
+        margin-bottom: 25px;
+    }
+    .di-dash-title {
+        margin-top: 0;
+        color: var(--di-text, #333333);
+        margin-bottom: 4px;
+    }
+    .di-dash-subtitle {
+        color: var(--di-text-secondary, #666666);
+        margin: 0;
+    }
+    .di-dash-header-controls {
+        align-items: center;
+    }
+    .di-dash-nsfw-label {
+        display: flex;
+        align-items: center;
+        margin-right: 15px;
+        font-size: 13px;
+        color: var(--di-text-secondary, #666666);
+        cursor: pointer;
+        user-select: none;
+    }
+    .di-dash-nsfw-checkbox {
+        margin-right: 6px;
+    }
+    .di-dash-reset-btn {
+        border-radius: 6px;
+        padding: 6px 10px;
+        cursor: pointer;
+        color: #d73a49;
+        transition: all 0.2s;
+    }
+    .di-dash-stale-bubble {
+        position: absolute;
+        top: -45px;
+        right: 0px;
+        background: #ffeb3b;
+        color: var(--di-text, #333333);
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        z-index: 10001;
+        white-space: nowrap;
+        box-shadow: 0 2px 8px var(--di-shadow, rgba(0, 0, 0, 0.2));
+    }
+    .di-dash-stale-arrow {
+        position: absolute;
+        bottom: -6px;
+        right: 12px;
+        width: 0;
+        height: 0;
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-top: 6px solid #ffeb3b;
+    }
+    .di-dash-empty {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-emoji {
+        font-size: 48px;
+        margin-bottom: 20px;
+    }
+    .di-dash-view-title {
+        margin-top: 0;
+    }
+    .di-dash-resume {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-resume-note {
+        font-size: 0.9em;
+        color: var(--di-text-muted, #888888);
+        margin-bottom: 30px;
+    }
+    button.di-dash-start-btn {
+        border: none;
+        padding: 10px 20px;
+        font-size: 16px;
+        font-weight: 600;
+        border-radius: 6px;
+        transition: background 0.2s;
+    }
+    .di-dash-progress {
+        margin-top: 25px;
+        max-width: 400px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+    .di-dash-progress-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.85em;
+        margin-bottom: 5px;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-main-track {
+        width: 100%;
+        height: 8px;
+        background: var(--di-border-light, #eeeeee);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+    .di-dash-main-bar {
+        height: 100%;
+        transition: width 0.2s, background 0.3s;
+    }
+    .di-dash-progress-count {
+        font-size: 0.8em;
+        color: var(--di-text-secondary, #666666);
+        margin-top: 5px;
+        text-align: right;
+    }
+    .di-dash-center-view {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 100px 0;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-center-label {
+        font-size: 1.2em;
+        font-weight: 600;
+        margin-top: 20px;
+    }
+    .di-dash-center-detail {
+        font-size: 0.9em;
+        color: var(--di-text-muted, #888888);
+        margin-top: 10px;
+    }
+    .di-dash-center-detail--tall {
+        min-height: 1.2em;
+    }
+    .di-dash-quick-track {
+        width: 300px;
+        height: 8px;
+        background: var(--di-border-light, #eeeeee);
+        border-radius: 4px;
+        overflow: hidden;
+        margin-top: 15px;
+    }
+    .di-dash-quick-bar {
+        height: 100%;
+        background: #2da44e;
+        transition: width 0.2s;
+    }
+    .di-dash-pop-block {
+        margin-bottom: 8px;
+        line-height: 1.4;
+    }
+    input.di-dash-pop-input {
+        width: 60px;
+        padding: 3px;
+        border: 1px solid var(--di-border-input, #dddddd);
+        border-radius: 3px;
+        background: var(--di-bg, #ffffff);
+        color: var(--di-text, #333333);
+    }
+    .di-dash-pop-section {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--di-border-light, #eeeeee);
+        line-height: 1.4;
+    }
+    .di-dash-pop-row {
+        margin-top: 4px;
+    }
+    .di-dash-submodal-title {
+        margin: 0;
+        font-size: 1.2em;
+        color: var(--di-text, #333333);
+    }
     .di-analytics-entry-btn {
       display: inline-flex;
       align-items: center;

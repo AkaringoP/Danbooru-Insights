@@ -1,7 +1,7 @@
 {
   "apps/tag-analytics-app.ts": 76,
   "apps/tag-analytics-charts.ts": 202,
-  "apps/user-analytics-app.ts": 211,
+  "apps/user-analytics-app.ts": 63,
   "apps/user-widgets/created-tags-render.ts": 3,
   "apps/user-widgets/milestones-render.ts": 5,
   "apps/user-widgets/pie-render.ts": 49,
