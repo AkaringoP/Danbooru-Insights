@@ -300,6 +300,10 @@ export function renderTagCloudWidget(
       .attr('role', 'link')
       .attr('aria-label', (d: D3Any) => wordLabel(d))
       .text((d: D3Any) => d.text)
+      // A click or a tap must not focus the word: Chrome draws a focus ring
+      // on any focused SVG element, and the ring stayed after the click.
+      // Only the keyboard moves the focus here.
+      .on('mousedown', (event: MouseEvent) => event.preventDefault())
       .on(
         'mouseover',
         function (this: SVGTextElement, event: MouseEvent, d: D3Any) {
