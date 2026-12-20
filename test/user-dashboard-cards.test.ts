@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+/**
+ * The user dashboard's Uploads and User History cards (split out of the old
+ * renderSummaryCards in v10 stage 1) and the dashboard's backfill handle.
+ */
+import {describe, it, expect, vi} from 'vitest';
+import {
+  collectTimelineEvents,
+  renderHistoryCard,
+} from '../src/apps/user-widgets/history';
+import {uploadsWidget} from '../src/apps/user-widgets/uploads';
+import {
+  createDashboardBackfill,
+  type UserWidgetContext,
+} from '../src/apps/user-widgets/shared/context';
+import type {DashboardData} from '../src/apps/user-analytics-data';
+import type {TargetUser} from '../src/types';
+
+const TODAY = new Date('2026-06-15T12:00:00Z');
+
+const user: TargetUser = {
+  name: 'fixture user',
+  normalizedName: 'fixture_user',
+  id: '42',
+  created_at: '2022-01-01T00:00:00Z',
+  joinDate: new Date('2022-01-01T00:00:00Z'),
+  level_string: 'Builder',
+};
+
+function data(over: Partial<DashboardData> = {}): DashboardData {
+  return {
+    stats: {count: 2000},
+    total: 2000,
+    summaryStats: {
+      maxUploads: 9,
+      maxDate: '2024-01-02',
+      firstUploadDate: new Date('2022-03-03T00:00:00Z'),
+      lastUploadDate: new Date('2026-06-14T00:00:00Z'),
+      count1Year: 500,
+      maxUploads1Year: 7,
+      maxDate1Year: '2026-02-01',
+      maxStreak: 12,
+      maxStreakStart: '2023-01-01',
+      maxStreakEnd: '2023-01-12',
+      activeDays: 800,
+    },
+    timelineMilestones: [{index: 100, date: new Date('2022-05-13T00:00:00Z')}],
+    levelChanges: [
+      {
+        date: new Date('2022-09-12T00:00:00Z'),
+        fromLevel: 'Member',
+        toLevel: 'Gold',
+        isPromotion: true,
+      },
+    ],
+    ...over,
+  } as unknown as DashboardData;
+}
+
+describe('collectTimelineEvents', () => {
+  it('lists join, first post, round posts, level changes and the latest post, oldest first', () => {
+    const lines = collectTimelineEvents(data(), user, TODAY).map(e => e.html);
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toContain('<strong>Join:</strong> 1,626 days ago');
+    expect(lines[1]).toContain('<strong>1st Post:</strong>');
+    expect(lines[2]).toContain('💯 <strong>100th Post:</strong>');
+    expect(lines[3]).toMatch(/⬆️ <strong class="[^"]*">Member<\/strong> → /);
+    expect(lines[4]).toContain('📌 <strong>2,000th Post:</strong> 1 days ago');
+  });
+
+  it('calls the latest post just that when the total is unknown', () => {
+    const lines = collectTimelineEvents(data({total: 0}), user, TODAY);
+    expect(lines.at(-1)?.html).toContain('<strong>Latest Post:</strong>');
+  });
+});
+
+describe('renderHistoryCard', () => {
+  it('makes its host the card, one row per event', () => {
+    const host = document.createElement('div');
+    renderHistoryCard(host, data(), user, TODAY);
+    expect(host.style.borderRadius).toBe('8px');
+    expect(host.textContent).toContain('User History');
+    expect(host.querySelectorAll('.di-timeline-row')).toHaveLength(5);
+  });
+});
+
+describe('uploadsWidget', () => {
+  const ctx = {data: data()} as unknown as UserWidgetContext;
+
+  it('makes its host the animated card with three panes', () => {
+    const host = document.createElement('div');
+    void uploadsWidget.mount(host, ctx);
+    expect(host.id).toBe('danbooru-insights-upload-card');
+    expect(host.querySelectorAll('.di-upload-card-pane')).toHaveLength(3);
+    expect(host.textContent).toContain('2,000');
+    expect(host.textContent).toContain('LAST 1 YEAR');
+  });
+
+  it('pauses and plays the panes', () => {
+    const host = document.createElement('div');
+    void uploadsWidget.mount(host, ctx);
+    const button = host.querySelector<HTMLElement>(
+      '#analytics-upload-btn-play-pause',
+    )!;
+    button.click();
+    expect(host.classList.contains('paused')).toBe(true);
+    expect(button.title).toBe('Play Animation');
+    button.click();
+    expect(host.classList.contains('paused')).toBe(false);
+    expect(button.title).toBe('Pause Animation');
+  });
+});
+
+describe('createDashboardBackfill', () => {
+  it('starts once, and every caller hears the progress', async () => {
+    let report: (c: number, t: number) => void = () => {};
+    let finish: () => void = () => {};
+    const start = vi.fn(
+      (onProgress: (c: number, t: number) => void) =>
+        new Promise<void>(resolve => {
+          report = onProgress;
+          finish = resolve;
+        }),
+    );
+    const backfill = createDashboardBackfill(start);
+    expect(backfill.started).toBe(false);
+
+    const first = vi.fn();
+    const second = vi.fn();
+    const a = backfill.run(first);
+    const b = backfill.run(second);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(backfill.started).toBe(true);
+    expect(a).toBe(b);
+
+    report(1, 4);
+    expect(first).toHaveBeenCalledWith(1, 4);
+    expect(second).toHaveBeenCalledWith(1, 4);
+    finish();
+    await a;
+  });
+});

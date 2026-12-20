@@ -482,6 +482,6 @@ describe('hideSubtagTooltip', () => {
 
 // buildSubtagTooltipItems was removed in the chart/tooltip-unification
 // pass (Fix C). The tooltip's items are now built by
-// `subSlicesToTooltipItems` in [user-analytics-charts.ts] from the same
+// `subSlicesToTooltipItems` in [user-widgets/pie-render.ts] from the same
 // PieSlice[] the chart renders, so url-prefix / underscore-conversion
 // logic lives there and is covered by the sub-chart-slices tests.

@@ -1,0 +1,259 @@
+import {AnalyticsDataManager} from '../../core/analytics-data-manager';
+import type {
+  LevelChangeEvent,
+  MonthlyStatEntry,
+} from '../../core/analytics-data-manager';
+import {escapeHtml} from '../../utils';
+import type {MilestoneEntry} from '../../types';
+import {isTouchDevice} from '../../ui/two-step-tap';
+import type {ChartContext} from './shared/chart-context';
+
+// ============================================================
+// MONTHLY HISTORY CHART
+// ============================================================
+
+/**
+ * Renders the monthly history chart (SVG bar chart with level change overlays).
+ * @param container The dashboard div to append the chart into.
+ * @param db The database instance.
+ * @param context The chart context providing user information.
+ * @param milestones1k Pre-fetched 1k milestone posts.
+ * @param levelChanges Pre-fetched level change events.
+ */
+export async function renderHistoryChart(
+  container: HTMLElement,
+  dataManager: AnalyticsDataManager,
+  context: ChartContext,
+  milestones1k: MilestoneEntry[],
+  levelChanges: LevelChangeEvent[],
+): Promise<void> {
+  let minDate = null;
+  if (levelChanges.length > 0) {
+    minDate = levelChanges[0].date;
+  }
+
+  const isTouch2 = isTouchDevice();
+
+  const monthly = await dataManager.getMonthlyStats(
+    context.targetUser,
+    minDate,
+  );
+  if (monthly.length === 0) return;
+
+  const chartDiv = document.createElement('div');
+  chartDiv.style.marginTop = '24px';
+  const chartHtml =
+    '<h3 style="color:var(--di-chart-axis, #333); border-bottom:1px solid var(--di-border-light, #eee); padding-bottom:10px; margin-bottom:15px;">📅 Monthly Activity</h3>';
+
+  const minBarWidth = 25;
+  const padLeftScroll = 10;
+  const padRight = 20;
+  const padBottom = 25;
+  const padTop = 20;
+  const yAxisWidth = 45;
+
+  const maxCount = Math.max(...monthly.map(m => m.count));
+  const requiredWidth = padLeftScroll + padRight + monthly.length * minBarWidth;
+  const vWidth = Math.max(800, requiredWidth);
+  const vHeight = 200;
+
+  const mainWrapper = document.createElement('div');
+  mainWrapper.className = 'chart-flex-wrapper';
+  mainWrapper.style.display = 'flex';
+  mainWrapper.style.width = '100%';
+  mainWrapper.style.position = 'relative';
+  mainWrapper.style.border = '1px solid var(--di-border-light, #eee)';
+  mainWrapper.style.borderRadius = '8px';
+  mainWrapper.style.backgroundColor = 'var(--di-chart-bg, #fff)';
+  mainWrapper.style.overflow = 'hidden';
+
+  const yAxisWrapper = document.createElement('div');
+  yAxisWrapper.style.width = `${yAxisWidth}px`;
+  yAxisWrapper.style.flexShrink = '0';
+  yAxisWrapper.style.borderRight = '1px solid var(--di-bg-tertiary, #f0f0f0)';
+  yAxisWrapper.style.zIndex = '5';
+  yAxisWrapper.style.backgroundColor = 'var(--di-chart-bg, #fff)';
+  mainWrapper.appendChild(yAxisWrapper);
+
+  const chartWrapper = document.createElement('div');
+  chartWrapper.className = 'scroll-wrapper';
+  chartWrapper.style.flex = '1';
+  chartWrapper.style.overflowX = 'auto';
+  chartWrapper.style.overflowY = 'hidden';
+  mainWrapper.appendChild(chartWrapper);
+
+  let tickMax = Math.ceil(maxCount / 500) * 500;
+  if (tickMax < 500) tickMax = 500;
+
+  let tickStep = 500;
+  if (tickMax <= 2000) {
+    tickStep = tickMax / 4;
+  }
+
+  const numTicks = Math.round(tickMax / tickStep);
+
+  let ySvg = `<svg width="${yAxisWidth}" height="${vHeight}">`;
+  for (let i = 0; i <= numTicks; i++) {
+    const val = i * tickStep;
+    const y =
+      vHeight - padBottom - (val / tickMax) * (vHeight - padBottom - padTop);
+    ySvg += `<text x="${yAxisWidth - 5}" y="${y + 4}" text-anchor="end" font-size="10" fill="var(--di-chart-axis-secondary, #666)">${val}</text>`;
+  }
+  ySvg += '</svg>';
+  yAxisWrapper.innerHTML = ySvg;
+
+  let svg = `<svg width="${vWidth}" height="${vHeight}">`;
+
+  for (let i = 1; i <= numTicks; i++) {
+    const val = i * tickStep;
+    const y =
+      vHeight - padBottom - (val / tickMax) * (vHeight - padBottom - padTop);
+    svg += `<line x1="0" y1="${y}" x2="${vWidth}" y2="${y}" stroke="var(--di-chart-grid, #eee)" stroke-width="1" />`;
+  }
+  svg += `<line x1="0" y1="${vHeight - padBottom}" x2="${vWidth}" y2="${vHeight - padBottom}" stroke="var(--di-border, #e1e4e8)" />`;
+
+  const barAreaWidth = vWidth - padLeftScroll - padRight;
+  const step = barAreaWidth / monthly.length;
+  const barWidth = step * 0.75;
+
+  monthly.forEach((m: MonthlyStatEntry, idx: number) => {
+    const x = padLeftScroll + step * idx + (step - barWidth) / 2;
+    const barH = (m.count / tickMax) * (vHeight - padBottom - padTop);
+    const y = vHeight - padBottom - barH;
+
+    const colX = padLeftScroll + step * idx;
+    const colWidth = step;
+
+    const nextDate = idx < monthly.length - 1 ? monthly[idx + 1].date : null;
+    let dateFilter = `date:${m.date}-01`;
+    if (nextDate) {
+      dateFilter = `date:${m.date}-01...${nextDate}-01`;
+    } else {
+      const [yy, mm] = m.date.split('-').map(Number);
+      const nextMonth = new Date(yy, mm, 1);
+      const nextY = nextMonth.getFullYear();
+      const nextM = String(nextMonth.getMonth() + 1).padStart(2, '0');
+      dateFilter = `date:${m.date}-01...${nextY}-${nextM}-01`;
+    }
+    const searchUrl = `/posts?tags=user:${encodeURIComponent(context.targetUser.normalizedName)}+${dateFilter}`;
+
+    svg += `
+      <g class="month-column" style="cursor: pointer;" data-search-url="${escapeHtml(searchUrl)}">
+        <rect class="column-overlay" x="${colX}" y="0" width="${colWidth}" height="${vHeight - padBottom}" fill="transparent" />
+        <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" fill="#40c463" rx="2" style="pointer-events: none;" />
+        <title>${m.label}: ${m.count} posts</title>
+      </g>
+    `;
+
+    const [year, month] = m.date.split('-');
+    const isJan = month === '01';
+
+    if (isJan || idx === 0) {
+      const tx = x + barWidth / 2;
+      const ty = vHeight - 5;
+      const text = isJan ? year : `${year}-${month}`;
+
+      svg += `<text x="${tx}" y="${ty}" text-anchor="middle" font-size="10" fill="var(--di-chart-axis-secondary, #666)">${text}</text>`;
+      svg += `<line x1="${tx}" y1="${vHeight - padBottom}" x2="${tx}" y2="${vHeight - padBottom + 3}" stroke="var(--di-border, #e1e4e8)" />`;
+    }
+  });
+
+  if (levelChanges && levelChanges.length > 0) {
+    const [sY, sM] = monthly[0].date.split('-').map(Number);
+    levelChanges.forEach((lc: LevelChangeEvent) => {
+      const pY = lc.date.getFullYear();
+      const pM = lc.date.getMonth() + 1;
+      const pD = lc.date.getDate();
+      const monthDiff = (pY - sY) * 12 + (pM - sM);
+      const daysInMonth = new Date(pY, pM, 0).getDate();
+      const frac = (pD - 1) / daysInMonth;
+      const idx = monthDiff + frac;
+
+      if (idx < 0 || idx > monthly.length) return;
+      const x = padLeftScroll + step * idx;
+
+      svg += `
+        <g class="promotion-marker">
+           <line x1="${x}" y1="${padTop}" x2="${x}" y2="${vHeight - padBottom}" stroke="#ff5722" stroke-width="2" stroke-dasharray="4 2"></line>
+           <rect x="${x - 4}" y="${padTop}" width="8" height="${vHeight - padBottom - padTop}" fill="transparent">
+               <title>${lc.date.toLocaleDateString()}: ${lc.fromLevel} → ${lc.toLevel}</title>
+           </rect>
+        </g>
+     `;
+    });
+  }
+
+  monthly.forEach((mo: MonthlyStatEntry, idx: number) => {
+    const mKey = mo.date;
+    // The month as written in `created_at` (the viewer's account time zone),
+    // as the bars count it — not the browser's calendar (T-702).
+    const stars = milestones1k.filter(
+      (m: MilestoneEntry) => String(m.post.created_at).slice(0, 7) === mKey,
+    );
+
+    if (stars.length > 0) {
+      const x = padLeftScroll + step * idx + step / 2;
+
+      stars.forEach((m: MilestoneEntry, si: number) => {
+        const y = 14 + si * 18;
+
+        let fill = '#ffd700';
+        let stroke = '#b8860b';
+        const style = 'filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));';
+        let animClass = '';
+
+        if (m.milestone === 1) {
+          fill = '#00e676';
+          stroke = '#00a050';
+        } else if (m.milestone % 10000 === 0) {
+          fill = '#ffb300';
+          animClass = 'star-shiny';
+        }
+
+        const day = escapeHtml(String(m.post.created_at).slice(0, 10));
+        if (isTouch2) {
+          svg += `
+               <text class="${animClass}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="${fill}" stroke="${stroke}" stroke-width="0.5" style="${style}; pointer-events: none;">
+                   ★
+                   <title>Milestone #${m.milestone} (${day})</title>
+               </text>
+             `;
+        } else {
+          svg += `
+               <a href="/posts/${m.post.id}" target="_blank" style="cursor: pointer; pointer-events: all;">
+                  <text class="${animClass}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="${fill}" stroke="${stroke}" stroke-width="0.5" style="${style}">
+                     ★
+                     <title>Milestone #${m.milestone} (${day})</title>
+                  </text>
+               </a>
+             `;
+        }
+      });
+    }
+  });
+
+  svg += '</svg>';
+
+  chartDiv.innerHTML = chartHtml;
+  chartWrapper.innerHTML = svg;
+  // Month click → that month's post search. One delegated listener rather
+  // than an inline `onclick`: Danbooru's CSP blocks inline handlers (see
+  // ui/thumb-fallback.ts). Milestone stars are siblings of the columns, not
+  // children, so a star click never matches `.month-column`.
+  chartWrapper.addEventListener('click', e => {
+    const column = (e.target as Element | null)?.closest?.('.month-column');
+    const url = column?.getAttribute('data-search-url');
+    if (url) window.open(url, '_blank');
+  });
+  chartDiv.appendChild(mainWrapper);
+
+  container.appendChild(chartDiv);
+
+  setTimeout(() => {
+    if (chartWrapper) chartWrapper.scrollLeft = chartWrapper.scrollWidth;
+  }, 100);
+
+  requestAnimationFrame(() => {
+    chartWrapper.scrollLeft = chartWrapper.scrollWidth;
+  });
+}

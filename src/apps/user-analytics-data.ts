@@ -800,3 +800,8 @@ function topTagNames(items: DistributionItem[]): string[] {
     .filter(i => !i.isOther && i.tagName)
     .map(i => i.tagName as string);
 }
+
+/** Awaited shape of `UserAnalyticsDataService.fetchDashboardData`. */
+export type DashboardData = Awaited<
+  ReturnType<UserAnalyticsDataService['fetchDashboardData']>
+>;

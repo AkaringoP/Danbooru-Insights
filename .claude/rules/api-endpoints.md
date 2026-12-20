@@ -57,7 +57,7 @@ Verified live as anonymous (limit 2) in the 2026-11-12 audit: `user:X 1girl` →
 
 Pie slice thumbnails over the viewer's limit are not requested at all (`fitsViewerTagLimit` in `core/search-terms.ts`, which counts terms like `PostQuery#term_count` and reads `<body data-current-user-level>`): an anonymous viewer gets no pie thumbnails, a Member none for Hair "Bald".
 
-**Known over-limit click-through links (intentional since v8.0.3).** Some pie-slice links keep the full conceptual query (`buildSearchQuery` in `apps/user-analytics-pie-helpers.ts`), so a viewer below the limit lands on the Search Error page; Gold+ get the real search:
+**Known over-limit click-through links (intentional since v8.0.3).** Some pie-slice links keep the full conceptual query (`buildSearchQuery` in `apps/user-widgets/pie-helpers.ts`), so a viewer below the limit lands on the Search Error page; Gold+ get the real search:
 - Gender slices: `user:X ~1girl ~2girls ~3girls ~4girls ~5girls ~6+girls` (7 terms; same for boys / others), via `DistributionItem.originalTag`.
 - Translation "Untagged" slice: `user:X *_text -english_text -translation_request -translated` (5 terms).
 - Commentary "Untagged" slice: `user:X has:commentary -commentary -commentary_request` (4 terms) — the count now comes from three smaller searches (T-408), the link keeps the one search that shows those posts. The Hair "Bald" slice: 3 terms.

@@ -1,0 +1,36 @@
+/**
+ * Score Distribution: one point per upload, by date and score or tag count.
+ */
+import {renderScatterPlot} from './scatter-render';
+import {SCATTER_MIN_UPLOADS} from '../widget-gates';
+import type {UserWidgetDef} from './shared/context';
+
+export const scatterWidget: UserWidgetDef = {
+  id: 'scatter',
+  title: 'Score Distribution',
+  icon: '📊',
+  width: 'full',
+  lock: {
+    minUploads: SCATTER_MIN_UPLOADS,
+    message:
+      'Score distribution unlocks at 300 uploads so the scatter plot has enough points to reveal patterns.',
+  },
+  mount(host, ctx) {
+    const {scatterData, levelChanges, userStats} = ctx.data;
+    if (scatterData.length === 0) return;
+    const backfill = ctx.backfill;
+    renderScatterPlot(host, scatterData, {targetUser: ctx.user}, levelChanges, {
+      userStats,
+      // Shows the dashboard's backfill while it runs (the dashboard starts
+      // it here or, without a scatter, after every widget is mounted).
+      needsBackfill: backfill !== null,
+      runBackfill: backfill
+        ? onProgress => backfill.run(onProgress)
+        : undefined,
+      refreshScatterData: () => ctx.dataManager.getScatterData(ctx.user),
+      fetchPostDetails: (postId: number) =>
+        ctx.dataManager.fetchPostDetails(postId),
+      signal: ctx.signal,
+    });
+  },
+};

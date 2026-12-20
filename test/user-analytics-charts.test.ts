@@ -20,10 +20,10 @@ vi.mock('../src/ui/popover-utils', async () => {
 
 import {
   processSlices,
-  renderHistoryChart,
   renderPieLegend,
   renderPieWidget,
-} from '../src/apps/user-analytics-charts';
+} from '../src/apps/user-widgets/pie-render';
+import {renderHistoryChart} from '../src/apps/user-widgets/monthly-render';
 import type {AnalyticsDataManager} from '../src/core/analytics-data-manager';
 import type {MilestoneEntry, TargetUser} from '../src/types';
 
