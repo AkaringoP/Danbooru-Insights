@@ -9,6 +9,7 @@ import {
   mountWidgets,
   type WidgetContextBase,
   type WidgetDef,
+  widgetsInLayout,
 } from '../src/apps/dashboard-widget';
 
 type Ctx = WidgetContextBase;
@@ -81,6 +82,26 @@ describe('mountWidgets — layout', () => {
     const rows = Array.from(parent.children);
     expect(rows[0].className).toBe('di-widget-row di-summary-grid');
     expect(rows[1].className).toBe('di-widget-row');
+  });
+});
+
+describe('widgetsInLayout', () => {
+  it('orders the widgets as the layout does and leaves out the hidden ones', () => {
+    const defs = [def('a', 'full'), def('b', 'half'), def('c', 'half')];
+    const picked = widgetsInLayout(defs, {
+      order: ['c', 'a', 'b'],
+      hidden: new Set(['a']),
+    });
+    expect(picked.map(d => d.id)).toEqual(['c', 'b']);
+  });
+
+  it('leaves out an id the layout does not list or the code does not have', () => {
+    const defs = [def('a', 'full'), def('b', 'half')];
+    const picked = widgetsInLayout(defs, {
+      order: ['gone', 'b'],
+      hidden: new Set(),
+    });
+    expect(picked.map(d => d.id)).toEqual(['b']);
   });
 });
 
