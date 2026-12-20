@@ -3,7 +3,11 @@ import {devices, expect, test, type Page} from '@playwright/test';
 import {readFileSync} from 'fs';
 import {dirname, join} from 'path';
 import {fileURLToPath} from 'url';
-import {expectCleanRun, openDashboard} from './helpers/user-dashboard';
+import {
+  dashboardDrawn,
+  expectCleanRun,
+  openDashboard,
+} from './helpers/user-dashboard';
 
 /**
  * An accessibility ratchet on the user dashboard and the profile's status
@@ -159,6 +163,53 @@ test.describe('accessibility of the user dashboard', () => {
       await scan(page, '#danbooru-grass-sync-settings'),
     );
 
+    expectCleanRun(mock, errors);
+  });
+
+  test('a keyboard opens the report and the sync settings, and gets back', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const report = page.locator('.di-analytics-entry-btn');
+    const gear = page.getByRole('button', {name: 'Sync settings'});
+
+    // Tab reaches 📊 from the top of the page.
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press('Tab');
+      if (await report.evaluate(el => el === document.activeElement)) break;
+    }
+    await expect(report).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', {name: 'User analytics report'});
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeFocused();
+    await dashboardDrawn(page);
+
+    // Shift+Tab from the window goes round to its last control, and Tab
+    // from there comes back to its first: the close button.
+    await page.keyboard.press('Shift+Tab');
+    expect(
+      await dialog.evaluate(el => el.contains(document.activeElement)),
+    ).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', {name: 'Close'})).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(report).toBeFocused();
+
+    // ⚙ is the next stop; its popover takes the focus and gives it back.
+    await page.keyboard.press('Tab');
+    await expect(gear).toBeFocused();
+    await page.keyboard.press('Enter');
+    const settings = page.getByRole('dialog', {name: 'Sync settings'});
+    await expect(settings).toBeVisible();
+    await expect(settings.locator('#sync-thresh-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(settings).toHaveCount(0);
+    await expect(gear).toBeFocused();
     expectCleanRun(mock, errors);
   });
 });

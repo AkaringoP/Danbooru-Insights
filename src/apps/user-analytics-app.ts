@@ -70,6 +70,7 @@ import {
 import {createLogger} from '../core/logger';
 import {isTouchDevice} from '../ui/two-step-tap';
 import {showToast} from '../ui/toast';
+import {actAsButton} from '../ui/keyboard-button';
 import type {Database} from '../core/database';
 import type {ProfileContext} from '../core/profile-context';
 import type {SyncOutcome, TargetUser} from '../types';
@@ -999,11 +1000,12 @@ export class UserAnalyticsApp {
     this.modal = createModal({
       id: overlayId,
       useFadeTransition: true,
+      dialog: {windowId, label: 'User analytics report'},
       resolveTheme: () =>
         resolveEffectiveDashboardTheme(this.settings.getDarkMode()),
       innerHtml: `
         <div id="${windowId}">
-          <div id="${closeId}">&times;</div>
+          <button type="button" id="${closeId}" aria-label="Close">&times;</button>
           <div id="${contentId}">
             <h1 class="di-dash-placeholder-title">Analytics Dashboard</h1>
             <p class="di-dash-placeholder-text">Select a metric to view detailed reports.</p>
@@ -1110,8 +1112,7 @@ export class UserAnalyticsApp {
       // Button
       const btn = document.createElement('span');
       btn.className = 'di-analytics-entry-btn';
-      btn.setAttribute('role', 'button');
-      btn.setAttribute('aria-label', 'Open user analytics report');
+      actAsButton(btn, 'Open user analytics report');
       btn.innerHTML = '📊';
       btn.style.margin = '0'; // Reset margin since container has it
 
@@ -1518,10 +1519,13 @@ export class UserAnalyticsApp {
     settingBtn.style.marginLeft = '6px';
     settingBtn.style.fontSize = '12px';
     settingBtn.title = 'Configure Sync Threshold';
+    actAsButton(settingBtn, 'Sync settings');
+    settingBtn.setAttribute('aria-haspopup', 'dialog');
     settingBtn.onclick = e => {
       e.stopPropagation();
       e.preventDefault();
-      this.showSyncSettingsPopover(settingBtn);
+      // A click from the keyboard (Enter / Space) has no click count.
+      this.showSyncSettingsPopover(settingBtn, e.detail === 0);
     };
     row1.appendChild(settingBtn);
     // A rebuilt line drops the 🧩 the editor hangs from.
@@ -1677,9 +1681,7 @@ export class UserAnalyticsApp {
     btn.className = 'di-status-layout-btn';
     btn.textContent = '🧩';
     btn.title = 'Dashboard widgets';
-    btn.setAttribute('role', 'button');
-    btn.setAttribute('tabindex', '0');
-    btn.setAttribute('aria-label', 'Choose dashboard widgets');
+    actAsButton(btn, 'Choose dashboard widgets');
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.setAttribute('aria-expanded', 'false');
     this.syncLayoutDot(btn);
@@ -1691,17 +1693,18 @@ export class UserAnalyticsApp {
       this.toggleLayoutEditor(btn);
     };
     btn.addEventListener('click', open);
-    btn.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') open(e);
-    });
     return btn;
   }
 
   /**
    * Shows the Sync Settings Popover.
    * @param {HTMLElement} target The settings button element.
+   * @param {boolean} byKeyboard Opened with Enter / Space: the focus moves
+   *     into the popover, and back to the button when it closes. A mouse
+   *     open leaves the focus alone (an input given the focus draws its
+   *     ring).
    */
-  showSyncSettingsPopover(target: HTMLElement) {
+  showSyncSettingsPopover(target: HTMLElement, byKeyboard = false) {
     // Toggle: if already open, close and return
     const existing = document.getElementById('danbooru-grass-sync-settings');
     if (existing) {
@@ -1716,6 +1719,8 @@ export class UserAnalyticsApp {
 
     const popover = document.createElement('div');
     popover.id = 'danbooru-grass-sync-settings';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Sync settings');
     // Sync dashboard theme (popover is appended to body, outside dashboard containers)
     if (
       resolveEffectiveDashboardTheme(settingsManager.getDarkMode()) === 'dark'
@@ -1792,9 +1797,19 @@ export class UserAnalyticsApp {
     setTimeout(() => document.addEventListener('click', closeHandler), 0);
 
     const closePopover = (): void => {
+      const hadFocus = popover.contains(document.activeElement);
       popover.remove();
       document.removeEventListener('click', closeHandler);
+      if (hadFocus && target.isConnected) target.focus();
     };
+    popover.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      // The dashboard's Escape (ui/modal.ts) is not open under it, but the
+      // page may have its own.
+      e.stopPropagation();
+      closePopover();
+    });
+    if (byKeyboard) syncThreshInput.focus();
 
     cancelBtn.onclick = closePopover;
 
