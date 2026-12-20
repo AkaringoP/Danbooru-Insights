@@ -396,6 +396,179 @@ const GLOBAL_CSS = `
         animation: di-spin 0.9s linear infinite;
     }
 
+    /* Pie widget (apps/user-widgets/pie-render.ts). Values moved from inline
+       styles unchanged (v10 stage 1, step 9). Properties that code writes
+       later (tab colours, transforms, opacity, the pie content's flex
+       alignment, the snapshot's opacity) stay inline. */
+    .di-pie-frame {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+    .di-pie-header {
+        position: relative;
+        display: flex;
+        align-items: center;
+        margin-bottom: 10px;
+        width: 100%;
+    }
+    .di-pie-tabs {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-width: 100%;
+    }
+    .di-pie-tabs-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .di-pie-content {
+        flex: 1;
+        min-height: 160px;
+    }
+    .di-pie-message {
+        color: var(--di-text-muted, #888);
+        padding: 30px;
+        text-align: center;
+    }
+    .di-pie-loading {
+        color: var(--di-chart-axis-secondary, #666);
+    }
+    .di-pie-chart {
+        cursor: pointer;
+    }
+    .di-pie-chart--3d {
+        transform-style: preserve-3d;
+    }
+    .di-pie-shadow {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 140px;
+        height: 140px;
+        border-radius: 50%;
+        background: var(--di-shadow, rgba(0,0,0,0.2));
+        filter: blur(5px);
+        transition: opacity 0.15s ease-out;
+    }
+    .di-pie-svg {
+        overflow: visible;
+    }
+    .di-pie-slice {
+        cursor: pointer;
+        stroke-width: 1px;
+    }
+    .di-pie-legend {
+        display: flex;
+        flex-direction: column;
+        margin-left: 20px;
+        overflow-y: auto;
+        padding-right: 5px;
+    }
+    .di-pie-legend-title {
+        font-size: 0.8em;
+        color: var(--di-text-muted, #888);
+        margin-bottom: 8px;
+        text-transform: uppercase;
+        position: sticky;
+        top: 0;
+        background: var(--di-chart-bg, #fff);
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+    }
+    .di-pie-legend-row {
+        display: flex;
+        align-items: center;
+        font-size: 0.85em;
+        margin-bottom: 5px;
+    }
+    .di-pie-legend-swatch {
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        margin-right: 8px;
+        border: 1px solid var(--di-shadow-light, rgba(0,0,0,0.1));
+        flex-shrink: 0;
+    }
+    .di-pie-legend-name {
+        color: var(--di-text-secondary, #666);
+        width: 90px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    a.di-pie-legend-link,
+    a.di-pie-legend-link:link,
+    a.di-pie-legend-link:visited,
+    a.di-pie-legend-link:hover,
+    a.di-pie-legend-link:active {
+        color: var(--di-text-secondary, #666);
+        width: 90px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-decoration: none;
+    }
+    .di-pie-legend-count {
+        font-weight: bold;
+        color: var(--di-text, #333);
+        margin-left: auto;
+    }
+    .di-pie-snapshot {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        transform-style: preserve-3d;
+        pointer-events: none;
+    }
+    .di-pie-tooltip {
+        background: rgba(30, 30, 30, 0.95);
+        color: #fff;
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+    }
+    .di-pie-tip-row {
+        display: flex;
+        gap: 12px;
+        align-items: start;
+    }
+    .di-pie-tip-thumb {
+        width: 80px;
+        height: 80px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: #333;
+        flex-shrink: 0;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .di-pie-tip-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .di-pie-tip-text--narrow {
+        max-width: 180px;
+    }
+    .di-pie-tip-label {
+        font-weight: bold;
+        margin-bottom: 4px;
+        font-size: 14px;
+    }
+    .di-pie-tip-label--wrap {
+        word-wrap: break-word;
+    }
+    .di-pie-tip-line {
+        font-size: 11px;
+        color: #ccc;
+    }
+    .di-pie-tip-value {
+        color: #fff;
+    }
+
     /* -- User Rankings (Tag Analytics) -- */
     .di-ranking-username:hover { font-weight: bold; }
     .user-admin { color: #ed2426; } .user-admin:hover { color: #ff5a5b; }
