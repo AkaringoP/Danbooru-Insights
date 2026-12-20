@@ -1770,6 +1770,363 @@ const GLOBAL_CSS = `
         border-top: 1px solid var(--di-border-light, #eee);
         padding-top: 6px;
     }
+    /* Scatter plot (apps/user-widgets/scatter-render.ts). Values moved from
+       inline styles unchanged (v10 stage 1, step 9). What stays inline: the
+       display of the downvote bar, reset button, year label, Y=10 hit area
+       and tooltip, selection box, range label and popover (all written
+       later), the rating dots' colour, the downvote buttons' border /
+       background / color / cursor (disabled state, borderColor written
+       later), the toggle buttons' and reset button's background and the
+       popover's close / load-more button backgrounds (Danbooru's button
+       hover rule). Buttons name their element (button.di-…): Danbooru's
+       :focus-visible (0,1,0) sets outline and border-color, which the
+       inline border used to beat. The phone rules on .di-scatter-toggle /
+       -filter / -downvote have !important and still win over these, as
+       they did over the inline style. */
+    .di-scatter-wrap {
+        margin-top: 24px;
+        margin-bottom: 20px;
+    }
+    .di-scatter-header {
+        display: flex;
+        align-items: center;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        padding-bottom: 10px;
+        margin-bottom: 15px;
+    }
+    .di-scatter-title {
+        color: var(--di-text, #333);
+        margin: 0;
+    }
+    .di-scatter-box {
+        background: var(--di-chart-bg, #fff);
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        padding: 15px;
+        position: relative;
+    }
+    .di-scatter-toggle-bar {
+        position: absolute;
+        top: 15px;
+        left: 15px;
+        z-index: 5;
+        display: flex;
+        gap: 10px;
+        font-size: 0.9em;
+    }
+    button.di-scatter-toggle-btn {
+        border: 1px solid #d0d7de;
+        border-radius: 20px;
+        padding: 2px 10px;
+        cursor: pointer;
+        transition: all 0.2s;
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .di-scatter-toggle-help {
+        cursor: help;
+        font-size: 0.9em;
+        opacity: 0.8;
+    }
+    .di-scatter-downvote-bar {
+        position: absolute;
+        top: 45px;
+        right: 15px;
+        z-index: 5;
+        align-items: center;
+        gap: 5px;
+        background: var(--di-bg-glass, rgba(255, 255, 255, 0.9));
+        padding: 2px 8px;
+        border-radius: 12px;
+        border: 1px solid var(--di-border-light, #eee);
+    }
+    .di-scatter-downvote-label {
+        font-size: 11px;
+        margin-right: 3px;
+    }
+    button.di-scatter-downvote-btn {
+        border-radius: 12px;
+        padding: 1px 8px;
+        font-size: 11px;
+        transition: all 0.2s;
+    }
+    button.di-scatter-reset {
+        position: absolute;
+        bottom: 10px;
+        left: 15px;
+        z-index: 5;
+        border: 1px solid var(--di-border-input, #ddd);
+        color: var(--di-text, #333);
+        border-radius: 4px;
+        padding: 2px 8px;
+        cursor: pointer;
+        font-size: 11px;
+    }
+    .di-scatter-year {
+        position: absolute;
+        bottom: 40px;
+        left: 15px;
+        z-index: 4;
+        font-size: 16px;
+        font-weight: bold;
+        color: var(--di-text, #333);
+        pointer-events: none;
+    }
+    .di-scatter-filter-bar {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+        z-index: 5;
+        background: var(--di-bg-glass, rgba(255, 255, 255, 0.9));
+        padding: 2px 8px;
+        border-radius: 12px;
+        border: 1px solid var(--di-border-light, #eee);
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+    .di-scatter-count {
+        font-size: 12px;
+        font-weight: bold;
+        color: var(--di-text, #333);
+        margin-right: 5px;
+    }
+    .di-scatter-rating {
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        user-select: none;
+        gap: 4px;
+    }
+    .di-scatter-rating-label {
+        font-weight: normal;
+        color: var(--di-text, #333);
+        font-size: 12px;
+    }
+    .di-scatter-rating-dot {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        box-shadow: 0 1px 3px var(--di-shadow, rgba(0,0,0,0.2));
+        transition: background 0.3s, transform 0.3s;
+    }
+    .di-scatter-canvas-box {
+        width: 100%;
+        height: 300px;
+        position: relative;
+    }
+    .di-scatter-canvas {
+        width: 100%;
+        height: 100%;
+    }
+    .di-scatter-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+    .di-scatter-overlay-line {
+        position: absolute;
+        width: 4px;
+        cursor: help;
+        pointer-events: auto;
+    }
+    .di-scatter-y10-hit {
+        position: absolute;
+        left: 0;
+        width: 36px;
+        height: 18px;
+        cursor: pointer;
+        z-index: 6;
+    }
+    .di-scatter-grid-hits {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 6;
+    }
+    .di-scatter-grid-hit {
+        position: absolute;
+        left: 0;
+        height: 18px;
+        pointer-events: auto;
+        cursor: pointer;
+    }
+    .di-scatter-y10-tooltip {
+        position: absolute;
+        background: rgba(30,30,30,0.95);
+        color: #fff;
+        padding: 10px 14px;
+        border-radius: 6px;
+        font-size: 12px;
+        z-index: 10001;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        min-width: 200px;
+    }
+    .di-scatter-y10-title {
+        font-weight: bold;
+        margin-bottom: 6px;
+        border-bottom: 1px solid rgba(255,255,255,0.2);
+        padding-bottom: 4px;
+    }
+    .di-scatter-y10-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .di-scatter-y10-row--spaced {
+        margin-bottom: 4px;
+    }
+    .di-scatter-y10-label {
+        color: #ccc;
+    }
+    /* Link: Danbooru's a:visited / a:hover / a:active outrank a single class. */
+    a.di-scatter-y10-link,
+    a.di-scatter-y10-link:visited,
+    a.di-scatter-y10-link:hover,
+    a.di-scatter-y10-link:active {
+        color: #5dade2;
+        font-weight: bold;
+        text-decoration: none;
+    }
+    .di-scatter-selection {
+        position: absolute;
+        border: 1px dashed #007bff;
+        background-color: rgba(0, 123, 255, 0.2);
+        pointer-events: none;
+    }
+    .di-scatter-range-label {
+        position: absolute;
+        top: -38px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: 11px;
+        color: #fff;
+        background: rgba(0,0,0,0.75);
+        padding: 3px 10px;
+        border-radius: 4px;
+        pointer-events: none;
+        white-space: nowrap;
+        width: fit-content;
+        margin: 0 auto;
+        line-height: 1.5;
+    }
+    .di-scatter-progress {
+        font-size: 10px;
+        color: var(--di-text-secondary, #666);
+        margin-left: 6px;
+    }
+    .di-scatter-popover {
+        position: fixed;
+        z-index: 10000;
+        background: var(--di-bg, #fff);
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 4px;
+        box-shadow: 0 4px 12px var(--di-shadow, rgba(0,0,0,0.2));
+        max-height: 300px;
+        width: 320px;
+        flex-direction: column;
+        font-family: sans-serif;
+        color: var(--di-text, #333);
+    }
+    .di-scatter-pop-item {
+        padding: 8px 15px;
+        border-bottom: 1px solid var(--di-table-border, #f0f0f0);
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        transition: bg 0.2s;
+    }
+    .di-scatter-pop-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 10px;
+    }
+    .di-scatter-pop-id {
+        width: 60px;
+        color: var(--di-link, #007bff);
+        font-weight: 500;
+        font-size: 13px;
+        margin-right: 10px;
+    }
+    .di-scatter-pop-date {
+        flex: 1;
+        color: var(--di-text-secondary, #666);
+        font-size: 12px;
+    }
+    .di-scatter-pop-val {
+        font-weight: bold;
+        color: var(--di-text, #333);
+        font-size: 13px;
+    }
+    .di-scatter-pop-head {
+        padding: 10px 15px;
+        background: var(--di-bg-secondary, #f9f9f9);
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+    }
+    .di-scatter-pop-head-col {
+        display: flex;
+        flex-direction: column;
+    }
+    .di-scatter-pop-range {
+        font-weight: 600;
+        font-size: 13px;
+        color: var(--di-text, #333);
+    }
+    .di-scatter-pop-sub {
+        font-size: 11px;
+        color: var(--di-text-secondary, #666);
+        margin-top: 2px;
+    }
+    .di-scatter-pop-head-side {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 2px;
+    }
+    .di-scatter-pop-count {
+        font-size: 12px;
+        color: var(--di-text-muted, #888);
+    }
+    button.di-scatter-pop-close {
+        border: none;
+        color: var(--di-text-faint, #999);
+        font-size: 16px;
+        cursor: pointer;
+        line-height: 1;
+        padding: 0;
+    }
+    .di-scatter-pop-list {
+        flex: 1;
+        overflow-y: auto;
+    }
+    .di-scatter-pop-more {
+        padding: 10px;
+        text-align: center;
+        border-top: 1px solid var(--di-border-light, #eee);
+        background: var(--di-bg, #fff);
+    }
+    button.di-scatter-pop-more-btn {
+        width: 100%;
+        padding: 6px;
+        border: none;
+        border-radius: 4px;
+        color: var(--di-text-secondary, #666);
+        cursor: pointer;
+        font-size: 12px;
+    }
     .di-pie-host {
         color: var(--di-text-muted, #888);
     }
