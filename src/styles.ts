@@ -217,35 +217,21 @@ const GLOBAL_CSS = `
         color: #d73a49;
         transition: all 0.2s;
     }
-    .di-dash-header-buttons {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-    }
-    /* The layout editor's button (v10 stage 3). Its background is set here,
-       not inline: the id outranks Danbooru's button:not(:disabled):hover
-       (0,2,1), and the button sets no style from code. */
-    #analytics-header-controls button.di-dash-layout-btn {
+    /* The status line's 🧩 (beside ⚙ on the profile, v10 stage 3): the
+       layout editor's button. A span, as the gear is, so Danbooru's button
+       rules do not reach it. */
+    .di-status-layout-btn {
         position: relative;
-        border-radius: 6px;
-        padding: 6px 10px;
+        margin-left: 6px;
+        font-size: 12px;
         cursor: pointer;
-        background: none;
-        border: 1px solid var(--di-border-light, #eeeeee);
-        color: var(--di-text, #333333);
-        transition: all 0.2s;
     }
-    #analytics-header-controls button.di-dash-layout-btn:hover,
-    #analytics-header-controls button.di-dash-layout-btn[aria-expanded="true"] {
-        background: var(--di-bg-tertiary, #f0f0f0);
-        border-color: var(--di-accent, #4a90e2);
-    }
-    .di-dash-layout-dot {
+    .di-status-layout-dot {
         position: absolute;
-        top: -3px;
-        right: -3px;
-        width: 8px;
-        height: 8px;
+        top: -2px;
+        right: -4px;
+        width: 7px;
+        height: 7px;
         border-radius: 50%;
         background: #d73a49;
     }
@@ -1056,23 +1042,6 @@ const GLOBAL_CSS = `
     #di-layout-editor button.di-layout-editor-btn--done:hover {
         background: var(--di-accent, #4a90e2);
         opacity: 0.9;
-    }
-    /* The ⚙ sync popover's way into the editor. */
-    #danbooru-grass-sync-settings button.di-dash-pop-link {
-        display: block;
-        width: 100%;
-        margin-bottom: 10px;
-        padding: 4px 6px;
-        border: 1px solid var(--di-border-light, #eeeeee);
-        border-radius: 4px;
-        background: var(--di-bg, #ffffff);
-        color: var(--di-text, #333333);
-        font-size: var(--text-xs, 11px);
-        text-align: left;
-        cursor: pointer;
-    }
-    #danbooru-grass-sync-settings button.di-dash-pop-link:hover {
-        background: var(--di-bg-tertiary, #f0f0f0);
     }
 
     /* -- Created Tags Widget -- */

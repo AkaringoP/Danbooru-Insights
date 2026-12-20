@@ -47,6 +47,8 @@ const UPLOAD_CARD_PANE_MS = {totals: 0, 'last-year': 6000, habits: 11_500};
 
 interface OpenOptions {
   theme?: 'dark';
+  /** The profile's heading and status line, the dashboard left closed. */
+  profile?: boolean;
 }
 
 /**
@@ -69,7 +71,10 @@ async function openDashboard(
   });
   const mock = await mockDanbooru(page, buildSeedPosts());
 
-  const query = options.theme ? `?theme=${options.theme}` : '';
+  const params = new URLSearchParams();
+  if (options.theme) params.set('theme', options.theme);
+  if (options.profile) params.set('profile', '');
+  const query = params.size > 0 ? `?${params}` : '';
   await page.goto(`/test/e2e/harness/user-analytics-full.html${query}`);
   // `attached`, not visible: the open modal locks the body's scrolling,
   // which leaves <body> itself with no box.
@@ -81,7 +86,12 @@ async function openDashboard(
     await page.locator('body').getAttribute('data-harness-error'),
     'harness failed to draw the dashboard',
   ).toBeNull();
+  if (!options.profile) await dashboardDrawn(page);
+  return {mock, errors};
+}
 
+/** Waits until the open dashboard has drawn and gone quiet. */
+async function dashboardDrawn(page: Page): Promise<void> {
   // Every widget is in: the last one drawn is the scatter plot, and the
   // tag cloud lays its words out after its data arrives.
   await expect(page.locator(`${CONTENT} .di-dashboard-footer`)).toHaveCount(1);
@@ -96,8 +106,6 @@ async function openDashboard(
   expect(overflow, 'dashboard taller than the viewport').toBeLessThanOrEqual(0);
 
   await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
-
-  return {mock, errors};
 }
 
 /** Stops the upload card's pane animation at `ms` into its cycle. */
@@ -284,11 +292,11 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
 });
 
 test.describe('UserAnalyticsApp dashboard layout editor', () => {
-  test('desktop, light: the editor, and the dashboard it changes', async ({
+  test('desktop, light: the editor from the status line, and the dashboard it sets', async ({
     page,
   }) => {
     await page.setViewportSize({width: 1280, height: 2500});
-    const {mock, errors} = await openDashboard(page);
+    const {mock, errors} = await openDashboard(page, {profile: true});
 
     await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
     const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
@@ -296,32 +304,31 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
     await expect.soft(editor).toHaveScreenshot('layout-editor.png', EXACT);
 
     // Distribution off; Score Distribution moved from last to first.
-    await editor.getByRole('switch').nth(3).uncheck();
+    await editor.locator('li[data-id="pie"]').getByRole('switch').uncheck();
     const up = editor.getByRole('button', {name: 'Move Score Distribution up'});
     while (await up.isEnabled()) await up.click();
-    // The tag cloud off and on again: drawn anew in its place.
-    const cloudSwitch = editor
-      .locator('li[data-id="tagCloud"]')
-      .getByRole('switch');
-    await cloudSwitch.uncheck();
-    await expect(page.locator('.di-tag-cloud-word')).toHaveCount(0);
-    await cloudSwitch.check();
-    await expect(page.locator('.di-tag-cloud-word').first()).toBeVisible();
     await editor.getByRole('button', {name: 'Done'}).click();
     await expect(editor).toHaveCount(0);
-
-    await expect(page.locator('.pie-content')).toHaveCount(0);
-    await page.waitForLoadState('networkidle');
-    await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
-    await expect
-      .soft(page)
-      .toHaveScreenshot('dashboard-layout-changed.png', EXACT);
 
     const saved = await page.evaluate(() =>
       JSON.parse(localStorage.getItem('di.dashboard.layout') ?? 'null'),
     );
     expect(saved.order[0]).toBe('scatter');
     expect(saved.hidden).toEqual(['pie']);
+
+    // The dashboard opens as set, the pie not drawn.
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await dashboardDrawn(page);
+    await expect(page.locator('.pie-content')).toHaveCount(0);
+    await expect
+      .soft(page)
+      .toHaveScreenshot('dashboard-layout-changed.png', EXACT);
     expectCleanRun(mock, errors);
   });
 });
