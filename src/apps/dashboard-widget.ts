@@ -116,13 +116,11 @@ export function createWidgetLifetime(): WidgetLifetime {
  * vertical margins between blocks would stop collapsing, and `auto-fit`
  * would give a wide screen three columns.
  */
-function createHalfRow(first: boolean): HTMLElement {
+function createHalfRow(): HTMLElement {
   const row = document.createElement('div');
-  // Only the first row has the class, and with it the phone rule that
-  // forces one column (styles.ts): in the default order, uploads + history.
-  // A later row goes to one column only when it is narrower than two
-  // 300px cards.
-  row.className = first ? 'di-widget-row di-summary-grid' : 'di-widget-row';
+  // Every row goes to one column at 768px and below (styles.ts), wherever
+  // the layout puts it, and below two 300px cards anyway.
+  row.className = 'di-widget-row';
   return row;
 }
 
@@ -138,13 +136,11 @@ function arrangeHosts(
 ): void {
   const blocks: HTMLElement[] = [];
   let row: HTMLElement | null = null;
-  let rowCount = 0;
   let inRow = 0;
   for (const {width, host} of entries) {
     if (width === 'half') {
       if (!row || inRow === 2) {
-        row = createHalfRow(rowCount === 0);
-        rowCount++;
+        row = createHalfRow();
         inRow = 0;
         blocks.push(row);
       }
