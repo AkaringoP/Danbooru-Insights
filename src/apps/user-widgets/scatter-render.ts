@@ -262,50 +262,32 @@ function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
 // T-26 baseline: 263 LOC. Pure DOM scaffolding for header + filters +
 // canvas wrapper. Decomposition would split per-section but adds noise
 // for a fundamentally flat structure.
-// eslint-disable-next-line max-lines-per-function
+
 function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // Wrapper for Header + Widget
   const wrapper = document.createElement('div');
-  wrapper.style.marginTop = '24px';
-  wrapper.style.marginBottom = '20px';
+  wrapper.className = 'di-scatter-wrap';
 
   // Header Container
   const headerContainer = document.createElement('div');
-  headerContainer.style.display = 'flex';
-  headerContainer.style.alignItems = 'center';
-  headerContainer.style.borderBottom = '1px solid var(--di-border-light, #eee)';
-  headerContainer.style.paddingBottom = '10px';
-  headerContainer.style.marginBottom = '15px';
+  headerContainer.className = 'di-scatter-header';
 
   const headerEl = document.createElement('h3');
   headerEl.textContent = '📊 Post Performance';
-  headerEl.style.color = 'var(--di-text, #333)';
-  headerEl.style.margin = '0';
+  headerEl.className = 'di-scatter-title';
   headerContainer.appendChild(headerEl);
 
   wrapper.appendChild(headerContainer);
 
   // Widget Box
   const scatterDiv = document.createElement('div');
-  scatterDiv.className = 'dashboard-widget';
-  scatterDiv.style.background = 'var(--di-chart-bg, #fff)';
-  scatterDiv.style.border = '1px solid #e1e4e8';
-  scatterDiv.style.borderRadius = '6px';
-  scatterDiv.style.padding = '15px';
-  scatterDiv.style.position = 'relative';
+  scatterDiv.className = 'dashboard-widget di-scatter-box';
 
   wrapper.appendChild(scatterDiv);
 
   // Metric Toggle (Top Left inside Widget)
   const toggleContainer = document.createElement('div');
-  toggleContainer.className = 'di-scatter-toggle';
-  toggleContainer.style.position = 'absolute';
-  toggleContainer.style.top = '15px';
-  toggleContainer.style.left = '15px';
-  toggleContainer.style.zIndex = '5';
-  toggleContainer.style.display = 'flex';
-  toggleContainer.style.gap = '10px';
-  toggleContainer.style.fontSize = '0.9em';
+  toggleContainer.className = 'di-scatter-toggle di-scatter-toggle-bar';
 
   const toggleSpecs: Array<{id: ScatterMode; label: string; tooltip?: string}> =
     [
@@ -315,9 +297,7 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   const toggleButtons: HTMLButtonElement[] = [];
   toggleSpecs.forEach((spec, i) => {
     const btn = document.createElement('button');
-    btn.style.border = '1px solid #d0d7de';
-    btn.style.borderRadius = '20px';
-    btn.style.padding = '2px 10px';
+    btn.className = 'di-scatter-toggle-btn';
     const isActive = i === 0;
     btn.style.background = isActive
       ? 'var(--di-link, #007bff)'
@@ -325,13 +305,7 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
     btn.style.color = isActive
       ? 'var(--di-btn-active-text, #fff)'
       : 'var(--di-text, #333)';
-    btn.style.cursor = 'pointer';
-    btn.style.transition = 'all 0.2s';
-    btn.style.fontSize = '12px';
     btn.dataset.mode = spec.id;
-    btn.style.display = 'flex';
-    btn.style.alignItems = 'center';
-    btn.style.gap = '5px';
 
     const span = document.createElement('span');
     span.textContent = spec.label;
@@ -340,10 +314,8 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
     if (spec.tooltip) {
       const help = document.createElement('span');
       help.textContent = '❔';
-      help.style.cursor = 'help';
+      help.className = 'di-scatter-toggle-help';
       help.title = spec.tooltip;
-      help.style.fontSize = '0.9em';
-      help.style.opacity = '0.8';
       btn.appendChild(help);
     }
 
@@ -357,24 +329,13 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   const downvoteThresholds = [0, 2, 5, 10] as const;
 
   const downvoteContainer = document.createElement('div');
-  downvoteContainer.className = 'di-scatter-downvote';
-  downvoteContainer.style.position = 'absolute';
-  downvoteContainer.style.top = '45px';
-  downvoteContainer.style.right = '15px';
-  downvoteContainer.style.zIndex = '5';
+  downvoteContainer.className = 'di-scatter-downvote di-scatter-downvote-bar';
+  // display is written later (updateDownvoteVisibility): stays inline.
   downvoteContainer.style.display = 'flex';
-  downvoteContainer.style.alignItems = 'center';
-  downvoteContainer.style.gap = '5px';
-  downvoteContainer.style.background =
-    'var(--di-bg-glass, rgba(255, 255, 255, 0.9))';
-  downvoteContainer.style.padding = '2px 8px';
-  downvoteContainer.style.borderRadius = '12px';
-  downvoteContainer.style.border = '1px solid var(--di-border-light, #eee)';
 
   const downvoteLabel = document.createElement('span');
   downvoteLabel.textContent = '👎';
-  downvoteLabel.style.fontSize = '11px';
-  downvoteLabel.style.marginRight = '3px';
+  downvoteLabel.className = 'di-scatter-downvote-label';
   downvoteLabel.title = 'Downvote filter';
   downvoteContainer.appendChild(downvoteLabel);
 
@@ -383,14 +344,12 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
     const btn = document.createElement('button');
     btn.textContent = `>${t}`;
     btn.dataset.threshold = String(t);
+    btn.className = 'di-scatter-downvote-btn';
+    // These can be disabled and borderColor is written later: they stay inline.
     btn.style.border = '1px solid var(--di-border-input, #ddd)';
-    btn.style.borderRadius = '12px';
-    btn.style.padding = '1px 8px';
     btn.style.background = 'var(--di-bg, #fff)';
     btn.style.color = 'var(--di-text, #333)';
     btn.style.cursor = 'pointer';
-    btn.style.fontSize = '11px';
-    btn.style.transition = 'all 0.2s';
 
     downvoteContainer.appendChild(btn);
     downvoteButtons.push(btn);
@@ -399,55 +358,24 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // Reset Scale Button (year drill-down)
   const resetBtn = document.createElement('button');
   resetBtn.textContent = '<';
-  resetBtn.style.position = 'absolute';
-  resetBtn.style.bottom = '10px';
-  resetBtn.style.left = '15px';
-  resetBtn.style.zIndex = '5';
-  resetBtn.style.border = '1px solid var(--di-border-input, #ddd)';
+  resetBtn.className = 'di-scatter-reset';
   resetBtn.style.background = 'var(--di-bg, #fff)';
-  resetBtn.style.color = 'var(--di-text, #333)';
-  resetBtn.style.borderRadius = '4px';
-  resetBtn.style.padding = '2px 8px';
-  resetBtn.style.cursor = 'pointer';
-  resetBtn.style.fontSize = '11px';
   resetBtn.style.display = 'none';
   scatterDiv.appendChild(resetBtn);
 
   // Year Indicator
   const yearLabel = document.createElement('div');
-  yearLabel.style.position = 'absolute';
-  yearLabel.style.bottom = '40px';
-  yearLabel.style.left = '15px';
-  yearLabel.style.zIndex = '4';
-  yearLabel.style.fontSize = '16px';
-  yearLabel.style.fontWeight = 'bold';
-  yearLabel.style.color = 'var(--di-text, #333)';
-  yearLabel.style.pointerEvents = 'none';
+  yearLabel.className = 'di-scatter-year';
   yearLabel.style.display = 'none';
   scatterDiv.appendChild(yearLabel);
 
   // Filters UI (Top Right)
   const filterContainer = document.createElement('div');
-  filterContainer.className = 'di-scatter-filter';
-  filterContainer.style.position = 'absolute';
-  filterContainer.style.top = '15px';
-  filterContainer.style.right = '15px';
-  filterContainer.style.zIndex = '5';
-  filterContainer.style.background =
-    'var(--di-bg-glass, rgba(255, 255, 255, 0.9))';
-  filterContainer.style.padding = '2px 8px';
-  filterContainer.style.borderRadius = '12px';
-  filterContainer.style.border = '1px solid var(--di-border-light, #eee)';
-  filterContainer.style.display = 'flex';
-  filterContainer.style.alignItems = 'center';
-  filterContainer.style.gap = '15px';
+  filterContainer.className = 'di-scatter-filter di-scatter-filter-bar';
 
   const countLabel = document.createElement('span');
   countLabel.textContent = '...';
-  countLabel.style.fontSize = '12px';
-  countLabel.style.fontWeight = 'bold';
-  countLabel.style.color = 'var(--di-text, #333)';
-  countLabel.style.marginRight = '5px';
+  countLabel.className = 'di-scatter-count';
   filterContainer.appendChild(countLabel);
 
   const ratingSpecs: Array<{key: ScatterRating; label: string; color: string}> =
@@ -460,25 +388,15 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   const ratingButtons: ScatterDom['ratingButtons'] = [];
   ratingSpecs.forEach(({key, label, color}) => {
     const root = document.createElement('div');
-    root.style.display = 'flex';
-    root.style.alignItems = 'center';
-    root.style.cursor = 'pointer';
-    root.style.userSelect = 'none';
-    root.style.gap = '4px';
+    root.className = 'di-scatter-rating';
 
     const labelEl = document.createElement('span');
     labelEl.textContent = label;
-    labelEl.style.fontWeight = 'normal';
-    labelEl.style.color = 'var(--di-text, #333)';
-    labelEl.style.fontSize = '12px';
+    labelEl.className = 'di-scatter-rating-label';
 
     const circle = document.createElement('div');
-    circle.style.width = '16px';
-    circle.style.height = '16px';
-    circle.style.borderRadius = '50%';
+    circle.className = 'di-scatter-rating-dot';
     circle.style.background = color;
-    circle.style.boxShadow = '0 1px 3px var(--di-shadow, rgba(0,0,0,0.2))';
-    circle.style.transition = 'background 0.3s, transform 0.3s';
 
     root.appendChild(labelEl);
     root.appendChild(circle);
@@ -489,14 +407,11 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
 
   // Canvas Container
   const canvasContainer = document.createElement('div');
-  canvasContainer.style.width = '100%';
-  canvasContainer.style.height = '300px';
-  canvasContainer.style.position = 'relative';
+  canvasContainer.className = 'di-scatter-canvas-box';
   scatterDiv.appendChild(canvasContainer);
 
   const canvas = document.createElement('canvas');
-  canvas.style.width = '100%';
-  canvas.style.height = '100%';
+  canvas.className = 'di-scatter-canvas';
   canvasContainer.appendChild(canvas);
   scatterDiv.appendChild(filterContainer);
   // Append downvote AFTER filter so the mobile static-flow stack ends with
@@ -509,18 +424,14 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
 
   // Overlay Container for Lines
   const overlayDiv = document.createElement('div');
-  overlayDiv.style.position = 'absolute';
-  overlayDiv.style.top = '0';
-  overlayDiv.style.left = '0';
-  overlayDiv.style.width = '100%';
-  overlayDiv.style.height = '100%';
-  overlayDiv.style.pointerEvents = 'none';
+  overlayDiv.className = 'di-scatter-overlay';
   canvasContainer.appendChild(overlayDiv);
 
   // Y=10 click hit-area (Tag Count mode only)
   const y10Hit = document.createElement('div');
-  y10Hit.style.cssText =
-    'position:absolute;left:0;width:36px;height:18px;cursor:pointer;display:none;z-index:6;';
+  y10Hit.className = 'di-scatter-y10-hit';
+  // display is toggled later (renderScatterCanvas): stays inline.
+  y10Hit.style.display = 'none';
   y10Hit.setAttribute('aria-label', 'Show posts with less than 10 tags');
   canvasContainer.appendChild(y10Hit);
 
@@ -529,36 +440,34 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // child div re-enables pointer-events for its own bbox. Same z-index tier
   // as y10Hit but never overlaps (Y=10 is excluded in tag mode hits).
   const gridHitsContainer = document.createElement('div');
-  gridHitsContainer.style.cssText =
-    'position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:6;';
+  gridHitsContainer.className = 'di-scatter-grid-hits';
   canvasContainer.appendChild(gridHitsContainer);
 
   // Y=10 tooltip
   const y10Tooltip = document.createElement('div');
-  y10Tooltip.style.cssText =
-    'position:absolute;background:rgba(30,30,30,0.95);color:#fff;padding:10px 14px;border-radius:6px;font-size:12px;z-index:10001;display:none;box-shadow:0 4px 12px rgba(0,0,0,0.2);min-width:200px;';
+  y10Tooltip.className = 'di-scatter-y10-tooltip';
+  // display is toggled and read later (the click handlers): stays inline.
+  y10Tooltip.style.display = 'none';
   document.body.appendChild(y10Tooltip);
 
   // Drag Selection UI
   const selectionDiv = document.createElement('div');
-  selectionDiv.style.position = 'absolute';
-  selectionDiv.style.border = '1px dashed #007bff';
-  selectionDiv.style.backgroundColor = 'rgba(0, 123, 255, 0.2)';
+  selectionDiv.className = 'di-scatter-selection';
   selectionDiv.style.display = 'none';
-  selectionDiv.style.pointerEvents = 'none';
   canvasContainer.appendChild(selectionDiv);
 
   // Range label shown during drag
   const rangeLabel = document.createElement('div');
-  rangeLabel.style.cssText =
-    'position:absolute;top:-38px;left:0;right:0;text-align:center;font-size:11px;color:#fff;background:rgba(0,0,0,0.75);padding:3px 10px;border-radius:4px;pointer-events:none;white-space:nowrap;display:none;width:fit-content;margin:0 auto;line-height:1.5;';
+  rangeLabel.className = 'di-scatter-range-label';
+  rangeLabel.style.display = 'none';
   selectionDiv.appendChild(rangeLabel);
 
   // Popover UI (appended to document.body so it can escape overflow:hidden parents)
   const popover = document.createElement('div');
   popover.id = 'scatter-popover-ui';
-  popover.style.cssText =
-    'position: fixed; z-index: 10000; background: var(--di-bg, #fff); border: 1px solid var(--di-border, #e1e4e8); border-radius: 4px; box-shadow: 0 4px 12px var(--di-shadow, rgba(0,0,0,0.2)); display: none; max-height: 300px; width: 320px; flex-direction: column; font-family: sans-serif; color: var(--di-text, #333);';
+  popover.className = 'di-scatter-popover';
+  // display is toggled later (show / dismiss): stays inline.
+  popover.style.display = 'none';
   document.body.appendChild(popover);
 
   const lifetime = createScatterLifetime(wrapper, signal);
@@ -1036,14 +945,11 @@ function drawScatterOverlays(
       scale.padL + ((d - scale.minDate) / scale.timeRange) * scale.drawW;
 
     const line = document.createElement('div');
-    line.style.position = 'absolute';
+    line.className = 'di-scatter-overlay-line';
     line.style.left = x + 'px';
     line.style.top = scale.padT + 'px';
     line.style.height = scale.drawH + 'px';
     line.style.borderLeft = `${thickness} ${isDashed ? 'dashed' : 'solid'} ${color}`;
-    line.style.width = '4px';
-    line.style.cursor = 'help';
-    line.style.pointerEvents = 'auto';
     line.title = title;
 
     overlayDiv.appendChild(line);
@@ -1115,7 +1021,8 @@ function regenerateYGridHits(
       scale.padT + scale.drawH - (val / scale.maxVal) * scale.drawH;
 
     const hit = document.createElement('div');
-    hit.style.cssText = `position:absolute;left:0;width:${scale.padL}px;top:${pixelY - 9}px;height:18px;pointer-events:auto;cursor:pointer;`;
+    hit.className = 'di-scatter-grid-hit';
+    hit.style.cssText = `width:${scale.padL}px;top:${pixelY - 9}px;`;
     hit.setAttribute('aria-label', `Filter posts with ${fieldLabel} >= ${val}`);
     hit.dataset.threshold = String(val);
 
@@ -1424,14 +1331,14 @@ function wireY10Tooltip(
     const gentagsUrl = `/posts?tags=${encodeURIComponent(`user:${userName} gentags:<10`)}`;
     const tagcountUrl = `/posts?tags=${encodeURIComponent(`user:${userName} tagcount:<10`)}`;
     dom.y10Tooltip.innerHTML = `
-      <div style="font-weight:bold;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.2);padding-bottom:4px;">Posts with &lt; 10 tags</div>
-      <div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:4px;">
-        <span style="color:#ccc;">General &lt; 10:</span>
-        <a href="${gentagsUrl}" target="_blank" style="color:#5dade2;font-weight:bold;text-decoration:none;">${gentags_lt_10.toLocaleString()} →</a>
+      <div class="di-scatter-y10-title">Posts with &lt; 10 tags</div>
+      <div class="di-scatter-y10-row di-scatter-y10-row--spaced">
+        <span class="di-scatter-y10-label">General &lt; 10:</span>
+        <a href="${gentagsUrl}" target="_blank" class="di-scatter-y10-link">${gentags_lt_10.toLocaleString()} →</a>
       </div>
-      <div style="display:flex;justify-content:space-between;gap:12px;">
-        <span style="color:#ccc;">Total &lt; 10:</span>
-        <a href="${tagcountUrl}" target="_blank" style="color:#5dade2;font-weight:bold;text-decoration:none;">${tagcount_lt_10.toLocaleString()} →</a>
+      <div class="di-scatter-y10-row">
+        <span class="di-scatter-y10-label">Total &lt; 10:</span>
+        <a href="${tagcountUrl}" target="_blank" class="di-scatter-y10-link">${tagcount_lt_10.toLocaleString()} →</a>
       </div>
     `;
     const rect = dom.y10Hit.getBoundingClientRect();
@@ -1458,8 +1365,7 @@ function wireBackfillUi(
   if (!options.needsBackfill || !options.runBackfill) return;
 
   const progressLabel = document.createElement('span');
-  progressLabel.style.cssText =
-    'font-size:10px;color:var(--di-text-secondary, #666);margin-left:6px;';
+  progressLabel.className = 'di-scatter-progress';
   progressLabel.textContent = 'updating…';
   dom.downvoteContainer.appendChild(progressLabel);
 
@@ -1810,11 +1716,11 @@ function createScatterPopover(
         const titleAttr = statusTitle ? ` title="${statusTitle}"` : '';
 
         chunkHtml += `
-         <div class="pop-item" data-id="${it.id}" style="padding: 8px 15px; border-bottom: 1px solid var(--di-table-border, #f0f0f0); display: flex; align-items: center; cursor: pointer; transition: bg 0.2s;">
-           <div${titleAttr} style="width: 10px; height: 10px; border-radius: 50%; background: ${color}; margin-right: 10px;"></div>
-           <span style="width: 60px; color: var(--di-link, #007bff); font-weight: 500; font-size: 13px; margin-right: 10px;">#${it.id}</span>
-           <span style="flex: 1; color: var(--di-text-secondary, #666); font-size: 12px;">${itDate}</span>
-           <span style="font-weight: bold; color: var(--di-text, #333); font-size: 13px;">${val}</span>
+         <div class="pop-item di-scatter-pop-item" data-id="${it.id}">
+           <div${titleAttr} class="di-scatter-pop-dot" style="background: ${color};"></div>
+           <span class="di-scatter-pop-id">#${it.id}</span>
+           <span class="di-scatter-pop-date">${itDate}</span>
+           <span class="di-scatter-pop-val">${val}</span>
          </div>
        `;
       });
@@ -1822,21 +1728,21 @@ function createScatterPopover(
     };
 
     const headerHtml = `
-     <div style="padding: 10px 15px; background: var(--di-bg-secondary, #f9f9f9); border-bottom: 1px solid var(--di-border-light, #eee); display: flex; justify-content: space-between; align-items: start;">
-       <div style="display:flex; flex-direction:column;">
-          <span style="font-weight: 600; font-size: 13px; color: var(--di-text, #333);">${xLabel}</span>
-          <span style="font-size: 11px; color: var(--di-text-secondary, #666); margin-top:2px;">${isTags ? 'Tag Count' : 'Score'}: ${sm1} ~ ${sm2}</span>
+     <div class="di-scatter-pop-head">
+       <div class="di-scatter-pop-head-col">
+          <span class="di-scatter-pop-range">${xLabel}</span>
+          <span class="di-scatter-pop-sub">${isTags ? 'Tag Count' : 'Score'}: ${sm1} ~ ${sm2}</span>
        </div>
-       <div style="display:flex; align-items:center; gap: 10px; margin-top:2px;">
-         <span id="pop-count-label" style="font-size: 12px; color: var(--di-text-muted, #888);">${Math.min(visibleLimit, totalCount)} / ${totalCount} items</span>
-         <button id="scatter-pop-close" style="background:none; border:none; color:var(--di-text-faint, #999); font-size:16px; cursor:pointer; line-height:1; padding:0;">&times;</button>
+       <div class="di-scatter-pop-head-side">
+         <span id="pop-count-label" class="di-scatter-pop-count">${Math.min(visibleLimit, totalCount)} / ${totalCount} items</span>
+         <button id="scatter-pop-close" class="di-scatter-pop-close" style="background:none;">&times;</button>
        </div>
      </div>
-     <div id="pop-list-container" style="flex: 1; overflow-y: auto;">
+     <div id="pop-list-container" class="di-scatter-pop-list">
        ${renderItems(0, visibleLimit)}
      </div>
-     <div id="pop-load-more" style="display: ${totalCount > visibleLimit ? 'block' : 'none'}; padding: 10px; text-align: center; border-top: 1px solid var(--di-border-light, #eee); background: var(--di-bg, #fff);">
-        <button id="btn-load-more" style="width: 100%; padding: 6px; background: var(--di-bg-tertiary, #f0f0f0); border: none; border-radius: 4px; color: var(--di-text-secondary, #666); cursor: pointer; font-size: 12px;">Load More (+50)</button>
+     <div id="pop-load-more" class="di-scatter-pop-more" style="display: ${totalCount > visibleLimit ? 'block' : 'none'};">
+        <button id="btn-load-more" class="di-scatter-pop-more-btn" style="background: var(--di-bg-tertiary, #f0f0f0);">Load More (+50)</button>
      </div>
    `;
 

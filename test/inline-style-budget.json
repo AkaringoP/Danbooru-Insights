@@ -1,0 +1,23 @@
+{
+  "apps/tag-analytics-app.ts": 76,
+  "apps/tag-analytics-charts.ts": 202,
+  "apps/user-analytics-app.ts": 63,
+  "apps/user-widgets/created-tags-render.ts": 3,
+  "apps/user-widgets/milestones-render.ts": 5,
+  "apps/user-widgets/pie-render.ts": 49,
+  "apps/user-widgets/popular-render.ts": 19,
+  "apps/user-widgets/scatter-render.ts": 45,
+  "core/scroll-lock.ts": 5,
+  "dev/diagnostic.ts": 73,
+  "ui/approval-detail-popover.ts": 7,
+  "ui/dashboard-preview-popover.ts": 4,
+  "ui/graph-renderer.ts": 248,
+  "ui/grass-month-popover.ts": 4,
+  "ui/modal.ts": 3,
+  "ui/popover-utils.ts": 23,
+  "ui/post-hover-card.ts": 32,
+  "ui/settings-popover.ts": 172,
+  "ui/subtag-breakdown-tooltip.ts": 6,
+  "ui/tag-cloud-widget.ts": 16,
+  "ui/thumb-fallback.ts": 2
+}

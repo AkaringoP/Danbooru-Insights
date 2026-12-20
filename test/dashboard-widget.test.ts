@@ -66,11 +66,12 @@ describe('mountWidgets — layout', () => {
     ]);
     // b + c share a grid row; d has no partner before the full e, so it
     // takes a row alone (the grid stretches it).
-    expect(children[1].style.display).toBe('grid');
+    expect(children[1].classList.contains('di-widget-row')).toBe(true);
     expect(children[1].children).toHaveLength(2);
-    expect(children[2].style.display).toBe('grid');
+    expect(children[2].classList.contains('di-widget-row')).toBe(true);
     expect(children[2].children).toHaveLength(1);
-    expect(children[4].style.display).toBe('grid');
+    expect(children[4].classList.contains('di-widget-row')).toBe(true);
+    expect(children[0].classList.contains('di-widget-row')).toBe(false);
   });
 
   it('keeps the phone rule class on the first row only', async () => {
@@ -78,8 +79,8 @@ describe('mountWidgets — layout', () => {
     const defs = [def('a', 'half'), def('b', 'half'), def('c', 'half')];
     await mountWidgets(parent, defs, ctx, lifetime, noSpan).mounted;
     const rows = Array.from(parent.children);
-    expect(rows[0].className).toBe('di-summary-grid');
-    expect(rows[1].className).toBe('');
+    expect(rows[0].className).toBe('di-widget-row di-summary-grid');
+    expect(rows[1].className).toBe('di-widget-row');
   });
 });
 
@@ -93,9 +94,9 @@ describe('mountWidgets — locked widgets', () => {
     await mountWidgets(parent, defs, ctx, lifetime, noSpan).mounted;
     expect(mount).not.toHaveBeenCalled();
     expect(parent.textContent).toContain('Needs 100.');
-    expect((parent.firstElementChild as HTMLElement).style.marginTop).toBe(
-      '35px',
-    );
+    expect(
+      parent.firstElementChild?.classList.contains('di-widget-spaced'),
+    ).toBe(true);
   });
 
   it('mounts at the threshold', async () => {

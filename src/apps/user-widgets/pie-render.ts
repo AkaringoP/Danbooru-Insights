@@ -448,8 +448,8 @@ function buildSliceTooltipHtml(args: {
   const safeThumb = safeThumbUrl(details.thumb);
   const thumbHtml = safeThumb
     ? `
-        <div style="width: 80px; height: 80px; border-radius: 4px; overflow: hidden; background: #333; flex-shrink: 0; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">
-          <img src="${escapeHtml(safeThumb)}" style="width: 100%; height: 100%; object-fit: cover;">
+        <div class="di-pie-tip-thumb">
+          <img src="${escapeHtml(safeThumb)}" class="di-pie-tip-img">
         </div>`
     : '';
   const sliceColor = safeColor(color);
@@ -458,23 +458,23 @@ function buildSliceTooltipHtml(args: {
 
   if (currentPieTab === 'rating') {
     return `
-          <div style="display: flex; gap: 12px; align-items: start;">
+          <div class="di-pie-tip-row">
             ${thumbHtml}
             <div>
-              <div style="font-weight: bold; color: ${sliceColor}; margin-bottom: 4px; font-size: 14px;">${safeLabel}</div>
-              <div style="font-size: 11px; color: #ccc;">Count: <strong style="color:#fff;">${details.count.toLocaleString()}</strong></div>
-              <div style="font-size: 11px; color: #ccc;">Ratio: <strong style="color:#fff;">${percentage}</strong></div>
+              <div class="di-pie-tip-label" style="color: ${sliceColor};">${safeLabel}</div>
+              <div class="di-pie-tip-line">Count: <strong class="di-pie-tip-value">${details.count.toLocaleString()}</strong></div>
+              <div class="di-pie-tip-line">Ratio: <strong class="di-pie-tip-value">${percentage}</strong></div>
             </div>
           </div>
         `;
   }
   return `
-          <div style="display: flex; gap: 12px; align-items: start;">
+          <div class="di-pie-tip-row">
             ${thumbHtml}
-            <div style="max-width: 180px;">
-              <div style="font-weight: bold; color: ${sliceColor}; margin-bottom: 4px; font-size: 14px; word-wrap: break-word;">${safeLabel}</div>
-              <div style="font-size: 11px; color: #ccc;">Freq: <strong style="color:#fff;">${percentage}</strong></div>
-              ${!isOtherSlice ? `<div style="font-size: 11px; color: #ccc;">Posts: <strong style="color:#fff;">${details.count ? details.count.toLocaleString() : '?'}</strong></div>` : ''}
+            <div class="di-pie-tip-text--narrow">
+              <div class="di-pie-tip-label di-pie-tip-label--wrap" style="color: ${sliceColor};">${safeLabel}</div>
+              <div class="di-pie-tip-line">Freq: <strong class="di-pie-tip-value">${percentage}</strong></div>
+              ${!isOtherSlice ? `<div class="di-pie-tip-line">Posts: <strong class="di-pie-tip-value">${details.count ? details.count.toLocaleString() : '?'}</strong></div>` : ''}
             </div>
           </div>
         `;
@@ -496,18 +496,17 @@ function buildChartScaffolding(
   pieContent.innerHTML = '';
 
   const chartWrapper = document.createElement('div');
-  chartWrapper.className = 'pie-chart-wrapper';
+  chartWrapper.className = 'pie-chart-wrapper di-pie-chart';
   // Wrapper is sized larger than the visible chart (140px diameter at
   // radius 70) to give arcHover (1.2× scale) and the 3D rotateX(40deg)
   // perspective room to extend without bleeding into the legend or the
   // mobile sticky-header. See PIE_SVG_SIZE / PIE_RADIUS above.
   chartWrapper.style.width = `${PIE_SVG_SIZE}px`;
   chartWrapper.style.height = `${PIE_SVG_SIZE}px`;
-  chartWrapper.style.cursor = 'pointer';
 
   if (!isFirefox) {
     // 3D tilt effect (Chrome/Safari/Edge only — Firefox breaks SVG pointer events)
-    chartWrapper.style.transformStyle = 'preserve-3d';
+    chartWrapper.classList.add('di-pie-chart--3d');
     chartWrapper.style.transform = 'rotateX(40deg) rotateY(0deg)';
     chartWrapper.style.transition =
       'transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
@@ -520,16 +519,7 @@ function buildChartScaffolding(
     // around the edges, making the slice colors read as "black-ish". We
     // toggle it off during sub-chart mode and back on when exiting.
     shadow.className = 'di-pie-shadow';
-    shadow.style.position = 'absolute';
-    shadow.style.top = '50%';
-    shadow.style.left = '50%';
-    shadow.style.width = '140px';
-    shadow.style.height = '140px';
     shadow.style.transform = 'translate(-50%, -50%) translateZ(-10px)';
-    shadow.style.borderRadius = '50%';
-    shadow.style.background = 'var(--di-shadow, rgba(0,0,0,0.2))';
-    shadow.style.filter = 'blur(5px)';
-    shadow.style.transition = 'opacity 0.15s ease-out';
     chartWrapper.appendChild(shadow);
 
     chartWrapper.addEventListener('mouseenter', () => {
@@ -560,18 +550,13 @@ function buildChartScaffolding(
     .append('svg')
     .attr('width', PIE_SVG_SIZE)
     .attr('height', PIE_SVG_SIZE)
-    .style('overflow', 'visible')
+    .attr('class', 'di-pie-svg')
     .append('g')
     .attr('transform', `translate(${PIE_SVG_SIZE / 2},${PIE_SVG_SIZE / 2})`);
 
   const legendDiv = document.createElement('div');
-  legendDiv.className = 'danbooru-grass-legend-scroll';
-  legendDiv.style.display = 'flex';
-  legendDiv.style.flexDirection = 'column';
-  legendDiv.style.marginLeft = '20px';
+  legendDiv.className = 'danbooru-grass-legend-scroll di-pie-legend';
   legendDiv.style.maxHeight = `${PIE_SVG_SIZE}px`;
-  legendDiv.style.overflowY = 'auto';
-  legendDiv.style.paddingRight = '5px';
 
   const scrollbarStyle = document.createElement('style');
   scrollbarStyle.innerHTML = `
@@ -625,11 +610,10 @@ function bindDesktopPieInteractions(args: {
       (enter: D3Any) =>
         enter
           .append('path')
-          .attr('class', 'danbooru-grass-pie-path')
+          .attr('class', 'danbooru-grass-pie-path di-pie-slice')
           .attr('d', arc)
           .attr('fill', (d: D3Any) => d.data.color)
-          .style('opacity', '0.9')
-          .style('cursor', 'pointer'),
+          .style('opacity', '0.9'),
       // No fill transition on update — a previous 500ms tween interpolated
       // through dark midpoints during sub-mode re-binds (e.g. blue → red
       // through near-black), making fast hover changes flash black.
@@ -641,7 +625,7 @@ function bindDesktopPieInteractions(args: {
       // the fade-in of a main-pie return.
       (update: D3Any) =>
         update
-          .attr('class', 'danbooru-grass-pie-path')
+          .attr('class', 'danbooru-grass-pie-path di-pie-slice')
           .attr('d', arc)
           .attr('fill', (d: D3Any) => d.data.color)
           .style('opacity', '0.9')
@@ -654,7 +638,6 @@ function bindDesktopPieInteractions(args: {
       (exit: D3Any) => exit.remove(),
     )
     .attr('stroke', 'var(--di-chart-bg, #fff)')
-    .style('stroke-width', '1px')
     .on(
       'mouseover',
       function (
@@ -1056,14 +1039,14 @@ export function renderPieLegend(args: {
       const isLegendHoverRow = subtagTooltipEnabled && d.details.kind === 'tag';
       const subtagAttr = isLegendHoverRow ? ` data-di-subtag-idx="${idx}"` : '';
       return `
-               <div${subtagAttr} style="display:flex; align-items:center; font-size:0.85em; margin-bottom:5px;">
-                  <div style="width:12px; height:12px; background:${swatchColor}; border-radius:2px; margin-right:8px; border:1px solid var(--di-shadow-light, rgba(0,0,0,0.1)); flex-shrink:0;"></div>
+               <div${subtagAttr} class="di-pie-legend-row">
+                  <div class="di-pie-legend-swatch" style="background:${swatchColor};"></div>
                   ${
                     isOtherSlice
-                      ? `<div style="color:var(--di-text-secondary, #666); width:90px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${safeLabel}">${safeLabel}</div>`
-                      : `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="di-hover-underline" style="color:var(--di-text-secondary, #666); width:90px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-decoration:none;" title="${safeLabel}">${safeLabel}</a>`
+                      ? `<div class="di-pie-legend-name" title="${safeLabel}">${safeLabel}</div>`
+                      : `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="di-hover-underline di-pie-legend-link" title="${safeLabel}">${safeLabel}</a>`
                   }
-                  <div style="font-weight:bold; color:var(--di-text, #333); margin-left:auto;" title="${countTitle}">${pct}</div>
+                  <div class="di-pie-legend-count" title="${countTitle}">${pct}</div>
                </div>`;
     })
     .join('');
@@ -1071,7 +1054,7 @@ export function renderPieLegend(args: {
   legendDiv.innerHTML =
     styleTag +
     `
-           <div style="font-size:0.8em; color:var(--di-text-muted, #888); margin-bottom:8px; text-transform:uppercase; position:sticky; top:0; background:var(--di-chart-bg, #fff); padding-bottom:4px; border-bottom:1px solid var(--di-border-light, #eee);">${legendTitle}</div>
+           <div class="di-pie-legend-title">${legendTitle}</div>
            ${listHtml}
       `;
 
@@ -1502,20 +1485,13 @@ function runTabCrossfade(args: {
   // path wipes pieContent.innerHTML, which removes the snapshot
   // and skips the transition for first-time tab visits — that's
   // fine because the user still sees a Loading message there.
-  snapshot.style.position = 'absolute';
-  snapshot.style.top = '0';
-  snapshot.style.left = '0';
-  snapshot.style.width = '100%';
-  snapshot.style.height = '100%';
   snapshot.style.display = piStyles.display;
   snapshot.style.flexDirection = piStyles.flexDirection;
   snapshot.style.alignItems = piStyles.alignItems;
   snapshot.style.justifyContent = piStyles.justifyContent;
   // Preserve the parent's 3D context so the cloned chart wrapper
   // keeps its rotateX(40deg) tilt during the fade.
-  snapshot.style.transformStyle = 'preserve-3d';
   snapshot.style.perspective = piStyles.perspective;
-  snapshot.style.pointerEvents = 'none';
   snapshot.style.transition = `opacity ${TRANSITION_MS}ms ease`;
   snapshot.style.opacity = '1';
   for (const child of Array.from(pieContent.children) as HTMLElement[]) {
@@ -1585,14 +1561,13 @@ function renderPieFrame(args: {
   const pieContent = container.querySelector('.pie-content') as HTMLElement;
 
   if (!data) {
-    pieContent.innerHTML =
-      '<div style="color:var(--di-text-muted, #888); padding:30px; text-align:center;">Loading...</div>';
+    pieContent.innerHTML = '<div class="di-pie-message">Loading...</div>';
     return;
   }
 
   if (data.length === 0) {
     pieContent.innerHTML =
-      '<div style="color:var(--di-text-muted, #888); padding:30px; text-align:center;">No data available</div>';
+      '<div class="di-pie-message">No data available</div>';
     return;
   }
 
@@ -1633,7 +1608,7 @@ function renderPieFrame(args: {
 
   if (validData.length === 0 || totalValue === 0) {
     pieContent.innerHTML =
-      '<div style="color:var(--di-text-muted, #888); padding:30px; text-align:center;">No data available (Total count is 0)</div>';
+      '<div class="di-pie-message">No data available (Total count is 0)</div>';
     return;
   }
 
@@ -1676,11 +1651,7 @@ function renderPieFrame(args: {
   // intercepts a slice tap from underneath.
   const tooltip = d3
     .select(createBodyTooltip('danbooru-grass-pie-tooltip'))
-    .style('background', 'rgba(30, 30, 30, 0.95)')
-    .style('color', '#fff')
-    .style('padding', '8px 12px')
-    .style('border-radius', '6px')
-    .style('font-size', '12px')
+    .classed('di-pie-tooltip', true)
     .style('cursor', isTouch ? 'pointer' : 'default');
 
   const hideTooltip = () => {
@@ -2163,10 +2134,10 @@ export function renderPieWidget(
 
   // Render initial HTML structure
   container.innerHTML = `
-     <div style="width:100%; display:flex; flex-direction:column;">
-         <div style="position:relative; display:flex; align-items:center; margin-bottom:10px; width:100%;">
-             <div style="display:flex; flex-direction:column; gap:4px; max-width:100%;">
-                 <div style="display:flex; flex-wrap:wrap; gap:4px;">
+     <div class="di-pie-frame">
+         <div class="di-pie-header">
+             <div class="di-pie-tabs">
+                 <div class="di-pie-tabs-row">
                      <button class="di-pie-tab" data-mode="copyright" title="Copyright">Copy</button>
                      <button class="di-pie-tab" data-mode="character" title="Character">Char</button>
                      <button class="di-pie-tab" data-mode="fav_copyright" title="Favorite Copyright">Fav_Copy</button>
@@ -2175,7 +2146,7 @@ export function renderPieWidget(
                      <button class="di-pie-tab" data-mode="commentary" title="Commentary">Cmnt</button>
                      <button class="di-pie-tab" data-mode="translation" title="Translation">Tran</button>
                  </div>
-                 <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                 <div class="di-pie-tabs-row">
                      <button class="di-pie-tab" data-mode="gender" title="Gender Distribution">Gender</button>
                      <button class="di-pie-tab" data-mode="breasts" style="display:${isNsfwEnabled ? 'block' : 'none'};" title="Breast Size">Boobs</button>
                      <button class="di-pie-tab" data-mode="hair_length" title="Hair Length">Hair_L</button>
@@ -2186,7 +2157,7 @@ export function renderPieWidget(
                  <span class="di-pie-updating-spin">⟳</span>Updating…
              </span>
          </div>
-         <div class="pie-content" style="flex:1; display:flex; justify-content:center; align-items:center; min-height:160px;">
+         <div class="pie-content di-pie-content" style="display:flex; justify-content:center; align-items:center;">
              Loading...
          </div>
      </div>
@@ -2200,8 +2171,7 @@ export function renderPieWidget(
 
     const pieContent = container.querySelector('.pie-content');
     if (pieContent)
-      pieContent.innerHTML =
-        '<div style="color:var(--di-chart-axis-secondary, #666);">Loading...</div>';
+      pieContent.innerHTML = '<div class="di-pie-loading">Loading...</div>';
 
     try {
       const data = await fetchDistributionForTab(

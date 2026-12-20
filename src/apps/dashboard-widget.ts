@@ -99,18 +99,14 @@ export function createWidgetLifetime(): WidgetLifetime {
 }
 
 /**
- * The grid two half-width widgets share. Inline as the dashboard always had
- * it; stage 3 puts every widget in one grid.
+ * The grid two half-width widgets share (`.di-widget-row`); stage 3 puts
+ * every widget in one grid.
  */
 function createHalfRow(first: boolean): HTMLElement {
   const row = document.createElement('div');
   // Only the first row ever had the class, and with it the phone rule that
   // forces one column (styles.ts). Kept as it was until stage 3.
-  if (first) row.className = 'di-summary-grid';
-  row.style.display = 'grid';
-  row.style.gridTemplateColumns = 'repeat(auto-fit, minmax(300px, 1fr))';
-  row.style.gap = '15px';
-  row.style.marginBottom = '35px';
+  row.className = first ? 'di-widget-row di-summary-grid' : 'di-widget-row';
   return row;
 }
 
@@ -154,7 +150,7 @@ function mountLocked<C extends WidgetContextBase>(
   lock: WidgetLock,
   ctx: C,
 ): void {
-  host.style.marginTop = '35px';
+  host.classList.add('di-widget-spaced');
   renderWidgetLockedPlaceholder(host, {
     widgetTitle: def.title,
     icon: def.icon,

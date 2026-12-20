@@ -100,10 +100,10 @@ type ValidatedProfileContext = ProfileContext & {
  */
 function paintLoadingSpinner(content: HTMLElement): ReportProgress {
   content.innerHTML = `
-        <div id="analytics-loading-report" style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:100px 0; color:var(--di-text-secondary, #666);">
+        <div id="analytics-loading-report" class="di-dash-center-view">
            <div class="di-spinner"></div>
-           <div id="analytics-loading-label" style="font-size:1.2em; font-weight:600; margin-top: 20px;">Generating Report...</div>
-           <div id="analytics-loading-detail" style="font-size:0.9em; color:var(--di-text-muted, #888); margin-top:10px; min-height:1.2em;">Analyzing contributions and trends</div>
+           <div id="analytics-loading-label" class="di-dash-center-label">Generating Report...</div>
+           <div id="analytics-loading-detail" class="di-dash-center-detail di-dash-center-detail--tall">Analyzing contributions and trends</div>
         </div>
       `;
   return (state: ProgressState) => {
@@ -154,19 +154,18 @@ function renderZeroUploadsView(
 ): void {
   content.innerHTML = '';
   const header = document.createElement('div');
-  header.style.marginBottom = '25px';
+  header.classList.add('di-dash-zero-header');
   header.innerHTML = `
-          <h2 style="margin-top:0; color:var(--di-text, #333); margin-bottom:4px;">Analytics Dashboard</h2>
-          <p style="color:var(--di-text-secondary, #666); margin:0;">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
+          <h2 class="di-dash-title">Analytics Dashboard</h2>
+          <p class="di-dash-subtitle">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
         `;
   content.appendChild(header);
 
   const empty = document.createElement('div');
-  empty.style.cssText =
-    'text-align:center; padding:60px 20px; color:var(--di-text-secondary, #666);';
+  empty.classList.add('di-dash-empty');
   empty.innerHTML = `
-          <div style="font-size:48px; margin-bottom:20px;">📭</div>
-          <h3 style="margin-top:0;">No uploads to analyze</h3>
+          <div class="di-dash-emoji">📭</div>
+          <h3 class="di-dash-view-title">No uploads to analyze</h3>
           <p>This user has not uploaded any posts yet, so there is nothing to report.</p>
         `;
   content.appendChild(empty);
@@ -394,28 +393,20 @@ function buildDashboardHeader(
   nsfw: NsfwBus,
 ): HTMLElement {
   const header = document.createElement('div');
-  header.style.display = 'flex';
-  header.style.justifyContent = 'space-between';
-  header.style.alignItems = 'flex-start';
-  header.style.marginBottom = '25px';
+  header.classList.add('di-dash-header');
   header.innerHTML = `
       <div>
-         <h2 style="margin-top:0; color:var(--di-text, #333); margin-bottom:4px;">Analytics Dashboard</h2>
-         <p style="color:var(--di-text-secondary, #666); margin:0;">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
+         <h2 class="di-dash-title">Analytics Dashboard</h2>
+         <p class="di-dash-subtitle">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
       </div>
-       <div id="analytics-header-controls" style="display:none; align-items:center;">
-         <label style="display:flex; align-items:center; margin-right:15px; font-size:13px; color:var(--di-text-secondary, #666); cursor:pointer; user-select:none;">
-            <input type="checkbox" id="user-analytics-nsfw-toggle" ${nsfw.enabled ? 'checked' : ''} style="margin-right:6px;">
+       <div id="analytics-header-controls" class="di-dash-header-controls" style="display:none;">
+         <label class="di-dash-nsfw-label">
+            <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
             Enable NSFW
          </label>
-          <button id="analytics-reset-btn" title="Full Reset (Delete All Data)" style="
+          <button id="analytics-reset-btn" class="di-dash-reset-btn" title="Full Reset (Delete All Data)" style="
              background: none;
              border: 1px solid var(--di-border-light, #eee);
-             border-radius: 6px;
-             padding: 6px 10px;
-             cursor: pointer;
-             color: #d73a49;
-             transition: all 0.2s;
           ">🗑️</button>
        </div>
     `;
@@ -480,31 +471,10 @@ function buildDashboardHeader(
       if (diffDays > CONFIG.FULL_REFRESH_HINT_DAYS && dBtn) {
         const bubble = document.createElement('div');
         bubble.innerHTML = 'Full data refresh recommended';
-        bubble.style.cssText = `
-              position: absolute;
-              top: -45px;
-              right: 0px;
-              background: #ffeb3b;
-              color: var(--di-text, #333);
-              padding: 8px 12px;
-              border-radius: 6px;
-              font-size: 12px;
-              z-index: 10001;
-              white-space: nowrap;
-              box-shadow: 0 2px 8px var(--di-shadow, rgba(0,0,0,0.2));
-            `;
+        bubble.classList.add('di-dash-stale-bubble');
 
         const arrow = document.createElement('div');
-        arrow.style.cssText = `
-              position: absolute;
-              bottom: -6px;
-              right: 12px;
-              width: 0;
-              height: 0;
-              border-left: 6px solid transparent;
-              border-right: 6px solid transparent;
-              border-top: 6px solid #ffeb3b;
-            `;
+        arrow.classList.add('di-dash-stale-arrow');
         bubble.appendChild(arrow);
 
         (dBtn.parentNode as HTMLElement).style.position = 'relative';
@@ -602,9 +572,7 @@ function renderResumeSyncView(
   app: UserAnalyticsApp,
 ): void {
   const syncDiv = document.createElement('div');
-  syncDiv.style.textAlign = 'center';
-  syncDiv.style.padding = '40px 20px';
-  syncDiv.style.color = 'var(--di-text-secondary, #666)';
+  syncDiv.classList.add('di-dash-resume');
 
   let msg = `We have <strong>${stats.count}</strong> posts synced, but the user has <strong>${total || 'more'}</strong>.`;
   if (total === 0 && stats.count > 0)
@@ -613,28 +581,27 @@ function renderResumeSyncView(
     msg = `To generate the report, we need to fetch all post metadata for <strong>${escapeHtml(app.context.targetUser.name)}</strong>.`;
 
   syncDiv.innerHTML = `
-        <div style="font-size:48px; margin-bottom:20px;">💾</div>
-        <h3 style="margin-top:0;">Data Synchronization Required</h3>
+        <div class="di-dash-emoji">💾</div>
+        <h3 class="di-dash-view-title">Data Synchronization Required</h3>
         <p>${msg}</p>
-        <p style="font-size:0.9em; color:var(--di-text-muted, #888); margin-bottom:30px;">
+        <p class="di-dash-resume-note">
            This one-time process might take a while depending on the post count.<br>
            You can close this window - data collection will continue in the background.
         </p>
-        <button id="analytics-start-sync" style="
-          background-color: var(--di-link, #007bff); color: white; border: none; padding: 10px 20px;
-          font-size: 16px; font-weight: 600; border-radius: 6px; cursor: pointer;
-          box-shadow: 0 1px 3px var(--di-shadow-light, rgba(0,0,0,0.1)); transition: background 0.2s;
+        <button id="analytics-start-sync" class="di-dash-start-btn" style="
+          background-color: var(--di-link, #007bff); color: white; cursor: pointer;
+          box-shadow: 0 1px 3px var(--di-shadow-light, rgba(0,0,0,0.1));
         ">${stats.count > 0 ? 'Resume Sync' : 'Start Data Fetch'}</button>
 
-        <div id="analytics-main-progress" style="margin-top:25px; display:none; max-width:400px; margin-left:auto; margin-right:auto;">
-           <div style="display:flex; justify-content:space-between; font-size:0.85em; margin-bottom:5px; color:var(--di-text-secondary, #666);">
+        <div id="analytics-main-progress" class="di-dash-progress" style="display:none;">
+           <div class="di-dash-progress-row">
               <span>Fetching metadata...</span>
               <span id="analytics-main-percent">0%</span>
            </div>
-           <div style="width:100%; height:8px; background:var(--di-border-light, #eee); border-radius:4px; overflow:hidden;">
-              <div id="analytics-main-bar" style="width:0%; height:100%; background:${SYNC_BAR_COLOR}; transition: width 0.2s, background 0.3s;"></div>
+           <div class="di-dash-main-track">
+              <div id="analytics-main-bar" class="di-dash-main-bar" style="width:0%; background:${SYNC_BAR_COLOR};"></div>
            </div>
-           <div id="analytics-main-count" style="font-size:0.8em; color:var(--di-text-secondary, #666); margin-top:5px; text-align:right;"></div>
+           <div id="analytics-main-count" class="di-dash-progress-count"></div>
         </div>
       `;
 
@@ -730,12 +697,12 @@ async function runQuickSync(
   user: ValidatedProfileContext['targetUser'],
 ): Promise<void> {
   content.innerHTML = `
-          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:100px 0; color:var(--di-text-secondary, #666);">
+          <div class="di-dash-center-view">
             <div class="di-spinner"></div>
-            <div style="font-size:1.2em; font-weight:600; margin-top:20px;">Syncing Data...</div>
-            <div id="analytics-quick-sync-msg" style="font-size:0.9em; color:var(--di-text-muted, #888); margin-top:10px;">Fetching posts...</div>
-            <div style="width:300px; height:8px; background:var(--di-border-light, #eee); border-radius:4px; overflow:hidden; margin-top:15px;">
-              <div id="analytics-quick-sync-bar" style="width:0%; height:100%; background:#2da44e; transition:width 0.2s;"></div>
+            <div class="di-dash-center-label">Syncing Data...</div>
+            <div id="analytics-quick-sync-msg" class="di-dash-center-detail">Fetching posts...</div>
+            <div class="di-dash-quick-track">
+              <div id="analytics-quick-sync-bar" class="di-dash-quick-bar" style="width:0%;"></div>
             </div>
           </div>
         `;
@@ -870,8 +837,8 @@ export class UserAnalyticsApp {
         <div id="${windowId}">
           <div id="${closeId}">&times;</div>
           <div id="${contentId}">
-            <h1 style="margin-top:0; color:var(--di-text, #333);">Analytics Dashboard</h1>
-            <p style="color:var(--di-text-secondary, #666);">Select a metric to view detailed reports.</p>
+            <h1 class="di-dash-placeholder-title">Analytics Dashboard</h1>
+            <p class="di-dash-placeholder-text">Select a metric to view detailed reports.</p>
             <!-- Placeholder for future charts -->
           </div>
         </div>
@@ -1472,20 +1439,20 @@ export class UserAnalyticsApp {
     const originalDarkMode = settingsManager.getDarkMode();
 
     popover.innerHTML = `
-      <div style="margin-bottom:8px; line-height:1.4;">
+      <div class="di-dash-pop-block">
         <strong>Partial Sync Threshold</strong><br>
         Allow report view without sync if: <br>
         (Total - Synced) <= Threshold
       </div>
       <div>
-         <input type="number" id="sync-thresh-input" value="${currentVal}" min="0" style="width:60px; padding:3px; border:1px solid var(--di-border-input, #ddd); border-radius:3px; background:var(--di-bg, #fff); color:var(--di-text, #333);">
+         <input type="number" id="sync-thresh-input" class="di-dash-pop-input" value="${currentVal}" min="0">
       </div>
-      <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--di-border-light, #eee); line-height:1.4;">
+      <div class="di-dash-pop-section">
         <strong>Count Refresh (min)</strong><br>
         Refresh post-count values older than this on dashboard open.
       </div>
-      <div style="margin-top:4px;">
-         <input type="number" id="count-ttl-input" value="${currentCountTtl}" min="1" style="width:60px; padding:3px; border:1px solid var(--di-border-input, #ddd); border-radius:3px; background:var(--di-bg, #fff); color:var(--di-text, #333);">
+      <div class="di-dash-pop-row">
+         <input type="number" id="count-ttl-input" class="di-dash-pop-input" value="${currentCountTtl}" min="1">
       </div>
       ${DASHBOARD_THEME_SELECT_HTML}
       <div class="di-popover-actions">
@@ -1663,7 +1630,7 @@ export class UserAnalyticsApp {
     const titleWrapper = document.createElement('div');
     titleWrapper.style.display = 'flex';
     titleWrapper.style.alignItems = 'center';
-    titleWrapper.innerHTML = `<h3 style="margin:0; font-size:1.2em; color:var(--di-text, #333);">${title}</h3>`;
+    titleWrapper.innerHTML = `<h3 class="di-dash-submodal-title">${title}</h3>`;
 
     // Help Button if helpHtml exists
     if (helpHtml) {

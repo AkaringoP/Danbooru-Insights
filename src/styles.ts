@@ -156,6 +156,210 @@ const GLOBAL_CSS = `
       overflow-y: auto;
       flex: 1;
     }
+    /* User dashboard shell (apps/user-analytics-app.ts): header, empty,
+       resume-sync and quick-sync views, the stale-data bubble, the sync
+       settings popover. Values moved from inline styles unchanged (v10
+       stage 1, step 9). What stays inline there: display on
+       #analytics-header-controls and #analytics-main-progress (shown by
+       JS), the progress bars' width and background (written while syncing),
+       the reset button's background / border (its hover handlers write
+       them) and the start button's background-color / color / cursor /
+       box-shadow (Danbooru's button hover and disabled rules, and the JS
+       that disables it). The start button names its element
+       (button.di-…): Danbooru's :focus-visible (0,1,0) sets border-color,
+       which the inline border used to beat. The number inputs name theirs
+       for the same reason. The phone #analytics-header-controls rule has
+       !important and still wins as it did over the inline style. */
+    .di-dash-placeholder-title {
+        margin-top: 0;
+        color: var(--di-text, #333333);
+    }
+    .di-dash-placeholder-text {
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 25px;
+    }
+    .di-dash-zero-header {
+        margin-bottom: 25px;
+    }
+    .di-dash-title {
+        margin-top: 0;
+        color: var(--di-text, #333333);
+        margin-bottom: 4px;
+    }
+    .di-dash-subtitle {
+        color: var(--di-text-secondary, #666666);
+        margin: 0;
+    }
+    .di-dash-header-controls {
+        align-items: center;
+    }
+    .di-dash-nsfw-label {
+        display: flex;
+        align-items: center;
+        margin-right: 15px;
+        font-size: 13px;
+        color: var(--di-text-secondary, #666666);
+        cursor: pointer;
+        user-select: none;
+    }
+    input.di-dash-nsfw-checkbox {
+        margin-right: 6px;
+    }
+    button.di-dash-reset-btn {
+        border-radius: 6px;
+        padding: 6px 10px;
+        cursor: pointer;
+        color: #d73a49;
+        transition: all 0.2s;
+    }
+    .di-dash-stale-bubble {
+        position: absolute;
+        top: -45px;
+        right: 0px;
+        background: #ffeb3b;
+        color: var(--di-text, #333333);
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        z-index: 10001;
+        white-space: nowrap;
+        box-shadow: 0 2px 8px var(--di-shadow, rgba(0, 0, 0, 0.2));
+    }
+    .di-dash-stale-arrow {
+        position: absolute;
+        bottom: -6px;
+        right: 12px;
+        width: 0;
+        height: 0;
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-top: 6px solid #ffeb3b;
+    }
+    .di-dash-empty {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-emoji {
+        font-size: 48px;
+        margin-bottom: 20px;
+    }
+    .di-dash-view-title {
+        margin-top: 0;
+    }
+    .di-dash-resume {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-resume-note {
+        font-size: 0.9em;
+        color: var(--di-text-muted, #888888);
+        margin-bottom: 30px;
+    }
+    button.di-dash-start-btn {
+        border: none;
+        padding: 10px 20px;
+        font-size: 16px;
+        font-weight: 600;
+        border-radius: 6px;
+        transition: background 0.2s;
+    }
+    .di-dash-progress {
+        margin-top: 25px;
+        max-width: 400px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+    .di-dash-progress-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.85em;
+        margin-bottom: 5px;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-main-track {
+        width: 100%;
+        height: 8px;
+        background: var(--di-border-light, #eeeeee);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+    .di-dash-main-bar {
+        height: 100%;
+        transition: width 0.2s, background 0.3s;
+    }
+    .di-dash-progress-count {
+        font-size: 0.8em;
+        color: var(--di-text-secondary, #666666);
+        margin-top: 5px;
+        text-align: right;
+    }
+    .di-dash-center-view {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 100px 0;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-dash-center-label {
+        font-size: 1.2em;
+        font-weight: 600;
+        margin-top: 20px;
+    }
+    .di-dash-center-detail {
+        font-size: 0.9em;
+        color: var(--di-text-muted, #888888);
+        margin-top: 10px;
+    }
+    .di-dash-center-detail--tall {
+        min-height: 1.2em;
+    }
+    .di-dash-quick-track {
+        width: 300px;
+        height: 8px;
+        background: var(--di-border-light, #eeeeee);
+        border-radius: 4px;
+        overflow: hidden;
+        margin-top: 15px;
+    }
+    .di-dash-quick-bar {
+        height: 100%;
+        background: #2da44e;
+        transition: width 0.2s;
+    }
+    .di-dash-pop-block {
+        margin-bottom: 8px;
+        line-height: 1.4;
+    }
+    input.di-dash-pop-input {
+        width: 60px;
+        padding: 3px;
+        border: 1px solid var(--di-border-input, #dddddd);
+        border-radius: 3px;
+        background: var(--di-bg, #ffffff);
+        color: var(--di-text, #333333);
+    }
+    .di-dash-pop-section {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--di-border-light, #eeeeee);
+        line-height: 1.4;
+    }
+    .di-dash-pop-row {
+        margin-top: 4px;
+    }
+    .di-dash-submodal-title {
+        margin: 0;
+        font-size: 1.2em;
+        color: var(--di-text, #333333);
+    }
     .di-analytics-entry-btn {
       display: inline-flex;
       align-items: center;
@@ -396,6 +600,179 @@ const GLOBAL_CSS = `
         animation: di-spin 0.9s linear infinite;
     }
 
+    /* Pie widget (apps/user-widgets/pie-render.ts). Values moved from inline
+       styles unchanged (v10 stage 1, step 9). Properties that code writes
+       later (tab colours, transforms, opacity, the pie content's flex
+       alignment, the snapshot's opacity) stay inline. */
+    .di-pie-frame {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+    .di-pie-header {
+        position: relative;
+        display: flex;
+        align-items: center;
+        margin-bottom: 10px;
+        width: 100%;
+    }
+    .di-pie-tabs {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-width: 100%;
+    }
+    .di-pie-tabs-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .di-pie-content {
+        flex: 1;
+        min-height: 160px;
+    }
+    .di-pie-message {
+        color: var(--di-text-muted, #888);
+        padding: 30px;
+        text-align: center;
+    }
+    .di-pie-loading {
+        color: var(--di-chart-axis-secondary, #666);
+    }
+    .di-pie-chart {
+        cursor: pointer;
+    }
+    .di-pie-chart--3d {
+        transform-style: preserve-3d;
+    }
+    .di-pie-shadow {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 140px;
+        height: 140px;
+        border-radius: 50%;
+        background: var(--di-shadow, rgba(0,0,0,0.2));
+        filter: blur(5px);
+        transition: opacity 0.15s ease-out;
+    }
+    .di-pie-svg {
+        overflow: visible;
+    }
+    .di-pie-slice {
+        cursor: pointer;
+        stroke-width: 1px;
+    }
+    .di-pie-legend {
+        display: flex;
+        flex-direction: column;
+        margin-left: 20px;
+        overflow-y: auto;
+        padding-right: 5px;
+    }
+    .di-pie-legend-title {
+        font-size: 0.8em;
+        color: var(--di-text-muted, #888);
+        margin-bottom: 8px;
+        text-transform: uppercase;
+        position: sticky;
+        top: 0;
+        background: var(--di-chart-bg, #fff);
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+    }
+    .di-pie-legend-row {
+        display: flex;
+        align-items: center;
+        font-size: 0.85em;
+        margin-bottom: 5px;
+    }
+    .di-pie-legend-swatch {
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        margin-right: 8px;
+        border: 1px solid var(--di-shadow-light, rgba(0,0,0,0.1));
+        flex-shrink: 0;
+    }
+    .di-pie-legend-name {
+        color: var(--di-text-secondary, #666);
+        width: 90px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    a.di-pie-legend-link,
+    a.di-pie-legend-link:link,
+    a.di-pie-legend-link:visited,
+    a.di-pie-legend-link:hover,
+    a.di-pie-legend-link:active {
+        color: var(--di-text-secondary, #666);
+        width: 90px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-decoration: none;
+    }
+    .di-pie-legend-count {
+        font-weight: bold;
+        color: var(--di-text, #333);
+        margin-left: auto;
+    }
+    .di-pie-snapshot {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        transform-style: preserve-3d;
+        pointer-events: none;
+    }
+    .di-pie-tooltip {
+        background: rgba(30, 30, 30, 0.95);
+        color: #fff;
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+    }
+    .di-pie-tip-row {
+        display: flex;
+        gap: 12px;
+        align-items: start;
+    }
+    .di-pie-tip-thumb {
+        width: 80px;
+        height: 80px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: #333;
+        flex-shrink: 0;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .di-pie-tip-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .di-pie-tip-text--narrow {
+        max-width: 180px;
+    }
+    .di-pie-tip-label {
+        font-weight: bold;
+        margin-bottom: 4px;
+        font-size: 14px;
+    }
+    .di-pie-tip-label--wrap {
+        word-wrap: break-word;
+    }
+    .di-pie-tip-line {
+        font-size: 11px;
+        color: #ccc;
+    }
+    .di-pie-tip-value {
+        color: #fff;
+    }
+
     /* -- User Rankings (Tag Analytics) -- */
     .di-ranking-username:hover { font-weight: bold; }
     .user-admin { color: #ed2426; } .user-admin:hover { color: #ff5a5b; }
@@ -441,6 +818,85 @@ const GLOBAL_CSS = `
         color: var(--di-text-muted, #888888);
         padding-top: 8px;
         border-top: 1px solid var(--di-border-light, #eeeeee);
+    }
+
+    /* Tag Cloud (ui/tag-cloud-widget.ts). Values moved from inline styles unchanged (v10 stage 1, step 9). */
+    .di-tag-cloud-card {
+        background: var(--di-bg, #fff);
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 8px;
+        padding: 15px;
+    }
+    .di-tag-cloud-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+    .di-tag-cloud-title {
+        font-size: 0.9em;
+        color: var(--di-text-secondary, #666);
+        font-weight: bold;
+    }
+    .di-tag-cloud-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .di-tag-cloud-stage {
+        position: relative;
+    }
+    .di-tag-cloud-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+    }
+    .di-tag-cloud-layer--loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .di-tag-cloud-svg {
+        overflow: hidden;
+    }
+    .di-tag-cloud-glyph {
+        font-family: sans-serif;
+        pointer-events: all;
+        paint-order: stroke;
+        stroke: transparent;
+        stroke-width: 0px;
+    }
+    .di-tag-cloud-glyph--touch {
+        stroke-width: 8px;
+    }
+    .di-tag-cloud-mobile-tooltip {
+        background: rgba(30,30,30,0.95);
+        color: #fff;
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        transition: opacity 0.15s;
+        white-space: nowrap;
+    }
+    .di-tag-cloud-tooltip {
+        background: rgba(30, 30, 30, 0.95);
+        color: #fff;
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+    .di-tag-cloud-error {
+        color: #c00;
+    }
+    .di-tag-cloud-error--sm {
+        font-size: 0.9em;
+    }
+    .di-tag-cloud-loading-text {
+        color: var(--di-text-muted, #888);
+        font-size: 0.9em;
     }
 
     /* -- Widget Locked Placeholder (v9.6.0) -- */
@@ -570,12 +1026,198 @@ const GLOBAL_CSS = `
         border-radius: 8px;
     }
 
+    /* Created Tags (apps/user-widgets/created-tags-render.ts). Values moved
+       from inline styles unchanged (v10 stage 1, step 9). Table-cell rules are
+       scoped under the table so they still beat \`.di-created-tags-table th/td\`
+       (0,1,1), as the inline style did; links list the visited / hover /
+       active states because Danbooru's \`a:visited\`, \`a:hover\` outrank a
+       single class. */
+    .di-created-tags-card {
+        background: var(--di-bg, #fff);
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 8px;
+        padding: 15px;
+    }
+    .di-created-tags-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+    .di-created-tags-title {
+        font-size: 0.9em;
+        color: var(--di-text-secondary, #666);
+        font-weight: bold;
+    }
+    .di-created-tags-status--alias {
+        color: #8250df;
+        background: #f3e8ff;
+    }
+    .di-created-tags-status--deprecated {
+        color: #cf222e;
+        background: #ffebe9;
+    }
+    .di-created-tags-status--empty {
+        color: var(--di-text-muted, #888);
+        background: var(--di-bg-tertiary, #f0f0f0);
+    }
+    .di-created-tags-status--active {
+        color: #1a7f37;
+        background: #dafbe1;
+    }
+    a.di-created-tags-alias-link,
+    a.di-created-tags-alias-link:visited,
+    a.di-created-tags-alias-link:hover,
+    a.di-created-tags-alias-link:active {
+        color: #8250df;
+    }
+    a.di-created-tags-link,
+    a.di-created-tags-link:visited,
+    a.di-created-tags-link:hover,
+    a.di-created-tags-link:active {
+        color: #0075f8;
+    }
+    .di-created-tags-table th.di-created-tags-th-right {
+        text-align: right;
+    }
+    .di-created-tags-table td.di-created-tags-posts {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    .di-created-tags-table td.di-created-tags-date {
+        color: var(--di-text-muted, #888);
+        font-size: 0.85em;
+    }
+    .di-created-tags-pager {
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+        margin-top: 10px;
+    }
+    .di-pie-tab.di-created-tags-page-btn {
+        min-width: 28px;
+    }
+    .di-created-tags-loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 30px;
+        color: var(--di-text-muted, #888);
+    }
+    .di-spinner.di-created-tags-spinner {
+        width: 24px;
+        height: 24px;
+        border-width: 3px;
+        margin-right: 10px;
+    }
+    .di-created-tags-message {
+        color: var(--di-text-muted, #888);
+        text-align: center;
+        padding: 20px;
+        font-size: 0.9em;
+    }
+    .di-created-tags-message.di-created-tags-message--error {
+        color: #c00;
+    }
+    .di-created-tags-load {
+        text-align: center;
+        padding: 20px;
+    }
+    button.di-created-tags-load-btn {
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 6px;
+        padding: 8px 16px;
+        cursor: pointer;
+        color: var(--di-text, #333);
+        font-size: 13px;
+        transition: background 0.2s;
+    }
+    .di-created-tags-load-hint {
+        font-size: 0.8em;
+        color: var(--di-text-muted, #888);
+        margin-top: 6px;
+    }
+
     /* -- User Analytics Charts -- */
     .month-column .column-overlay { transition: fill 0.2s; }
     .star-shiny {
         font-size: 15px;
         stroke-width: 0.1px !important;
-        filter: drop-shadow(0 0 5px #ffd700);
+    }
+
+    /* Monthly Activity (apps/user-widgets/monthly-render.ts). Values moved
+       from inline styles unchanged (v10 stage 1, step 9). */
+    .di-monthly-chart {
+        margin-top: 24px;
+    }
+    .di-monthly-title {
+        color: var(--di-chart-axis, #333);
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        padding-bottom: 10px;
+        margin-bottom: 15px;
+    }
+    .di-monthly-frame {
+        display: flex;
+        width: 100%;
+        position: relative;
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 8px;
+        background-color: var(--di-chart-bg, #fff);
+        overflow: hidden;
+    }
+    .di-monthly-y-axis {
+        flex-shrink: 0;
+        border-right: 1px solid var(--di-bg-tertiary, #f0f0f0);
+        z-index: 5;
+        background-color: var(--di-chart-bg, #fff);
+    }
+    .di-monthly-scroll {
+        flex: 1;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+    .di-monthly-column {
+        cursor: pointer;
+    }
+    .di-monthly-column .monthly-bar {
+        pointer-events: none;
+    }
+    .di-monthly-star {
+        filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));
+    }
+    /* Every 10,000th upload's star (user and tag dashboards): the other
+       stars' shadow under a gold glow that swells and fades. After
+       .di-monthly-star, whose shadow it replaces; the tag dashboard sets
+       no inline filter on this star. Without motion it holds a steady
+       glow. Until v10 the shadow hid the glow altogether. */
+    .star-shiny,
+    .di-monthly-star.star-shiny {
+        filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3))
+            drop-shadow(0 0 5px #ffd700);
+        animation: di-star-shine 2.4s ease-in-out infinite;
+    }
+    @keyframes di-star-shine {
+        0%, 100% {
+            filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3))
+                drop-shadow(0 0 2px #ffd700);
+        }
+        50% {
+            filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3))
+                drop-shadow(0 0 7px #ffd700) drop-shadow(0 0 3px #fff3b0);
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .star-shiny,
+        .di-monthly-star.star-shiny {
+            animation: none;
+        }
+    }
+    .di-monthly-star--passive {
+        pointer-events: none;
+    }
+    .di-monthly-star-link {
+        cursor: pointer;
+        pointer-events: all;
     }
 
     /* -- Tag Analytics Dashboard --
@@ -852,6 +1494,757 @@ const GLOBAL_CSS = `
         gap: 10px;
         flex-wrap: wrap;
         justify-content: flex-end;
+    }
+
+    /* -- User dashboard widgets (apps/dashboard-widget.ts, apps/user-widgets/) --
+       Values moved from inline styles unchanged (v10 stage 1, step 9). A
+       grid row of half-width widgets; the first row also carries
+       .di-summary-grid for the phone rule's single column, so this rule
+       must stay after .di-summary-grid's. */
+    .di-widget-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 15px;
+        margin-bottom: 35px;
+    }
+    .di-widget-spaced {
+        margin-top: 35px;
+    }
+    .di-milestones-host {
+        margin-top: 20px;
+    }
+    /* User dashboard Milestones (apps/user-widgets/milestones-render.ts).
+       Values moved from inline styles unchanged (v10 stage 1, step 9). The
+       grid keeps its initial max-height inline (the toggle writes it later)
+       and the toggle button keeps background / display inline.
+       (.di-milestones-header is the tag dashboard's, hence -head.) */
+    .di-milestones-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+    }
+    .di-milestones-title {
+        color: var(--di-text, #333);
+        margin: 0;
+    }
+    .di-milestones-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    select.di-milestones-step {
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 4px;
+        padding: 2px 4px;
+        font-size: 0.85em;
+        color: var(--di-text-secondary, #666);
+        background-color: var(--di-bg-tertiary, #f0f0f0);
+    }
+    button.di-milestones-toggle {
+        border: none;
+        color: var(--di-link, #007bff);
+        cursor: pointer;
+        font-size: 0.9em;
+    }
+    .di-milestones-empty {
+        color: var(--di-text-muted, #888);
+        font-size: 0.9em;
+    }
+    .di-milestones-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+        gap: 10px;
+        overflow: hidden;
+        transition: max-height 0.3s ease;
+    }
+    /* Link: Danbooru's a:visited / a:hover / a:active outrank a single class. */
+    a.di-milestones-card,
+    a.di-milestones-card:visited,
+    a.di-milestones-card:hover,
+    a.di-milestones-card:active {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        text-decoration: none;
+        color: inherit;
+        background: var(--di-chart-bg, #fff);
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 6px;
+        padding: 10px;
+    }
+    .di-milestones-id {
+        font-size: 0.8em;
+        color: var(--di-text-muted, #888);
+        letter-spacing: 0.5px;
+    }
+    .di-milestones-type {
+        font-size: 1.1em;
+        font-weight: bold;
+        color: var(--di-link, #007bff);
+        margin-top: 4px;
+    }
+    .di-milestones-date {
+        font-size: 0.8em;
+        color: var(--di-text-secondary, #666);
+        margin-top: 2px;
+    }
+    .di-milestones-score {
+        font-size: 0.75em;
+        color: var(--di-text-faint, #999);
+        margin-top: 4px;
+    }
+    .di-milestones-thumb {
+        width: 60px;
+        height: 60px;
+        margin-left: 10px;
+        flex-shrink: 0;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        border-radius: 4px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .di-milestones-thumb-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .di-milestones-next {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        border: 1px dashed var(--di-border-input, #ddd);
+        border-radius: 6px;
+        padding: 10px;
+        color: var(--di-text-secondary, #666);
+    }
+    .di-milestones-next-label {
+        font-size: 0.7em;
+        color: var(--di-text-muted, #888);
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+    }
+    .di-milestones-next-value {
+        font-size: 1.1em;
+        font-weight: bold;
+        color: var(--di-text-secondary, #666);
+        margin-top: 4px;
+    }
+    .di-milestones-next-remaining {
+        font-size: 0.8em;
+        color: var(--di-chart-axis-secondary, #666);
+        margin-top: 6px;
+    }
+    .di-milestones-next-progress {
+        margin-top: 8px;
+    }
+    .di-milestones-next-track {
+        height: 6px;
+        background: var(--di-border-light, #eee);
+        border-radius: 3px;
+        overflow: hidden;
+    }
+    .di-milestones-next-fill {
+        height: 100%;
+        background: var(--di-link, #007bff);
+    }
+    .di-milestones-next-pct {
+        font-size: 0.7em;
+        color: var(--di-text-muted, #888);
+        margin-top: 3px;
+        text-align: right;
+    }
+    .di-widget-card {
+        background: var(--di-bg, #fff);
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 8px;
+        padding: 15px;
+    }
+    .di-widget-card--column {
+        display: flex;
+        flex-direction: column;
+    }
+    .di-widget-card--row {
+        display: flex;
+        align-items: flex-start;
+    }
+
+    /* Popular Post (apps/user-widgets/popular-render.ts). Values moved from
+       inline styles unchanged (v10 stage 1, step 9). background / color of
+       the tab buttons and of the icon buttons stay inline (Danbooru's
+       button hover rule; the tabs are also restyled by updateTabs), and so
+       does display on the elements a mode switch shows and hides.
+       .di-popular-tabs .di-popular-tab (0,2,0) outranks the phone
+       .top-post-tab rule (0,1,0, no !important) as the inline padding and
+       font-size did. A focusable control's rule names its element
+       (select.di-…, button.di-…): Danbooru's :focus-visible (0,1,0) sets
+       outline and border-color, which the inline style used to beat. */
+    .di-popular-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+    .di-popular-picker {
+        font-size: 0.85em;
+        color: var(--di-chart-axis-secondary, #666);
+        letter-spacing: 0.5px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+    select.di-popular-select {
+        border: none;
+        background: transparent;
+        font-weight: bold;
+        color: var(--di-chart-axis-secondary, #666);
+        cursor: pointer;
+        text-transform: uppercase;
+        font-size: 1em;
+        outline: none;
+    }
+    button.di-popular-icon-btn {
+        border: none;
+        cursor: pointer;
+        padding: 0 4px;
+        filter: grayscale(100%);
+        opacity: 0.6;
+    }
+    button.di-popular-icon-btn--refresh {
+        font-size: 1.2em;
+        margin-left: 5px;
+    }
+    button.di-popular-icon-btn--link {
+        font-size: 1.1em;
+        margin-left: 2px;
+    }
+    .di-popular-tabs {
+        gap: 0px;
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 6px;
+        overflow: hidden;
+    }
+    .di-popular-tabs .di-popular-tab {
+        border: none;
+        padding: 2px 8px;
+        font-size: 11px;
+        cursor: pointer;
+        transition: background 0.5s, color 0.5s;
+    }
+    .di-popular-tabs .di-popular-tab--sep {
+        border-left: 1px solid var(--di-border-input, #ddd);
+    }
+    .di-popular-loading {
+        color: var(--di-chart-axis-secondary, #666);
+        font-size: 0.9em;
+    }
+    .di-popular-empty {
+        color: var(--di-text-muted, #888);
+        padding: 20px 0;
+    }
+    .di-popular-layout {
+        display: flex;
+        gap: 15px;
+        align-items: flex-start;
+    }
+    .di-popular-thumb {
+        display: block;
+        width: 150px;
+        height: 150px;
+        flex-shrink: 0;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        border-radius: 4px;
+        overflow: hidden;
+        position: relative;
+    }
+    .di-popular-thumb-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .di-popular-info {
+        flex: 1;
+    }
+    .di-popular-title {
+        font-weight: bold;
+        font-size: 1.1em;
+        color: var(--di-link, #007bff);
+        margin-bottom: 4px;
+    }
+    /* Link: Danbooru's a:visited / a:hover / a:active outrank a single class. */
+    a.di-popular-title-link,
+    a.di-popular-title-link:visited,
+    a.di-popular-title-link:hover,
+    a.di-popular-title-link:active {
+        text-decoration: none;
+        color: inherit;
+    }
+    .di-popular-details {
+        font-size: 0.9em;
+        color: var(--di-text-secondary, #666);
+        line-height: 1.5;
+    }
+    .di-popular-tags {
+        margin-top: 8px;
+        border-top: 1px solid var(--di-border-light, #eee);
+        padding-top: 6px;
+    }
+    /* Scatter plot (apps/user-widgets/scatter-render.ts). Values moved from
+       inline styles unchanged (v10 stage 1, step 9). What stays inline: the
+       display of the downvote bar, reset button, year label, Y=10 hit area
+       and tooltip, selection box, range label and popover (all written
+       later), the rating dots' colour, the downvote buttons' border /
+       background / color / cursor (disabled state, borderColor written
+       later), the toggle buttons' and reset button's background and the
+       popover's close / load-more button backgrounds (Danbooru's button
+       hover rule). Buttons name their element (button.di-…): Danbooru's
+       :focus-visible (0,1,0) sets outline and border-color, which the
+       inline border used to beat. The phone rules on .di-scatter-toggle /
+       -filter / -downvote have !important and still win over these, as
+       they did over the inline style. */
+    .di-scatter-wrap {
+        margin-top: 24px;
+        margin-bottom: 20px;
+    }
+    .di-scatter-header {
+        display: flex;
+        align-items: center;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        padding-bottom: 10px;
+        margin-bottom: 15px;
+    }
+    .di-scatter-title {
+        color: var(--di-text, #333);
+        margin: 0;
+    }
+    .di-scatter-box {
+        background: var(--di-chart-bg, #fff);
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        padding: 15px;
+        position: relative;
+    }
+    .di-scatter-toggle-bar {
+        position: absolute;
+        top: 15px;
+        left: 15px;
+        z-index: 5;
+        display: flex;
+        gap: 10px;
+        font-size: 0.9em;
+    }
+    button.di-scatter-toggle-btn {
+        border: 1px solid #d0d7de;
+        border-radius: 20px;
+        padding: 2px 10px;
+        cursor: pointer;
+        transition: all 0.2s;
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .di-scatter-toggle-help {
+        cursor: help;
+        font-size: 0.9em;
+        opacity: 0.8;
+    }
+    .di-scatter-downvote-bar {
+        position: absolute;
+        top: 45px;
+        right: 15px;
+        z-index: 5;
+        align-items: center;
+        gap: 5px;
+        background: var(--di-bg-glass, rgba(255, 255, 255, 0.9));
+        padding: 2px 8px;
+        border-radius: 12px;
+        border: 1px solid var(--di-border-light, #eee);
+    }
+    .di-scatter-downvote-label {
+        font-size: 11px;
+        margin-right: 3px;
+    }
+    button.di-scatter-downvote-btn {
+        border-radius: 12px;
+        padding: 1px 8px;
+        font-size: 11px;
+        transition: all 0.2s;
+    }
+    button.di-scatter-reset {
+        position: absolute;
+        bottom: 10px;
+        left: 15px;
+        z-index: 5;
+        border: 1px solid var(--di-border-input, #ddd);
+        color: var(--di-text, #333);
+        border-radius: 4px;
+        padding: 2px 8px;
+        cursor: pointer;
+        font-size: 11px;
+    }
+    .di-scatter-year {
+        position: absolute;
+        bottom: 40px;
+        left: 15px;
+        z-index: 4;
+        font-size: 16px;
+        font-weight: bold;
+        color: var(--di-text, #333);
+        pointer-events: none;
+    }
+    .di-scatter-filter-bar {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+        z-index: 5;
+        background: var(--di-bg-glass, rgba(255, 255, 255, 0.9));
+        padding: 2px 8px;
+        border-radius: 12px;
+        border: 1px solid var(--di-border-light, #eee);
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+    .di-scatter-count {
+        font-size: 12px;
+        font-weight: bold;
+        color: var(--di-text, #333);
+        margin-right: 5px;
+    }
+    .di-scatter-rating {
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        user-select: none;
+        gap: 4px;
+    }
+    .di-scatter-rating-label {
+        font-weight: normal;
+        color: var(--di-text, #333);
+        font-size: 12px;
+    }
+    .di-scatter-rating-dot {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        box-shadow: 0 1px 3px var(--di-shadow, rgba(0,0,0,0.2));
+        transition: background 0.3s, transform 0.3s;
+    }
+    .di-scatter-canvas-box {
+        width: 100%;
+        height: 300px;
+        position: relative;
+    }
+    .di-scatter-canvas {
+        width: 100%;
+        height: 100%;
+    }
+    .di-scatter-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+    .di-scatter-overlay-line {
+        position: absolute;
+        width: 4px;
+        cursor: help;
+        pointer-events: auto;
+    }
+    .di-scatter-y10-hit {
+        position: absolute;
+        left: 0;
+        width: 36px;
+        height: 18px;
+        cursor: pointer;
+        z-index: 6;
+    }
+    .di-scatter-grid-hits {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 6;
+    }
+    .di-scatter-grid-hit {
+        position: absolute;
+        left: 0;
+        height: 18px;
+        pointer-events: auto;
+        cursor: pointer;
+    }
+    .di-scatter-y10-tooltip {
+        position: absolute;
+        background: rgba(30,30,30,0.95);
+        color: #fff;
+        padding: 10px 14px;
+        border-radius: 6px;
+        font-size: 12px;
+        z-index: 10001;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        min-width: 200px;
+    }
+    .di-scatter-y10-title {
+        font-weight: bold;
+        margin-bottom: 6px;
+        border-bottom: 1px solid rgba(255,255,255,0.2);
+        padding-bottom: 4px;
+    }
+    .di-scatter-y10-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .di-scatter-y10-row--spaced {
+        margin-bottom: 4px;
+    }
+    .di-scatter-y10-label {
+        color: #ccc;
+    }
+    /* Link: Danbooru's a:visited / a:hover / a:active outrank a single class. */
+    a.di-scatter-y10-link,
+    a.di-scatter-y10-link:visited,
+    a.di-scatter-y10-link:hover,
+    a.di-scatter-y10-link:active {
+        color: #5dade2;
+        font-weight: bold;
+        text-decoration: none;
+    }
+    .di-scatter-selection {
+        position: absolute;
+        border: 1px dashed #007bff;
+        background-color: rgba(0, 123, 255, 0.2);
+        pointer-events: none;
+    }
+    .di-scatter-range-label {
+        position: absolute;
+        top: -38px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: 11px;
+        color: #fff;
+        background: rgba(0,0,0,0.75);
+        padding: 3px 10px;
+        border-radius: 4px;
+        pointer-events: none;
+        white-space: nowrap;
+        width: fit-content;
+        margin: 0 auto;
+        line-height: 1.5;
+    }
+    .di-scatter-progress {
+        font-size: 10px;
+        color: var(--di-text-secondary, #666);
+        margin-left: 6px;
+    }
+    .di-scatter-popover {
+        position: fixed;
+        z-index: 10000;
+        background: var(--di-bg, #fff);
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 4px;
+        box-shadow: 0 4px 12px var(--di-shadow, rgba(0,0,0,0.2));
+        max-height: 300px;
+        width: 320px;
+        flex-direction: column;
+        font-family: sans-serif;
+        color: var(--di-text, #333);
+    }
+    .di-scatter-pop-item {
+        padding: 8px 15px;
+        border-bottom: 1px solid var(--di-table-border, #f0f0f0);
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        transition: bg 0.2s;
+    }
+    .di-scatter-pop-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 10px;
+    }
+    .di-scatter-pop-id {
+        width: 60px;
+        color: var(--di-link, #007bff);
+        font-weight: 500;
+        font-size: 13px;
+        margin-right: 10px;
+    }
+    .di-scatter-pop-date {
+        flex: 1;
+        color: var(--di-text-secondary, #666);
+        font-size: 12px;
+    }
+    .di-scatter-pop-val {
+        font-weight: bold;
+        color: var(--di-text, #333);
+        font-size: 13px;
+    }
+    .di-scatter-pop-head {
+        padding: 10px 15px;
+        background: var(--di-bg-secondary, #f9f9f9);
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+    }
+    .di-scatter-pop-head-col {
+        display: flex;
+        flex-direction: column;
+    }
+    .di-scatter-pop-range {
+        font-weight: 600;
+        font-size: 13px;
+        color: var(--di-text, #333);
+    }
+    .di-scatter-pop-sub {
+        font-size: 11px;
+        color: var(--di-text-secondary, #666);
+        margin-top: 2px;
+    }
+    .di-scatter-pop-head-side {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 2px;
+    }
+    .di-scatter-pop-count {
+        font-size: 12px;
+        color: var(--di-text-muted, #888);
+    }
+    button.di-scatter-pop-close {
+        border: none;
+        color: var(--di-text-faint, #999);
+        font-size: 16px;
+        cursor: pointer;
+        line-height: 1;
+        padding: 0;
+    }
+    .di-scatter-pop-list {
+        flex: 1;
+        overflow-y: auto;
+    }
+    .di-scatter-pop-more {
+        padding: 10px;
+        text-align: center;
+        border-top: 1px solid var(--di-border-light, #eee);
+        background: var(--di-bg, #fff);
+    }
+    button.di-scatter-pop-more-btn {
+        width: 100%;
+        padding: 6px;
+        border: none;
+        border-radius: 4px;
+        color: var(--di-text-secondary, #666);
+        cursor: pointer;
+        font-size: 12px;
+    }
+    .di-pie-host {
+        color: var(--di-text-muted, #888);
+    }
+    .di-card-icon {
+        font-size: 2em;
+        margin-right: 15px;
+        margin-top: 5px;
+    }
+    .di-card-body {
+        flex: 1;
+        min-width: 0;
+    }
+    .di-card-label {
+        font-size: 0.85em;
+        color: var(--di-text-secondary, #666);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .di-card-detail {
+        font-size: 0.85em;
+        color: var(--di-text-secondary, #666);
+    }
+    .di-card-muted {
+        color: var(--di-text-muted, #888);
+    }
+    .di-detail-column {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        border-left: 2px solid var(--di-border-light, #eee);
+        padding-left: 12px;
+    }
+    .di-timeline-row {
+        white-space: nowrap;
+    }
+    .di-user-history-timeline {
+        max-height: 66px;
+        overflow-y: auto;
+    }
+    .di-uploads-card {
+        overflow: hidden;
+        position: relative;
+        min-height: 106px;
+    }
+    .di-uploads-icon {
+        flex-shrink: 0;
+    }
+    .di-uploads-stack {
+        position: relative;
+        flex-grow: 1;
+        display: grid;
+        height: 100%;
+    }
+    .di-uploads-number {
+        font-size: 1.5em;
+        font-weight: bold;
+        color: var(--di-text, #333);
+    }
+    .di-uploads-detail--bare {
+        margin-left: -12px;
+    }
+    .di-upload-card-pane {
+        grid-area: 1 / 1;
+    }
+    .di-upload-card-inner {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    /* -- Dashboard credit footer (ui/dashboard-footer.ts), both dashboards --
+       A link's colour is set for :visited, :hover and :active too:
+       Danbooru's a:visited / a:hover rules outrank a single class. */
+    .di-dashboard-footer {
+        margin-top: 30px;
+        padding: 16px 0 8px;
+        border-top: 1px solid var(--di-border-light, #eee);
+        text-align: center;
+        font-size: 11px;
+        color: var(--di-text-muted, #888);
+        line-height: 1.5;
+    }
+    a.di-dashboard-footer-link,
+    a.di-dashboard-footer-link:visited,
+    a.di-dashboard-footer-link:hover,
+    a.di-dashboard-footer-link:active {
+        color: var(--di-text-muted, #888);
+        text-decoration: none;
+    }
+    .di-dashboard-footer-sep {
+        margin: 0 6px;
+        opacity: 0.6;
+    }
+    .di-dashboard-footer-note {
+        margin-top: 4px;
     }
     .di-distribution-card {
         background: var(--di-card-bg, #f9f9f9);

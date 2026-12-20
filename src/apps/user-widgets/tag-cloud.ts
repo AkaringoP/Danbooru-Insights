@@ -16,7 +16,7 @@ export const tagCloudWidget: UserWidgetDef = {
       'Tag cloud unlocks at 100 uploads to ensure the analysis has enough data to be useful.',
   },
   mount(host, ctx) {
-    host.style.marginTop = '35px';
+    host.classList.add('di-widget-spaced');
     renderTagCloudWidget(host, {
       initialData: ctx.data.tagCloudGeneral,
       fetchData: (catId: number) =>

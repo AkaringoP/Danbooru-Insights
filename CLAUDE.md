@@ -77,7 +77,7 @@ If the choice is not obvious, note the reason briefly. This keeps the pipeline r
 - `npm run build` — `vitest run && tsc && vite build` → outputs `dist/danbooruinsights.user.js`
 - `npm run compile` — `tsc` alone (type check only, no bundle)
 - `npm run lint` / `npm run fix` — GTS lint / auto-fix
-- `npm run test` — Vitest unit tests (currently 1552 cases)
+- `npm run test` — Vitest unit tests (currently 1556 cases)
 - `npm run check:dead` — knip dead-code detection (Phase 6 gate)
 - `npm run test:e2e` — Playwright e2e tests (`test/e2e/`, 17 tests, 26 screenshot baselines: 22 of them the populated user dashboard, see Gate 8)
 - `npm run test:e2e:update` — update the e2e snapshot baselines (only for an intended visual change)
@@ -142,6 +142,10 @@ The user dashboard is a list of widget definitions, not one render function. `ap
 - All styles are centralised in `GLOBAL_CSS` in `src/styles.ts`
 - `injectGlobalStyles()` injects one `<style>` tag
 - CSS class prefix: `di-` (Danbooru Insights)
+- **Classes, not literal inline styles** (v10 stage 1, step 9): a fixed value goes in a `di-<widget>-<role>` rule. `test/inline-style-budget.test.ts` counts the literal declarations each file still writes (`el.style.x = '…'`, `cssText`, `style="…"`, d3 `.style(…)`) against `test/inline-style-budget.json`: a file may not go over its number, and a number above the count fails too, so lower it when you move styles out. The user dashboard is done; the rest (Grass, the tag dashboard, the popovers) holds its old counts
+- What stays inline: a computed value, and any property code writes or reads later (its first value too). On a `<button>`, `background` / `background-color` / `box-shadow` stay inline (Danbooru's `button:not(:disabled):hover`, 0,2,1, sets them), and `cursor` / `color` too when the button can be disabled (`button:disabled`, 0,1,1)
+- Danbooru's stylesheet applies to our markup, and a class no longer outranks it as an inline style did. A link that sets `color` lists its states (`a.x, a.x:visited, a.x:hover, a.x:active`: Danbooru's are 0,1,1). A rule for a `<button>`, `<select>` or `<input>` names the element (`button.di-x`). Our `<style>` is added after Danbooru's sheet, so an equal selector of ours wins; among our own rules a new one goes after any equal rule it must beat
+- A new class name must not already be used anywhere in `src/`: the tag dashboard and the popovers share `GLOBAL_CSS`, and a bare rule reaches their elements too (`.di-milestones-header` was the tag dashboard's)
 
 ## Rate Limiting (RateLimitedFetch)
 

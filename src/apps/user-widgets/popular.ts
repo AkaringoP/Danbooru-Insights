@@ -11,12 +11,7 @@ export const popularWidget: UserWidgetDef = {
   icon: '🏆',
   width: 'half',
   mount(host, ctx) {
-    host.style.background = 'var(--di-bg, #fff)';
-    host.style.border = '1px solid var(--di-border-light, #eee)';
-    host.style.borderRadius = '8px';
-    host.style.padding = '15px';
-    host.style.display = 'flex';
-    host.style.flexDirection = 'column';
+    host.classList.add('di-widget-card', 'di-widget-card--column');
     // Random posts come as a promise: the widget draws now with a
     // placeholder and swaps the post in when it arrives, which keeps Random
     // (the only uncached source) off the blocking path.

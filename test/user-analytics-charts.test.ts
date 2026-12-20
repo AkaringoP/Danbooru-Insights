@@ -509,7 +509,7 @@ describe('pie legend — unknown slices (T-204)', () => {
     });
 
     const rows = Array.from(
-      legendDiv.querySelectorAll<HTMLElement>('div[style*="margin-left:auto"]'),
+      legendDiv.querySelectorAll<HTMLElement>('.di-pie-legend-count'),
     );
     expect(rows.map(r => r.textContent)).toEqual(['75.0%', '25.0%', '—']);
     expect(rows[2].title).toMatch(/^Unknown/);

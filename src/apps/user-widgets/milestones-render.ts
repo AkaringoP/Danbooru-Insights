@@ -47,13 +47,11 @@ export async function renderMilestonesWidget(
       currentMilestoneStep,
     );
 
-    let msHtml =
-      '<div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--di-border-light, #eee); padding-bottom:8px; margin-bottom:10px;">';
-    msHtml +=
-      '<h3 style="color:var(--di-text, #333); margin:0;">🏆 Milestones</h3>';
-    msHtml += '<div style="display:flex; align-items:center; gap:10px;">';
+    let msHtml = '<div class="di-milestones-head">';
+    msHtml += '<h3 class="di-milestones-title">🏆 Milestones</h3>';
+    msHtml += '<div class="di-milestones-controls">';
 
-    msHtml += `<select id="analytics-milestone-step" style="border:1px solid var(--di-border-input, #ddd); border-radius:4px; padding:2px 4px; font-size:0.85em; color:var(--di-text-secondary, #666); background-color:var(--di-bg-tertiary, #f0f0f0);">
+    msHtml += `<select id="analytics-milestone-step" class="di-milestones-step">
       <option value="auto" ${currentMilestoneStep === 'auto' ? 'selected' : ''}>Auto</option>
       <option value="1000" ${currentMilestoneStep === 1000 || String(currentMilestoneStep) === '1000' ? 'selected' : ''}>Every 1k</option>
       <option value="2500" ${currentMilestoneStep === 2500 || String(currentMilestoneStep) === '2500' ? 'selected' : ''}>Every 2.5k</option>
@@ -63,14 +61,13 @@ export async function renderMilestonesWidget(
     </select>`;
 
     msHtml +=
-      '<button id="analytics-milestone-toggle" style="background:none; border:none; color:var(--di-link, #007bff); cursor:pointer; font-size:0.9em; display:none;">Show More</button>';
+      '<button id="analytics-milestone-toggle" class="di-milestones-toggle" style="background:none; display:none;">Show More</button>';
     msHtml += '</div>';
     msHtml += '</div>';
 
     if (milestones.length === 0) {
       container.innerHTML =
-        msHtml +
-        '<div style="color:var(--di-text-muted, #888); font-size:0.9em;">No milestones found.</div>';
+        msHtml + '<div class="di-milestones-empty">No milestones found.</div>';
       const sel = container.querySelector(
         '#analytics-milestone-step',
       ) as HTMLSelectElement;
@@ -86,7 +83,7 @@ export async function renderMilestonesWidget(
     }
 
     const containerId = 'analytics-milestone-container';
-    msHtml += `<div id="${containerId}" class="di-milestone-collapsed" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap:10px; max-height:110px; overflow:hidden; transition: max-height 0.3s ease;">`;
+    msHtml += `<div id="${containerId}" class="di-milestone-collapsed di-milestones-grid" style="max-height:110px;">`;
 
     milestones.forEach((m: MilestoneEntry) => {
       const p = m.post;
@@ -95,17 +92,14 @@ export async function renderMilestonesWidget(
       const showThumb = isNsfwEnabled || isSafe;
 
       msHtml += `
-      <a href="/posts/${p.id}" target="_blank" class="di-hover-scale" style="
-         display:flex; justify-content:space-between; align-items:center; text-decoration:none; color:inherit;
-         background:var(--di-chart-bg, #fff); border:1px solid var(--di-border-light, #eee); border-radius:6px; padding:10px;
-      ">
+      <a href="/posts/${p.id}" target="_blank" class="di-hover-scale di-milestones-card">
          <div>
-             <div style="font-size:0.8em; color:var(--di-text-muted, #888); letter-spacing:0.5px;">#${p.id}</div>
-             <div style="font-size:1.1em; font-weight:bold; color:var(--di-link, #007bff); margin-top:4px;">${m.type}</div>
-             <div style="font-size:0.8em; color:var(--di-text-secondary, #666); margin-top:2px;">${new Date(p.created_at).toLocaleDateString()}</div>
-             <div style="font-size:0.75em; color:var(--di-text-faint, #999); margin-top:4px;">Score: ${p.score}</div>
+             <div class="di-milestones-id">#${p.id}</div>
+             <div class="di-milestones-type">${m.type}</div>
+             <div class="di-milestones-date">${new Date(p.created_at).toLocaleDateString()}</div>
+             <div class="di-milestones-score">Score: ${p.score}</div>
          </div>
-         ${showThumb && thumbUrl ? `<div style="width:60px; height:60px; margin-left:10px; flex-shrink:0; background:var(--di-bg-tertiary, #f0f0f0); border-radius:4px; overflow:hidden; display:flex; align-items:center; justify-content:center;"><img src="${thumbUrl}" style="width:100%; height:100%; object-fit:cover;"></div>` : ''}
+         ${showThumb && thumbUrl ? `<div class="di-milestones-thumb"><img src="${thumbUrl}" class="di-milestones-thumb-img"></div>` : ''}
       </a>
     `;
     });
@@ -141,21 +135,17 @@ export async function renderMilestonesWidget(
             : nextTarget.toLocaleString();
 
       msHtml += `
-      <div class="di-next-milestone-card" style="
-         display:flex; flex-direction:column; justify-content:space-between;
-         background:var(--di-bg-tertiary, #f0f0f0); border:1px dashed var(--di-border-input, #ddd); border-radius:6px; padding:10px;
-         color:var(--di-text-secondary, #666);
-      ">
+      <div class="di-next-milestone-card di-milestones-next">
          <div>
-             <div style="font-size:0.7em; color:var(--di-text-muted, #888); letter-spacing:0.5px; text-transform:uppercase;">Next</div>
-             <div style="font-size:1.1em; font-weight:bold; color:var(--di-text-secondary, #666); margin-top:4px;">${nextLabel}</div>
-             <div style="font-size:0.8em; color:var(--di-chart-axis-secondary, #666); margin-top:6px;">${remaining.toLocaleString()} remaining</div>
+             <div class="di-milestones-next-label">Next</div>
+             <div class="di-milestones-next-value">${nextLabel}</div>
+             <div class="di-milestones-next-remaining">${remaining.toLocaleString()} remaining</div>
          </div>
-         <div style="margin-top:8px;">
-             <div style="height:6px; background:var(--di-border-light, #eee); border-radius:3px; overflow:hidden;">
-                 <div style="width:${progressPct.toFixed(1)}%; height:100%; background:var(--di-link, #007bff);"></div>
+         <div class="di-milestones-next-progress">
+             <div class="di-milestones-next-track">
+                 <div class="di-milestones-next-fill" style="width:${progressPct.toFixed(1)}%;"></div>
              </div>
-             <div style="font-size:0.7em; color:var(--di-text-muted, #888); margin-top:3px; text-align:right;">${progressPct.toFixed(0)}%</div>
+             <div class="di-milestones-next-pct">${progressPct.toFixed(0)}%</div>
          </div>
       </div>
     `;
