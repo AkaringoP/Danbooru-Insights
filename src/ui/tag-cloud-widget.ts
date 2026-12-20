@@ -103,22 +103,17 @@ export function renderTagCloudWidget(
   cloudData[currentTab] = initialData;
 
   // Build DOM structure
-  container.style.background = 'var(--di-bg, #fff)';
-  container.style.border = '1px solid var(--di-border, #e1e4e8)';
-  container.style.borderRadius = '8px';
-  container.style.padding = '15px';
+  container.classList.add('di-tag-cloud-card');
 
   const header = document.createElement('div');
-  header.style.cssText =
-    'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;';
+  header.className = 'di-tag-cloud-header';
 
   const title = document.createElement('div');
-  title.style.cssText =
-    'font-size:0.9em;color:var(--di-text-secondary, #666);font-weight:bold;';
+  title.className = 'di-tag-cloud-title';
   title.textContent = '🏷️ Tag Cloud';
 
   const tabsDiv = document.createElement('div');
-  tabsDiv.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;';
+  tabsDiv.className = 'di-tag-cloud-tabs';
 
   for (const cat of categories) {
     const btn = document.createElement('button');
@@ -135,8 +130,7 @@ export function renderTagCloudWidget(
 
   // Cloud container: position relative so SVGs can stack for crossfade
   const cloudContainer = document.createElement('div');
-  cloudContainer.className = 'di-tag-cloud-container';
-  cloudContainer.style.position = 'relative';
+  cloudContainer.className = 'di-tag-cloud-container di-tag-cloud-stage';
   cloudContainer.style.minHeight = `${CLOUD_HEIGHT}px`;
   container.appendChild(cloudContainer);
 
@@ -145,26 +139,14 @@ export function renderTagCloudWidget(
   // and cursor reflect that. Aligned with pie chart and CalHeatmap UX:
   // tag tap toggles tooltip, tooltip tap navigates.
   const cloudTooltip = createBodyTooltip('di-tag-cloud-mobile-tooltip');
-  cloudTooltip.style.background = 'rgba(30,30,30,0.95)';
-  cloudTooltip.style.color = '#fff';
-  cloudTooltip.style.padding = '8px 12px';
-  cloudTooltip.style.borderRadius = '6px';
-  cloudTooltip.style.fontSize = '12px';
   cloudTooltip.style.pointerEvents = isTouch ? 'auto' : 'none';
   cloudTooltip.style.cursor = isTouch ? 'pointer' : 'default';
   cloudTooltip.style.zIndex = '99999';
-  cloudTooltip.style.transition = 'opacity 0.15s';
-  cloudTooltip.style.whiteSpace = 'nowrap';
 
   // Desktop hover tooltip
-  const tooltip = d3
-    .select<HTMLDivElement, unknown>(createBodyTooltip('di-tag-cloud-tooltip'))
-    .style('background', 'rgba(30, 30, 30, 0.95)')
-    .style('color', '#fff')
-    .style('padding', '5px 10px')
-    .style('border-radius', '6px')
-    .style('font-size', '12px')
-    .style('white-space', 'nowrap');
+  const tooltip = d3.select<HTMLDivElement, unknown>(
+    createBodyTooltip('di-tag-cloud-tooltip'),
+  );
 
   // Two-step tap controller for mobile. UX:
   //   - Tap a tag → 1st tap shows tooltip + highlight, 2nd tap on same tag toggles off.
@@ -215,14 +197,15 @@ export function renderTagCloudWidget(
     startOpacity: string,
   ): HTMLDivElement => {
     const wrapper = document.createElement('div');
-    wrapper.style.cssText = `position:absolute;top:0;left:0;width:100%;height:100%;opacity:${startOpacity};transition:opacity ${TRANSITION_MS}ms ease;`;
+    wrapper.className = 'di-tag-cloud-layer';
+    wrapper.style.cssText = `opacity:${startOpacity};transition:opacity ${TRANSITION_MS}ms ease;`;
 
     const svg = d3
       .select(wrapper)
       .append('svg')
       .attr('width', width)
       .attr('height', CLOUD_HEIGHT)
-      .style('overflow', 'hidden');
+      .attr('class', 'di-tag-cloud-svg');
 
     const g = svg
       .append('g')
@@ -231,10 +214,14 @@ export function renderTagCloudWidget(
     g.selectAll('text')
       .data(placedWords)
       .join('text')
-      .attr('class', 'di-tag-cloud-word')
+      .attr(
+        'class',
+        isTouch
+          ? 'di-tag-cloud-word di-tag-cloud-glyph di-tag-cloud-glyph--touch'
+          : 'di-tag-cloud-word di-tag-cloud-glyph',
+      )
       .style('font-size', (d: D3Any) => `${d.size}px`)
       .style('font-weight', (d: D3Any) => (d.bold ? '700' : '500'))
-      .style('font-family', 'sans-serif')
       .style('fill', color)
       .attr('text-anchor', 'middle')
       .attr(
@@ -242,10 +229,6 @@ export function renderTagCloudWidget(
         (d: D3Any) => `translate(${d.x},${d.y})rotate(${d.rotate || 0})`,
       )
       .text((d: D3Any) => d.text)
-      .style('pointer-events', 'all')
-      .style('paint-order', 'stroke')
-      .style('stroke', 'transparent')
-      .style('stroke-width', isTouch ? '8px' : '0px')
       .on('mouseover', function (event: MouseEvent, d: D3Any) {
         if (isTouch) return;
         g.selectAll('text').style('opacity', 0.25);
@@ -359,7 +342,7 @@ export function renderTagCloudWidget(
     const cloud = (d3 as D3Any).layout.cloud;
     if (!cloud) {
       cloudContainer.innerHTML =
-        '<div style="color:#c00;">d3-cloud library not loaded</div>';
+        '<div class="di-tag-cloud-error">d3-cloud library not loaded</div>';
       return;
     }
 
@@ -395,9 +378,10 @@ export function renderTagCloudWidget(
     // Show loading with crossfade
     const oldChildren = Array.from(cloudContainer.children) as HTMLElement[];
     const loadingDiv = document.createElement('div');
-    loadingDiv.style.cssText = `position:absolute;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity ${TRANSITION_MS}ms ease;`;
+    loadingDiv.className = 'di-tag-cloud-layer di-tag-cloud-layer--loading';
+    loadingDiv.style.cssText = `opacity:0;transition:opacity ${TRANSITION_MS}ms ease;`;
     loadingDiv.innerHTML =
-      '<span style="color:var(--di-text-muted, #888);font-size:0.9em;">Loading...</span>';
+      '<span class="di-tag-cloud-loading-text">Loading...</span>';
     cloudContainer.appendChild(loadingDiv);
 
     requestAnimationFrame(() => {
@@ -423,7 +407,7 @@ export function renderTagCloudWidget(
       log.debug('Tag cloud tab load failed', {error: e});
       if (currentTab === categoryId) {
         cloudContainer.innerHTML =
-          '<div style="color:#c00;font-size:0.9em;">Failed to load data</div>';
+          '<div class="di-tag-cloud-error di-tag-cloud-error--sm">Failed to load data</div>';
       }
     }
   };

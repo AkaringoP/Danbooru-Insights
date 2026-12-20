@@ -443,6 +443,85 @@ const GLOBAL_CSS = `
         border-top: 1px solid var(--di-border-light, #eeeeee);
     }
 
+    /* Tag Cloud (ui/tag-cloud-widget.ts). Values moved from inline styles unchanged (v10 stage 1, step 9). */
+    .di-tag-cloud-card {
+        background: var(--di-bg, #fff);
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 8px;
+        padding: 15px;
+    }
+    .di-tag-cloud-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+    .di-tag-cloud-title {
+        font-size: 0.9em;
+        color: var(--di-text-secondary, #666);
+        font-weight: bold;
+    }
+    .di-tag-cloud-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .di-tag-cloud-stage {
+        position: relative;
+    }
+    .di-tag-cloud-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+    }
+    .di-tag-cloud-layer--loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .di-tag-cloud-svg {
+        overflow: hidden;
+    }
+    .di-tag-cloud-glyph {
+        font-family: sans-serif;
+        pointer-events: all;
+        paint-order: stroke;
+        stroke: transparent;
+        stroke-width: 0px;
+    }
+    .di-tag-cloud-glyph--touch {
+        stroke-width: 8px;
+    }
+    .di-tag-cloud-mobile-tooltip {
+        background: rgba(30,30,30,0.95);
+        color: #fff;
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        transition: opacity 0.15s;
+        white-space: nowrap;
+    }
+    .di-tag-cloud-tooltip {
+        background: rgba(30, 30, 30, 0.95);
+        color: #fff;
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+    .di-tag-cloud-error {
+        color: #c00;
+    }
+    .di-tag-cloud-error--sm {
+        font-size: 0.9em;
+    }
+    .di-tag-cloud-loading-text {
+        color: var(--di-text-muted, #888);
+        font-size: 0.9em;
+    }
+
     /* -- Widget Locked Placeholder (v9.6.0) -- */
     .di-widget-locked-card {
         background: var(--di-bg, #fff);
