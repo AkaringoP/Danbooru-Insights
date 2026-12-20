@@ -138,7 +138,9 @@ const GLOBAL_CSS = `
       color: var(--di-text, #333333);
       font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
     }
-    #danbooru-grass-modal-close {
+    /* A <button>: the id outranks Danbooru's button rules (background,
+       border, padding, the hover shadow) in every state. */
+    button#danbooru-grass-modal-close {
       position: absolute;
       top: 15px;
       right: 20px;
@@ -147,6 +149,19 @@ const GLOBAL_CSS = `
       color: var(--di-text-secondary, #666666);
       z-index: 10;
       line-height: 1;
+      font-family: inherit;
+      background: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+      margin: 0;
+    }
+    /* The dialog takes the focus when it opens (ui/modal.ts); it is not a
+       control, so no ring. */
+    #danbooru-grass-modal-window:focus,
+    #tag-analytics-window:focus {
+      outline: none;
     }
     #danbooru-grass-modal-close:hover {
       color: var(--di-text, #333333);
@@ -2745,7 +2760,7 @@ const GLOBAL_CSS = `
         font-size: 13px;
         min-height: 36px;
       }
-      #danbooru-grass-modal-close,
+      button#danbooru-grass-modal-close,
       #tag-analytics-close {
         font-size: 28px;
         min-width: 44px;

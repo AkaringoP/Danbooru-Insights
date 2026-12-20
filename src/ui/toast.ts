@@ -109,6 +109,9 @@ export function showToast(options: ToastOptions): void {
 
   const el = document.createElement('div');
   el.className = `di-toast di-toast-${type}`;
+  // Read out when it appears: an error at once, the rest when the reader
+  // is idle.
+  el.setAttribute('role', type === 'error' ? 'alert' : 'status');
 
   const msgSpan = document.createElement('span');
   msgSpan.className = 'di-toast-message';
@@ -140,6 +143,7 @@ export function showToast(options: ToastOptions): void {
   const closeBtn = document.createElement('button');
   closeBtn.className = 'di-toast-close';
   closeBtn.textContent = '\u00d7'; // ×
+  closeBtn.setAttribute('aria-label', 'Dismiss');
   closeBtn.addEventListener('click', () => {
     fireOnCloseOnce();
     removeToast(el);

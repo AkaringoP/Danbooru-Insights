@@ -65,3 +65,25 @@ describe('showToast — key', () => {
     expect(toasts()).toHaveLength(4);
   });
 });
+
+describe('showToast — for screen readers', () => {
+  it('reads an error out at once and the rest politely', () => {
+    showToast({type: 'error', message: 'Sync failed.'});
+    showToast({type: 'warn', message: 'Slow.'});
+    showToast({type: 'success', message: 'Saved.'});
+
+    expect([...toasts()].map(t => t.getAttribute('role'))).toEqual([
+      'alert',
+      'status',
+      'status',
+    ]);
+  });
+
+  it('names its close button', () => {
+    showToast({type: 'info', message: 'Hi.'});
+
+    expect(
+      document.querySelector('.di-toast-close')?.getAttribute('aria-label'),
+    ).toBe('Dismiss');
+  });
+});

@@ -1753,11 +1753,12 @@ export class TagAnalyticsApp {
   createModal(): void {
     this.modal = createModal({
       id: 'tag-analytics-modal',
+      dialog: {windowId: 'tag-analytics-window', label: 'Tag analytics report'},
       resolveTheme: () =>
         resolveEffectiveDashboardTheme(this.settings.getDarkMode()),
       innerHtml: `
-        <div>
-          <button id="tag-analytics-close">&times;</button>
+        <div id="tag-analytics-window">
+          <button type="button" id="tag-analytics-close" aria-label="Close">&times;</button>
           <div id="tag-analytics-content">
             <h2>Loading...</h2>
           </div>
