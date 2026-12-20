@@ -1,0 +1,162 @@
+import AxeBuilder from '@axe-core/playwright';
+import {devices, expect, test, type Page} from '@playwright/test';
+import {readFileSync} from 'fs';
+import {dirname, join} from 'path';
+import {fileURLToPath} from 'url';
+import {expectCleanRun, openDashboard} from './helpers/user-dashboard';
+
+/**
+ * An accessibility ratchet on the user dashboard and the profile's status
+ * line, in the populated harness (harness/user-analytics-full.html).
+ *
+ * Each scan runs axe-core (every rule of its default set: WCAG 2.x A and
+ * AA and its best practices) over one root and counts the failing nodes
+ * per rule. `a11y-baseline.json` holds today's counts, scan by scan: a
+ * count above its number fails (a rule missing from the file allows 0),
+ * and so does a count below it, so a fix lowers the file and the count
+ * never climbs back. A failure prints the scan's current counts.
+ *
+ * `pointer-only` is not an axe rule: it counts elements drawn as clickable
+ * (`cursor: pointer`) that a keyboard cannot reach — not a link, button,
+ * form control or `[tabindex]`, nor inside one, nor a `<label>` (it
+ * forwards to its control). axe has no rule for a `<span>` or an SVG
+ * shape with a click handler.
+ *
+ * axe's `incomplete` results (mostly text over an image or a gradient,
+ * whose contrast it cannot measure) are not counted.
+ */
+test.use({timezoneId: 'UTC', locale: 'en-US'});
+
+type Counts = Record<string, number>;
+
+const BASELINE: Record<string, Counts> = JSON.parse(
+  readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'a11y-baseline.json'),
+    'utf-8',
+  ),
+);
+
+const OVERLAY = '#danbooru-grass-modal-overlay';
+
+/** axe's failing nodes per rule, and `pointer-only`, under `root`. */
+async function scan(page: Page, root: string): Promise<Counts> {
+  const result = await new AxeBuilder({page}).include(root).analyze();
+  const counts: Counts = {};
+  for (const v of result.violations) counts[v.id] = v.nodes.length;
+  const pointerOnly = await page.evaluate(countPointerOnly, root);
+  if (pointerOnly > 0) counts['pointer-only'] = pointerOnly;
+  return counts;
+}
+
+/** Runs in the page: see `pointer-only` above. */
+function countPointerOnly(root: string): number {
+  const focusable = 'a[href], button, select, input, textarea, [tabindex]';
+  const isPointer = (el: Element) => getComputedStyle(el).cursor === 'pointer';
+  const top = document.querySelector(root);
+  if (!top) throw new Error(`no ${root}`);
+  let n = 0;
+  for (const el of [top, ...Array.from(top.querySelectorAll('*'))]) {
+    if (!isPointer(el) || el.matches('label')) continue;
+    if (el.closest(focusable)) continue;
+    // A child of a clickable element inherits its cursor: count the
+    // outermost one only.
+    if (el.parentElement && isPointer(el.parentElement)) continue;
+    n++;
+  }
+  return n;
+}
+
+/** Fails when `counts` differ from the scan's baseline, either way. */
+function expectBaseline(name: string, counts: Counts): void {
+  const limits = BASELINE[name] ?? {};
+  const rules = new Set([...Object.keys(limits), ...Object.keys(counts)]);
+  const diff = [...rules]
+    .sort()
+    .filter(rule => (counts[rule] ?? 0) !== (limits[rule] ?? 0))
+    .map(
+      rule =>
+        `${rule}: baseline ${limits[rule] ?? 0}, now ${counts[rule] ?? 0}`,
+    );
+  const sorted = Object.fromEntries(
+    Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)),
+  );
+  expect(
+    diff,
+    `${name}: counts differ from a11y-baseline.json. A rise is a new ` +
+      'issue to fix; a drop means a fix landed: set the baseline to ' +
+      `${JSON.stringify(sorted)}`,
+  ).toEqual([]);
+}
+
+test.describe('accessibility of the user dashboard', () => {
+  test('desktop, light: the dashboard, then every widget opened', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+    expectBaseline('dashboard', await scan(page, OVERLAY));
+
+    // What a click adds: the created tags, the milestones' full list and
+    // the scatter plot's tag-count mode.
+    await page.getByRole('button', {name: 'Load Created Tags'}).click();
+    await expect(page.locator('.di-created-tags-load-hint')).toHaveCount(0);
+    await page.locator('#analytics-milestone-toggle').click();
+    await page.getByRole('button', {name: 'Tag Count'}).click();
+    await page.waitForLoadState('networkidle');
+    expectBaseline('dashboard-opened', await scan(page, OVERLAY));
+    expectCleanRun(mock, errors);
+  });
+
+  test('desktop, dark: the dashboard', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page, {theme: 'dark'});
+    expectBaseline('dashboard-dark', await scan(page, OVERLAY));
+    expectCleanRun(mock, errors);
+  });
+
+  test.describe('on a phone', () => {
+    // As the phone screenshot: a touch screen that cannot hover.
+    const {
+      viewport: _viewport,
+      defaultBrowserType: _browser,
+      ...phone
+    } = devices['Pixel 7'];
+    test.use({...phone, viewport: {width: 412, height: 4600}});
+
+    test('the dashboard', async ({page}) => {
+      const {mock, errors} = await openDashboard(page);
+      expectBaseline('dashboard-phone', await scan(page, OVERLAY));
+      expectCleanRun(mock, errors);
+    });
+  });
+
+  test('the status line, the layout editor and the sync settings', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+
+    // The harness's <h1> stands in for Danbooru's; scan only what the
+    // script adds to it.
+    await page
+      .locator('.di-analytics-entry-btn')
+      .evaluate(btn => btn.parentElement?.setAttribute('data-a11y-root', ''));
+    expectBaseline('status-line', await scan(page, '[data-a11y-root]'));
+
+    await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    await expect(
+      page.getByRole('dialog', {name: 'Dashboard widgets'}),
+    ).toBeVisible();
+    expectBaseline('layout-editor', await scan(page, '#di-layout-editor'));
+    await page.keyboard.press('Escape');
+
+    await page.locator('span[title="Configure Sync Threshold"]').click();
+    await expect(page.locator('#danbooru-grass-sync-settings')).toBeVisible();
+    expectBaseline(
+      'sync-settings',
+      await scan(page, '#danbooru-grass-sync-settings'),
+    );
+
+    expectCleanRun(mock, errors);
+  });
+});
