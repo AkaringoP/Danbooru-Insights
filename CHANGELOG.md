@@ -4,6 +4,28 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## v9.13.4 — Dashboards are dark under Danbooru's Halloween Night theme
+
+### Fixed
+- **With the dashboard theme on Auto, the dashboards came out light on a
+  dark Danbooru page when the page's theme was Halloween Night.** Danbooru
+  has two dark themes, Dark and Halloween Night, and only Dark was read as
+  dark. Both are now. An account whose Danbooru theme is Auto meets this
+  on 31 October, when Danbooru swaps a dark system theme for Halloween
+  Night. This covers the user and tag dashboards and their popovers, the
+  preview popover and the post hover card. A dashboard theme set to Light
+  or Dark is unchanged.
+
+### Internal
+- `resolveEffectiveDashboardTheme` (`ui/theme-palette.ts`) reads
+  `<body data-current-user-theme>` against the list of Danbooru's dark
+  themes (`dark`, `halloween_night`; danbooru `f7128f8`,
+  `040_colors.scss`); any other value, a theme added later included, is
+  light.
+- Tests 1528 → 1536 (`test/theme-palette.test.ts`).
+
+---
+
 ## v9.13.3 — The tag dashboard counts months as Danbooru does, and asks no reports when logged out
 
 ### Fixed
