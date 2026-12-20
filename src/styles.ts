@@ -19,7 +19,7 @@ const GLOBAL_CSS = `
       --di-text: #e0e0e0;
       --di-text-secondary: #aaaaaa;
       --di-text-muted: #888888;
-      --di-text-faint: #777777;
+      --di-text-faint: #9192a7;
       --di-text-heading: #d0d0d0;
 
       /* Border */
@@ -31,7 +31,7 @@ const GLOBAL_CSS = `
       --di-link: #58a6ff;
       --di-btn-bg: #2a2a44;
       --di-btn-text: #cccccc;
-      --di-btn-active-bg: #58a6ff;
+      --di-btn-active-bg: #005ac3;
       --di-btn-active-text: #ffffff;
       --di-btn-hover-bg: #3a3a55;
 
@@ -73,6 +73,30 @@ const GLOBAL_CSS = `
 
       /* Input */
       --di-input-bg: #2a2a44;
+    }
+
+    /* -- Light values that differ from the fallbacks --
+       Inside our own themed containers (the dashboards, their popovers, the
+       hover card and the layout editor) the light theme takes Danbooru's
+       palette steps that reach WCAG AA's 4.5:1 on white: blue-6 for links
+       and accents, a grey of 4.6:1 for muted text. The var() fallbacks stay
+       for what sits on Danbooru's own page (Grass, the status lines), whose
+       theme may be dark. */
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #scatter-popover-ui, #danbooru-grass-sync-settings,
+        #tag-analytics-settings-popover, #di-post-hover-card,
+        #di-layout-editor, .di-preview-popover):not([data-di-theme="dark"]) {
+      --di-link: #005ac3;
+      --di-accent: #005ac3;
+      --di-text-muted: #757575;
+      --di-text-faint: #757575;
+    }
+
+    /* The status lines' "synced" green, on Danbooru's page: green-6 on the
+       light themes, green-4 (Danbooru's dark success colour) on the dark. */
+    body:is([data-current-user-theme="dark"], [data-current-user-theme="halloween_night"])
+        :is(#danbooru-grass-modal-header-status, #tag-analytics-status) {
+      --di-status-ok: #00ab2c;
     }
 
     /* -- Animations & Base -- */
@@ -820,6 +844,13 @@ const GLOBAL_CSS = `
     .user-gold { color: #fd9200; } .user-gold:hover { color: #ffc5a5; }
     .user-member { color: #0075f8; } .user-member:hover { color: #5091fa; }
     .user-janitor { color: var(--di-text, #333333); } .user-janitor:hover { color: var(--di-text-secondary, #666666); }
+    /* Danbooru's dark-theme level colours (040_colors.scss, dark-theme). */
+    [data-di-theme="dark"] .user-admin { color: #ff8a8b; } [data-di-theme="dark"] .user-admin:hover { color: #ffc3c3; }
+    [data-di-theme="dark"] .user-moderator { color: #35c64a; } [data-di-theme="dark"] .user-moderator:hover { color: #93e49a; }
+    [data-di-theme="dark"] .user-builder { color: #c797ff; } [data-di-theme="dark"] .user-builder:hover { color: #ddc9fb; }
+    [data-di-theme="dark"] .user-platinum { color: #ababbc; } [data-di-theme="dark"] .user-platinum:hover { color: #d1d1da; }
+    [data-di-theme="dark"] .user-gold { color: #ead084; } [data-di-theme="dark"] .user-gold:hover { color: #f7e7c3; }
+    [data-di-theme="dark"] .user-member { color: #009be6; } [data-di-theme="dark"] .user-member:hover { color: #4bb4ff; }
 
     /* -- Hover Utilities -- */
     .di-hover-translate-up { transition: transform 0.2s; }
@@ -1179,13 +1210,13 @@ const GLOBAL_CSS = `
     a.di-created-tags-alias-link:visited,
     a.di-created-tags-alias-link:hover,
     a.di-created-tags-alias-link:active {
-        color: #8250df;
+        color: #9000df;
     }
     a.di-created-tags-link,
     a.di-created-tags-link:visited,
     a.di-created-tags-link:hover,
     a.di-created-tags-link:active {
-        color: #0075f8;
+        color: var(--di-link, #007bff);
     }
     .di-created-tags-table th.di-created-tags-th-right {
         text-align: right;
@@ -1380,8 +1411,8 @@ const GLOBAL_CSS = `
         font-weight: 600;
     }
     .di-popover-btn-save {
-        background: #28a745;
-        border: 1px solid #28a745;
+        background: #006e19;
+        border: 1px solid #006e19;
         color: #ffffff;
     }
     .di-popover-btn-save:disabled {
@@ -1737,7 +1768,7 @@ const GLOBAL_CSS = `
     }
     .di-milestones-next-label {
         font-size: var(--text-xxs, 9px);
-        color: var(--di-text-muted, #888);
+        color: var(--di-text-secondary, #666);
         letter-spacing: 0.5px;
         text-transform: uppercase;
     }
@@ -1767,7 +1798,7 @@ const GLOBAL_CSS = `
     }
     .di-milestones-next-pct {
         font-size: var(--text-xxs, 9px);
-        color: var(--di-text-muted, #888);
+        color: var(--di-text-secondary, #666);
         margin-top: 3px;
         text-align: right;
     }
@@ -2341,14 +2372,14 @@ const GLOBAL_CSS = `
         border-top: 1px solid var(--di-border-light, #eee);
         text-align: center;
         font-size: 11px;
-        color: var(--di-text-muted, #888);
+        color: var(--di-text-secondary, #666);
         line-height: 1.5;
     }
     a.di-dashboard-footer-link,
     a.di-dashboard-footer-link:visited,
     a.di-dashboard-footer-link:hover,
     a.di-dashboard-footer-link:active {
-        color: var(--di-text-muted, #888);
+        color: var(--di-text-secondary, #666);
         text-decoration: none;
     }
     .di-dashboard-footer-sep {

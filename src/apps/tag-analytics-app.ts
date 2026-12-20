@@ -205,7 +205,7 @@ export class TagAnalyticsApp {
           statusLabel.style.color = '#d73a49';
         } else {
           statusLabel.textContent = `Updated: ${date}`;
-          statusLabel.style.color = '#28a745';
+          statusLabel.style.color = 'var(--di-status-ok, #006e19)';
         }
       } else {
         statusLabel.textContent = 'Sync needed';
@@ -227,7 +227,7 @@ export class TagAnalyticsApp {
     if (!statusLabel) return;
     const date = accountDayOf(updatedAt) ?? 'N/A';
     statusLabel.textContent = `Updated: ${date}`;
-    statusLabel.style.color = '#28a745';
+    statusLabel.style.color = 'var(--di-status-ok, #006e19)';
     statusLabel.style.display = 'inline';
   }
 
