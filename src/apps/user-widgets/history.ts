@@ -136,7 +136,7 @@ export function renderHistoryCard(
                 <div class="di-card-label">User History</div>
                 <div class="di-card-detail">
        <div class="di-user-history-wrap">
-         <div class="di-detail-column di-user-history-timeline">
+         <div class="di-detail-column di-user-history-timeline" tabindex="0" role="group" aria-label="User history">
              ${rows}
          </div>
        </div>

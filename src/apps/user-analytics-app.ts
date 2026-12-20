@@ -1732,19 +1732,19 @@ export class UserAnalyticsApp {
 
     popover.innerHTML = `
       <div class="di-dash-pop-block">
-        <strong>Partial Sync Threshold</strong><br>
+        <strong id="sync-thresh-label">Partial Sync Threshold</strong><br>
         Allow report view without sync if: <br>
         (Total - Synced) <= Threshold
       </div>
       <div>
-         <input type="number" id="sync-thresh-input" class="di-dash-pop-input" value="${currentVal}" min="0">
+         <input type="number" id="sync-thresh-input" class="di-dash-pop-input" aria-labelledby="sync-thresh-label" value="${currentVal}" min="0">
       </div>
       <div class="di-dash-pop-section">
-        <strong>Count Refresh (min)</strong><br>
+        <strong id="count-ttl-label">Count Refresh (min)</strong><br>
         Refresh post-count values older than this on dashboard open.
       </div>
       <div class="di-dash-pop-row">
-         <input type="number" id="count-ttl-input" class="di-dash-pop-input" value="${currentCountTtl}" min="1">
+         <input type="number" id="count-ttl-input" class="di-dash-pop-input" aria-labelledby="count-ttl-label" value="${currentCountTtl}" min="1">
       </div>
       ${DASHBOARD_THEME_SELECT_HTML}
       <div class="di-popover-actions">

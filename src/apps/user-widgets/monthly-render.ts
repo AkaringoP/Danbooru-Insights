@@ -66,6 +66,10 @@ export async function renderHistoryChart(
 
   const chartWrapper = document.createElement('div');
   chartWrapper.className = 'scroll-wrapper di-monthly-scroll';
+  // Scrolls sideways on a narrow screen: a keyboard can reach it.
+  chartWrapper.tabIndex = 0;
+  chartWrapper.setAttribute('role', 'group');
+  chartWrapper.setAttribute('aria-label', 'Monthly activity chart');
   mainWrapper.appendChild(chartWrapper);
 
   let tickMax = Math.ceil(maxCount / 500) * 500;

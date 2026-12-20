@@ -17,10 +17,11 @@ import {expectCleanRun, openDashboard} from './helpers/user-dashboard';
  * never climbs back. A failure prints the scan's current counts.
  *
  * `pointer-only` is not an axe rule: it counts elements drawn as clickable
- * (`cursor: pointer`) that a keyboard cannot reach — not a link, button,
- * form control or `[tabindex]`, nor inside one, nor a `<label>` (it
- * forwards to its control). axe has no rule for a `<span>` or an SVG
- * shape with a click handler.
+ * (`cursor: pointer`) that a keyboard cannot reach: not a link, button,
+ * form control or `[tabindex]` itself, nor inside a link, button or form
+ * control, nor a `<label>` (it forwards to its control). A focusable
+ * scroll box does not count for the bars or words inside it. axe has no
+ * rule for a `<span>` or an SVG shape with a click handler.
  *
  * axe's `incomplete` results (mostly text over an image or a gradient,
  * whose contrast it cannot measure) are not counted.
@@ -51,13 +52,14 @@ async function scan(page: Page, root: string): Promise<Counts> {
 /** Runs in the page: see `pointer-only` above. */
 function countPointerOnly(root: string): number {
   const focusable = 'a[href], button, select, input, textarea, [tabindex]';
+  const control = 'a[href], button, select, input, textarea';
   const isPointer = (el: Element) => getComputedStyle(el).cursor === 'pointer';
   const top = document.querySelector(root);
   if (!top) throw new Error(`no ${root}`);
   let n = 0;
   for (const el of [top, ...Array.from(top.querySelectorAll('*'))]) {
     if (!isPointer(el) || el.matches('label')) continue;
-    if (el.closest(focusable)) continue;
+    if (el.matches(focusable) || el.closest(control)) continue;
     // A child of a clickable element inherits its cursor: count the
     // outermost one only.
     if (el.parentElement && isPointer(el.parentElement)) continue;

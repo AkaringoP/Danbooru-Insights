@@ -224,7 +224,7 @@ export function renderTopPostsWidget(
   container.innerHTML = `
      <div class="di-popular-header">
         <div class="di-popular-picker">
-           <select id="analytics-top-post-select" class="di-popular-select">
+           <select id="analytics-top-post-select" class="di-popular-select" aria-label="Post to show">
               <option value="recent">🔥 Recent Popular Post</option>
               <option value="most">🏆 Most Popular Post</option>
               <option value="random">🎲 Random Post</option>

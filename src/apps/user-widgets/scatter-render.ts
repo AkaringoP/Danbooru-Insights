@@ -432,6 +432,8 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   y10Hit.className = 'di-scatter-y10-hit';
   // display is toggled later (renderScatterCanvas): stays inline.
   y10Hit.style.display = 'none';
+  // A click opens the tooltip with the count and its link.
+  y10Hit.setAttribute('role', 'button');
   y10Hit.setAttribute('aria-label', 'Show posts with less than 10 tags');
   canvasContainer.appendChild(y10Hit);
 
@@ -1023,6 +1025,8 @@ function regenerateYGridHits(
     const hit = document.createElement('div');
     hit.className = 'di-scatter-grid-hit';
     hit.style.cssText = `width:${scale.padL}px;top:${pixelY - 9}px;`;
+    // A click opens the search (on touch, the second tap).
+    hit.setAttribute('role', 'link');
     hit.setAttribute('aria-label', `Filter posts with ${fieldLabel} >= ${val}`);
     hit.dataset.threshold = String(val);
 
