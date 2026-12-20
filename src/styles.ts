@@ -570,6 +570,118 @@ const GLOBAL_CSS = `
         border-radius: 8px;
     }
 
+    /* Created Tags (apps/user-widgets/created-tags-render.ts). Values moved
+       from inline styles unchanged (v10 stage 1, step 9). Table-cell rules are
+       scoped under the table so they still beat \`.di-created-tags-table th/td\`
+       (0,1,1), as the inline style did; links list the visited / hover /
+       active states because Danbooru's \`a:visited\`, \`a:hover\` outrank a
+       single class. */
+    .di-created-tags-card {
+        background: var(--di-bg, #fff);
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 8px;
+        padding: 15px;
+    }
+    .di-created-tags-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+    .di-created-tags-title {
+        font-size: 0.9em;
+        color: var(--di-text-secondary, #666);
+        font-weight: bold;
+    }
+    .di-created-tags-status--alias {
+        color: #8250df;
+        background: #f3e8ff;
+    }
+    .di-created-tags-status--deprecated {
+        color: #cf222e;
+        background: #ffebe9;
+    }
+    .di-created-tags-status--empty {
+        color: var(--di-text-muted, #888);
+        background: var(--di-bg-tertiary, #f0f0f0);
+    }
+    .di-created-tags-status--active {
+        color: #1a7f37;
+        background: #dafbe1;
+    }
+    a.di-created-tags-alias-link,
+    a.di-created-tags-alias-link:visited,
+    a.di-created-tags-alias-link:hover,
+    a.di-created-tags-alias-link:active {
+        color: #8250df;
+    }
+    a.di-created-tags-link,
+    a.di-created-tags-link:visited,
+    a.di-created-tags-link:hover,
+    a.di-created-tags-link:active {
+        color: #0075f8;
+    }
+    .di-created-tags-table th.di-created-tags-th-right {
+        text-align: right;
+    }
+    .di-created-tags-table td.di-created-tags-posts {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    .di-created-tags-table td.di-created-tags-date {
+        color: var(--di-text-muted, #888);
+        font-size: 0.85em;
+    }
+    .di-created-tags-pager {
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+        margin-top: 10px;
+    }
+    .di-pie-tab.di-created-tags-page-btn {
+        min-width: 28px;
+    }
+    .di-created-tags-loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 30px;
+        color: var(--di-text-muted, #888);
+    }
+    .di-spinner.di-created-tags-spinner {
+        width: 24px;
+        height: 24px;
+        border-width: 3px;
+        margin-right: 10px;
+    }
+    .di-created-tags-message {
+        color: var(--di-text-muted, #888);
+        text-align: center;
+        padding: 20px;
+        font-size: 0.9em;
+    }
+    .di-created-tags-message.di-created-tags-message--error {
+        color: #c00;
+    }
+    .di-created-tags-load {
+        text-align: center;
+        padding: 20px;
+    }
+    .di-created-tags-load-btn {
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 6px;
+        padding: 8px 16px;
+        cursor: pointer;
+        color: var(--di-text, #333);
+        font-size: 13px;
+        transition: background 0.2s;
+    }
+    .di-created-tags-load-hint {
+        font-size: 0.8em;
+        color: var(--di-text-muted, #888);
+        margin-top: 6px;
+    }
+
     /* -- User Analytics Charts -- */
     .month-column .column-overlay { transition: fill 0.2s; }
     .star-shiny {

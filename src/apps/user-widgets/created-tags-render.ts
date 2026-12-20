@@ -35,18 +35,13 @@ export function renderCreatedTagsWidget(
   let currentPage = 0;
 
   // Build DOM
-  container.style.background = 'var(--di-bg, #fff)';
-  container.style.border = '1px solid var(--di-border, #e1e4e8)';
-  container.style.borderRadius = '8px';
-  container.style.padding = '15px';
+  container.classList.add('di-created-tags-card');
 
   const header = document.createElement('div');
-  header.style.cssText =
-    'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;';
+  header.className = 'di-created-tags-header';
 
   const titleDiv = document.createElement('div');
-  titleDiv.style.cssText =
-    'font-size:0.9em;color:var(--di-text-secondary, #666);font-weight:bold;';
+  titleDiv.className = 'di-created-tags-title';
   titleDiv.textContent = `🏷️ Tags created by ${targetUser.name}`;
 
   // Sorting is driven by per-column header arrows built in renderTable()
@@ -63,15 +58,15 @@ export function renderCreatedTagsWidget(
     if (item.aliasedTo) {
       const aliasDisplay = item.aliasedTo.replace(/_/g, ' ');
       const aliasHref = encodeURIComponent(item.aliasedTo);
-      return `<span class="di-created-tags-status" style="color:#8250df;background:#f3e8ff;">🔀 <a href="/wiki_pages/${aliasHref}" target="_blank" style="color:#8250df;">${escapeHtml(aliasDisplay)}</a></span>`;
+      return `<span class="di-created-tags-status di-created-tags-status--alias">🔀 <a href="/wiki_pages/${aliasHref}" target="_blank" class="di-created-tags-alias-link">${escapeHtml(aliasDisplay)}</a></span>`;
     }
     if (item.isDeprecated) {
-      return '<span class="di-created-tags-status" style="color:#cf222e;background:#ffebe9;">⚠️ Deprecated</span>';
+      return '<span class="di-created-tags-status di-created-tags-status--deprecated">⚠️ Deprecated</span>';
     }
     if (item.postCount === 0) {
-      return '<span class="di-created-tags-status" style="color:var(--di-text-muted, #888);background:var(--di-bg-tertiary, #f0f0f0);">➖ Empty</span>';
+      return '<span class="di-created-tags-status di-created-tags-status--empty">➖ Empty</span>';
     }
-    return '<span class="di-created-tags-status" style="color:#1a7f37;background:#dafbe1;">✅ Active</span>';
+    return '<span class="di-created-tags-status di-created-tags-status--active">✅ Active</span>';
   };
 
   const sortItems = () => {
@@ -118,7 +113,7 @@ export function renderCreatedTagsWidget(
     let html = `<table class="di-created-tags-table">
       <thead><tr>
         <th>${sortableHeader('name', 'Tag Name')}</th>
-        <th style="text-align:right;">${sortableHeader('posts', 'Posts', true)}</th>
+        <th class="di-created-tags-th-right">${sortableHeader('posts', 'Posts', true)}</th>
         <th>Status</th>
         <th>${sortableHeader('date', 'Date')}</th>
       </tr></thead>
@@ -129,10 +124,10 @@ export function renderCreatedTagsWidget(
       // tag's wiki is empty); otherwise link to the tag's own wiki page.
       const wikiTarget = encodeURIComponent(item.aliasedTo ?? item.tagName);
       html += `<tr class="di-created-tags-row">
-        <td><a href="/wiki_pages/${wikiTarget}" target="_blank" style="color:#0075f8;">${escapeHtml(item.displayName)}</a></td>
-        <td style="text-align:right;font-variant-numeric:tabular-nums;">${item.postCount.toLocaleString()}</td>
+        <td><a href="/wiki_pages/${wikiTarget}" target="_blank" class="di-created-tags-link">${escapeHtml(item.displayName)}</a></td>
+        <td class="di-created-tags-posts">${item.postCount.toLocaleString()}</td>
         <td>${getStatusHtml(item)}</td>
-        <td style="color:var(--di-text-muted, #888);font-size:0.85em;">${item.reportDate}</td>
+        <td class="di-created-tags-date">${item.reportDate}</td>
       </tr>`;
     }
 
@@ -140,11 +135,10 @@ export function renderCreatedTagsWidget(
 
     // Pagination
     if (totalPages > 1) {
-      html +=
-        '<div style="display:flex;justify-content:center;gap:4px;margin-top:10px;">';
+      html += '<div class="di-created-tags-pager">';
       for (let i = 0; i < totalPages; i++) {
         const active = i === currentPage;
-        html += `<button class="di-pie-tab${active ? ' active' : ''}" data-page="${i}" style="min-width:28px;">${i + 1}</button>`;
+        html += `<button class="di-pie-tab di-created-tags-page-btn${active ? ' active' : ''}" data-page="${i}">${i + 1}</button>`;
       }
       html += '</div>';
     }
@@ -190,8 +184,8 @@ export function renderCreatedTagsWidget(
   const loadData = async () => {
     const progressId = 'di-created-tags-progress';
     contentDiv.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:center;padding:30px;color:var(--di-text-muted, #888);">
-        <div class="di-spinner" style="width:24px;height:24px;border-width:3px;margin-right:10px;"></div>
+      <div class="di-created-tags-loading">
+        <div class="di-spinner di-created-tags-spinner"></div>
         <span id="${progressId}">Initializing...</span>
       </div>`;
 
@@ -204,7 +198,7 @@ export function renderCreatedTagsWidget(
       items = await dataManager.getCreatedTags(targetUser, onProgress);
       if (items.length === 0) {
         contentDiv.innerHTML =
-          '<div style="color:var(--di-text-muted, #888);text-align:center;padding:20px;font-size:0.9em;">No created tags found in NNTBot reports.</div>';
+          '<div class="di-created-tags-message">No created tags found in NNTBot reports.</div>';
         return;
       }
 
@@ -214,19 +208,15 @@ export function renderCreatedTagsWidget(
     } catch (e) {
       log.debug('Created tags load failed', {error: e});
       contentDiv.innerHTML =
-        '<div style="color:#c00;text-align:center;padding:20px;font-size:0.9em;">Failed to load created tags.</div>';
+        '<div class="di-created-tags-message di-created-tags-message--error">Failed to load created tags.</div>';
     }
   };
 
   // Initial state: load button
   contentDiv.innerHTML = `
-    <div style="text-align:center;padding:20px;">
-      <button id="di-load-created-tags" style="
-        background:var(--di-card-bg, #f9f9f9);border:1px solid var(--di-border-input, #ddd);border-radius:6px;
-        padding:8px 16px;cursor:pointer;color:var(--di-text, #333);font-size:13px;
-        transition:background 0.2s;
-      ">Load Created Tags</button>
-      <div style="font-size:0.8em;color:var(--di-text-muted, #888);margin-top:6px;">Searches NNTBot tag reports for tags created by this user</div>
+    <div class="di-created-tags-load">
+      <button id="di-load-created-tags" class="di-created-tags-load-btn" style="background:var(--di-card-bg, #f9f9f9);">Load Created Tags</button>
+      <div class="di-created-tags-load-hint">Searches NNTBot tag reports for tags created by this user</div>
     </div>`;
 
   const loadBtn = contentDiv.querySelector(
