@@ -10,6 +10,7 @@ import {
   mountWidgets,
   type WidgetContextBase,
   type WidgetDef,
+  sameWidgets,
   widgetsInLayout,
 } from '../src/apps/dashboard-widget';
 
@@ -86,6 +87,20 @@ describe('mountWidgets — layout', () => {
     const rows = Array.from(listOf(parent).children);
     expect(rows[0].className).toBe('di-widget-row di-summary-grid');
     expect(rows[1].className).toBe('di-widget-row');
+  });
+});
+
+describe('sameWidgets', () => {
+  const a = {id: 'a'};
+  const b = {id: 'b'};
+  it('is true for the same ids in the same order', () => {
+    expect(sameWidgets([a, b], [{id: 'a'}, {id: 'b'}])).toBe(true);
+    expect(sameWidgets([], [])).toBe(true);
+  });
+  it('is false for another order, a widget more or less', () => {
+    expect(sameWidgets([a, b], [b, a])).toBe(false);
+    expect(sameWidgets([a, b], [a])).toBe(false);
+    expect(sameWidgets([a], [a, b])).toBe(false);
   });
 });
 
