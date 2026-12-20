@@ -746,7 +746,7 @@ const GLOBAL_CSS = `
         text-align: center;
         padding: 20px;
     }
-    .di-created-tags-load-btn {
+    button.di-created-tags-load-btn {
         border: 1px solid var(--di-border-input, #ddd);
         border-radius: 6px;
         padding: 8px 16px;
@@ -1134,7 +1134,7 @@ const GLOBAL_CSS = `
         align-items: center;
         gap: 10px;
     }
-    .di-milestones-step {
+    select.di-milestones-step {
         border: 1px solid var(--di-border-input, #ddd);
         border-radius: 4px;
         padding: 2px 4px;
@@ -1271,6 +1271,127 @@ const GLOBAL_CSS = `
     .di-widget-card--row {
         display: flex;
         align-items: flex-start;
+    }
+
+    /* Popular Post (apps/user-widgets/popular-render.ts). Values moved from
+       inline styles unchanged (v10 stage 1, step 9). background / color of
+       the tab buttons and of the icon buttons stay inline (Danbooru's
+       button hover rule; the tabs are also restyled by updateTabs), and so
+       does display on the elements a mode switch shows and hides.
+       .di-popular-tabs .di-popular-tab (0,2,0) outranks the phone
+       .top-post-tab rule (0,1,0, no !important) as the inline padding and
+       font-size did. A focusable control's rule names its element
+       (select.di-…, button.di-…): Danbooru's :focus-visible (0,1,0) sets
+       outline and border-color, which the inline style used to beat. */
+    .di-popular-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+    .di-popular-picker {
+        font-size: 0.85em;
+        color: var(--di-chart-axis-secondary, #666);
+        letter-spacing: 0.5px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+    select.di-popular-select {
+        border: none;
+        background: transparent;
+        font-weight: bold;
+        color: var(--di-chart-axis-secondary, #666);
+        cursor: pointer;
+        text-transform: uppercase;
+        font-size: 1em;
+        outline: none;
+    }
+    .di-popular-icon-btn {
+        border: none;
+        cursor: pointer;
+        padding: 0 4px;
+        filter: grayscale(100%);
+        opacity: 0.6;
+    }
+    .di-popular-icon-btn--refresh {
+        font-size: 1.2em;
+        margin-left: 5px;
+    }
+    .di-popular-icon-btn--link {
+        font-size: 1.1em;
+        margin-left: 2px;
+    }
+    .di-popular-tabs {
+        gap: 0px;
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 6px;
+        overflow: hidden;
+    }
+    .di-popular-tabs .di-popular-tab {
+        border: none;
+        padding: 2px 8px;
+        font-size: 11px;
+        cursor: pointer;
+        transition: background 0.5s, color 0.5s;
+    }
+    .di-popular-tabs .di-popular-tab--sep {
+        border-left: 1px solid var(--di-border-input, #ddd);
+    }
+    .di-popular-loading {
+        color: var(--di-chart-axis-secondary, #666);
+        font-size: 0.9em;
+    }
+    .di-popular-empty {
+        color: var(--di-text-muted, #888);
+        padding: 20px 0;
+    }
+    .di-popular-layout {
+        display: flex;
+        gap: 15px;
+        align-items: flex-start;
+    }
+    .di-popular-thumb {
+        display: block;
+        width: 150px;
+        height: 150px;
+        flex-shrink: 0;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        border-radius: 4px;
+        overflow: hidden;
+        position: relative;
+    }
+    .di-popular-thumb-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .di-popular-info {
+        flex: 1;
+    }
+    .di-popular-title {
+        font-weight: bold;
+        font-size: 1.1em;
+        color: var(--di-link, #007bff);
+        margin-bottom: 4px;
+    }
+    /* Link: Danbooru's a:visited / a:hover / a:active outrank a single class. */
+    a.di-popular-title-link,
+    a.di-popular-title-link:visited,
+    a.di-popular-title-link:hover,
+    a.di-popular-title-link:active {
+        text-decoration: none;
+        color: inherit;
+    }
+    .di-popular-details {
+        font-size: 0.9em;
+        color: var(--di-text-secondary, #666);
+        line-height: 1.5;
+    }
+    .di-popular-tags {
+        margin-top: 8px;
+        border-top: 1px solid var(--di-border-light, #eee);
+        padding-top: 6px;
     }
     .di-pie-host {
         color: var(--di-text-muted, #888);

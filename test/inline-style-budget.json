@@ -5,7 +5,7 @@
   "apps/user-widgets/created-tags-render.ts": 3,
   "apps/user-widgets/milestones-render.ts": 5,
   "apps/user-widgets/pie-render.ts": 179,
-  "apps/user-widgets/popular-render.ts": 107,
+  "apps/user-widgets/popular-render.ts": 19,
   "apps/user-widgets/scatter-render.ts": 290,
   "core/scroll-lock.ts": 5,
   "dev/diagnostic.ts": 73,

@@ -89,7 +89,7 @@ export function renderTopPostsWidget(
 
     if (!data) {
       contentDiv.innerHTML =
-        '<div style="color:var(--di-text-muted, #888); padding:20px 0;">No posts found or loading...</div>';
+        '<div class="di-popular-empty">No posts found or loading...</div>';
       return;
     }
 
@@ -157,21 +157,21 @@ export function renderTopPostsWidget(
     );
 
     contentDiv.innerHTML = `
-      <div class="di-top-post-layout" style="display:flex; gap:15px; align-items:flex-start;">
-          <a class="di-top-post-thumb" href="${link}" target="_blank" style="display:block; width:150px; height:150px; flex-shrink:0; background:var(--di-bg-tertiary, #f0f0f0); border-radius:4px; overflow:hidden; position:relative;">
-              <img src="${thumbUrl}" style="width:100%; height:100%; object-fit:cover;" alt="#${data.id}">
+      <div class="di-top-post-layout di-popular-layout">
+          <a class="di-top-post-thumb di-popular-thumb" href="${link}" target="_blank">
+              <img class="di-popular-thumb-img" src="${thumbUrl}" alt="#${data.id}">
           </a>
-          <div style="flex:1;">
-              <div style="font-weight:bold; font-size:1.1em; color:var(--di-link, #007bff); margin-bottom:4px;">
-                  <a href="${link}" target="_blank" style="text-decoration:none; color:inherit;">Post #${data.id}</a>
+          <div class="di-popular-info">
+              <div class="di-popular-title">
+                  <a class="di-popular-title-link" href="${link}" target="_blank">Post #${data.id}</a>
               </div>
-              <div style="font-size:0.9em; color:var(--di-text-secondary, #666); line-height:1.5;">
+              <div class="di-popular-details">
                   📅 ${dateStr}<br>
                   ❤️ Score: <strong>${data.score}</strong><br>
                   ⭐ Favs: <strong>${data.fav_count || '?'}</strong><br>
                   🤔 Rating: <strong>${ratingLabel}</strong>
 
-                  <div style="margin-top:8px; border-top:1px solid var(--di-border-light, #eee); padding-top:6px;">
+                  <div class="di-popular-tags">
                       ${artistLine}
                       ${copyrightLine}
                       ${charLine}
@@ -221,35 +221,34 @@ export function renderTopPostsWidget(
     }
   };
 
-  container.style.padding = '15px';
   container.innerHTML = `
-     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <div style="font-size:0.85em; color:var(--di-chart-axis-secondary, #666); letter-spacing:0.5px; display:flex; align-items:center; gap:5px;">
-           <select id="analytics-top-post-select" style="border:none; background:transparent; font-weight:bold; color:var(--di-chart-axis-secondary, #666); cursor:pointer; text-transform:uppercase; font-size:1em; outline:none;">
+     <div class="di-popular-header">
+        <div class="di-popular-picker">
+           <select id="analytics-top-post-select" class="di-popular-select">
               <option value="recent">🔥 Recent Popular Post</option>
               <option value="most">🏆 Most Popular Post</option>
               <option value="random">🎲 Random Post</option>
            </select>
-            <button id="analytics-random-refresh" style="display:none; border:none; background:transparent; cursor:pointer; font-size:1.2em; padding:0 4px; margin-left:5px; filter: grayscale(100%); opacity: 0.6;" title="Load New Random Post">
+            <button id="analytics-random-refresh" class="di-popular-icon-btn di-popular-icon-btn--refresh" style="display:none; background:transparent;" title="Load New Random Post">
                  🔄
              </button>
-            <button id="analytics-more-post-link" style="border:none; background:transparent; cursor:pointer; font-size:1.1em; padding:0 4px; margin-left:2px; filter: grayscale(100%); opacity: 0.6;" title="See more posts">
+            <button id="analytics-more-post-link" class="di-popular-icon-btn di-popular-icon-btn--link" style="background:transparent;" title="See more posts">
                  ↗️
              </button>
          </div>
-        <div id="top-post-tabs-sfwnsfw" style="display:flex; gap:0px; border:1px solid var(--di-border-input, #ddd); border-radius:6px; overflow:hidden;">
-           <button class="top-post-tab" data-mode="sfw" style="border:none; background:var(--di-link, #007bff); color:var(--di-bg, #fff); padding:2px 8px; font-size:11px; cursor:pointer; transition: background 0.5s, color 0.5s;">SFW</button>
-           <button class="top-post-tab" id="analytics-top-nsfw-btn" data-mode="nsfw" style="border:none; border-left:1px solid var(--di-border-input, #ddd); background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); padding:2px 8px; font-size:11px; cursor:pointer; transition: background 0.5s, color 0.5s; display: ${isNsfwEnabled ? 'inline-block' : 'none'};">NSFW</button>
+        <div id="top-post-tabs-sfwnsfw" class="di-popular-tabs" style="display:flex;">
+           <button class="top-post-tab di-popular-tab" data-mode="sfw" style="background:var(--di-link, #007bff); color:var(--di-bg, #fff);">SFW</button>
+           <button class="top-post-tab di-popular-tab di-popular-tab--sep" id="analytics-top-nsfw-btn" data-mode="nsfw" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); display: ${isNsfwEnabled ? 'inline-block' : 'none'};">NSFW</button>
         </div>
-        <div id="top-post-tabs-gsqe" style="display:none; gap:0px; border:1px solid var(--di-border-input, #ddd); border-radius:6px; overflow:hidden;">
-           <button class="top-post-tab" data-mode="g" style="border:none; background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); padding:2px 8px; font-size:11px; cursor:pointer; transition: background 0.5s, color 0.5s;">G</button>
-           <button class="top-post-tab" data-mode="s" style="border:none; border-left:1px solid var(--di-border-input, #ddd); background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); padding:2px 8px; font-size:11px; cursor:pointer; transition: background 0.5s, color 0.5s;">S</button>
-           <button class="top-post-tab" id="analytics-top-q-btn" data-mode="q" style="border:none; border-left:1px solid var(--di-border-input, #ddd); background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); padding:2px 8px; font-size:11px; cursor:pointer; transition: background 0.5s, color 0.5s; display: ${isNsfwEnabled ? 'inline-block' : 'none'};">Q</button>
-           <button class="top-post-tab" id="analytics-top-e-btn" data-mode="e" style="border:none; border-left:1px solid var(--di-border-input, #ddd); background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); padding:2px 8px; font-size:11px; cursor:pointer; transition: background 0.5s, color 0.5s; display: ${isNsfwEnabled ? 'inline-block' : 'none'};">E</button>
+        <div id="top-post-tabs-gsqe" class="di-popular-tabs" style="display:none;">
+           <button class="top-post-tab di-popular-tab" data-mode="g" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333);">G</button>
+           <button class="top-post-tab di-popular-tab di-popular-tab--sep" data-mode="s" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333);">S</button>
+           <button class="top-post-tab di-popular-tab di-popular-tab--sep" id="analytics-top-q-btn" data-mode="q" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); display: ${isNsfwEnabled ? 'inline-block' : 'none'};">Q</button>
+           <button class="top-post-tab di-popular-tab di-popular-tab--sep" id="analytics-top-e-btn" data-mode="e" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); display: ${isNsfwEnabled ? 'inline-block' : 'none'};">E</button>
         </div>
      </div>
      <div class="top-post-content">
-         <div style="color:var(--di-chart-axis-secondary, #666); font-size:0.9em;">Loading stats...</div>
+         <div class="di-popular-loading">Loading stats...</div>
      </div>
   `;
 
