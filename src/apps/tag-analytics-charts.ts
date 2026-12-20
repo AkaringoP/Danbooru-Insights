@@ -1042,9 +1042,12 @@ export class TagAnalyticsChartRenderer {
               .attr('stroke', stroke)
               .attr('stroke-width', '0.5')
               .style('cursor', 'pointer')
-              .style('filter', 'drop-shadow(0px 1px 1px rgba(0,0,0,0.3))')
               .style('pointer-events', 'all')
               .text('★');
+            // The 10,000th star's shadow and glow come from .star-shiny.
+            if (!animClass) {
+              star.style('filter', 'drop-shadow(0px 1px 1px rgba(0,0,0,0.3))');
+            }
 
             // The account's date, like the star's bar and the milestone
             // card; the browser's date could show the next or previous day.

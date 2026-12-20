@@ -1143,13 +1143,10 @@ const GLOBAL_CSS = `
     .star-shiny {
         font-size: 15px;
         stroke-width: 0.1px !important;
-        filter: drop-shadow(0 0 5px #ffd700);
     }
 
     /* Monthly Activity (apps/user-widgets/monthly-render.ts). Values moved
-       from inline styles unchanged (v10 stage 1, step 9). .di-monthly-star
-       stays after .star-shiny: its filter replaced the shiny glow when it
-       was inline, and still does. */
+       from inline styles unchanged (v10 stage 1, step 9). */
     .di-monthly-chart {
         margin-top: 24px;
     }
@@ -1187,6 +1184,33 @@ const GLOBAL_CSS = `
     }
     .di-monthly-star {
         filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));
+    }
+    /* Every 10,000th upload's star (user and tag dashboards): the other
+       stars' shadow under a gold glow that swells and fades. After
+       .di-monthly-star, whose shadow it replaces; the tag dashboard sets
+       no inline filter on this star. Without motion it holds a steady
+       glow. Until v10 the shadow hid the glow altogether. */
+    .star-shiny,
+    .di-monthly-star.star-shiny {
+        filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3))
+            drop-shadow(0 0 5px #ffd700);
+        animation: di-star-shine 2.4s ease-in-out infinite;
+    }
+    @keyframes di-star-shine {
+        0%, 100% {
+            filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3))
+                drop-shadow(0 0 2px #ffd700);
+        }
+        50% {
+            filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3))
+                drop-shadow(0 0 7px #ffd700) drop-shadow(0 0 3px #fff3b0);
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .star-shiny,
+        .di-monthly-star.star-shiny {
+            animation: none;
+        }
     }
     .di-monthly-star--passive {
         pointer-events: none;
