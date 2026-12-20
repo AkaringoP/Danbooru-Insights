@@ -10,6 +10,7 @@ import {
   saveDashboardLayout,
   watchDashboardLayout,
 } from '../core/dashboard-layout';
+import {type BackfillRun, showBackfillStatus} from '../ui/backfill-status';
 import {
   closeLayoutEditor,
   type LayoutEditorState,
@@ -559,6 +560,7 @@ function buildDashboardHeader(
       <div>
          <h2 class="di-dash-title">Analytics Dashboard</h2>
          <p class="di-dash-subtitle">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
+         <p class="di-dash-backfill" role="status" hidden></p>
       </div>
        <div id="analytics-header-controls" class="di-dash-header-controls" style="display:none;">
          <label class="di-dash-nsfw-label">
@@ -2021,8 +2023,9 @@ export class UserAnalyticsApp {
    * or a backfill changes them.
    *
    * The fields backfill (T-403) belongs to the dashboard: the scatter plot
-   * starts it and shows its progress; without one (hidden or locked) it starts once every
-   * widget is mounted, unseen.
+   * starts it and shows its progress; without one (hidden, locked or with
+   * no points) it starts once every widget is mounted, and the header's
+   * line shows its progress.
    *
    * Returns the dashboard's lifetime, for what the app schedules after paint.
    */
@@ -2073,9 +2076,16 @@ export class UserAnalyticsApp {
     await mounted;
 
     if (backfill && !backfill.started) {
-      void backfill
-        .run()
-        .catch((e: unknown) => log.warn('Fields backfill failed', {error: e}));
+      // No scatter plot to show it: the header's line does.
+      const run: BackfillRun = onProgress =>
+        backfill.run(onProgress).catch((e: unknown) => {
+          log.warn('Fields backfill failed', {error: e});
+          throw e;
+        });
+      const line = content.querySelector<HTMLElement>('.di-dash-backfill');
+      void (line
+        ? showBackfillStatus(line, run)
+        : run(() => {}).catch(() => {}));
     }
     dashboardDiv.insertAdjacentHTML('beforeend', dashboardFooterHtml());
     return lifetime;

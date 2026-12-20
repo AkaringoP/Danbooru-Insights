@@ -195,6 +195,11 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666666);
         margin: 0;
     }
+    .di-dash-backfill {
+        margin: 4px 0 0;
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-secondary, #666666);
+    }
     .di-dash-header-controls {
         align-items: center;
     }
