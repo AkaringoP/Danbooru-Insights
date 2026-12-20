@@ -102,13 +102,17 @@ export function createWidgetLifetime(): WidgetLifetime {
 }
 
 /**
- * The grid two half-width widgets share (`.di-widget-row`); stage 3 puts
- * every widget in one grid.
+ * The grid two half-width widgets share (`.di-widget-row`). The rows stay
+ * separate grids rather than one for the whole dashboard: in one grid the
+ * vertical margins between blocks would stop collapsing, and `auto-fit`
+ * would give a wide screen three columns.
  */
 function createHalfRow(first: boolean): HTMLElement {
   const row = document.createElement('div');
-  // Only the first row ever had the class, and with it the phone rule that
-  // forces one column (styles.ts). Kept as it was until stage 3.
+  // Only the first row has the class, and with it the phone rule that
+  // forces one column (styles.ts): in the default order, uploads + history.
+  // A later row goes to one column only when it is narrower than two
+  // 300px cards.
   row.className = first ? 'di-widget-row di-summary-grid' : 'di-widget-row';
   return row;
 }
@@ -144,6 +148,24 @@ function layoutHosts<C extends WidgetContextBase>(
     hosts.push(host);
   }
   return hosts;
+}
+
+/**
+ * `defs` in a layout's order (`core/dashboard-layout.ts`), without the ones
+ * it hides. An id the layout does not list is left out.
+ */
+export function widgetsInLayout<D extends {readonly id: string}>(
+  defs: readonly D[],
+  layout: {
+    readonly order: readonly string[];
+    readonly hidden: ReadonlySet<string>;
+  },
+): D[] {
+  const byId = new Map(defs.map(d => [d.id, d]));
+  return layout.order.flatMap(id => {
+    const def = byId.get(id);
+    return def && !layout.hidden.has(id) ? [def] : [];
+  });
 }
 
 /** Whether `def` is drawn as its locked placeholder for this account. */

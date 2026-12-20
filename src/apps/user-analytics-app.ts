@@ -5,6 +5,7 @@ import {
 } from '../ui/theme-palette';
 import {AnalyticsDataManager} from '../core/analytics-data-manager';
 import {GrassLoadGate} from '../core/grass-load-gate';
+import {loadDashboardLayout} from '../core/dashboard-layout';
 import type {RateLimitedFetch} from '../core/rate-limiter';
 import {
   SettingsManager,
@@ -28,6 +29,7 @@ import {
   createWidgetLifetime,
   isWidgetLocked,
   mountWidgets,
+  widgetsInLayout,
   type MountedDashboard,
   type WidgetLifetime,
 } from './dashboard-widget';
@@ -35,6 +37,7 @@ import {USER_WIDGETS} from './user-widgets/registry';
 import {
   createDashboardBackfill,
   type UserWidgetContext,
+  type UserWidgetDef,
 } from './user-widgets/shared/context';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {createModal, type ModalHandle} from '../ui/modal';
@@ -286,13 +289,14 @@ type UserResourceKeyOf = keyof UserResources & string;
  */
 async function loadDashboardResources(
   resources: ResourceStore<UserResources>,
+  widgets: readonly UserWidgetDef[],
   totalUploads: number,
 ): Promise<boolean> {
   const requests: Array<[string, readonly UserResourceKeyOf[]]> = [
     ['dashboard', ['syncStats', 'total', 'needsBackfill']],
-    ...USER_WIDGETS.filter(w => !isWidgetLocked(w, totalUploads)).map(
-      (w): [string, readonly UserResourceKeyOf[]] => [w.id, w.needs],
-    ),
+    ...widgets
+      .filter(w => !isWidgetLocked(w, totalUploads))
+      .map((w): [string, readonly UserResourceKeyOf[]] => [w.id, w.needs]),
   ];
   try {
     await resources.load(requests);
@@ -1838,14 +1842,14 @@ export class UserAnalyticsApp {
    * @return {Promise<void>}
    */
   /**
-   * Draws the dashboard's widgets (`USER_WIDGETS`, in order) under the header
+   * Draws `widgets` (the viewer's layout of `USER_WIDGETS`) under the header
    * and the footer after them. Every widget reads the open's resources, loaded
    * before this, and gets the open's manager, the one the resources read the
    * rows with: it holds their one scan (T-501) and drops it when the catch-up
    * or a backfill changes them.
    *
    * The fields backfill (T-403) belongs to the dashboard: the scatter plot
-   * starts it and shows its progress; without one it starts once every
+   * starts it and shows its progress; without one (hidden or locked) it starts once every
    * widget is mounted, unseen.
    *
    * Returns the dashboard's lifetime, for what the app schedules after paint.
@@ -1855,6 +1859,7 @@ export class UserAnalyticsApp {
     open: UserDashboardOpen,
     nsfw: NsfwBus,
     totalUploads: number,
+    widgets: readonly UserWidgetDef[],
   ): Promise<WidgetLifetime> {
     const {resources, dataManager} = open;
     const user = this.context.targetUser;
@@ -1880,7 +1885,7 @@ export class UserAnalyticsApp {
     };
     const {dashboard, mounted} = mountWidgets(
       dashboardDiv,
-      USER_WIDGETS,
+      widgets,
       ctx,
       lifetime,
       widgetSpan,
@@ -1990,11 +1995,17 @@ export class UserAnalyticsApp {
         report: reportProgress,
       });
       const {resources} = open;
+      // The viewer's layout, read once for this open: the widgets it shows,
+      // in its order. Nothing saved is the default order, every widget on.
+      const widgets = widgetsInLayout(
+        USER_WIDGETS,
+        loadDashboardLayout(USER_WIDGETS.map(w => w.id)),
+      );
       // What the dashboard and its widgets need, traced resource by resource
       // (the spinner counts them). A failure is logged with what asked for it
       // and what was still loading; the spinner stays, as it always did.
       const loaded = await perfLogger.wrap('dbi:net:fetchData:total', () =>
-        loadDashboardResources(resources, preTotal),
+        loadDashboardResources(resources, widgets, preTotal),
       );
       if (!loaded) return;
       const stats = resources.value('syncStats');
@@ -2027,7 +2038,13 @@ export class UserAnalyticsApp {
       ) as HTMLElement;
       if (headerControls) headerControls.style.display = 'flex';
 
-      const lifetime = await this.mountDashboard(content, open, nsfw, preTotal);
+      const lifetime = await this.mountDashboard(
+        content,
+        open,
+        nsfw,
+        preTotal,
+        widgets,
+      );
 
       // Update header status (ensure it's green if ready)
       void this.updateHeaderStatus();
