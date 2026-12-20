@@ -10,7 +10,7 @@ export const createdTagsWidget: UserWidgetDef = {
   icon: '🆕',
   width: 'full',
   mount(host, ctx) {
-    host.style.marginTop = '35px';
+    host.classList.add('di-widget-spaced');
     renderCreatedTagsWidget(host, ctx.dataManager, ctx.user);
   },
 };

@@ -10,7 +10,7 @@ export const milestonesWidget: UserWidgetDef = {
   icon: '🏆',
   width: 'full',
   mount(host, ctx) {
-    host.style.marginTop = '20px';
+    host.classList.add('di-milestones-host');
     return renderMilestonesWidget(
       host,
       ctx.db,

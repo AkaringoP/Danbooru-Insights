@@ -19,7 +19,7 @@ function isoDay(date: Date): string {
 
 /** `<icon> <label> N days ago (YYYY-MM-DD)`. */
 function eventLine(label: string, date: Date, today: Date): string {
-  return `${label} ${daysSince(date, today).toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${isoDay(date)})</span>`;
+  return `${label} ${daysSince(date, today).toLocaleString()} days ago <span class="di-card-muted">(${isoDay(date)})</span>`;
 }
 
 /** Every event of the timeline, oldest first. */
@@ -112,10 +112,7 @@ export function renderHistoryCard(
   today: Date,
 ): void {
   const rows = collectTimelineEvents(data, user, today)
-    .map(
-      ev =>
-        `<div class="di-timeline-row" style="white-space:nowrap;">${ev.html}</div>`,
-    )
+    .map(ev => `<div class="di-timeline-row">${ev.html}</div>`)
     .join('');
 
   // A scrollable timeline, three rows visible. Overflowing rows are made
@@ -124,15 +121,14 @@ export function renderHistoryCard(
   //   2. `di-user-history-wrap` + `has-overflow` class — bottom fade gradient
   //      for macOS Safari where overlay scrollbars auto-hide regardless of
   //      custom ::-webkit-scrollbar styles.
-  card.style.cssText =
-    'background:var(--di-bg, #fff); border:1px solid var(--di-border-light, #eee); border-radius:8px; padding:15px; display:flex; align-items:flex-start;';
+  card.classList.add('di-widget-card', 'di-widget-card--row');
   card.innerHTML = `
-             <div style="font-size:2em; margin-right:15px; margin-top:5px;">📅</div>
-             <div style="flex:1; min-width:0;">
-                <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">User History</div>
-                <div style="font-size:0.85em; color:var(--di-text-secondary, #666);">
+             <div class="di-card-icon">📅</div>
+             <div class="di-card-body">
+                <div class="di-card-label">User History</div>
+                <div class="di-card-detail">
        <div class="di-user-history-wrap">
-         <div class="di-user-history-timeline" style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px; max-height:66px; overflow-y:auto;">
+         <div class="di-detail-column di-user-history-timeline">
              ${rows}
          </div>
        </div>

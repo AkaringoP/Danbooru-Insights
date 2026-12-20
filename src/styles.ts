@@ -853,6 +853,133 @@ const GLOBAL_CSS = `
         flex-wrap: wrap;
         justify-content: flex-end;
     }
+
+    /* -- User dashboard widgets (apps/dashboard-widget.ts, apps/user-widgets/) --
+       Values moved from inline styles unchanged (v10 stage 1, step 9). A
+       grid row of half-width widgets; the first row also carries
+       .di-summary-grid for the phone rule's single column, so this rule
+       must stay after .di-summary-grid's. */
+    .di-widget-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 15px;
+        margin-bottom: 35px;
+    }
+    .di-widget-spaced {
+        margin-top: 35px;
+    }
+    .di-milestones-host {
+        margin-top: 20px;
+    }
+    .di-widget-card {
+        background: var(--di-bg, #fff);
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 8px;
+        padding: 15px;
+    }
+    .di-widget-card--column {
+        display: flex;
+        flex-direction: column;
+    }
+    .di-widget-card--row {
+        display: flex;
+        align-items: flex-start;
+    }
+    .di-pie-host {
+        color: var(--di-text-muted, #888);
+    }
+    .di-card-icon {
+        font-size: 2em;
+        margin-right: 15px;
+        margin-top: 5px;
+    }
+    .di-card-body {
+        flex: 1;
+        min-width: 0;
+    }
+    .di-card-label {
+        font-size: 0.85em;
+        color: var(--di-text-secondary, #666);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .di-card-detail {
+        font-size: 0.85em;
+        color: var(--di-text-secondary, #666);
+    }
+    .di-card-muted {
+        color: var(--di-text-muted, #888);
+    }
+    .di-detail-column {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        border-left: 2px solid var(--di-border-light, #eee);
+        padding-left: 12px;
+    }
+    .di-timeline-row {
+        white-space: nowrap;
+    }
+    .di-user-history-timeline {
+        max-height: 66px;
+        overflow-y: auto;
+    }
+    .di-uploads-card {
+        overflow: hidden;
+        position: relative;
+        min-height: 106px;
+    }
+    .di-uploads-icon {
+        flex-shrink: 0;
+    }
+    .di-uploads-stack {
+        position: relative;
+        flex-grow: 1;
+        display: grid;
+        height: 100%;
+    }
+    .di-uploads-number {
+        font-size: 1.5em;
+        font-weight: bold;
+        color: var(--di-text, #333);
+    }
+    .di-uploads-detail--bare {
+        margin-left: -12px;
+    }
+    .di-upload-card-pane {
+        grid-area: 1 / 1;
+    }
+    .di-upload-card-inner {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    /* -- Dashboard credit footer (ui/dashboard-footer.ts), both dashboards --
+       A link's colour is set for :visited, :hover and :active too:
+       Danbooru's a:visited / a:hover rules outrank a single class. */
+    .di-dashboard-footer {
+        margin-top: 30px;
+        padding: 16px 0 8px;
+        border-top: 1px solid var(--di-border-light, #eee);
+        text-align: center;
+        font-size: 11px;
+        color: var(--di-text-muted, #888);
+        line-height: 1.5;
+    }
+    a.di-dashboard-footer-link,
+    a.di-dashboard-footer-link:visited,
+    a.di-dashboard-footer-link:hover,
+    a.di-dashboard-footer-link:active {
+        color: var(--di-text-muted, #888);
+        text-decoration: none;
+    }
+    .di-dashboard-footer-sep {
+        margin: 0 6px;
+        opacity: 0.6;
+    }
+    .di-dashboard-footer-note {
+        margin-top: 4px;
+    }
     .di-distribution-card {
         background: var(--di-card-bg, #f9f9f9);
         padding: 15px;

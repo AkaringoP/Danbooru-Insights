@@ -78,7 +78,7 @@ describe('renderHistoryCard', () => {
   it('makes its host the card, one row per event', () => {
     const host = document.createElement('div');
     renderHistoryCard(host, data(), user, TODAY);
-    expect(host.style.borderRadius).toBe('8px');
+    expect(host.classList.contains('di-widget-card')).toBe(true);
     expect(host.textContent).toContain('User History');
     expect(host.querySelectorAll('.di-timeline-row')).toHaveLength(5);
   });

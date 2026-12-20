@@ -10,13 +10,11 @@ export const pieWidget: UserWidgetDef = {
   icon: '🥧',
   width: 'half',
   mount(host, ctx) {
-    host.style.background = 'var(--di-bg, #fff)';
-    host.style.border = '1px solid var(--di-border-light, #eee)';
-    host.style.borderRadius = '8px';
-    host.style.padding = '15px';
-    host.style.display = 'flex';
-    host.style.flexDirection = 'column';
-    host.style.color = 'var(--di-text-muted, #888)';
+    host.classList.add(
+      'di-widget-card',
+      'di-widget-card--column',
+      'di-pie-host',
+    );
     return renderPieWidget(
       host,
       ctx.data.distributions,

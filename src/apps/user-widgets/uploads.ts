@@ -9,14 +9,14 @@ import {daysSince} from './shared/dates';
 /** The bordered column of detail lines beside a pane's number. */
 function detailColumn(lines: string): string {
   return `
-       <div style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px;">
+       <div class="di-detail-column">
            ${lines}
        </div>
     `;
 }
 
 function muted(text: string): string {
-  return `<span style="color:var(--di-text-muted, #888);">${text}</span>`;
+  return `<span class="di-card-muted">${text}</span>`;
 }
 
 function allTimeDetails(data: DashboardData, daysSinceFirst: number): string {
@@ -73,19 +73,17 @@ function pane(
   details: string,
 ): string {
   const number =
+    value === null ? '' : `<div class="di-uploads-number">${value}</div>`;
+  const detailClass =
     value === null
-      ? ''
-      : `<div style="font-size:1.5em; font-weight:bold; color:var(--di-text, #333);">${value}</div>`;
-  const detailStyle =
-    value === null
-      ? 'font-size:0.85em; color:var(--di-text-secondary, #666); margin-left: -12px;'
-      : 'font-size:0.85em; color:var(--di-text-secondary, #666);';
+      ? 'di-card-detail di-uploads-detail--bare'
+      : 'di-card-detail';
   return `
-                     <div class="di-upload-card-pane" style="grid-area: 1 / 1; animation-name: ${animation};">
-                        <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">${label}</div>
-                        <div class="di-upload-card-inner" style="display:flex; align-items:center; gap:12px;">
+                     <div class="di-upload-card-pane" style="animation-name: ${animation};">
+                        <div class="di-card-label">${label}</div>
+                        <div class="di-upload-card-inner">
                             ${number}
-                            <div style="${detailStyle}">${details}</div>
+                            <div class="${detailClass}">${details}</div>
                         </div>
                      </div>`;
 }
@@ -127,12 +125,15 @@ function renderUploadsCard(
   const count1Year = data.summaryStats.count1Year || 0;
 
   card.id = 'danbooru-insights-upload-card';
-  card.style.cssText =
-    'background:var(--di-bg, #fff); border:1px solid var(--di-border-light, #eee); border-radius:8px; padding:15px; display:flex; align-items:flex-start; overflow:hidden; position:relative; min-height:106px;';
+  card.classList.add(
+    'di-widget-card',
+    'di-widget-card--row',
+    'di-uploads-card',
+  );
   card.innerHTML = `
-                 <div style="font-size:2em; margin-right:15px; margin-top:5px; flex-shrink:0;">🖼️</div>
+                 <div class="di-card-icon di-uploads-icon">🖼️</div>
 
-                 <div style="position:relative; flex-grow:1; display:grid; height:100%;">
+                 <div class="di-uploads-stack">
                      ${pane('di-slide-in-out-a', 'TOTAL UPLOADS', data.stats.count.toLocaleString(), allTimeDetails(data, daysSinceFirst))}
                      ${pane('di-slide-in-out-b', 'LAST 1 YEAR', count1Year.toLocaleString(), lastYearDetails(data, daysSinceFirst))}
                      ${pane('di-slide-in-out-c', 'UPLOAD HABITS', null, habitsDetails(data, daysSinceFirst))}
