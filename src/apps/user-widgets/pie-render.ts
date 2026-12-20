@@ -497,6 +497,10 @@ function buildChartScaffolding(
 
   const chartWrapper = document.createElement('div');
   chartWrapper.className = 'pie-chart-wrapper di-pie-chart';
+  // Drawn for the eye: every slice a click opens is a link in the legend
+  // beside it (the same search, pie-helpers.ts), which is the keyboard's
+  // and the screen reader's way in.
+  chartWrapper.setAttribute('aria-hidden', 'true');
   // Wrapper is sized larger than the visible chart (140px diameter at
   // radius 70) to give arcHover (1.2× scale) and the 3D rotateX(40deg)
   // perspective room to extend without bleeding into the legend or the

@@ -7,6 +7,7 @@ import type {TwoStepTapController} from '../../ui/two-step-tap';
 import {getPalette} from '../../ui/theme-palette';
 import {createLogger} from '../../core/logger';
 import {replaceArrayContents} from '../../utils';
+import {actAsButton} from '../../ui/keyboard-button';
 
 const log = createLogger('Scatter');
 
@@ -400,6 +401,9 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
 
     root.appendChild(labelEl);
     root.appendChild(circle);
+    // A switch: Tab reaches it, Enter or Space turns the rating on or off.
+    actAsButton(root, `Rating ${label}`);
+    root.setAttribute('aria-pressed', 'true');
 
     filterContainer.appendChild(root);
     ratingButtons.push({key, root, circle, color});
@@ -435,6 +439,7 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // A click opens the tooltip with the count and its link.
   y10Hit.setAttribute('role', 'button');
   y10Hit.setAttribute('aria-label', 'Show posts with less than 10 tags');
+  actAsButton(y10Hit);
   canvasContainer.appendChild(y10Hit);
 
   // Y-grid threshold hit areas (regenerated each render). The container is
@@ -450,6 +455,8 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   y10Tooltip.className = 'di-scatter-y10-tooltip';
   // display is toggled and read later (the click handlers): stays inline.
   y10Tooltip.style.display = 'none';
+  y10Tooltip.setAttribute('role', 'dialog');
+  y10Tooltip.setAttribute('aria-label', 'Posts with less than 10 tags');
   document.body.appendChild(y10Tooltip);
 
   // Drag Selection UI
@@ -1010,17 +1017,22 @@ function regenerateYGridHits(
   twoStepTap: TwoStepTapController<number>,
   rerender: () => void,
 ): void {
-  dom.gridHitsContainer.innerHTML = '';
-
   const eligible = getEligibleYThresholds(scale);
+  const pixelYOf = (val: number) =>
+    scale.padT + scale.drawH - (val / scale.maxVal) * scale.drawH;
+  // Rebuilt only when the axis changes: a highlight redraws the canvas,
+  // and a rebuilt hit would drop the keyboard focus that asked for it.
+  const key = [scale.mode, scale.padL, ...eligible.map(pixelYOf)].join(',');
+  if (dom.gridHitsContainer.dataset.key === key) return;
+  dom.gridHitsContainer.dataset.key = key;
+  dom.gridHitsContainer.innerHTML = '';
   if (eligible.length === 0) return;
 
   const isTouch = isTouchDevice();
   const fieldLabel = scale.mode === 'score' ? 'score' : 'tag count';
 
   for (const val of eligible) {
-    const pixelY =
-      scale.padT + scale.drawH - (val / scale.maxVal) * scale.drawH;
+    const pixelY = pixelYOf(val);
 
     const hit = document.createElement('div');
     hit.className = 'di-scatter-grid-hit';
@@ -1029,18 +1041,30 @@ function regenerateYGridHits(
     hit.setAttribute('role', 'link');
     hit.setAttribute('aria-label', `Filter posts with ${fieldLabel} >= ${val}`);
     hit.dataset.threshold = String(val);
+    // Tab reaches it, Enter opens the search as a click does.
+    hit.tabIndex = 0;
+    hit.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!e.repeat) hit.click();
+    });
 
     if (!isTouch) {
-      hit.addEventListener('mouseenter', () => {
+      const showLine = () => {
         if (state.activeYThreshold === val) return;
         state.activeYThreshold = val;
         rerender();
-      });
-      hit.addEventListener('mouseleave', () => {
+      };
+      const hideLine = () => {
         if (state.activeYThreshold !== val) return;
         state.activeYThreshold = null;
         rerender();
-      });
+      };
+      // The keyboard focus draws the threshold line as the hover does.
+      hit.addEventListener('mouseenter', showLine);
+      hit.addEventListener('mouseleave', hideLine);
+      hit.addEventListener('focus', showLine);
+      hit.addEventListener('blur', hideLine);
       hit.addEventListener('click', e => {
         e.stopPropagation();
         const url = buildPostsUrlForThreshold(userName, state.mode, val);
@@ -1265,6 +1289,7 @@ function wireRatingFilter(
   dom.ratingButtons.forEach(({key, root, circle, color}) => {
     root.onclick = () => {
       state.activeRatingFilters[key] = !state.activeRatingFilters[key];
+      root.setAttribute('aria-pressed', String(state.activeRatingFilters[key]));
       if (state.activeRatingFilters[key]) {
         circle.style.background = color;
         circle.style.opacity = '1';
@@ -1313,15 +1338,34 @@ function wireY10Tooltip(
   });
 
   // Hover: highlight points with < 10 tags in black (only while tooltip is hidden).
-  dom.y10Hit.addEventListener('mouseenter', () => {
+  const highlight = (on: boolean) => () => {
     if (dom.y10Tooltip.style.display !== 'none') return;
-    state.y10Highlight = true;
+    state.y10Highlight = on;
     rerender();
-  });
-  dom.y10Hit.addEventListener('mouseleave', () => {
-    if (dom.y10Tooltip.style.display !== 'none') return;
-    state.y10Highlight = false;
-    rerender();
+  };
+  // The keyboard focus highlights the points as the hover does.
+  dom.y10Hit.addEventListener('mouseenter', highlight(true));
+  dom.y10Hit.addEventListener('mouseleave', highlight(false));
+  dom.y10Hit.addEventListener('focus', highlight(true));
+  dom.y10Hit.addEventListener('blur', highlight(false));
+
+  // Opened from the keyboard, the tooltip holds the focus: Tab moves
+  // between its links, Escape closes it and gives the focus back.
+  dom.y10Tooltip.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeY10Tooltip();
+      dom.y10Hit.focus();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const links = Array.from(dom.y10Tooltip.querySelectorAll('a'));
+    const at = links.indexOf(document.activeElement as HTMLAnchorElement);
+    if (links.length === 0 || at < 0) return;
+    e.preventDefault();
+    const next = (at + (e.shiftKey ? -1 : 1) + links.length) % links.length;
+    links[next].focus();
   });
 
   dom.y10Hit.onclick = e => {
@@ -1356,6 +1400,8 @@ function wireY10Tooltip(
       dom.y10Tooltip.style.left = `${rect.left + window.scrollX - tt.width - 8}px`;
     }
     if (tt.top < 8) dom.y10Tooltip.style.top = `${window.scrollY + 8}px`;
+    // A click from the keyboard (Enter / Space) has no click count.
+    if (e.detail === 0) dom.y10Tooltip.querySelector('a')?.focus();
   };
 }
 

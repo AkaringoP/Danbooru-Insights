@@ -1,15 +1,15 @@
 {
   "dashboard": {
-    "pointer-only": 93
+    "pointer-only": 82
   },
   "dashboard-opened": {
-    "pointer-only": 89
+    "pointer-only": 82
   },
   "dashboard-dark": {
-    "pointer-only": 93
+    "pointer-only": 82
   },
   "dashboard-phone": {
-    "pointer-only": 93
+    "pointer-only": 82
   },
   "status-line": {},
   "layout-editor": {}
