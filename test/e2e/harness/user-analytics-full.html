@@ -18,6 +18,8 @@
       the profile's heading with the status line (📊, ⚙, 🧩) instead and
       leaves the dashboard closed, for the layout editor; the spec opens the
       dashboard after it (`window.__diUserAnalyticsApp.toggleModal(true)`).
+      `?backfill` leaves the rows a fields version behind, so the dashboard
+      runs the fields backfill.
 
       The libraries and versions are the userscript's own `@require` list
       (vite.config.ts).
@@ -44,7 +46,10 @@
           body.setAttribute('data-current-user-theme', 'dark');
         }
         // Read before the URL below drops the query.
-        const profile = new URLSearchParams(location.search).has('profile');
+        const query = new URLSearchParams(location.search);
+        const profile = query.has('profile');
+        // Rows a version behind: the dashboard runs the fields backfill.
+        const backfill = query.has('backfill');
         history.replaceState({}, '', `/users/${SEED_USER.id}`);
 
         const {UserAnalyticsApp} = await import(
@@ -69,7 +74,7 @@
         await db.posts.bulkPut(posts.map((p, i) => toPostRecord(p, i + 1)));
         const syncedAt = Date.parse(SEED_NOW) - 3_600_000;
         await patchSyncMeta(db, SEED_USER.id, {
-          fieldsVersion: POST_FIELDS_VERSION,
+          fieldsVersion: POST_FIELDS_VERSION - (backfill ? 1 : 0),
           changeWatermark: syncedAt,
           timeZone: SEED_VIEWER.timeZone,
         });

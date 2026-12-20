@@ -49,6 +49,8 @@ interface OpenOptions {
   theme?: 'dark';
   /** The profile's heading and status line, the dashboard left closed. */
   profile?: boolean;
+  /** Rows a fields version behind, so the dashboard runs the backfill. */
+  backfill?: boolean;
 }
 
 /**
@@ -74,6 +76,7 @@ async function openDashboard(
   const params = new URLSearchParams();
   if (options.theme) params.set('theme', options.theme);
   if (options.profile) params.set('profile', '');
+  if (options.backfill) params.set('backfill', '');
   const query = params.size > 0 ? `?${params}` : '';
   await page.goto(`/test/e2e/harness/user-analytics-full.html${query}`);
   // `attached`, not visible: the open modal locks the body's scrolling,
@@ -409,6 +412,52 @@ test.describe('UserAnalyticsApp dashboard between phone and desktop', () => {
       return counts;
     });
     expect(columns).toEqual([1, 1]);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
+  test('the header line shows its progress, then goes', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const order = [
+      'glance',
+      'uploads',
+      'history',
+      'pie',
+      'popular',
+      'milestones',
+      'monthly',
+      'createdTags',
+      'tagCloud',
+      'scatter',
+    ];
+    // Score Distribution off, and every text the header line shows kept.
+    await page.addInitScript(ids => {
+      localStorage.setItem(
+        'di.dashboard.layout',
+        JSON.stringify({v: 1, order: ids, hidden: ['scatter'], seen: ids}),
+      );
+      const seen: string[] = [];
+      (window as unknown as {__backfillTexts: string[]}).__backfillTexts = seen;
+      new MutationObserver(() => {
+        const line = document.querySelector('.di-dash-backfill');
+        const text = line && !(line as HTMLElement).hidden && line.textContent;
+        if (text && seen[seen.length - 1] !== text) seen.push(text);
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+    }, order);
+    const {mock, errors} = await openDashboard(page, {backfill: true});
+    await expect(page.locator('.di-scatter-progress')).toHaveCount(0);
+    await expect(page.locator('.di-dash-backfill')).toBeHidden();
+    const texts = await page.evaluate(
+      () => (window as unknown as {__backfillTexts: string[]}).__backfillTexts,
+    );
+    expect(texts[0]).toBe('Updating stored posts…');
+    expect(texts[texts.length - 1]).toBe('Updating stored posts · 100%');
     expectCleanRun(mock, errors);
   });
 });
