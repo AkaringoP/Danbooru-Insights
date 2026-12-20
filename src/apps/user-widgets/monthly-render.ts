@@ -41,9 +41,8 @@ export async function renderHistoryChart(
   if (monthly.length === 0) return;
 
   const chartDiv = document.createElement('div');
-  chartDiv.style.marginTop = '24px';
-  const chartHtml =
-    '<h3 style="color:var(--di-chart-axis, #333); border-bottom:1px solid var(--di-border-light, #eee); padding-bottom:10px; margin-bottom:15px;">📅 Monthly Activity</h3>';
+  chartDiv.className = 'di-monthly-chart';
+  const chartHtml = '<h3 class="di-monthly-title">📅 Monthly Activity</h3>';
 
   const minBarWidth = 25;
   const padLeftScroll = 10;
@@ -58,28 +57,15 @@ export async function renderHistoryChart(
   const vHeight = 200;
 
   const mainWrapper = document.createElement('div');
-  mainWrapper.className = 'chart-flex-wrapper';
-  mainWrapper.style.display = 'flex';
-  mainWrapper.style.width = '100%';
-  mainWrapper.style.position = 'relative';
-  mainWrapper.style.border = '1px solid var(--di-border-light, #eee)';
-  mainWrapper.style.borderRadius = '8px';
-  mainWrapper.style.backgroundColor = 'var(--di-chart-bg, #fff)';
-  mainWrapper.style.overflow = 'hidden';
+  mainWrapper.className = 'chart-flex-wrapper di-monthly-frame';
 
   const yAxisWrapper = document.createElement('div');
+  yAxisWrapper.className = 'di-monthly-y-axis';
   yAxisWrapper.style.width = `${yAxisWidth}px`;
-  yAxisWrapper.style.flexShrink = '0';
-  yAxisWrapper.style.borderRight = '1px solid var(--di-bg-tertiary, #f0f0f0)';
-  yAxisWrapper.style.zIndex = '5';
-  yAxisWrapper.style.backgroundColor = 'var(--di-chart-bg, #fff)';
   mainWrapper.appendChild(yAxisWrapper);
 
   const chartWrapper = document.createElement('div');
-  chartWrapper.className = 'scroll-wrapper';
-  chartWrapper.style.flex = '1';
-  chartWrapper.style.overflowX = 'auto';
-  chartWrapper.style.overflowY = 'hidden';
+  chartWrapper.className = 'scroll-wrapper di-monthly-scroll';
   mainWrapper.appendChild(chartWrapper);
 
   let tickMax = Math.ceil(maxCount / 500) * 500;
@@ -138,9 +124,9 @@ export async function renderHistoryChart(
     const searchUrl = `/posts?tags=user:${encodeURIComponent(context.targetUser.normalizedName)}+${dateFilter}`;
 
     svg += `
-      <g class="month-column" style="cursor: pointer;" data-search-url="${escapeHtml(searchUrl)}">
+      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}">
         <rect class="column-overlay" x="${colX}" y="0" width="${colWidth}" height="${vHeight - padBottom}" fill="transparent" />
-        <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" fill="#40c463" rx="2" style="pointer-events: none;" />
+        <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" fill="#40c463" rx="2" />
         <title>${m.label}: ${m.count} posts</title>
       </g>
     `;
@@ -199,7 +185,6 @@ export async function renderHistoryChart(
 
         let fill = '#ffd700';
         let stroke = '#b8860b';
-        const style = 'filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));';
         let animClass = '';
 
         if (m.milestone === 1) {
@@ -213,15 +198,15 @@ export async function renderHistoryChart(
         const day = escapeHtml(String(m.post.created_at).slice(0, 10));
         if (isTouch2) {
           svg += `
-               <text class="${animClass}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="${fill}" stroke="${stroke}" stroke-width="0.5" style="${style}; pointer-events: none;">
+               <text class="di-monthly-star di-monthly-star--passive ${animClass}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="${fill}" stroke="${stroke}" stroke-width="0.5">
                    ★
                    <title>Milestone #${m.milestone} (${day})</title>
                </text>
              `;
         } else {
           svg += `
-               <a href="/posts/${m.post.id}" target="_blank" style="cursor: pointer; pointer-events: all;">
-                  <text class="${animClass}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="${fill}" stroke="${stroke}" stroke-width="0.5" style="${style}">
+               <a href="/posts/${m.post.id}" target="_blank" class="di-monthly-star-link">
+                  <text class="di-monthly-star ${animClass}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="${fill}" stroke="${stroke}" stroke-width="0.5">
                      ★
                      <title>Milestone #${m.milestone} (${day})</title>
                   </text>

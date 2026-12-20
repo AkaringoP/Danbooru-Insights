@@ -4,7 +4,6 @@
   "apps/user-analytics-app.ts": 211,
   "apps/user-widgets/created-tags-render.ts": 63,
   "apps/user-widgets/milestones-render.ts": 98,
-  "apps/user-widgets/monthly-render.ts": 24,
   "apps/user-widgets/pie-render.ts": 179,
   "apps/user-widgets/popular-render.ts": 107,
   "apps/user-widgets/scatter-render.ts": 290,

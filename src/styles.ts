@@ -578,6 +578,56 @@ const GLOBAL_CSS = `
         filter: drop-shadow(0 0 5px #ffd700);
     }
 
+    /* Monthly Activity (apps/user-widgets/monthly-render.ts). Values moved
+       from inline styles unchanged (v10 stage 1, step 9). .di-monthly-star
+       stays after .star-shiny: its filter replaced the shiny glow when it
+       was inline, and still does. */
+    .di-monthly-chart {
+        margin-top: 24px;
+    }
+    .di-monthly-title {
+        color: var(--di-chart-axis, #333);
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        padding-bottom: 10px;
+        margin-bottom: 15px;
+    }
+    .di-monthly-frame {
+        display: flex;
+        width: 100%;
+        position: relative;
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 8px;
+        background-color: var(--di-chart-bg, #fff);
+        overflow: hidden;
+    }
+    .di-monthly-y-axis {
+        flex-shrink: 0;
+        border-right: 1px solid var(--di-bg-tertiary, #f0f0f0);
+        z-index: 5;
+        background-color: var(--di-chart-bg, #fff);
+    }
+    .di-monthly-scroll {
+        flex: 1;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+    .di-monthly-column {
+        cursor: pointer;
+    }
+    .di-monthly-column .monthly-bar {
+        pointer-events: none;
+    }
+    .di-monthly-star {
+        filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));
+    }
+    .di-monthly-star--passive {
+        pointer-events: none;
+    }
+    .di-monthly-star-link {
+        cursor: pointer;
+        pointer-events: all;
+    }
+
     /* -- Tag Analytics Dashboard --
        Static styles extracted from tag-analytics-app.ts template literals
        (Task 3). Dynamic values like \`color: \${titleColor}\` remain inline at
