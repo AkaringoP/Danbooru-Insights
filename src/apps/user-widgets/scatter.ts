@@ -15,8 +15,11 @@ export const scatterWidget: UserWidgetDef = {
     message:
       'Score distribution unlocks at 300 uploads so the scatter plot has enough points to reveal patterns.',
   },
+  needs: ['scatter', 'levelChanges', 'userStats'],
   mount(host, ctx) {
-    const {scatterData, levelChanges, userStats} = ctx.data;
+    const scatterData = ctx.resource('scatter');
+    const levelChanges = ctx.resource('levelChanges').data;
+    const userStats = ctx.resource('userStats');
     if (scatterData.length === 0) return;
     const backfill = ctx.backfill;
     renderScatterPlot(host, scatterData, {targetUser: ctx.user}, levelChanges, {

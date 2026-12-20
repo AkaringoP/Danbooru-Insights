@@ -1,15 +1,13 @@
 /**
- * What a user dashboard widget is given (v10 stage 1).
- *
- * Stage 2 replaces `data`, the one block `fetchDashboardData` returns, with
- * named resources a widget asks for; until then every widget reads its part
- * of it.
+ * What a user dashboard widget is given (v10 stage 1), and what it declares
+ * it reads (stage 2: `needs`, the open's resources it reads with
+ * `ctx.resource`).
  */
 import type {AnalyticsDataManager} from '../../../core/analytics-data-manager';
 import type {Database} from '../../../core/database';
 import type {TargetUser} from '../../../types';
 import type {WidgetContextBase, WidgetDef} from '../../dashboard-widget';
-import type {DashboardData} from '../../user-analytics-data';
+import type {UserResourceKey, UserResources} from '../../user-analytics-data';
 
 /**
  * The fields backfill (T-403) of one dashboard open. The first `run` starts
@@ -49,8 +47,12 @@ export function createDashboardBackfill(
 export interface UserWidgetContext extends WidgetContextBase {
   /** The account the dashboard shows. */
   readonly user: TargetUser;
-  /** This open's data (stage 2: resources). */
-  readonly data: DashboardData;
+  /**
+   * One of this open's resources. A widget reads only those it names in
+   * `needs`: the dashboard loads them before it mounts the widget, and a
+   * resource it did not name throws here.
+   */
+  resource<K extends UserResourceKey>(key: K): UserResources[K];
   /**
    * This open's manager: it holds the one scan of the rows (T-501), which
    * the catch-up and a backfill drop when they change them.
@@ -63,4 +65,7 @@ export interface UserWidgetContext extends WidgetContextBase {
   readonly backfill: DashboardBackfill | null;
 }
 
-export type UserWidgetDef = WidgetDef<UserWidgetContext>;
+export interface UserWidgetDef extends WidgetDef<UserWidgetContext> {
+  /** The resources `mount` reads, loaded before the dashboard draws. */
+  readonly needs: readonly UserResourceKey[];
+}

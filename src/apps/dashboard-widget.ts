@@ -10,7 +10,10 @@
  * Nothing here knows about a particular dashboard: the user dashboard's list
  * is in `user-widgets/registry.ts`, and its context type there too.
  */
+import {createLogger} from '../core/logger';
 import {renderWidgetLockedPlaceholder} from '../ui/widget-locked-placeholder';
+
+const log = createLogger('Dashboard');
 
 /** How much of a dashboard row a widget takes on a wide screen. */
 type WidgetWidth = 'full' | 'half';
@@ -143,6 +146,14 @@ function layoutHosts<C extends WidgetContextBase>(
   return hosts;
 }
 
+/** Whether `def` is drawn as its locked placeholder for this account. */
+export function isWidgetLocked<C extends WidgetContextBase>(
+  def: WidgetDef<C>,
+  totalUploads: number,
+): boolean {
+  return def.lock !== undefined && totalUploads < def.lock.minUploads;
+}
+
 /** Draws the placeholder a locked widget leaves in its place. */
 function mountLocked<C extends WidgetContextBase>(
   host: HTMLElement,
@@ -166,7 +177,9 @@ function mountLocked<C extends WidgetContextBase>(
  * dashboard can be told about NSFW changes before every widget is mounted:
  * it tells the ones mounted so far.
  *
- * `span` wraps each mount (the app's `dbi:render:widget:<id>` perf span).
+ * A mount that throws is logged (`Widget <id> failed to mount`) and the rest
+ * go on. `span` wraps each mount (the app's `dbi:render:widget:<id>` perf
+ * span).
  * A mount that returns no promise is not awaited, so widgets drawn
  * synchronously are drawn in one task, as they always were.
  */
@@ -185,14 +198,19 @@ export function mountWidgets<C extends WidgetContextBase>(
     for (let i = 0; i < defs.length; i++) {
       if (destroyed) return;
       const def = defs[i];
-      const lock = def.lock;
-      if (lock && ctx.totalUploads < lock.minUploads) {
-        mountLocked(hosts[i], def, lock, ctx);
+      if (def.lock && isWidgetLocked(def, ctx.totalUploads)) {
+        mountLocked(hosts[i], def, def.lock, ctx);
         continue;
       }
-      const result = span(def.id, () => def.mount(hosts[i], ctx));
-      const handle = result instanceof Promise ? await result : result;
-      if (handle) handles.push(handle);
+      // One widget that throws leaves its cell empty, not the rest of the
+      // dashboard: the failure is logged under its id and the next mounts.
+      try {
+        const result = span(def.id, () => def.mount(hosts[i], ctx));
+        const handle = result instanceof Promise ? await result : result;
+        if (handle) handles.push(handle);
+      } catch (e: unknown) {
+        log.warn(`Widget ${def.id} failed to mount`, {error: e});
+      }
     }
   })();
 

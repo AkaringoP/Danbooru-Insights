@@ -672,6 +672,12 @@ export class AnalyticsDataManager extends DataManager {
     {at: number; value: Promise<LocalDistributions | null>}
   >();
 
+  /** Thumbnails a counts-only call left for later ({@link attachThumbs}). */
+  private deferredThumbs = new Map<
+    string,
+    {items: DistributionItem[]; persist: boolean}
+  >();
+
   /** One scan of a user's rows per dashboard open ({@link getRowSnapshot}). */
   private rowSnapshotMemo = new Map<
     number,
@@ -1421,7 +1427,7 @@ export class AnalyticsDataManager extends DataManager {
    * Cache is TTL-gated by `getCountCacheTtlMs()` (default 10 min, same
    * knob as count distributions). No longer force-refreshed on the blocking
    * sync path (removed from `refreshCriticalStats`); the General tab warms
-   * via `fetchDashboardData`'s SWR revalidate post-paint, and the widget's
+   * via the dashboard's SWR revalidate post-paint, and the widget's
    * per-category tab switch re-fetches with `forceRefresh=true`. This keeps
    * the General tab's Lift filter (v9.6.0) current without blocking the open.
    *
@@ -1782,6 +1788,7 @@ export class AnalyticsDataManager extends DataManager {
     userInfo: TargetUser,
     forceRefresh: boolean = false,
     reportSubStatus: ((msg: string) => void) | null = null,
+    withThumbs = true,
   ): Promise<DistributionItem[]> {
     if (!userInfo.name) return [];
     if (reportSubStatus) reportSubStatus('Fetching Character Distribution...');
@@ -1804,6 +1811,7 @@ export class AnalyticsDataManager extends DataManager {
         userInfo,
         local,
         reportSubStatus,
+        withThumbs,
       );
     }
 
@@ -1923,13 +1931,14 @@ export class AnalyticsDataManager extends DataManager {
       );
 
       // Lazy Load Thumbnails
-      await this.enrichThumbnails(
+      await this.attachThumbs(
         cacheKey,
         uploaderId,
         shown,
         userInfo,
         reportSubStatus,
         !counts.failed,
+        withThumbs,
       );
 
       return shown;
@@ -1950,6 +1959,7 @@ export class AnalyticsDataManager extends DataManager {
     userInfo: TargetUser,
     forceRefresh: boolean = false,
     reportSubStatus: ((msg: string) => void) | null = null,
+    withThumbs = true,
   ): Promise<DistributionItem[]> {
     if (!userInfo.name) return [];
     if (reportSubStatus) reportSubStatus('Fetching Copyright Distribution...');
@@ -1972,6 +1982,7 @@ export class AnalyticsDataManager extends DataManager {
         userInfo,
         local,
         reportSubStatus,
+        withThumbs,
       );
     }
 
@@ -2069,13 +2080,14 @@ export class AnalyticsDataManager extends DataManager {
       );
 
       // Lazy Load
-      await this.enrichThumbnails(
+      await this.attachThumbs(
         cacheKey,
         uploaderId,
         shown,
         userInfo,
         reportSubStatus,
         !counts.failed,
+        withThumbs,
       );
 
       return shown;
@@ -2240,6 +2252,7 @@ export class AnalyticsDataManager extends DataManager {
     userInfo: TargetUser,
     local: LocalDistributions,
     reportSubStatus: ((msg: string) => void) | null,
+    withThumbs: boolean,
   ): Promise<DistributionItem[]> {
     const uploaderId = parseInt(userInfo.id || '0');
     const cacheKey = kind === 'character' ? 'character_dist' : 'copyright_dist';
@@ -2302,13 +2315,14 @@ export class AnalyticsDataManager extends DataManager {
       top10,
       false,
     );
-    await this.enrichThumbnails(
+    await this.attachThumbs(
       cacheKey,
       uploaderId,
       shown,
       userInfo,
       reportSubStatus,
       true,
+      withThumbs,
     );
     return shown;
   }
@@ -4717,6 +4731,60 @@ export class AnalyticsDataManager extends DataManager {
     }
   }
 
+  /**
+   * The thumbnails of a freshly computed character or copyright pie: fetched
+   * now, or kept for {@link enrichDeferredThumbnails} when the caller asked
+   * for the counts alone (v10 stage 2: the "At a glance" card reads the
+   * counts, only the pie shows the pictures). `persist` is the caller's
+   * (a partial result its caller did not cache is not saved with them).
+   */
+  private async attachThumbs(
+    cacheKey: string,
+    uploaderId: number,
+    items: DistributionItem[],
+    userInfo: TargetUser,
+    reportSubStatus: ((msg: string) => void) | null,
+    persist: boolean,
+    now: boolean,
+  ): Promise<void> {
+    if (now) {
+      await this.enrichThumbnails(
+        cacheKey,
+        uploaderId,
+        items,
+        userInfo,
+        reportSubStatus,
+        persist,
+      );
+      return;
+    }
+    this.deferredThumbs.set(cacheKey, {items, persist});
+  }
+
+  /**
+   * Fetches the thumbnails a counts-only call left for later
+   * ({@link attachThumbs}) on the same items, so whoever holds them sees the
+   * pictures. Nothing to do when the pie came from the cache (its thumbs
+   * are those it was saved with) or was already done.
+   */
+  async enrichDeferredThumbnails(
+    cacheKey: string,
+    userInfo: TargetUser,
+    reportSubStatus: ((msg: string) => void) | null = null,
+  ): Promise<void> {
+    const pending = this.deferredThumbs.get(cacheKey);
+    if (!pending) return;
+    this.deferredThumbs.delete(cacheKey);
+    await this.enrichThumbnails(
+      cacheKey,
+      parseInt(userInfo.id || '0'),
+      pending.items,
+      userInfo,
+      reportSubStatus,
+      pending.persist,
+    );
+  }
+
   async enrichThumbnails(
     cacheKey: string,
     uploaderId: number,
@@ -5633,7 +5701,7 @@ export class AnalyticsDataManager extends DataManager {
 
     // Refresh the critical (cheap, must-be-fresh) stats after sync. If startId
     // was 0, it was a Full Sync; otherwise it's a Partial Sync. Heavy tag
-    // distributions freshen post-paint via fetchDashboardData's SWR revalidate.
+    // distributions freshen post-paint via the dashboard's SWR revalidate.
     // The rows changed: count them again (T-406).
     this.forgetLocalRows(uploaderId);
     await this.refreshCriticalStats(userInfo, startId === 0);
@@ -5811,7 +5879,7 @@ export class AnalyticsDataManager extends DataManager {
       reportProgress(no, no, 'PREPARING');
 
       // 7. Refresh critical stats (full sync). Heavy tag distributions
-      // freshen post-paint via fetchDashboardData's SWR revalidate.
+      // freshen post-paint via the dashboard's SWR revalidate.
       this.forgetLocalRows(uploaderId);
       await this.refreshCriticalStats(userInfo, true);
 
@@ -5896,7 +5964,7 @@ export class AnalyticsDataManager extends DataManager {
    * fav-copyright/breasts/hair×2 + 4 tag clouds, ~130-260 calls) are
    * DELIBERATELY NOT refreshed here. Adding a handful of posts barely moves a
    * top-10 distribution, so those render from the previous sync's piestats
-   * cache and freshen in the background via `fetchDashboardData`'s SWR
+   * cache and freshen in the background via the dashboard's SWR
    * revalidate (post-paint) — see [user-analytics-data.ts]. This is what took
    * the post-sync dashboard open from ~30s down to ~3-6s (audit H-2 / R2).
    *

@@ -58,6 +58,11 @@ import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
 import {SettingsManager} from '../src/core/settings';
 import {RateLimitedFetch} from '../src/core/rate-limiter';
 import {GrassLoadGate} from '../src/core/grass-load-gate';
+import {
+  createResourceStore,
+  type ResourceDefs,
+} from '../src/apps/dashboard-resources';
+import type {UserResources} from '../src/apps/user-analytics-data';
 import type {ProfileContext} from '../src/core/profile-context';
 import type {ProfileSummaryInput, TargetUser, WindowPoint} from '../src/types';
 import type {Database} from '../src/core/database';
@@ -129,6 +134,13 @@ function stubDataManager(
     clearUserData as unknown as AnalyticsDataManager['clearUserData'];
 
   return {quickSync, clearUserData};
+}
+
+/** Ends `renderDashboard` where the dashboard's resources would load. */
+function stopAtDashboardLoad(app: UserAnalyticsApp): Mock {
+  return vi.spyOn(app.dataService, 'open').mockImplementation(() => {
+    throw new Error('stop at the dashboard load');
+  }) as unknown as Mock;
 }
 
 beforeEach(() => {
@@ -270,8 +282,9 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
       quickSync: quickSync as unknown as Mock,
     });
 
-    // fetchDashboardData runs after quickSync — let it throw and assert on
+    // The dashboard load runs after quickSync — let it throw and assert on
     // the quickSync side effects before the throw.
+    stopAtDashboardLoad(app);
     const renderPromise = app.renderDashboard().catch(() => {});
 
     await renderPromise;
@@ -286,10 +299,11 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
     const {app} = makeApp();
     const {quickSync} = stubDataManager(app.dataManager, {
       // Local cache mostly empty but total is > the quick-sync threshold —
-      // path falls through to syncSkipped and fetchDashboardData.
+      // path falls through to syncSkipped and the dashboard load.
       syncStats: {count: 0, lastDate: null},
       totalCount: 5000,
     });
+    stopAtDashboardLoad(app);
 
     await app.renderDashboard().catch(() => {});
 
@@ -302,6 +316,7 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
       syncStats: {count: 50, lastDate: '2026-05-01'},
       totalCount: 50,
     });
+    stopAtDashboardLoad(app);
 
     await app.renderDashboard().catch(() => {});
 
@@ -319,8 +334,10 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
       totalCount: 46_894,
     });
     const fetchData = vi
-      .spyOn(app.dataService, 'fetchDashboardData')
-      .mockRejectedValue(new Error('must not be called'));
+      .spyOn(app.dataService, 'open')
+      .mockImplementation(() => {
+        throw new Error('must not be called');
+      });
 
     await app.renderDashboard();
 
@@ -370,8 +387,10 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
       totalCount: 46_894,
     });
     const fetchData = vi
-      .spyOn(app.dataService, 'fetchDashboardData')
-      .mockRejectedValue(new Error('stop here'));
+      .spyOn(app.dataService, 'open')
+      .mockImplementation(() => {
+        throw new Error('stop here');
+      });
 
     await app.renderDashboard().catch(() => {});
 
@@ -949,14 +968,15 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
 
 describe('renderDashboard — one data manager per open', () => {
   /**
-   * The manager `fetchDashboardData` read the rows with keeps their one
+   * The manager the open's resources read the rows with keeps their one
    * scan and drops it when the catch-up or a backfill changes them. A
    * widget handed the app's long-lived manager instead reads the rows a
    * second time and can count from a scan made before those changes.
    */
-  function openData(openManager: AnalyticsDataManager) {
-    return {
-      stats: {count: 500, lastDate: '2026-11-01'},
+  function openResources(openManager: AnalyticsDataManager) {
+    const none = {data: []};
+    const values = {
+      syncStats: {count: 500, lastSync: '2026-11-01'},
       total: 500,
       summaryStats: {
         maxUploads: 3,
@@ -971,19 +991,24 @@ describe('renderDashboard — one data manager per open', () => {
         maxStreakEnd: '2024-01-02',
         activeDays: 100,
       },
-      distributions: {status: [], rating: [], copyright: [], character: []},
-      distributionRevalidators: [],
-      topPosts: {g: null, s: null, q: null, e: null},
-      recentPopularPosts: {sfw: null, nsfw: null},
-      randomPostsPromise: Promise.resolve({sfw: null, nsfw: null}),
-      milestones1k: [],
-      scatterData: [{id: 1, d: 0, s: 1, t: 10, r: 'g'}],
-      levelChanges: [],
-      timelineMilestones: [],
-      tagCloudGeneral: [],
+      status: none,
+      rating: none,
+      copyright: none,
+      character: none,
+      copyrightThumbs: true,
+      characterThumbs: true,
+      pieTabs: {distributions: {}, revalidators: []},
+      topPosts: {data: {g: null, s: null, q: null, e: null}},
+      recentPopular: {data: {sfw: null, nsfw: null}},
+      randomPosts: {promise: Promise.resolve({sfw: null, nsfw: null})},
+      milestones1k: none,
+      scatter: [{id: 1, d: 0, s: 1, t: 10, r: 'g'}],
+      levelChanges: none,
+      timeline: [],
+      tagCloud: none,
       userStats: null,
       needsBackfill: false,
-      profileSummaryInput: {
+      glance: {
         userName: 'fixture_user',
         firstUploadDate: new Date('2021-03-01T00:00:00Z'),
         total: 500,
@@ -994,8 +1019,14 @@ describe('renderDashboard — one data manager per open', () => {
         lifetimePoints: [],
         window: [],
       },
-      dataManager: openManager,
     };
+    const defs = Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [
+        key,
+        {label: key, load: async () => value},
+      ]),
+    ) as unknown as ResourceDefs<UserResources>;
+    return {resources: createResourceStore(defs), dataManager: openManager};
   }
 
   it('hands every widget the manager the open read its rows with', async () => {
@@ -1009,8 +1040,8 @@ describe('renderDashboard — one data manager per open', () => {
       catchUpChanges: vi.fn(async () => ({changed: 0})),
       getTagCloudData,
     } as unknown as AnalyticsDataManager;
-    vi.spyOn(app.dataService, 'fetchDashboardData').mockResolvedValue(
-      openData(openManager) as never,
+    vi.spyOn(app.dataService, 'open').mockReturnValue(
+      openResources(openManager),
     );
     vi.spyOn(app, 'updateHeaderStatus').mockResolvedValue(undefined);
 

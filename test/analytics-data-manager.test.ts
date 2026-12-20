@@ -254,6 +254,10 @@ vi.mock('../src/core/quota-manager', () => ({
 }));
 
 import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
+import {
+  UserAnalyticsDataService,
+  type UserResourceKey,
+} from '../src/apps/user-analytics-data';
 import type {TargetUser} from '../src/types';
 import * as quotaManager from '../src/core/quota-manager';
 
@@ -3108,7 +3112,7 @@ describe('AnalyticsDataManager.refreshCriticalStats', () => {
   ] as const;
 
   // Heavy tag-distribution / tag-cloud getters that were REMOVED from the
-  // blocking sync path — they now freshen post-paint via fetchDashboardData's
+  // blocking sync path — they now freshen post-paint via the dashboard's
   // SWR revalidate. getRandomPosts was dropped entirely (result never read).
   // The whole latency win (audit H-2 / R2 / L-1) depends on these NOT firing
   // inside refreshCriticalStats.
@@ -4318,6 +4322,42 @@ describe('pies from the local rows (T-406)', () => {
     ]);
   });
 
+  it('leaves the thumbnails of a fresh pie for later when asked for counts only (v10 stage 2)', async () => {
+    const {adm, user, asked} = setUp({fieldsVersion: 2});
+    const thumbAsks = () =>
+      asked.filter(
+        u => u.startsWith('/posts.json') && u.includes('order:score'),
+      );
+
+    const copy = await adm.getCopyrightDistribution(user, true, null, false);
+    expect(thumbAsks()).toEqual([]);
+
+    await adm.enrichDeferredThumbnails('copyright_dist', user);
+    expect(thumbAsks().map(u => u.match(/user:test_user (\S+)/)?.[1])).toEqual([
+      'touhou',
+      'fate',
+    ]);
+    // The same items: whoever holds them sees the pictures.
+    expect(copy[0].tagName).toBe('touhou');
+
+    // Done once; a pie from the cache has none left for later.
+    await adm.enrichDeferredThumbnails('copyright_dist', user);
+    await adm.enrichDeferredThumbnails('character_dist', user);
+    expect(thumbAsks()).toHaveLength(2);
+  });
+
+  it('fetches the thumbnails at once by default, as before', async () => {
+    const {adm, user, asked} = setUp({fieldsVersion: 2});
+
+    await adm.getCharacterDistribution(user, true);
+
+    expect(
+      asked.filter(
+        u => u.startsWith('/posts.json') && u.includes('order:score'),
+      ),
+    ).toHaveLength(2);
+  });
+
   it('gives the user stats from the rows', async () => {
     const {adm, user, counted} = setUp({fieldsVersion: 2});
 
@@ -4855,6 +4895,51 @@ describe('one row scan per dashboard open (T-501)', () => {
     ]);
     await adm.getUserStats(user);
 
+    expect(posts._chain.each).toHaveBeenCalledTimes(1);
+  });
+
+  it('a whole dashboard load reads them once (v10 stage 2)', async () => {
+    const posts = makePostsTable(rows);
+    const db = makeSyncDb(posts, {
+      sync_meta: {get: vi.fn(async () => ({userId: 42, fieldsVersion: 2}))},
+    });
+    const service = new UserAnalyticsDataService(
+      db as never,
+      makeSyncRateLimiter() as never,
+    );
+    const {resources} = service.open(makeSyncUser({id: '42'}), {
+      prefetched: {syncStats: {count: 8, lastSync: null}, totalCount: 8},
+      forceDistRevalidate: false,
+    });
+    const every: UserResourceKey[] = [
+      'summaryStats',
+      'syncStats',
+      'total',
+      'status',
+      'rating',
+      'copyright',
+      'character',
+      'copyrightThumbs',
+      'characterThumbs',
+      'pieTabs',
+      'topPosts',
+      'recentPopular',
+      'randomPosts',
+      'milestones1k',
+      'scatter',
+      'levelChanges',
+      'timeline',
+      'tagCloud',
+      'userStats',
+      'needsBackfill',
+      'glance',
+    ];
+
+    await resources.load([['test', every]]);
+
+    expect(resources.trace().map(t => t.state)).toEqual(
+      every.map(() => 'done'),
+    );
     expect(posts._chain.each).toHaveBeenCalledTimes(1);
   });
 

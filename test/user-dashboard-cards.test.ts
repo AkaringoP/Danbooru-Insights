@@ -13,7 +13,6 @@ import {
   createDashboardBackfill,
   type UserWidgetContext,
 } from '../src/apps/user-widgets/shared/context';
-import type {DashboardData} from '../src/apps/user-analytics-data';
 import type {TargetUser} from '../src/types';
 
 const TODAY = new Date('2026-06-15T12:00:00Z');
@@ -27,7 +26,12 @@ const user: TargetUser = {
   level_string: 'Builder',
 };
 
-function data(over: Partial<DashboardData> = {}): DashboardData {
+/** The history card's input, plus the uploads card's `stats`. */
+type Fixture = Parameters<typeof collectTimelineEvents>[0] & {
+  stats: {count: number};
+};
+
+function data(over: Partial<Fixture> = {}): Fixture {
   return {
     stats: {count: 2000},
     total: 2000,
@@ -54,7 +58,7 @@ function data(over: Partial<DashboardData> = {}): DashboardData {
       },
     ],
     ...over,
-  } as unknown as DashboardData;
+  } as unknown as Fixture;
 }
 
 describe('collectTimelineEvents', () => {
@@ -85,7 +89,14 @@ describe('renderHistoryCard', () => {
 });
 
 describe('uploadsWidget', () => {
-  const ctx = {data: data()} as unknown as UserWidgetContext;
+  const fixture = data();
+  const values: Record<string, unknown> = {
+    syncStats: fixture.stats,
+    summaryStats: fixture.summaryStats,
+  };
+  const ctx = {
+    resource: (key: string) => values[key],
+  } as unknown as UserWidgetContext;
 
   it('makes its host the animated card with three panes', () => {
     const host = document.createElement('div');

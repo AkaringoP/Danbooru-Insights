@@ -6,7 +6,7 @@ import {expect, test} from '@playwright/test';
  *
  * Scope: the zero-uploads early-exit branch (lines 751-774). That branch
  * is a self-contained ~30 LOC sub-flow that paints a header + empty-state
- * message + footer without touching fetchDashboardData or any of the
+ * message + footer without loading the dashboard's resources or any of the
  * nine widget renderers — so it produces a deterministic screenshot
  * without needing Dexie seed data or API intercept gymnastics. The
  * full-data render is left to T-18 (pie) / T-19 (grass) where each
