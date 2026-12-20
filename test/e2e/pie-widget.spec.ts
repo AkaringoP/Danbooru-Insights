@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 
 /**
  * Visual regression baseline for renderPieWidget
- * (src/apps/user-analytics-charts.ts).
+ * (src/apps/user-widgets/pie-render.ts).
  *
  * Captures the SVG pie chart geometry that the T-23 decomposition will
  * have to preserve. The harness pre-loads deterministic copyright-tab

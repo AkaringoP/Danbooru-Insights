@@ -4,7 +4,7 @@ import {
   getEligibleYThresholds,
   niceStepForCount,
   type ScatterScale,
-} from '../src/apps/user-analytics-scatter';
+} from '../src/apps/user-widgets/scatter-render';
 
 const baseScale = (overrides: Partial<ScatterScale> = {}): ScatterScale => ({
   minDate: 0,

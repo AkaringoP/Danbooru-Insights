@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {buildSearchQuery} from '../src/apps/user-analytics-pie-helpers';
+import {buildSearchQuery} from '../src/apps/user-widgets/pie-helpers';
 import type {PieDetails} from '../src/apps/user-analytics-data';
 
 const USER = 'akaringo';

@@ -1,7 +1,7 @@
 /**
  * Distribution pie: eleven tabs (copyright first), each loaded when opened.
  */
-import {renderPieWidget} from '../user-analytics-charts';
+import {renderPieWidget} from './pie-render';
 import type {UserWidgetDef} from './shared/context';
 
 export const pieWidget: UserWidgetDef = {

@@ -10,8 +10,8 @@ vi.mock('../src/ui/two-step-tap', async importOriginal => {
   return {...actual, isTouchDevice: vi.fn(() => false)};
 });
 
-import {renderScatterPlot} from '../src/apps/user-analytics-scatter';
-import type {ChartContext} from '../src/apps/user-analytics-charts';
+import {renderScatterPlot} from '../src/apps/user-widgets/scatter-render';
+import type {ChartContext} from '../src/apps/user-widgets/shared/chart-context';
 import type {ScatterDataPoint} from '../src/types';
 
 /**

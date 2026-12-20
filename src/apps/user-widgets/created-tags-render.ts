@@ -1,8 +1,8 @@
-import type {CreatedTagItem} from '../types';
-import type {AnalyticsDataManager} from '../core/analytics-data-manager';
-import type {TargetUser} from '../types';
-import {createLogger} from '../core/logger';
-import {escapeHtml} from '../utils';
+import type {CreatedTagItem} from '../../types';
+import type {AnalyticsDataManager} from '../../core/analytics-data-manager';
+import type {TargetUser} from '../../types';
+import {createLogger} from '../../core/logger';
+import {escapeHtml} from '../../utils';
 
 const log = createLogger('CreatedTags');
 

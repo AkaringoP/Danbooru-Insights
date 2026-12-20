@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {pickFittingPosition} from '../src/apps/user-analytics-pie-helpers';
+import {pickFittingPosition} from '../src/apps/user-widgets/pie-helpers';
 
 const bounds = {minLeft: 0, maxRight: 360, minTop: 0, maxBottom: 600};
 

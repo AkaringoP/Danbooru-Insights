@@ -2,7 +2,7 @@
  * Popular posts: the most popular, recent popular and a random post, by
  * rating.
  */
-import {renderTopPostsWidget} from '../user-analytics-charts';
+import {renderTopPostsWidget} from './popular-render';
 import type {UserWidgetDef} from './shared/context';
 
 export const popularWidget: UserWidgetDef = {

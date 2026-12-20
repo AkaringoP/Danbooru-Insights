@@ -1,7 +1,7 @@
 /**
  * Monthly Activity: uploads per month, with level changes and milestones.
  */
-import {renderHistoryChart} from '../user-analytics-charts';
+import {renderHistoryChart} from './monthly-render';
 import type {UserWidgetDef} from './shared/context';
 
 export const monthlyWidget: UserWidgetDef = {

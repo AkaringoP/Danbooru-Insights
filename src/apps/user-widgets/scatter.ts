@@ -1,7 +1,7 @@
 /**
  * Score Distribution: one point per upload, by date and score or tag count.
  */
-import {renderScatterPlot} from '../user-analytics-scatter';
+import {renderScatterPlot} from './scatter-render';
 import {SCATTER_MIN_UPLOADS} from '../widget-gates';
 import type {UserWidgetDef} from './shared/context';
 

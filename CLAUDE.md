@@ -77,7 +77,7 @@ If the choice is not obvious, note the reason briefly. This keeps the pipeline r
 - `npm run build` — `vitest run && tsc && vite build` → outputs `dist/danbooruinsights.user.js`
 - `npm run compile` — `tsc` alone (type check only, no bundle)
 - `npm run lint` / `npm run fix` — GTS lint / auto-fix
-- `npm run test` — Vitest unit tests (currently 1536 cases)
+- `npm run test` — Vitest unit tests (currently 1552 cases)
 - `npm run check:dead` — knip dead-code detection (Phase 6 gate)
 - `npm run test:e2e` — Playwright e2e tests (`test/e2e/`, 17 tests, 26 screenshot baselines: 22 of them the populated user dashboard, see Gate 8)
 - `npm run test:e2e:update` — update the e2e snapshot baselines (only for an intended visual change)
@@ -115,9 +115,12 @@ Dependency direction: `core/ → ui/ → apps/`. A lower layer must not import a
 |---|---|---|
 | `src/core/` | Data layer — API, DB, rate limiting, settings, quota, domain utilities | `data-manager.ts`, `analytics-data-manager.ts`, `database.ts`, `rate-limiter.ts`, `rate-lane.ts`, `fetch-retry.ts`, `search-terms.ts`, `grass-load-gate.ts`, `monthly-report.ts`, `post-record.ts`, `post-tag-flags.ts`, `sync-meta.ts`, `local-distributions.ts`, `change-catch-up.ts`, `profile-context.ts`, `settings.ts`, `tab-coordinator.ts`, `quota-manager.ts`, `global-tag-stats.ts`, `sub-tag-resolver.ts`, `threshold-tuner.ts`, `scroll-lock.ts`, `logger.ts`, `perf-logger.ts`, `dashboard-preview.ts`, `grass-month-stats.ts`, `grass-prev-month.ts`, `related-tag-rerank.ts`, `top-level-tags.ts`, `profile-summary.ts` |
 | `src/ui/` | Reusable UI primitives — no app orchestration | `graph-renderer.ts`, `settings-popover.ts`, `approval-detail-popover.ts`, `post-hover-card.ts`, `dashboard-footer.ts`, `modal.ts`, `popover-utils.ts`, `theme-palette.ts`, `tag-cloud-widget.ts`, `subtag-breakdown-tooltip.ts`, `widget-locked-placeholder.ts`, `threshold-preview-modal.ts`, `toast.ts`, `two-step-tap.ts`, `dashboard-preview-popover.ts`, `grass-month-popover.ts`, `profile-summary-view.ts` |
-| `src/apps/` | App orchestration — combines core + ui | `grass-app.ts`, `user-analytics-app.ts`, `user-analytics-data.ts`, `user-analytics-charts.ts`, `user-analytics-pie-helpers.ts`, `user-analytics-scatter.ts`, `tag-analytics-app.ts`, `tag-analytics-data.ts`, `tag-analytics-charts.ts`, `created-tags-widget.ts`, `progress-tracker.ts`, `widget-gates.ts` |
+| `src/apps/` | App orchestration — combines core + ui | `grass-app.ts`, `user-analytics-app.ts`, `user-analytics-data.ts`, `dashboard-widget.ts`, `user-widgets/` (below), `tag-analytics-app.ts`, `tag-analytics-data.ts`, `tag-analytics-charts.ts`, `progress-tracker.ts`, `widget-gates.ts` |
 | `src/dev/` | Developer diagnostics — isolated, dev-only modules | `diagnostic.ts`, `log-capture.ts` |
 | `src/` (root) | Entry, shared types/utils/config | `main.ts`, `types.ts`, `utils.ts`, `config.ts`, `styles.ts`, `version.ts` |
+
+### User dashboard widgets (v10 stage 1)
+The user dashboard is a list of widget definitions, not one render function. `apps/dashboard-widget.ts` holds the generic part: `WidgetDef` (id, title, icon, `full` / `half` width, an optional upload `lock`, `mount(host, ctx)`), `createWidgetLifetime` (one AbortController per open: `ctx.listen` / `ctx.signal`) and `mountWidgets` (consecutive half widgets share a grid row; a locked widget gets the placeholder; mounts run in order, a promise awaited before the next; the returned dashboard passes NSFW changes on and is destroyed by the next open). `apps/user-widgets/registry.ts` lists the ten widgets in their default order; each has a definition file (`pie.ts`) and, when it is large, its renderer beside it (`pie-render.ts`, `pie-helpers.ts`). What several widgets use lives in `user-widgets/shared/` (`context.ts`: `UserWidgetContext`, the dashboard's backfill handle). Gate 4 rule 15 keeps a widget's files from importing another widget's. A listener on `window` / `document` goes through `ctx.listen` (or the pie's / scatter's `signal`), never a module-scoped slot. The fields backfill belongs to the dashboard: the scatter starts it and shows its progress; without one it starts after the last mount
 
 ## Key constraints
 - `@grant none` — no GM_* APIs
@@ -175,12 +178,12 @@ The pre-commit hook ([`.githooks/pre-commit`](.githooks/pre-commit), wired up on
 | 1 | Type safety | `tsc --noEmit` (or `npm run build`) | TypeScript strict mode |
 | 2 | Lint/style | `npm run lint` | GTS (Google TS style) |
 | 3 | Tests pass | `npx vitest run` | Vitest |
-| 4 | Architecture invariants | (covered by gate 3) | [test/architecture.test.ts](test/architecture.test.ts) — 14 rules today (list below) |
+| 4 | Architecture invariants | (covered by gate 3) | [test/architecture.test.ts](test/architecture.test.ts) — 15 rules today (list below) |
 | 5 | Build succeeds | `npm run build` | Pre-commit hook (also runs gates 1+3) |
 | 6 | Complexity cap | `npm run lint` | T-26 ESLint rules — `max-lines-per-function: 200` (skipBlankLines+skipComments), `max-depth: 6`, `complexity: 15`, `max-nested-callbacks: 4`. Existing violations carry an inline `// T-26 baseline:` disable; new ones are blocked |
 | 7 | No dead code | `npm run check:dead` | knip — entry points / project globs / `cal-heatmap` + `eslint` ignored. Catches unused files, exports, types and devDependencies |
 
-### Gate 4 in detail — the 14 rules of architecture.test.ts
+### Gate 4 in detail — the 15 rules of architecture.test.ts
 1–4. Dependency direction: `core/ ↛ apps/`, `core/ ↛ ui/`, `ui/ ↚ apps/`, `apps/ ↛ main`
 5. No `[key: string]: any` index signatures
 6. No raw `fetch()` — use `rateLimiter.fetch()` (exceptions: `rate-limiter.ts`, `dev/`)
@@ -192,6 +195,7 @@ The pre-commit hook ([`.githooks/pre-commit`](.githooks/pre-commit), wired up on
 12. The popover position formula (`getBoundingClientRect` + `pageXOffset/pageYOffset`) only in `ui/popover-utils.ts`
 13. `dev/` does not import `core/`, `ui/` or `apps/` (isolated diagnostics)
 14. No inline script in markup — `on*="…"` attributes in HTML strings, `on*` attributes set with `setAttribute` / d3 `.attr`, `javascript:` URLs (v9.11.4 — Danbooru enforces a CSP without `unsafe-inline` since 2026-11-11, so they silently do nothing). Attach listeners; where innerHTML redraws, use a delegated listener on the outer container (see `ui/thumb-fallback.ts`). The detector comes with its own self-test
+15. User dashboard widgets do not import each other: a file in `apps/user-widgets/` belongs to the widget whose name it is or starts with (`pie`, `pie-render`), imports only that widget's files, `shared/` and modules outside, and every file there belongs to some widget. The widgets are read from `registry.ts`'s imports; the test asserts at least ten
 
 **Beware — vacuous passes**: these tests filter file paths as strings. A filter that matches 0 files finds 0 violations and **looks like a pass**. Always compare paths through `relFromSrc()` / forward-slash-normalised values (Windows `path.relative` returns backslashes, so `'apps/'` never matches — rule 11 really did pass on Windows checking 0 files). When adding a rule, check that it checks a non-zero number of files
 

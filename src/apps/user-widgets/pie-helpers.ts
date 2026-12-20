@@ -5,7 +5,7 @@
  * import and test them without dragging in d3 or DOM-dependent code.
  */
 
-import type {PieDetails} from './user-analytics-data';
+import type {PieDetails} from '../user-analytics-data';
 
 /**
  * Builds the Danbooru `?tags=` query string for a pie slice click /

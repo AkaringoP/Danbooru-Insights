@@ -6,20 +6,26 @@ import type {Mock} from 'vitest';
 // Stub heavy DOM-builders and chart renderers so renderDashboard never has
 // to drag in D3, CalHeatmap or the per-widget DOM scaffolding. T-18/T-19
 // cover those in their own specs; here we want the orchestration shell.
-vi.mock('../src/apps/user-analytics-charts', () => ({
+vi.mock('../src/apps/user-widgets/pie-render', () => ({
   renderPieWidget: vi.fn(),
+}));
+vi.mock('../src/apps/user-widgets/popular-render', () => ({
   renderTopPostsWidget: vi.fn(),
+}));
+vi.mock('../src/apps/user-widgets/milestones-render', () => ({
   renderMilestonesWidget: vi.fn(),
+}));
+vi.mock('../src/apps/user-widgets/monthly-render', () => ({
   renderHistoryChart: vi.fn(),
 }));
-vi.mock('../src/apps/user-analytics-scatter', () => ({
+vi.mock('../src/apps/user-widgets/scatter-render', () => ({
   renderScatterPlot: vi.fn(),
 }));
 vi.mock('../src/ui/tag-cloud-widget', () => ({
   renderTagCloudWidget: vi.fn(),
   computeFontSizes: vi.fn(() => []),
 }));
-vi.mock('../src/apps/created-tags-widget', () => ({
+vi.mock('../src/apps/user-widgets/created-tags-render', () => ({
   renderCreatedTagsWidget: vi.fn(),
 }));
 vi.mock('../src/ui/dashboard-footer', () => ({
@@ -40,13 +46,11 @@ import {
   schedulePieRevalidate,
 } from '../src/apps/user-analytics-app';
 import {wireSummaryCard} from '../src/apps/user-widgets/glance';
-import {
-  renderHistoryChart,
-  renderMilestonesWidget,
-  renderPieWidget,
-  renderTopPostsWidget,
-} from '../src/apps/user-analytics-charts';
-import {renderCreatedTagsWidget} from '../src/apps/created-tags-widget';
+import {renderPieWidget} from '../src/apps/user-widgets/pie-render';
+import {renderTopPostsWidget} from '../src/apps/user-widgets/popular-render';
+import {renderMilestonesWidget} from '../src/apps/user-widgets/milestones-render';
+import {renderHistoryChart} from '../src/apps/user-widgets/monthly-render';
+import {renderCreatedTagsWidget} from '../src/apps/user-widgets/created-tags-render';
 import {renderTagCloudWidget} from '../src/ui/tag-cloud-widget';
 import {isTouchDevice} from '../src/ui/two-step-tap';
 import {showToast} from '../src/ui/toast';

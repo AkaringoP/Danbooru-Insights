@@ -49,7 +49,7 @@ export const STATUS_BORDER_COLORS: Record<PostPreviewStatus, string> = {
 
 /**
  * Distinct colour per activity type for the distribution strip. Drawn from
- * the Material palette family used by user-analytics-charts so the popover
+ * the Material palette family used by user-widgets/pie-render so the popover
  * harmonises with the dashboard's pie/area charts.
  */
 export const ACTIVITY_COLORS: Record<ActivityType, string> = {

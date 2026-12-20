@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {safeColor, safeThumbUrl} from '../src/apps/user-analytics-pie-helpers';
+import {safeColor, safeThumbUrl} from '../src/apps/user-widgets/pie-helpers';
 
 describe('safeColor', () => {
   it('passes 6-digit hex', () => {

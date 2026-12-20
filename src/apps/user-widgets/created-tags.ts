@@ -1,7 +1,7 @@
 /**
  * Created Tags: the tags the account created, loaded when asked for.
  */
-import {renderCreatedTagsWidget} from '../created-tags-widget';
+import {renderCreatedTagsWidget} from './created-tags-render';
 import type {UserWidgetDef} from './shared/context';
 
 export const createdTagsWidget: UserWidgetDef = {

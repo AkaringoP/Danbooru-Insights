@@ -1,7 +1,7 @@
 /**
  * Milestones: the posts at round numbers of the account's uploads.
  */
-import {renderMilestonesWidget} from '../user-analytics-charts';
+import {renderMilestonesWidget} from './milestones-render';
 import type {UserWidgetDef} from './shared/context';
 
 export const milestonesWidget: UserWidgetDef = {
