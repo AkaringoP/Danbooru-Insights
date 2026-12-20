@@ -126,6 +126,18 @@ const DASHBOARD_CONTAINERS = [
 ];
 
 /**
+ * The values of `<body data-current-user-theme>` that Danbooru draws with
+ * its dark palette (`040_colors.scss`, danbooru `f7128f8`). The others
+ * (`light`, `pumpkin_spice`) are light. An account on `auto` never keeps
+ * that value: Danbooru's own script replaces it with `dark` / `light`, or
+ * on 31 October with `halloween_night` / `pumpkin_spice`.
+ */
+const DANBOORU_DARK_THEMES: ReadonlySet<string> = new Set([
+  'dark',
+  'halloween_night',
+]);
+
+/**
  * Resolves the effective dashboard theme from the user preference and
  * Danbooru's current page theme (for 'auto' mode).
  */
@@ -133,7 +145,8 @@ export function resolveEffectiveDashboardTheme(
   pref: DarkModePreference,
 ): 'light' | 'dark' {
   if (pref === 'light' || pref === 'dark') return pref;
-  return document.body.getAttribute('data-current-user-theme') === 'dark'
+  const pageTheme = document.body.getAttribute('data-current-user-theme');
+  return pageTheme !== null && DANBOORU_DARK_THEMES.has(pageTheme)
     ? 'dark'
     : 'light';
 }
