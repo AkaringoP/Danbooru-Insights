@@ -204,8 +204,8 @@ export function applyPopoverChrome(
  */
 export const DASHBOARD_THEME_SELECT_HTML = `
   <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--di-border-light, #eee);">
-    <strong>Dashboard Theme</strong>
-    <select id="dark-mode-select" style="width:100%; margin-top:4px; padding:3px; border:1px solid var(--di-border-input, #ddd); border-radius:3px; background:var(--di-bg, #fff); color:var(--di-text, #333); font-size:11px;">
+    <strong id="dark-mode-label">Dashboard Theme</strong>
+    <select id="dark-mode-select" aria-labelledby="dark-mode-label" style="width:100%; margin-top:4px; padding:3px; border:1px solid var(--di-border-input, #ddd); border-radius:3px; background:var(--di-bg, #fff); color:var(--di-text, #333); font-size:11px;">
       <option value="auto">Auto (follow Danbooru)</option>
       <option value="light">Light</option>
       <option value="dark">Dark</option>

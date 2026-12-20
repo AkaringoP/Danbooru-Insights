@@ -1,35 +1,19 @@
 {
   "dashboard": {
-    "aria-prohibited-attr": 5,
     "color-contrast": 25,
-    "image-alt": 13,
-    "pointer-only": 94,
-    "scrollable-region-focusable": 1,
-    "select-name": 2
+    "pointer-only": 94
   },
   "dashboard-opened": {
-    "aria-prohibited-attr": 2,
     "color-contrast": 73,
-    "image-alt": 13,
-    "pointer-only": 90,
-    "scrollable-region-focusable": 1,
-    "select-name": 2
+    "pointer-only": 90
   },
   "dashboard-dark": {
-    "aria-prohibited-attr": 5,
     "color-contrast": 7,
-    "image-alt": 13,
-    "pointer-only": 94,
-    "scrollable-region-focusable": 1,
-    "select-name": 2
+    "pointer-only": 94
   },
   "dashboard-phone": {
-    "aria-prohibited-attr": 5,
     "color-contrast": 17,
-    "image-alt": 13,
-    "pointer-only": 94,
-    "scrollable-region-focusable": 2,
-    "select-name": 2
+    "pointer-only": 94
   },
   "status-line": {
     "color-contrast": 2,
@@ -37,9 +21,5 @@
   },
   "layout-editor": {
     "color-contrast": 1
-  },
-  "sync-settings": {
-    "label": 2,
-    "select-name": 1
   }
 }

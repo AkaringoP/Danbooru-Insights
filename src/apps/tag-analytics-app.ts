@@ -1490,11 +1490,11 @@ export class TagAnalyticsApp {
   </div>
 
   <div class="di-section di-divider">
-    <strong>Count Refresh (min)</strong><br>
+    <strong id="count-ttl-label">Count Refresh (min)</strong><br>
     Refresh post-count values older than this on dashboard open.
   </div>
   <div class="di-row">
-     <input type="number" id="count-ttl-input" value="${currentCountTtl}" min="1" step="1">
+     <input type="number" id="count-ttl-input" aria-labelledby="count-ttl-label" value="${currentCountTtl}" min="1" step="1">
   </div>
 
   ${DASHBOARD_THEME_SELECT_HTML}

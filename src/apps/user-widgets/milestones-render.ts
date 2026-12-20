@@ -51,7 +51,7 @@ export async function renderMilestonesWidget(
     msHtml += '<h3 class="di-milestones-title">🏆 Milestones</h3>';
     msHtml += '<div class="di-milestones-controls">';
 
-    msHtml += `<select id="analytics-milestone-step" class="di-milestones-step">
+    msHtml += `<select id="analytics-milestone-step" class="di-milestones-step" aria-label="Milestone interval">
       <option value="auto" ${currentMilestoneStep === 'auto' ? 'selected' : ''}>Auto</option>
       <option value="1000" ${currentMilestoneStep === 1000 || String(currentMilestoneStep) === '1000' ? 'selected' : ''}>Every 1k</option>
       <option value="2500" ${currentMilestoneStep === 2500 || String(currentMilestoneStep) === '2500' ? 'selected' : ''}>Every 2.5k</option>
@@ -99,7 +99,7 @@ export async function renderMilestonesWidget(
              <div class="di-milestones-date">${new Date(p.created_at).toLocaleDateString()}</div>
              <div class="di-milestones-score">Score: ${p.score}</div>
          </div>
-         ${showThumb && thumbUrl ? `<div class="di-milestones-thumb"><img src="${thumbUrl}" class="di-milestones-thumb-img"></div>` : ''}
+         ${showThumb && thumbUrl ? `<div class="di-milestones-thumb"><img src="${thumbUrl}" class="di-milestones-thumb-img" alt=""></div>` : ''}
       </a>
     `;
     });
