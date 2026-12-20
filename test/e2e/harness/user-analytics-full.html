@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>UserAnalytics Populated Dashboard Harness — DanbooruInsights e2e</title>
+    <!--
+      The whole user dashboard, drawn from a synced account.
+
+      Unlike the other harnesses nothing is stubbed here: the real database
+      is seeded with the fixture account's rows (fixtures/dashboard-seed.ts)
+      and the real data layer runs, its requests answered by the spec's mock
+      server (helpers/mock-danbooru.ts). The screenshots therefore depend
+      only on the stored rows and the API, so they hold still across any
+      rework of what lies between — which is what they are for.
+
+      `?theme=dark` draws it under Danbooru's dark theme.
+
+      The libraries and versions are the userscript's own `@require` list
+      (vite.config.ts).
+    -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3-cloud@1.2.7/build/d3.layout.cloud.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cal-heatmap@4.2.4/dist/cal-heatmap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dexie@4.4.7/dist/dexie.min.js"></script>
+  </head>
+  <body class="c-users a-show" data-current-user-theme="light">
+    <script type="module">
+      try {
+        const {buildSeedPosts, SEED_NOW, SEED_USER, SEED_VIEWER} =
+          await import('/test/e2e/fixtures/dashboard-seed.ts');
+
+        // What Danbooru's layout says about the viewer, set before any of
+        // the script's modules load.
+        const body = document.body;
+        body.setAttribute('data-current-user-id', String(SEED_VIEWER.id));
+        body.setAttribute('data-current-user-name', SEED_VIEWER.name);
+        body.setAttribute('data-current-user-level', String(SEED_VIEWER.level));
+        body.setAttribute('data-current-user-time-zone', SEED_VIEWER.timeZone);
+        if (new URLSearchParams(location.search).get('theme') === 'dark') {
+          body.setAttribute('data-current-user-theme', 'dark');
+        }
+        history.replaceState({}, '', `/users/${SEED_USER.id}`);
+
+        const {UserAnalyticsApp} = await import(
+          '/src/apps/user-analytics-app.ts'
+        );
+        const {Database} = await import('/src/core/database.ts');
+        const {toPostRecord, POST_FIELDS_VERSION} = await import(
+          '/src/core/post-record.ts'
+        );
+        const {patchSyncMeta} = await import('/src/core/sync-meta.ts');
+        const {SettingsManager} = await import('/src/core/settings.ts');
+        const {RateLimitedFetch} = await import('/src/core/rate-limiter.ts');
+        const {injectGlobalStyles} = await import('/src/styles.ts');
+
+        injectGlobalStyles();
+
+        // The state a completed full sync leaves: every row at the current
+        // fields version, a change watermark, the viewer's zone, and the
+        // completion stamp. With these the pies count from the rows.
+        const db = new Database();
+        const posts = buildSeedPosts();
+        await db.posts.bulkPut(posts.map((p, i) => toPostRecord(p, i + 1)));
+        const syncedAt = Date.parse(SEED_NOW) - 3_600_000;
+        await patchSyncMeta(db, SEED_USER.id, {
+          fieldsVersion: POST_FIELDS_VERSION,
+          changeWatermark: syncedAt,
+          timeZone: SEED_VIEWER.timeZone,
+        });
+        localStorage.setItem(
+          `danbooru_grass_last_sync_${SEED_USER.id}`,
+          new Date(syncedAt).toISOString(),
+        );
+
+        const settings = new SettingsManager();
+        const joined = new Date(SEED_USER.joined);
+        const context = {
+          targetUser: {
+            name: SEED_USER.name,
+            normalizedName: SEED_USER.name,
+            id: String(SEED_USER.id),
+            created_at: SEED_USER.joined,
+            joinDate: joined,
+            level_string: 'Builder',
+          },
+          isOwnProfile: false,
+        };
+
+        // The mock answers at once, so the limiter is opened wide: the
+        // caps under test elsewhere would only slow the run here.
+        const rateLimiter = new RateLimitedFetch(8, [0, 0], 100, 100);
+        const app = new UserAnalyticsApp(db, settings, context, rateLimiter);
+
+        app.run();
+        const overlay = document.getElementById(`${app.modalId}-overlay`);
+        if (overlay) {
+          overlay.style.display = 'flex';
+          overlay.classList.add('visible');
+        }
+
+        await app.renderDashboard();
+
+        window.__diUserAnalyticsApp = app;
+      } catch (err) {
+        console.error('[harness] failed to mount populated dashboard', err);
+        document.body.setAttribute('data-harness-error', String(err));
+      }
+      document.body.setAttribute('data-harness-ready', 'user-analytics-full');
+    </script>
+  </body>
+</html>
