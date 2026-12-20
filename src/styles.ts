@@ -207,10 +207,10 @@ const GLOBAL_CSS = `
         cursor: pointer;
         user-select: none;
     }
-    .di-dash-nsfw-checkbox {
+    input.di-dash-nsfw-checkbox {
         margin-right: 6px;
     }
-    .di-dash-reset-btn {
+    button.di-dash-reset-btn {
         border-radius: 6px;
         padding: 6px 10px;
         cursor: pointer;
@@ -1519,7 +1519,7 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666);
         background-color: var(--di-bg-tertiary, #f0f0f0);
     }
-    .di-milestones-toggle {
+    button.di-milestones-toggle {
         border: none;
         color: var(--di-link, #007bff);
         cursor: pointer;
@@ -1684,18 +1684,18 @@ const GLOBAL_CSS = `
         font-size: 1em;
         outline: none;
     }
-    .di-popular-icon-btn {
+    button.di-popular-icon-btn {
         border: none;
         cursor: pointer;
         padding: 0 4px;
         filter: grayscale(100%);
         opacity: 0.6;
     }
-    .di-popular-icon-btn--refresh {
+    button.di-popular-icon-btn--refresh {
         font-size: 1.2em;
         margin-left: 5px;
     }
-    .di-popular-icon-btn--link {
+    button.di-popular-icon-btn--link {
         font-size: 1.1em;
         margin-left: 2px;
     }
