@@ -60,7 +60,8 @@ export const glanceWidget: UserWidgetDef = {
   title: 'At a glance',
   icon: '🔎',
   width: 'full',
+  needs: ['glance'],
   mount(host, ctx) {
-    wireSummaryCard(host, ctx.data.profileSummaryInput, ctx.listen);
+    wireSummaryCard(host, ctx.resource('glance'), ctx.listen);
   },
 };

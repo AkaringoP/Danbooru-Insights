@@ -16,14 +16,17 @@ import {
 import {perfLogger} from '../core/perf-logger';
 import {
   UserAnalyticsDataService,
-  type DashboardData,
   buildRecentSummaryInput,
+  type UserDashboardOpen,
+  type UserResources,
 } from './user-analytics-data';
+import {ResourceLoadError, type ResourceStore} from './dashboard-resources';
 import {buildProfileSummary} from '../core/profile-summary';
 import type {ProgressState, ReportProgress} from './progress-tracker';
 import {escapeHtml, getLevelClass} from '../utils';
 import {
   createWidgetLifetime,
+  isWidgetLocked,
   mountWidgets,
   type MountedDashboard,
   type WidgetLifetime,
@@ -222,6 +225,7 @@ function scheduleRevalidateAll(
 function scheduleChangeCatchUp(
   dataManager: AnalyticsDataManager,
   user: TargetUser,
+  resources: ResourceStore<UserResources>,
 ): void {
   setTimeout(() => {
     void (async () => {
@@ -230,25 +234,34 @@ function scheduleChangeCatchUp(
         if (changed === 0) return;
         const uploaderId = parseInt(user.id || '0');
         if (!(await dataManager.getLocalDistributions(uploaderId))) return;
-        const recount: Array<[string, () => Promise<unknown>]> = [
+        // Only what this open built: a pie or a card that is not drawn has
+        // nothing to patch, and its next open counts afresh.
+        const recount: Array<
+          [UserResourceKeyOf, string, () => Promise<unknown>]
+        > = [
           [
+            'status',
             'status_dist',
             () => dataManager.getStatusDistribution(user, null, true),
           ],
           [
+            'rating',
             'rating_dist',
             () => dataManager.getRatingDistribution(user, null, true),
           ],
           [
+            'character',
             'character_dist',
             () => dataManager.getCharacterDistribution(user, true),
           ],
           [
+            'copyright',
             'copyright_dist',
             () => dataManager.getCopyrightDistribution(user, true),
           ],
         ];
-        for (const [contentType, run] of recount) {
+        for (const [key, contentType, run] of recount) {
+          if (resources.peek(key) === undefined) continue;
           const data = await run();
           window.dispatchEvent(
             new CustomEvent('DanbooruInsights:DataUpdated', {
@@ -261,6 +274,107 @@ function scheduleChangeCatchUp(
       }
     })();
   }, 0);
+}
+
+type UserResourceKeyOf = keyof UserResources & string;
+
+/**
+ * Asks for what the dashboard and every widget it will draw need — a locked
+ * widget is drawn as its placeholder and needs nothing — and waits for it.
+ * False when some failed: each failure is logged where it happened, the
+ * load as a whole with its trace (`dashboard-resources.ts`).
+ */
+async function loadDashboardResources(
+  resources: ResourceStore<UserResources>,
+  totalUploads: number,
+): Promise<boolean> {
+  const requests: Array<[string, readonly UserResourceKeyOf[]]> = [
+    ['dashboard', ['syncStats', 'total', 'needsBackfill']],
+    ...USER_WIDGETS.filter(w => !isWidgetLocked(w, totalUploads)).map(
+      (w): [string, readonly UserResourceKeyOf[]] => [w.id, w.needs],
+    ),
+  ];
+  try {
+    await resources.load(requests);
+    return true;
+  } catch (e: unknown) {
+    if (e instanceof ResourceLoadError) return false;
+    throw e;
+  }
+}
+
+type Starter = (() => Promise<unknown>) | undefined;
+
+/**
+ * The post-paint revalidates of the resources this open built: the pie's
+ * (status, rating and the heavy distributions, by piestats key) and the rest.
+ * A resource that was not built has none, so a widget that is not drawn
+ * costs nothing after paint either.
+ */
+function builtRevalidators(resources: ResourceStore<UserResources>): {
+  pie: Array<[string, Starter]>;
+  other: Array<[string, Starter]>;
+} {
+  return {
+    pie: [
+      ['status_dist', resources.peek('status')?.startRevalidate],
+      ['rating_dist', resources.peek('rating')?.startRevalidate],
+      ['copyright_dist', resources.peek('copyright')?.startRevalidate],
+      ['character_dist', resources.peek('character')?.startRevalidate],
+      ...(resources.peek('pieTabs')?.revalidators ?? []),
+    ],
+    other: [
+      ['topPosts', resources.peek('topPosts')?.startRevalidate],
+      ['recentPopular', resources.peek('recentPopular')?.startRevalidate],
+      ['milestones1k', resources.peek('milestones1k')?.startRevalidate],
+      ['levelChanges', resources.peek('levelChanges')?.startRevalidate],
+      ['tagCloudGeneral', resources.peek('tagCloud')?.startRevalidate],
+    ],
+  };
+}
+
+/**
+ * What runs once the dashboard is painted: the SWR revalidates of the
+ * resources this open built, the change catch-up and, after a sync, the
+ * other users' stale rows.
+ */
+function schedulePostPaint(
+  open: UserDashboardOpen,
+  user: TargetUser,
+  signal: AbortSignal,
+  syncJustRan: boolean,
+): void {
+  // Fire SWR revalidations only now that the dashboard is painted — the
+  // cached values are already on screen, so this no longer blocks
+  // render.total. Starters are undefined when the cache was within TTL
+  // (nothing to do) or the resource was not built, so a fresh open costs
+  // nothing here.
+  //
+  // Pie-relevant distributions go through schedulePieRevalidate: only the
+  // visible (copyright) tab revalidates on open; the rest revalidate lazily
+  // when the user switches to them. When a revalidate returns changed data
+  // it dispatches DataUpdated and the open pie live-patches that tab's
+  // proportions/counts/thumbs in place (no reopen needed — audit R2).
+  const revalidators = builtRevalidators(open.resources);
+  schedulePieRevalidate(
+    revalidators.pie,
+    // The pie opens on the copyright tab (renderPieWidget's default), so
+    // it is the only tab converged eagerly.
+    'copyright_dist',
+    signal,
+  );
+  // The rest only warm piestats for the next open (top/recent posts,
+  // milestones, level history render from their own widgets; the tag cloud
+  // widget refreshes on tab switch).
+  scheduleRevalidateAll(revalidators.other);
+  // Changed posts since the last catch-up, then the local pies (T-407).
+  // On this open's manager: the rows it changes must drop that
+  // manager's scan of them (T-501), which the pies here read.
+  scheduleChangeCatchUp(open.dataManager, user, open.resources);
+  // After a sync: other users' stale rows, now that this is painted.
+  if (syncJustRan) {
+    scheduleStaleCleanup(open.dataManager, user);
+  }
 }
 
 /**
@@ -689,7 +803,7 @@ function renderResumeSyncView(
  * Quick-sync view + execution. Replaces `content`'s spinner with a progress
  * bar, drives `dataManager.quickSyncAllPosts` to completion, then leaves
  * the caller to restore the generic "Generating Report..." spinner before
- * the heavier fetchDashboardData call.
+ * the heavier resource load.
  */
 async function runQuickSync(
   content: HTMLElement,
@@ -1725,10 +1839,10 @@ export class UserAnalyticsApp {
    */
   /**
    * Draws the dashboard's widgets (`USER_WIDGETS`, in order) under the header
-   * and the footer after them. Every widget gets the open's manager
-   * (`data.dataManager`), the one `fetchDashboardData` read the rows with: it
-   * holds their one scan (T-501) and drops it when the catch-up or a backfill
-   * changes them.
+   * and the footer after them. Every widget reads the open's resources, loaded
+   * before this, and gets the open's manager, the one the resources read the
+   * rows with: it holds their one scan (T-501) and drops it when the catch-up
+   * or a backfill changes them.
    *
    * The fields backfill (T-403) belongs to the dashboard: the scatter plot
    * starts it and shows its progress; without one it starts once every
@@ -1738,18 +1852,19 @@ export class UserAnalyticsApp {
    */
   private async mountDashboard(
     content: HTMLElement,
-    data: DashboardData,
+    open: UserDashboardOpen,
     nsfw: NsfwBus,
     totalUploads: number,
   ): Promise<WidgetLifetime> {
+    const {resources, dataManager} = open;
     const user = this.context.targetUser;
     const dashboardDiv = document.createElement('div');
     content.appendChild(dashboardDiv);
 
     const lifetime = createWidgetLifetime();
-    const backfill = data.needsBackfill
+    const backfill = resources.value('needsBackfill')
       ? createDashboardBackfill(onProgress =>
-          data.dataManager.backfillPostMetadata(user, onProgress),
+          dataManager.backfillPostMetadata(user, onProgress),
         )
       : null;
     const ctx: UserWidgetContext = {
@@ -1757,8 +1872,8 @@ export class UserAnalyticsApp {
       listen: lifetime.listen,
       totalUploads,
       user,
-      data,
-      dataManager: data.dataManager,
+      resource: key => resources.value(key),
+      dataManager,
       db: this.db,
       nsfwEnabled: () => nsfw.enabled,
       backfill,
@@ -1803,7 +1918,7 @@ export class UserAnalyticsApp {
 
       // Show Loading State Immediately. The returned callback is the
       // live updater for the spinner's headline + detail lines — wired
-      // into fetchDashboardData below so the user sees real phases as
+      // into the resource load below so the user sees real phases as
       // they happen instead of a static "Analyzing contributions" line.
       let reportProgress = paintLoadingSpinner(content);
 
@@ -1816,7 +1931,7 @@ export class UserAnalyticsApp {
       );
       perfMeta.preTotal = preTotal;
 
-      // Zero-upload user: short-circuit before fetchDashboardData. Several
+      // Zero-upload user: short-circuit before the resource load. Several
       // distribution fetchers (random, hair, fav-copyright) hit
       // /posts/random.json which 404s on a user with no posts.
       if (preTotal === 0 && preStats.count === 0) {
@@ -1841,15 +1956,15 @@ export class UserAnalyticsApp {
         void this.updateHeaderStatus();
         // Restore the generic "Generating Report..." spinner before heavy
         // data fetch. The Quick Sync inner UI replaced the DOM, so capture
-        // a fresh updater for the post-sync fetchDashboardData call.
+        // a fresh updater for the post-sync resource load.
         reportProgress = paintLoadingSpinner(content);
       } else {
         perfMeta.path = 'syncSkipped';
       }
 
       // Resume gate, decided from the pre-check alone. It used to run after
-      // fetchDashboardData, so a user left short by a failed sync sat through
-      // the whole 14-step count load before the "Data Synchronization
+      // the data load, so a user left short by a failed sync sat through
+      // the whole count load before the "Data Synchronization
       // Required" view replaced it. Quick Sync just rewrote the DB, so its
       // pre-check numbers are stale — that path keeps the post-fetch check.
       if (!didQuickSync && needsResumeSync(preStats.count, preTotal)) {
@@ -1858,10 +1973,7 @@ export class UserAnalyticsApp {
         return;
       }
 
-      // Pre-fetch all data! If we did a Quick Sync the syncStats/totalCount
-      // values have changed since the pre-check, so we skip the shortcut and
-      // let fetchDashboardData re-query them. On the no-sync path the values
-      // are still fresh and we hand them through.
+      // The pre-check's values, unless a Quick Sync has changed them since.
       const prefetched = didQuickSync
         ? undefined
         : {syncStats: preStats, totalCount: preTotal};
@@ -1871,38 +1983,29 @@ export class UserAnalyticsApp {
       // regardless of the count-cache TTL.
       const forceDistRevalidate = this.syncJustRan;
       this.syncJustRan = false;
-      const dashboardData = await perfLogger.wrap(
-        'dbi:net:fetchData:total',
-        () =>
-          this.dataService.fetchDashboardData(
-            this.context,
-            prefetched,
-            reportProgress,
-            forceDistRevalidate,
-          ),
+      const user = this.context.targetUser;
+      const open = this.dataService.open(user, {
+        prefetched,
+        forceDistRevalidate,
+        report: reportProgress,
+      });
+      const {resources} = open;
+      // What the dashboard and its widgets need, traced resource by resource
+      // (the spinner counts them). A failure is logged with what asked for it
+      // and what was still loading; the spinner stays, as it always did.
+      const loaded = await perfLogger.wrap('dbi:net:fetchData:total', () =>
+        loadDashboardResources(resources, preTotal),
       );
-      // Only the values the main flow still touches — the needsSync gate and
-      // the SWR starters scheduled after paint. The widgets read the rest
-      // from `dashboardData` (their context).
-      const {
-        stats,
-        total,
-        statusStartRevalidate,
-        ratingStartRevalidate,
-        topPostsStartRevalidate,
-        recentPopularStartRevalidate,
-        milestones1kStartRevalidate,
-        levelChangesStartRevalidate,
-        distributionRevalidators,
-        tagCloudGeneralStartRevalidate,
-      } = dashboardData;
+      if (!loaded) return;
+      const stats = resources.value('syncStats');
+      const total = resources.value('total');
 
       // 1. Header (title + NSFW toggle + reset btn + stale-data bubble).
       // NSFW state lives in a shared bus so the header can flip `enabled`
       // and the widget bundle (rendered below) can register the fan-out
       // `apply` callback.
       const nsfw: NsfwBus = {enabled: getNsfwEnabled(), apply: null};
-      const header = buildDashboardHeader(this.context.targetUser, this, nsfw);
+      const header = buildDashboardHeader(user, this, nsfw);
       content.appendChild(header);
 
       // Now clear content and append new data
@@ -1911,7 +2014,7 @@ export class UserAnalyticsApp {
 
       // Condition: Show Dashboard if Synced OR if we have data and total is
       // unknown. Only reachable as a resume case after Quick Sync (the
-      // no-sync path was gated before fetchDashboardData).
+      // no-sync path was gated before the load).
       if (needsResumeSync(stats.count, total)) {
         renderResumeSyncView(content, stats, total, this);
         return; // Stop here, don't render dashboard
@@ -1924,58 +2027,12 @@ export class UserAnalyticsApp {
       ) as HTMLElement;
       if (headerControls) headerControls.style.display = 'flex';
 
-      const lifetime = await this.mountDashboard(
-        content,
-        dashboardData,
-        nsfw,
-        preTotal,
-      );
+      const lifetime = await this.mountDashboard(content, open, nsfw, preTotal);
 
       // Update header status (ensure it's green if ready)
       void this.updateHeaderStatus();
 
-      // Fire SWR revalidations only now that the dashboard is painted — the
-      // cached values are already on screen, so this no longer blocks
-      // render.total. Starters are undefined when the cache was within TTL
-      // (nothing to do), so a fresh open costs nothing here.
-      //
-      // Pie-relevant distributions go through schedulePieRevalidate: only the
-      // visible (copyright) tab revalidates on open; the rest revalidate lazily
-      // when the user switches to them. When a revalidate returns changed data
-      // it dispatches DataUpdated and the open pie live-patches that tab's
-      // proportions/counts/thumbs in place (no reopen needed — audit R2).
-      schedulePieRevalidate(
-        [
-          ['status_dist', statusStartRevalidate],
-          ['rating_dist', ratingStartRevalidate],
-          ...distributionRevalidators,
-        ],
-        // The pie opens on the copyright tab (renderPieWidget's default), so
-        // it is the only tab converged eagerly.
-        'copyright_dist',
-        lifetime.signal,
-      );
-      // The rest only warm piestats for the next open (top/recent posts,
-      // milestones, level history render from their own widgets; the tag cloud
-      // widget refreshes on tab switch).
-      scheduleRevalidateAll([
-        ['topPosts', topPostsStartRevalidate],
-        ['recentPopular', recentPopularStartRevalidate],
-        ['milestones1k', milestones1kStartRevalidate],
-        ['levelChanges', levelChangesStartRevalidate],
-        ['tagCloudGeneral', tagCloudGeneralStartRevalidate],
-      ]);
-      // Changed posts since the last catch-up, then the local pies (T-407).
-      // On this open's manager: the rows it changes must drop that
-      // manager's scan of them (T-501), which the pies here read.
-      scheduleChangeCatchUp(dashboardData.dataManager, this.context.targetUser);
-      // After a sync: other users' stale rows, now that this is painted.
-      if (forceDistRevalidate) {
-        scheduleStaleCleanup(
-          dashboardData.dataManager,
-          this.context.targetUser,
-        );
-      }
+      schedulePostPaint(open, user, lifetime.signal, forceDistRevalidate);
     } finally {
       perfLogger.end('dbi:render:total', perfMeta);
       this.isRendering = false;

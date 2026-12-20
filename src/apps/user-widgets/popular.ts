@@ -10,6 +10,7 @@ export const popularWidget: UserWidgetDef = {
   title: 'Popular Posts',
   icon: '🏆',
   width: 'half',
+  needs: ['topPosts', 'recentPopular', 'randomPosts'],
   mount(host, ctx) {
     host.classList.add('di-widget-card', 'di-widget-card--column');
     // Random posts come as a promise: the widget draws now with a
@@ -17,9 +18,9 @@ export const popularWidget: UserWidgetDef = {
     // (the only uncached source) off the blocking path.
     return renderTopPostsWidget(
       host,
-      ctx.data.topPosts,
-      ctx.data.recentPopularPosts,
-      ctx.data.randomPostsPromise,
+      ctx.resource('topPosts').data,
+      ctx.resource('recentPopular').data,
+      ctx.resource('randomPosts').promise,
       ctx.nsfwEnabled(),
       ctx.dataManager,
       {targetUser: ctx.user},

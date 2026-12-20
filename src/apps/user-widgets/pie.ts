@@ -9,19 +9,36 @@ export const pieWidget: UserWidgetDef = {
   title: 'Distribution',
   icon: '🥧',
   width: 'half',
+  needs: [
+    'status',
+    'rating',
+    'copyright',
+    'character',
+    'copyrightThumbs',
+    'characterThumbs',
+    'pieTabs',
+    'summaryStats',
+  ],
   mount(host, ctx) {
     host.classList.add(
       'di-widget-card',
       'di-widget-card--column',
       'di-pie-host',
     );
+    const distributions = {
+      status: ctx.resource('status').data,
+      rating: ctx.resource('rating').data,
+      copyright: ctx.resource('copyright').data,
+      character: ctx.resource('character').data,
+      ...ctx.resource('pieTabs').distributions,
+    };
     return renderPieWidget(
       host,
-      ctx.data.distributions,
+      distributions,
       ctx.nsfwEnabled(),
       ctx.dataManager,
       {targetUser: ctx.user},
-      ctx.data.summaryStats.firstUploadDate,
+      ctx.resource('summaryStats').firstUploadDate,
       ctx.signal,
     );
   },

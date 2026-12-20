@@ -4,9 +4,17 @@
  */
 import {getLevelClass} from '../../utils';
 import type {TargetUser} from '../../types';
-import type {DashboardData} from '../user-analytics-data';
+import type {UserResources} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';
 import {daysSince} from './shared/dates';
+
+/** What the timeline is built from. */
+interface HistoryInput {
+  total: number;
+  summaryStats: UserResources['summaryStats'];
+  timelineMilestones: UserResources['timeline'];
+  levelChanges: UserResources['levelChanges']['data'];
+}
 
 interface TimelineEvent {
   date: Date;
@@ -24,7 +32,7 @@ function eventLine(label: string, date: Date, today: Date): string {
 
 /** Every event of the timeline, oldest first. */
 export function collectTimelineEvents(
-  data: DashboardData,
+  data: HistoryInput,
   user: TargetUser,
   today: Date,
 ): TimelineEvent[] {
@@ -107,7 +115,7 @@ function wireOverflowFade(card: HTMLElement): void {
 /** Draws the card into `card`, its grid cell. */
 export function renderHistoryCard(
   card: HTMLElement,
-  data: DashboardData,
+  data: HistoryInput,
   user: TargetUser,
   today: Date,
 ): void {
@@ -143,7 +151,14 @@ export const historyWidget: UserWidgetDef = {
   title: 'User History',
   icon: '📅',
   width: 'half',
+  needs: ['total', 'summaryStats', 'timeline', 'levelChanges'],
   mount(host, ctx) {
-    renderHistoryCard(host, ctx.data, ctx.user, new Date());
+    const data = {
+      total: ctx.resource('total'),
+      summaryStats: ctx.resource('summaryStats'),
+      timelineMilestones: ctx.resource('timeline'),
+      levelChanges: ctx.resource('levelChanges').data,
+    };
+    renderHistoryCard(host, data, ctx.user, new Date());
   },
 };

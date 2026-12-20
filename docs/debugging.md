@@ -208,6 +208,17 @@ localStorage.removeItem('di.perf.enabled');
    - `Partial fetch not cached {cacheKey}` — some counts behind a stat were lost even after a retry; that stat was shown but not saved, and the next open refetches it.
 3. In **UserAnalyticsApp**, `Posts in DB` should match the user's upload count after a successful sync.
 
+### "The dashboard stays on Loading dashboard"
+
+The user dashboard loads named resources (summary stats, status counts, copyright distribution, copyright thumbnails, …; `apps/user-analytics-data.ts`), and the spinner shows `Loading dashboard · done/total` with the ones still loading under it.
+
+1. Note the resources the spinner still names.
+2. In **Logs** (or the console):
+   - `Resource <key> (<label>) failed {requestedBy, ms, error, stillLoading}` — the resource that failed, which widgets asked for it and what was still loading then. A resource that failed because one it needs failed logs nothing of its own; look for the root one.
+   - `Loading the user dashboard failed {…}` — the whole trace: every resource with its state, time and askers. The dashboard stays on the spinner after it.
+   - `Widget <id> failed to mount` — the data loaded but one widget threw while drawing; the others are still drawn.
+3. On a dev build with debug logging on (`di.debug.enabled`), each resource also logs `Resource <key>: start {requestedBy}` and `Resource <key>: done {ms}`, and the load ends with `Loaded the user dashboard {ms, resources, slowest}`. With perf logging on, each resource is a `dbi:res:<key>` event.
+
 ### "A pie tab only says Loading..."
 
 After a full reset (or on a first visit), only Copy / Char load with the dashboard. The other seven tabs load the first time they are opened, so a "Loading..." there is expected — Fav_Copy's takes about as many seconds as it has candidate tags to count (around 37 for a large account), since T-704. A tab stuck on "No data available" when the user has matching uploads is a bug — check **Logs** for errors.

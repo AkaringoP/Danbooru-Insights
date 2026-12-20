@@ -15,10 +15,11 @@ export const tagCloudWidget: UserWidgetDef = {
     message:
       'Tag cloud unlocks at 100 uploads to ensure the analysis has enough data to be useful.',
   },
+  needs: ['tagCloud'],
   mount(host, ctx) {
     host.classList.add('di-widget-spaced');
     renderTagCloudWidget(host, {
-      initialData: ctx.data.tagCloudGeneral,
+      initialData: ctx.resource('tagCloud').data,
       fetchData: (catId: number) =>
         ctx.dataManager.getTagCloudData(ctx.user, catId),
       userName: ctx.user.normalizedName,

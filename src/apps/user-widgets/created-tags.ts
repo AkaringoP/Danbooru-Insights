@@ -9,6 +9,8 @@ export const createdTagsWidget: UserWidgetDef = {
   title: 'Created Tags',
   icon: '🆕',
   width: 'full',
+  // Loads nothing until the viewer asks.
+  needs: [],
   mount(host, ctx) {
     host.classList.add('di-widget-spaced');
     renderCreatedTagsWidget(host, ctx.dataManager, ctx.user);

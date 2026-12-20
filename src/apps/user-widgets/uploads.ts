@@ -2,9 +2,15 @@
  * Uploads card: an animated card cycling through three panes — all-time
  * totals, the last year, upload habits — with a play / pause button.
  */
-import type {DashboardData} from '../user-analytics-data';
+import type {UserResources} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';
 import {daysSince} from './shared/dates';
+
+/** What the card shows: the local count and the summary of the rows. */
+interface UploadsInput {
+  stats: UserResources['syncStats'];
+  summaryStats: UserResources['summaryStats'];
+}
 
 /** The bordered column of detail lines beside a pane's number. */
 function detailColumn(lines: string): string {
@@ -19,7 +25,7 @@ function muted(text: string): string {
   return `<span class="di-card-muted">${text}</span>`;
 }
 
-function allTimeDetails(data: DashboardData, daysSinceFirst: number): string {
+function allTimeDetails(data: UploadsInput, daysSinceFirst: number): string {
   const {stats, summaryStats} = data;
   let avgUploads: number | string = 0;
   if (daysSinceFirst > 0) {
@@ -29,7 +35,7 @@ function allTimeDetails(data: DashboardData, daysSinceFirst: number): string {
            <div>🔥 <strong>Max:</strong> ${summaryStats.maxUploads} posts ${muted(`(${summaryStats.maxDate})`)}</div>`);
 }
 
-function lastYearDetails(data: DashboardData, daysSinceFirst: number): string {
+function lastYearDetails(data: UploadsInput, daysSinceFirst: number): string {
   const {count1Year, maxUploads1Year, maxDate1Year} = data.summaryStats;
   let avgUploads1Year: number | string = 0;
   const days = Math.min(daysSinceFirst, 365);
@@ -40,7 +46,7 @@ function lastYearDetails(data: DashboardData, daysSinceFirst: number): string {
            <div>🔥 <strong>Max:</strong> ${maxUploads1Year || 0} posts ${muted(`(${maxDate1Year || 'N/A'})`)}</div>`);
 }
 
-function habitsDetails(data: DashboardData, daysSinceFirst: number): string {
+function habitsDetails(data: UploadsInput, daysSinceFirst: number): string {
   const {stats, summaryStats} = data;
   const {maxStreak, maxStreakStart, maxStreakEnd, activeDays} = summaryStats;
   let activeRatio = '0.0';
@@ -118,7 +124,7 @@ function wirePlayPause(card: HTMLElement): void {
 /** Draws the card into `card`, its grid cell. */
 function renderUploadsCard(
   card: HTMLElement,
-  data: DashboardData,
+  data: UploadsInput,
   today: Date,
 ): void {
   const daysSinceFirst = daysSince(data.summaryStats.firstUploadDate, today);
@@ -149,7 +155,12 @@ export const uploadsWidget: UserWidgetDef = {
   title: 'Uploads',
   icon: '🖼️',
   width: 'half',
+  needs: ['syncStats', 'summaryStats'],
   mount(host, ctx) {
-    renderUploadsCard(host, ctx.data, new Date());
+    const data = {
+      stats: ctx.resource('syncStats'),
+      summaryStats: ctx.resource('summaryStats'),
+    };
+    renderUploadsCard(host, data, new Date());
   },
 };

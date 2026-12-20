@@ -9,13 +9,14 @@ export const monthlyWidget: UserWidgetDef = {
   title: 'Monthly Activity',
   icon: '📅',
   width: 'full',
+  needs: ['milestones1k', 'levelChanges'],
   async mount(host, ctx) {
     await renderHistoryChart(
       host,
       ctx.dataManager,
       {targetUser: ctx.user},
-      ctx.data.milestones1k,
-      ctx.data.levelChanges,
+      ctx.resource('milestones1k').data,
+      ctx.resource('levelChanges').data,
     );
   },
 };
