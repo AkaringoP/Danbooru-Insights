@@ -370,6 +370,49 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
   });
 });
 
+test.describe('UserAnalyticsApp dashboard between phone and desktop', () => {
+  test('every half row is one column at 720px, in a moved layout too', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 720, height: 9000});
+    // Distribution and Popular Posts first: their row is the first, the
+    // upload card's the second.
+    const order = [
+      'glance',
+      'pie',
+      'popular',
+      'uploads',
+      'history',
+      'milestones',
+      'monthly',
+      'createdTags',
+      'tagCloud',
+      'scatter',
+    ];
+    await page.addInitScript(ids => {
+      localStorage.setItem(
+        'di.dashboard.layout',
+        JSON.stringify({v: 1, order: ids, hidden: [], seen: ids}),
+      );
+    }, order);
+    const {mock, errors} = await openDashboard(page);
+    // How many columns each row draws: its widgets' distinct left edges.
+    const columns = await page.$$eval('.di-widget-row', rows => {
+      const counts: number[] = [];
+      for (const row of rows) {
+        const lefts = new Set<number>();
+        for (const widget of Array.from(row.children)) {
+          lefts.add(Math.round(widget.getBoundingClientRect().x));
+        }
+        counts.push(lefts.size);
+      }
+      return counts;
+    });
+    expect(columns).toEqual([1, 1]);
+    expectCleanRun(mock, errors);
+  });
+});
+
 test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
   // A touch screen that cannot hover, which is what the script's phone
   // layout keys on, at a phone's width.

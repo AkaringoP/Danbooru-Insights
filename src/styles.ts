@@ -1591,9 +1591,8 @@ const GLOBAL_CSS = `
        except font sizes: every user dashboard text size is one of
        Danbooru's steps, var(--text-xxs … --text-xxl), with the step's px as
        the fallback for a page without Danbooru's stylesheet (step 9b). A
-       grid row of half-width widgets; the first row also carries
-       .di-summary-grid for the phone rule's single column, so this rule
-       must stay after .di-summary-grid's. */
+       grid row of half-width widgets; every row goes to one column at
+       768px and below (the mobile rules). */
     .di-widget-row {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -2545,8 +2544,10 @@ const GLOBAL_CSS = `
         width: 100% !important;
       }
 
-      /* Phase 2: Summary cards single column */
-      .di-summary-grid {
+      /* Phase 2: Summary cards single column. Every user dashboard row of
+         half-width widgets too, wherever the layout puts it. */
+      .di-summary-grid,
+      .di-widget-row {
         grid-template-columns: 1fr !important;
       }
 

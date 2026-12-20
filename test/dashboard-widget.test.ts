@@ -80,12 +80,12 @@ describe('mountWidgets — layout', () => {
     expect(children[0].classList.contains('di-widget-row')).toBe(false);
   });
 
-  it('keeps the phone rule class on the first row only', async () => {
+  it('gives every half row the same class', async () => {
     const {lifetime, ctx, parent} = setup();
     const defs = [def('a', 'half'), def('b', 'half'), def('c', 'half')];
     await mountWidgets(parent, defs, ctx, lifetime, noSpan).mounted;
     const rows = Array.from(listOf(parent).children);
-    expect(rows[0].className).toBe('di-widget-row di-summary-grid');
+    expect(rows[0].className).toBe('di-widget-row');
     expect(rows[1].className).toBe('di-widget-row');
   });
 });
@@ -373,8 +373,8 @@ describe('mountWidgets — setWidgets', () => {
     expect(mountA).toHaveBeenCalledTimes(1);
     const blocks = Array.from(listOf(parent).children);
     expect(blocks.map(x => x.textContent)).toEqual(['b', 'ac']);
-    // a and c now share a row, the first one: it has the phone rule.
-    expect(blocks[1].className).toBe('di-widget-row di-summary-grid');
+    // a and c now share a row.
+    expect(blocks[1].className).toBe('di-widget-row');
     expect(blocks[1].firstElementChild).toBe(hostA);
   });
 
