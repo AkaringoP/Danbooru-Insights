@@ -1112,6 +1112,152 @@ const GLOBAL_CSS = `
     .di-milestones-host {
         margin-top: 20px;
     }
+    /* User dashboard Milestones (apps/user-widgets/milestones-render.ts).
+       Values moved from inline styles unchanged (v10 stage 1, step 9). The
+       grid keeps its initial max-height inline (the toggle writes it later)
+       and the toggle button keeps background / display inline.
+       (.di-milestones-header is the tag dashboard's, hence -head.) */
+    .di-milestones-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+    }
+    .di-milestones-title {
+        color: var(--di-text, #333);
+        margin: 0;
+    }
+    .di-milestones-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .di-milestones-step {
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 4px;
+        padding: 2px 4px;
+        font-size: 0.85em;
+        color: var(--di-text-secondary, #666);
+        background-color: var(--di-bg-tertiary, #f0f0f0);
+    }
+    .di-milestones-toggle {
+        border: none;
+        color: var(--di-link, #007bff);
+        cursor: pointer;
+        font-size: 0.9em;
+    }
+    .di-milestones-empty {
+        color: var(--di-text-muted, #888);
+        font-size: 0.9em;
+    }
+    .di-milestones-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+        gap: 10px;
+        overflow: hidden;
+        transition: max-height 0.3s ease;
+    }
+    /* Link: Danbooru's a:visited / a:hover / a:active outrank a single class. */
+    a.di-milestones-card,
+    a.di-milestones-card:visited,
+    a.di-milestones-card:hover,
+    a.di-milestones-card:active {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        text-decoration: none;
+        color: inherit;
+        background: var(--di-chart-bg, #fff);
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 6px;
+        padding: 10px;
+    }
+    .di-milestones-id {
+        font-size: 0.8em;
+        color: var(--di-text-muted, #888);
+        letter-spacing: 0.5px;
+    }
+    .di-milestones-type {
+        font-size: 1.1em;
+        font-weight: bold;
+        color: var(--di-link, #007bff);
+        margin-top: 4px;
+    }
+    .di-milestones-date {
+        font-size: 0.8em;
+        color: var(--di-text-secondary, #666);
+        margin-top: 2px;
+    }
+    .di-milestones-score {
+        font-size: 0.75em;
+        color: var(--di-text-faint, #999);
+        margin-top: 4px;
+    }
+    .di-milestones-thumb {
+        width: 60px;
+        height: 60px;
+        margin-left: 10px;
+        flex-shrink: 0;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        border-radius: 4px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .di-milestones-thumb-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .di-milestones-next {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        border: 1px dashed var(--di-border-input, #ddd);
+        border-radius: 6px;
+        padding: 10px;
+        color: var(--di-text-secondary, #666);
+    }
+    .di-milestones-next-label {
+        font-size: 0.7em;
+        color: var(--di-text-muted, #888);
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+    }
+    .di-milestones-next-value {
+        font-size: 1.1em;
+        font-weight: bold;
+        color: var(--di-text-secondary, #666);
+        margin-top: 4px;
+    }
+    .di-milestones-next-remaining {
+        font-size: 0.8em;
+        color: var(--di-chart-axis-secondary, #666);
+        margin-top: 6px;
+    }
+    .di-milestones-next-progress {
+        margin-top: 8px;
+    }
+    .di-milestones-next-track {
+        height: 6px;
+        background: var(--di-border-light, #eee);
+        border-radius: 3px;
+        overflow: hidden;
+    }
+    .di-milestones-next-fill {
+        height: 100%;
+        background: var(--di-link, #007bff);
+    }
+    .di-milestones-next-pct {
+        font-size: 0.7em;
+        color: var(--di-text-muted, #888);
+        margin-top: 3px;
+        text-align: right;
+    }
     .di-widget-card {
         background: var(--di-bg, #fff);
         border: 1px solid var(--di-border-light, #eee);
