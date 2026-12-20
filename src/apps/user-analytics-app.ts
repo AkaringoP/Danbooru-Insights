@@ -1493,7 +1493,9 @@ export class UserAnalyticsApp {
 
     // Update UI
     const statusColor =
-      total === 0 || (stats.lastSync && isSynced) ? '#28a745' : '#d73a49';
+      total === 0 || (stats.lastSync && isSynced)
+        ? 'var(--di-status-ok, #006e19)'
+        : '#d73a49';
     el.innerHTML = '';
     el.style.color = statusColor;
     el.title = `Last synced: ${lastSyncText}`;
@@ -1540,7 +1542,7 @@ export class UserAnalyticsApp {
     // Row 2: Date / Status Text
     const row2 = document.createElement('div');
     if (stats.lastSync && isSynced) {
-      row2.innerHTML = `<span style="font-size:1em; font-weight:normal; color:#28a745;">${lastSyncText}</span>`;
+      row2.innerHTML = `<span style="font-size:1em; font-weight:normal; color:var(--di-status-ok, #006e19);">${lastSyncText}</span>`;
     } else {
       row2.textContent = 'Not fully synced';
     }

@@ -1,24 +1,16 @@
 {
   "dashboard": {
-    "color-contrast": 25,
     "pointer-only": 93
   },
   "dashboard-opened": {
-    "color-contrast": 73,
     "pointer-only": 89
   },
   "dashboard-dark": {
-    "color-contrast": 7,
     "pointer-only": 93
   },
   "dashboard-phone": {
-    "color-contrast": 17,
     "pointer-only": 93
   },
-  "status-line": {
-    "color-contrast": 2
-  },
-  "layout-editor": {
-    "color-contrast": 1
-  }
+  "status-line": {},
+  "layout-editor": {}
 }
