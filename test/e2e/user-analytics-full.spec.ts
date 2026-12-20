@@ -283,6 +283,49 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   });
 });
 
+test.describe('UserAnalyticsApp dashboard layout editor', () => {
+  test('desktop, light: the editor, and the dashboard it changes', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+
+    await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    await expect(editor).toBeVisible();
+    await expect.soft(editor).toHaveScreenshot('layout-editor.png', EXACT);
+
+    // Distribution off; Score Distribution moved from last to first.
+    await editor.getByRole('switch').nth(3).uncheck();
+    const up = editor.getByRole('button', {name: 'Move Score Distribution up'});
+    while (await up.isEnabled()) await up.click();
+    // The tag cloud off and on again: drawn anew in its place.
+    const cloudSwitch = editor
+      .locator('li[data-id="tagCloud"]')
+      .getByRole('switch');
+    await cloudSwitch.uncheck();
+    await expect(page.locator('.di-tag-cloud-word')).toHaveCount(0);
+    await cloudSwitch.check();
+    await expect(page.locator('.di-tag-cloud-word').first()).toBeVisible();
+    await editor.getByRole('button', {name: 'Done'}).click();
+    await expect(editor).toHaveCount(0);
+
+    await expect(page.locator('.pie-content')).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
+    await expect
+      .soft(page)
+      .toHaveScreenshot('dashboard-layout-changed.png', EXACT);
+
+    const saved = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('di.dashboard.layout') ?? 'null'),
+    );
+    expect(saved.order[0]).toBe('scatter');
+    expect(saved.hidden).toEqual(['pie']);
+    expectCleanRun(mock, errors);
+  });
+});
+
 test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
   // A touch screen that cannot hover, which is what the script's phone
   // layout keys on, at a phone's width.

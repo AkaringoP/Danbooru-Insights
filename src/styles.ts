@@ -217,6 +217,38 @@ const GLOBAL_CSS = `
         color: #d73a49;
         transition: all 0.2s;
     }
+    .di-dash-header-buttons {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    /* The layout editor's button (v10 stage 3). Its background is set here,
+       not inline: the id outranks Danbooru's button:not(:disabled):hover
+       (0,2,1), and the button sets no style from code. */
+    #analytics-header-controls button.di-dash-layout-btn {
+        position: relative;
+        border-radius: 6px;
+        padding: 6px 10px;
+        cursor: pointer;
+        background: none;
+        border: 1px solid var(--di-border-light, #eeeeee);
+        color: var(--di-text, #333333);
+        transition: all 0.2s;
+    }
+    #analytics-header-controls button.di-dash-layout-btn:hover,
+    #analytics-header-controls button.di-dash-layout-btn[aria-expanded="true"] {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        border-color: var(--di-accent, #4a90e2);
+    }
+    .di-dash-layout-dot {
+        position: absolute;
+        top: -3px;
+        right: -3px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #d73a49;
+    }
     .di-dash-stale-bubble {
         position: absolute;
         top: -45px;
@@ -897,6 +929,150 @@ const GLOBAL_CSS = `
     .di-tag-cloud-loading-text {
         color: var(--di-text-muted, #888);
         font-size: var(--text-sm, 12px);
+    }
+
+    /* -- Dashboard layout editor (v10 stage 3) --
+       A popover on <body> (#di-layout-editor). Its buttons are named through
+       the id, which outranks Danbooru's button rules (hover 0,2,1). */
+    .di-layout-editor {
+        /* The dashboard modal's font: it opens over the dashboard. */
+        font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    }
+    .di-layout-editor-title {
+        font-size: var(--text-md, 14px);
+        font-weight: 600;
+        color: var(--di-text-heading, var(--di-text, #333333));
+    }
+    .di-layout-editor-hint {
+        margin: 4px 0 8px;
+        font-size: var(--text-xs, 11px);
+        line-height: 1.4;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-layout-editor-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+    .di-layout-editor-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 0;
+        border-top: 1px solid var(--di-border-light, #eeeeee);
+    }
+    .di-layout-editor-label {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text, #333333);
+        cursor: pointer;
+    }
+    .di-layout-editor-row--off .di-layout-editor-name,
+    .di-layout-editor-row--off .di-layout-editor-icon {
+        opacity: 0.5;
+    }
+    input.di-layout-editor-switch {
+        margin: 0;
+        cursor: pointer;
+    }
+    .di-layout-editor-lock-icon {
+        width: 13px;
+        text-align: center;
+    }
+    .di-layout-editor-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .di-layout-editor-new {
+        padding: 0 4px;
+        border-radius: 3px;
+        background: #d73a49;
+        color: #ffffff;
+        font-size: var(--text-xxs, 9px);
+        font-weight: 700;
+    }
+    .di-layout-editor-moves {
+        display: inline-flex;
+        gap: 2px;
+    }
+    #di-layout-editor button.di-layout-editor-move {
+        font-family: inherit;
+        width: 24px;
+        height: 22px;
+        padding: 0;
+        border: 1px solid var(--di-border-light, #eeeeee);
+        border-radius: 4px;
+        background: var(--di-bg, #ffffff);
+        color: var(--di-text-secondary, #666666);
+        font-size: var(--text-xxs, 9px);
+        cursor: pointer;
+    }
+    #di-layout-editor button.di-layout-editor-move:hover:not(:disabled) {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        color: var(--di-text, #333333);
+    }
+    #di-layout-editor button.di-layout-editor-move:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+    .di-layout-editor-lock {
+        flex-basis: 100%;
+        padding-left: 19px;
+        font-size: var(--text-xs, 11px);
+        line-height: 1.4;
+        color: var(--di-text-muted, #888888);
+    }
+    .di-layout-editor-footer {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--di-border-light, #eeeeee);
+    }
+    #di-layout-editor button.di-layout-editor-btn {
+        font-family: inherit;
+        padding: 3px 10px;
+        border: 1px solid var(--di-border-input, #dddddd);
+        border-radius: 4px;
+        background: var(--di-bg, #ffffff);
+        color: var(--di-text, #333333);
+        font-size: var(--text-xs, 11px);
+        cursor: pointer;
+    }
+    #di-layout-editor button.di-layout-editor-btn:hover {
+        background: var(--di-bg-tertiary, #f0f0f0);
+    }
+    #di-layout-editor button.di-layout-editor-btn--done {
+        border-color: var(--di-accent, #4a90e2);
+        background: var(--di-accent, #4a90e2);
+        color: #ffffff;
+    }
+    #di-layout-editor button.di-layout-editor-btn--done:hover {
+        background: var(--di-accent, #4a90e2);
+        opacity: 0.9;
+    }
+    /* The ⚙ sync popover's way into the editor. */
+    #danbooru-grass-sync-settings button.di-dash-pop-link {
+        display: block;
+        width: 100%;
+        margin-bottom: 10px;
+        padding: 4px 6px;
+        border: 1px solid var(--di-border-light, #eeeeee);
+        border-radius: 4px;
+        background: var(--di-bg, #ffffff);
+        color: var(--di-text, #333333);
+        font-size: var(--text-xs, 11px);
+        text-align: left;
+        cursor: pointer;
+    }
+    #danbooru-grass-sync-settings button.di-dash-pop-link:hover {
+        background: var(--di-bg-tertiary, #f0f0f0);
     }
 
     /* -- Created Tags Widget -- */
