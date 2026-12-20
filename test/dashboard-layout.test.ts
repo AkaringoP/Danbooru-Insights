@@ -3,13 +3,14 @@
  * The viewer's dashboard layout (v10 stage 3): reading the saved form and
  * merging it with the code's widget list.
  */
-import {describe, it, expect, beforeEach} from 'vitest';
+import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {
   DASHBOARD_LAYOUT_KEY,
   loadDashboardLayout,
   parseSavedLayout,
   resolveLayout,
   saveDashboardLayout,
+  watchDashboardLayout,
   type SavedDashboardLayout,
 } from '../src/core/dashboard-layout';
 
@@ -152,5 +153,48 @@ describe('loadDashboardLayout / saveDashboardLayout', () => {
   it('falls back to the default on a broken saved value', () => {
     localStorage.setItem(DASHBOARD_LAYOUT_KEY, '{broken');
     expect(loadDashboardLayout(DEFAULT).order).toEqual(DEFAULT);
+  });
+});
+
+describe('watchDashboardLayout', () => {
+  function storageEvent(init: StorageEventInit): StorageEvent {
+    return new StorageEvent('storage', init);
+  }
+
+  it('calls back when another tab saves or clears the layout', () => {
+    const onChange = vi.fn();
+    const controller = new AbortController();
+    watchDashboardLayout(onChange, controller.signal);
+    window.dispatchEvent(
+      storageEvent({key: DASHBOARD_LAYOUT_KEY, storageArea: localStorage}),
+    );
+    window.dispatchEvent(storageEvent({key: null, storageArea: localStorage}));
+    expect(onChange).toHaveBeenCalledTimes(2);
+    controller.abort();
+  });
+
+  it('ignores other keys and sessionStorage', () => {
+    const onChange = vi.fn();
+    const controller = new AbortController();
+    watchDashboardLayout(onChange, controller.signal);
+    window.dispatchEvent(
+      storageEvent({key: 'di.other', storageArea: localStorage}),
+    );
+    window.dispatchEvent(
+      storageEvent({key: DASHBOARD_LAYOUT_KEY, storageArea: sessionStorage}),
+    );
+    expect(onChange).not.toHaveBeenCalled();
+    controller.abort();
+  });
+
+  it('stops when the signal aborts', () => {
+    const onChange = vi.fn();
+    const controller = new AbortController();
+    watchDashboardLayout(onChange, controller.signal);
+    controller.abort();
+    window.dispatchEvent(
+      storageEvent({key: DASHBOARD_LAYOUT_KEY, storageArea: localStorage}),
+    );
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

@@ -176,6 +176,14 @@ export function widgetsInLayout<D extends {readonly id: string}>(
   });
 }
 
+/** Whether two widget lists hold the same widgets in the same order. */
+export function sameWidgets(
+  a: readonly {readonly id: string}[],
+  b: readonly {readonly id: string}[],
+): boolean {
+  return a.length === b.length && a.every((def, i) => def.id === b[i].id);
+}
+
 /** Whether `def` is locked for this account (it is then not drawn). */
 export function isWidgetLocked<C extends WidgetContextBase>(
   def: WidgetDef<C>,

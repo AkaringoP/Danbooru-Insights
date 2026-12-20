@@ -8,6 +8,7 @@ import {GrassLoadGate} from '../core/grass-load-gate';
 import {
   loadDashboardLayout,
   saveDashboardLayout,
+  watchDashboardLayout,
 } from '../core/dashboard-layout';
 import {
   closeLayoutEditor,
@@ -37,6 +38,7 @@ import {
   createWidgetLifetime,
   isWidgetLocked,
   mountWidgets,
+  sameWidgets,
   widgetsInLayout,
   type MountedDashboard,
   type WidgetLifetime,
@@ -926,6 +928,8 @@ export class UserAnalyticsApp {
   /** The open dashboard's widgets, destroyed when the next render starts. */
   private dashboard: MountedDashboard<UserWidgetContext, UserWidgetDef> | null =
     null;
+  /** The widgets the open dashboard was last given, in order. */
+  private shownWidgets: readonly UserWidgetDef[] = [];
 
   /** The dashboard hover/pinned preview popover, created once in
    *  injectButton(). Hoisted to an instance field so updateHeaderStatus()
@@ -977,6 +981,8 @@ export class UserAnalyticsApp {
   run(): void {
     this.createModal(); // Create hidden modal
     this.injectButton(); // Add entry button
+    // For the page's life: the app is never torn down.
+    watchDashboardLayout(() => this.followLayoutChange());
   }
 
   /**
@@ -1569,9 +1575,55 @@ export class UserAnalyticsApp {
     return reportBtn;
   }
 
-  /** Whether a widget a release added is not yet seen in the editor. */
-  private hasFreshWidgets(): boolean {
-    return loadDashboardLayout(USER_WIDGETS.map(w => w.id)).fresh.size > 0;
+  /** The widgets the saved layout shows, in its order. */
+  private layoutWidgets(): UserWidgetDef[] {
+    return widgetsInLayout(
+      USER_WIDGETS,
+      loadDashboardLayout(USER_WIDGETS.map(w => w.id)),
+    );
+  }
+
+  /**
+   * Gives the open dashboard the saved layout's widgets when they differ
+   * from the ones it was given: widgets switched off go, widgets switched on
+   * load and mount, the others move.
+   */
+  private followLayout(): void {
+    const dashboard = this.dashboard;
+    if (!dashboard) return;
+    const next = this.layoutWidgets();
+    if (sameWidgets(next, this.shownWidgets)) return;
+    this.shownWidgets = next;
+    void dashboard.setWidgets(next);
+  }
+
+  /**
+   * Another tab saved the layout. An editor open here shows the layout from
+   * before, so it closes; the 🧩's dot follows what is now seen; a dashboard
+   * on screen follows the layout at once. A closed one is left as it is: the
+   * next open reads the layout again, and one still loading checks it again
+   * once mounted ({@link mountDashboard}).
+   */
+  private followLayoutChange(): void {
+    closeLayoutEditor();
+    const btn = document.querySelector<HTMLElement>('.di-status-layout-btn');
+    if (btn) this.syncLayoutDot(btn);
+    if (this.modal?.overlay.style.display === 'flex') this.followLayout();
+  }
+
+  /** The 🧩's red dot, while a widget a release added is not yet seen. */
+  private syncLayoutDot(btn: HTMLElement): void {
+    const fresh =
+      loadDashboardLayout(USER_WIDGETS.map(w => w.id)).fresh.size > 0;
+    const dot = btn.querySelector('.di-status-layout-dot');
+    if (!fresh) {
+      dot?.remove();
+    } else if (!dot) {
+      const added = document.createElement('span');
+      added.className = 'di-status-layout-dot';
+      added.setAttribute('aria-hidden', 'true');
+      btn.append(added);
+    }
   }
 
   /**
@@ -1628,12 +1680,7 @@ export class UserAnalyticsApp {
     btn.setAttribute('aria-label', 'Choose dashboard widgets');
     btn.setAttribute('aria-haspopup', 'dialog');
     btn.setAttribute('aria-expanded', 'false');
-    if (this.hasFreshWidgets()) {
-      const dot = document.createElement('span');
-      dot.className = 'di-status-layout-dot';
-      dot.setAttribute('aria-hidden', 'true');
-      btn.append(dot);
-    }
+    this.syncLayoutDot(btn);
     const open = (e: Event) => {
       // As the gear's: the status line sits by the 📊 entry button.
       e.stopPropagation();
@@ -2019,6 +2066,9 @@ export class UserAnalyticsApp {
       },
     );
     this.dashboard = dashboard;
+    this.shownWidgets = widgets;
+    // Another tab may have saved a layout while this open loaded.
+    this.followLayout();
     nsfw.apply = () => dashboard.applyNsfw(nsfw.enabled);
     await mounted;
 
@@ -2126,10 +2176,7 @@ export class UserAnalyticsApp {
       const {resources} = open;
       // The viewer's layout, read once for this open: the widgets it shows,
       // in its order. Nothing saved is the default order, every widget on.
-      const widgets = widgetsInLayout(
-        USER_WIDGETS,
-        loadDashboardLayout(USER_WIDGETS.map(w => w.id)),
-      );
+      const widgets = this.layoutWidgets();
       // What the dashboard and its widgets need, traced resource by resource
       // (the spinner counts them). A failure is logged with what asked for it
       // and what was still loading; the spinner stays, as it always did.

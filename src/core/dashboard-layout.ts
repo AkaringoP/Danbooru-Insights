@@ -152,3 +152,22 @@ export function saveDashboardLayout(layout: {
     log.warn('Could not save the dashboard layout', {error: e});
   }
 }
+
+/**
+ * Calls `onChange` when the saved layout changes in another tab (the
+ * browser's `storage` event, which a tab never gets for its own writes), or
+ * when that tab clears localStorage. Until `signal` aborts.
+ */
+export function watchDashboardLayout(
+  onChange: () => void,
+  signal?: AbortSignal,
+): void {
+  window.addEventListener(
+    'storage',
+    (e: StorageEvent) => {
+      if (e.storageArea !== localStorage) return;
+      if (e.key === DASHBOARD_LAYOUT_KEY || e.key === null) onChange();
+    },
+    {signal},
+  );
+}

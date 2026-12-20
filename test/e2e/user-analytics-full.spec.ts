@@ -331,6 +331,43 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
       .toHaveScreenshot('dashboard-layout-changed.png', EXACT);
     expectCleanRun(mock, errors);
   });
+
+  test('a dashboard open in another tab follows the editor', async ({
+    context,
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+    await expect(page.locator('.pie-content')).toHaveCount(1);
+    const blockClasses = () =>
+      page.$$eval('.di-widget-list > *', blocks =>
+        blocks.map(b => b.className),
+      );
+    const before = await blockClasses();
+
+    // The editor in a second tab of the same browser.
+    const other = await context.newPage();
+    const second = await openDashboard(other, {profile: true});
+    await other.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = other.getByRole('dialog', {name: 'Dashboard widgets'});
+    const pieSwitch = editor.locator('li[data-id="pie"]').getByRole('switch');
+
+    // Off there: the pie leaves the open dashboard here, nothing reloads.
+    await pieSwitch.uncheck();
+    await expect(page.locator('.pie-content')).toHaveCount(0);
+    await expect(page.locator(`${CONTENT} .di-dashboard-footer`)).toHaveCount(
+      1,
+    );
+
+    // On again: it loads and mounts in its place.
+    await pieSwitch.check();
+    await expect(page.locator('.pie-content')).toHaveCount(1);
+    await page.waitForLoadState('networkidle');
+    expect(await blockClasses()).toEqual(before);
+
+    expectCleanRun(mock, errors);
+    expectCleanRun(second.mock, second.errors);
+  });
 });
 
 test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
