@@ -7,6 +7,8 @@ import {
   dashboardDrawn,
   expectCleanRun,
   openDashboard,
+  pinUploadCard,
+  UPLOAD_CARD_PANE_MS,
 } from './helpers/user-dashboard';
 
 /**
@@ -376,6 +378,87 @@ test.describe('accessibility of the user dashboard', () => {
     // Tab leaves the chart; the tooltip goes with the focus.
     await page.keyboard.press('Tab');
     await expect(tooltip).toHaveCSS('opacity', '0');
+    expectCleanRun(mock, errors);
+  });
+
+  test('reduced motion: everything ends at once but the spinners and the card', async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+
+    // No transition or animation inside the dashboard lasts longer than
+    // 0.01ms, except the upload card's panes, which still take turns, and
+    // the spinners, which still turn.
+    const slow = await page.evaluate(root => {
+      const seconds = (value: string): number =>
+        Math.max(
+          ...value
+            .split(',')
+            .map(v =>
+              v.trim().endsWith('ms') ? parseFloat(v) / 1000 : parseFloat(v),
+            ),
+        );
+      const found: string[] = [];
+      for (const el of document.querySelectorAll(`${root}, ${root} *`)) {
+        if (el.matches('.di-upload-card-pane, .di-pie-updating-spin')) {
+          continue;
+        }
+        for (const pseudo of [null, '::before', '::after']) {
+          const style = getComputedStyle(el, pseudo);
+          const t = seconds(style.transitionDuration);
+          const a =
+            style.animationName === 'none'
+              ? 0
+              : seconds(style.animationDuration);
+          if (t > 0.00001 || a > 0.00001) {
+            found.push(`${el.tagName}.${el.className}${pseudo ?? ''}`);
+          }
+        }
+      }
+      return found;
+    }, OVERLAY);
+    expect(slow).toEqual([]);
+
+    // The panes swap without sliding: one shown at a time, never moved.
+    const panes = page.locator('.di-upload-card-pane');
+    const state = (): Promise<string[]> =>
+      panes.evaluateAll(list =>
+        list.map(el => {
+          const style = getComputedStyle(el);
+          return `${style.animationName} ${style.opacity} ${style.transform}`;
+        }),
+      );
+    expect(await state()).toEqual([
+      'di-swap-a 1 none',
+      'di-swap-b 0 none',
+      'di-swap-c 0 none',
+    ]);
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS['last-year']);
+    expect(await state()).toEqual([
+      'di-swap-a 0 none',
+      'di-swap-b 1 none',
+      'di-swap-c 0 none',
+    ]);
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS.habits);
+    expect(await state()).toEqual([
+      'di-swap-a 0 none',
+      'di-swap-b 0 none',
+      'di-swap-c 1 none',
+    ]);
+
+    // The loading spinner keeps turning.
+    const spinner = await page.evaluate(() => {
+      const el = document.createElement('div');
+      el.className = 'di-spinner';
+      document.querySelector('#danbooru-grass-modal-overlay')?.appendChild(el);
+      const style = getComputedStyle(el);
+      const out = `${style.animationDuration} ${style.animationIterationCount}`;
+      el.remove();
+      return out;
+    });
+    expect(spinner).toBe('1s infinite');
     expectCleanRun(mock, errors);
   });
 });

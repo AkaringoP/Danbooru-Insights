@@ -71,9 +71,12 @@ function habitsDetails(data: UploadsInput, daysSinceFirst: number): string {
            <div>🎯 <strong>Active Avg:</strong> ${activeAvg} posts/day</div>`);
 }
 
-/** One sliding pane: its label, an optional big number and the details. */
+/**
+ * One sliding pane: its label, an optional big number and the details.
+ * `slot` (a, b or c) picks the pane's keyframes in styles.ts.
+ */
 function pane(
-  animation: string,
+  slot: 'a' | 'b' | 'c',
   label: string,
   value: string | null,
   details: string,
@@ -85,7 +88,7 @@ function pane(
       ? 'di-card-detail di-uploads-detail--bare'
       : 'di-card-detail';
   return `
-                     <div class="di-upload-card-pane" style="animation-name: ${animation};">
+                     <div class="di-upload-card-pane di-upload-card-pane--${slot}">
                         <div class="di-card-label">${label}</div>
                         <div class="di-upload-card-inner">
                             ${number}
@@ -140,9 +143,9 @@ function renderUploadsCard(
                  <div class="di-card-icon di-uploads-icon">🖼️</div>
 
                  <div class="di-uploads-stack">
-                     ${pane('di-slide-in-out-a', 'TOTAL UPLOADS', data.stats.count.toLocaleString(), allTimeDetails(data, daysSinceFirst))}
-                     ${pane('di-slide-in-out-b', 'LAST 1 YEAR', count1Year.toLocaleString(), lastYearDetails(data, daysSinceFirst))}
-                     ${pane('di-slide-in-out-c', 'UPLOAD HABITS', null, habitsDetails(data, daysSinceFirst))}
+                     ${pane('a', 'TOTAL UPLOADS', data.stats.count.toLocaleString(), allTimeDetails(data, daysSinceFirst))}
+                     ${pane('b', 'LAST 1 YEAR', count1Year.toLocaleString(), lastYearDetails(data, daysSinceFirst))}
+                     ${pane('c', 'UPLOAD HABITS', null, habitsDetails(data, daysSinceFirst))}
                  </div>
 
                  <button id="analytics-upload-btn-play-pause" class="di-play-pause-btn" title="Pause Animation">${PAUSE_ICON}</button>
