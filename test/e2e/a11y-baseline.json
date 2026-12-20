@@ -1,16 +1,8 @@
 {
-  "dashboard": {
-    "pointer-only": 52
-  },
-  "dashboard-opened": {
-    "pointer-only": 52
-  },
-  "dashboard-dark": {
-    "pointer-only": 52
-  },
-  "dashboard-phone": {
-    "pointer-only": 52
-  },
+  "dashboard": {},
+  "dashboard-opened": {},
+  "dashboard-dark": {},
+  "dashboard-phone": {},
   "status-line": {},
   "layout-editor": {}
 }

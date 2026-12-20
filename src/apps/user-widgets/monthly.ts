@@ -17,6 +17,7 @@ export const monthlyWidget: UserWidgetDef = {
       {targetUser: ctx.user},
       ctx.resource('milestones1k').data,
       ctx.resource('levelChanges').data,
+      ctx.signal,
     );
   },
 };

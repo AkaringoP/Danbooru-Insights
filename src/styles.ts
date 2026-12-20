@@ -1323,6 +1323,31 @@ const GLOBAL_CSS = `
     .di-monthly-column .monthly-bar {
         pointer-events: none;
     }
+    /* The month a tooltip is shown for: the hover's look, for a keyboard
+       focus or a tap as well. */
+    .di-monthly-column--active .column-overlay { fill: rgba(0, 123, 255, 0.05); }
+    .di-monthly-column--active .monthly-bar { fill: #216e39; }
+    .di-monthly-tooltip {
+        position: absolute;
+        z-index: 2147483647;
+        opacity: 0;
+        pointer-events: none;
+        background: rgba(30, 30, 30, 0.95);
+        color: #fff;
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: var(--text-sm, 12px);
+        white-space: nowrap;
+        transition: opacity 0.15s;
+    }
+    .di-monthly-tooltip--shown {
+        opacity: 1;
+    }
+    /* On a phone the tooltip is what a tap opens the month's search from. */
+    .di-monthly-tooltip--touch.di-monthly-tooltip--shown {
+        pointer-events: auto;
+        cursor: pointer;
+    }
     .di-monthly-star {
         filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));
     }

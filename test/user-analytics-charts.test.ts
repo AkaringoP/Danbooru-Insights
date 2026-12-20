@@ -533,22 +533,45 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     },
   };
 
+  let lifetime: AbortController;
+  // isTouchDevice() asks `(hover: none)`; jsdom has no matchMedia.
+  function setTouch(touch: boolean) {
+    window.matchMedia = ((query: string) => ({
+      matches: touch && query === '(hover: none)',
+    })) as unknown as typeof window.matchMedia;
+  }
+
   async function renderChart(milestones: MilestoneEntry[] = []) {
     const dm = {
       getMonthlyStats: vi.fn(async () => MONTHLY),
     } as unknown as AnalyticsDataManager;
     const container = makeContainer();
+    document.body.appendChild(container);
     await renderHistoryChart(
       container,
       dm,
       {targetUser: TARGET_USER},
       milestones,
       [],
+      lifetime.signal,
     );
     return container;
   }
 
+  const tooltip = () =>
+    document.querySelector<HTMLElement>('.di-monthly-tooltip');
+  const shown = () =>
+    tooltip()?.classList.contains('di-monthly-tooltip--shown') ?? false;
+
+  beforeEach(() => {
+    lifetime = new AbortController();
+    setTouch(false);
+  });
+
   afterEach(() => {
+    lifetime.abort();
+    delete (window as {matchMedia?: unknown}).matchMedia;
+    document.body.replaceChildren();
     vi.restoreAllMocks();
   });
 
@@ -588,5 +611,81 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     star!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
 
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('names every month and makes the latest the Tab stop', async () => {
+    const container = await renderChart();
+    const columns = Array.from(container.querySelectorAll('.month-column'));
+    expect(columns.map(c => c.getAttribute('aria-label'))).toEqual([
+      'Jan 2024: 3 posts',
+      'Feb 2024: 5 posts',
+    ]);
+    expect(columns.map(c => c.getAttribute('tabindex'))).toEqual(['-1', '0']);
+    expect(container.querySelector('.month-column title')).toBeNull();
+  });
+
+  it('shows the month on hover and hides it on leaving', async () => {
+    const container = await renderChart();
+    const overlay = container.querySelector('.column-overlay')!;
+    overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    expect(shown()).toBe(true);
+    expect(tooltip()!.textContent).toBe('Jan 2024 — 3 posts');
+    overlay.dispatchEvent(
+      new MouseEvent('mouseout', {bubbles: true, relatedTarget: container}),
+    );
+    expect(shown()).toBe(false);
+  });
+
+  it('moves between months by arrow key and opens one by Enter', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const container = await renderChart();
+    const columns = container.querySelectorAll('.month-column');
+    const key = (el: Element, k: string) =>
+      el.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true}));
+    key(columns[1], 'ArrowLeft');
+    expect(columns[0].getAttribute('tabindex')).toBe('0');
+    expect(columns[1].getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(columns[0]);
+    key(columns[0], 'ArrowLeft'); // the first month stays
+    expect(document.activeElement).toBe(columns[0]);
+    key(columns[0], 'Enter');
+    expect(open).toHaveBeenCalledWith(
+      '/posts?tags=user:fixture_user+date:2024-01-01...2024-02-01',
+      '_blank',
+    );
+  });
+
+  it('on touch, a tap shows the month and a tap on the tooltip opens it', async () => {
+    setTouch(true);
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const container = await renderChart();
+    const overlay = container.querySelector('.column-overlay')!;
+    overlay.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(open).not.toHaveBeenCalled();
+    expect(shown()).toBe(true);
+    expect(tooltip()!.textContent).toBe('Jan 2024 — 3 posts');
+
+    tooltip()!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(open).toHaveBeenCalledWith(
+      '/posts?tags=user:fixture_user+date:2024-01-01...2024-02-01',
+      '_blank',
+    );
+    expect(shown()).toBe(false);
+  });
+
+  it('on touch, a second tap on the month hides it', async () => {
+    setTouch(true);
+    const container = await renderChart();
+    const overlay = container.querySelector('.column-overlay')!;
+    overlay.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    overlay.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(shown()).toBe(false);
+  });
+
+  it('takes its tooltip away when the widget goes', async () => {
+    await renderChart();
+    expect(tooltip()).not.toBeNull();
+    lifetime.abort();
+    expect(tooltip()).toBeNull();
   });
 });
