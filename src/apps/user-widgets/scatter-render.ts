@@ -713,7 +713,7 @@ function drawScatterGrid(
     // Skip the "10" label here in tag count mode — drawn separately in red bold below.
     if (!(y10Overlaps && val === 10)) {
       ctx.fillStyle = pal.textMuted;
-      ctx.font = '10px Arial';
+      ctx.font = '11px Arial';
       ctx.textAlign = 'right';
       ctx.fillText(String(val), scale.padL - 5, y + 3);
     }
@@ -752,7 +752,7 @@ function drawY10Emphasis(
   ctx.restore();
 
   ctx.fillStyle = '#d73a49';
-  ctx.font = 'bold 10px Arial';
+  ctx.font = 'bold 11px Arial';
   ctx.textAlign = 'right';
   ctx.fillText('10', scale.padL - 5, actualY10 + 3);
 

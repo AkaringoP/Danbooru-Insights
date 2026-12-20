@@ -83,7 +83,7 @@ export async function renderHistoryChart(
     const val = i * tickStep;
     const y =
       vHeight - padBottom - (val / tickMax) * (vHeight - padBottom - padTop);
-    ySvg += `<text x="${yAxisWidth - 5}" y="${y + 4}" text-anchor="end" font-size="10" fill="var(--di-chart-axis-secondary, #666)">${val}</text>`;
+    ySvg += `<text x="${yAxisWidth - 5}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--di-chart-axis-secondary, #666)">${val}</text>`;
   }
   ySvg += '</svg>';
   yAxisWrapper.innerHTML = ySvg;
@@ -139,7 +139,7 @@ export async function renderHistoryChart(
       const ty = vHeight - 5;
       const text = isJan ? year : `${year}-${month}`;
 
-      svg += `<text x="${tx}" y="${ty}" text-anchor="middle" font-size="10" fill="var(--di-chart-axis-secondary, #666)">${text}</text>`;
+      svg += `<text x="${tx}" y="${ty}" text-anchor="middle" font-size="11" fill="var(--di-chart-axis-secondary, #666)">${text}</text>`;
       svg += `<line x1="${tx}" y1="${vHeight - padBottom}" x2="${tx}" y2="${vHeight - padBottom + 3}" stroke="var(--di-border, #e1e4e8)" />`;
     }
   });

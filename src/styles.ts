@@ -202,7 +202,7 @@ const GLOBAL_CSS = `
         display: flex;
         align-items: center;
         margin-right: 15px;
-        font-size: 13px;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666666);
         cursor: pointer;
         user-select: none;
@@ -225,7 +225,7 @@ const GLOBAL_CSS = `
         color: var(--di-text, #333333);
         padding: 8px 12px;
         border-radius: 6px;
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
         z-index: 10001;
         white-space: nowrap;
         box-shadow: 0 2px 8px var(--di-shadow, rgba(0, 0, 0, 0.2));
@@ -258,14 +258,14 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666666);
     }
     .di-dash-resume-note {
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-muted, #888888);
         margin-bottom: 30px;
     }
     button.di-dash-start-btn {
         border: none;
         padding: 10px 20px;
-        font-size: 16px;
+        font-size: var(--text-lg, 16px);
         font-weight: 600;
         border-radius: 6px;
         transition: background 0.2s;
@@ -279,7 +279,7 @@ const GLOBAL_CSS = `
     .di-dash-progress-row {
         display: flex;
         justify-content: space-between;
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         margin-bottom: 5px;
         color: var(--di-text-secondary, #666666);
     }
@@ -295,7 +295,7 @@ const GLOBAL_CSS = `
         transition: width 0.2s, background 0.3s;
     }
     .di-dash-progress-count {
-        font-size: 0.8em;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-secondary, #666666);
         margin-top: 5px;
         text-align: right;
@@ -309,12 +309,12 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666666);
     }
     .di-dash-center-label {
-        font-size: 1.2em;
+        font-size: var(--text-lg, 16px);
         font-weight: 600;
         margin-top: 20px;
     }
     .di-dash-center-detail {
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-muted, #888888);
         margin-top: 10px;
     }
@@ -357,7 +357,7 @@ const GLOBAL_CSS = `
     }
     .di-dash-submodal-title {
         margin: 0;
-        font-size: 1.2em;
+        font-size: var(--text-lg, 16px);
         color: var(--di-text, #333333);
     }
     .di-analytics-entry-btn {
@@ -471,7 +471,7 @@ const GLOBAL_CSS = `
         margin-bottom: 15px;
     }
     .di-ps-icon {
-        font-size: 2em;
+        font-size: var(--text-xxl, 28px);
         margin-right: 15px;
         margin-top: 5px;
         flex-shrink: 0;
@@ -490,7 +490,7 @@ const GLOBAL_CSS = `
         line-height: 1.45;
     }
     .di-ps-label {
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
         text-transform: uppercase;
         letter-spacing: 0.5px;
@@ -499,7 +499,7 @@ const GLOBAL_CSS = `
        (a tooltip is undiscoverable and absent on touch). The card grows to
        the tallest pane instead. */
     .di-ps-text {
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         line-height: 1.4;
         color: var(--di-text, #333);
     }
@@ -586,7 +586,7 @@ const GLOBAL_CSS = `
         transform: translateY(-50%);
         align-items: center;
         gap: 5px;
-        font-size: 10px;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-muted, #888);
         background: var(--di-bg-tertiary, #f0f0f0);
         border-radius: 10px;
@@ -671,7 +671,7 @@ const GLOBAL_CSS = `
         padding-right: 5px;
     }
     .di-pie-legend-title {
-        font-size: 0.8em;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-muted, #888);
         margin-bottom: 8px;
         text-transform: uppercase;
@@ -684,7 +684,7 @@ const GLOBAL_CSS = `
     .di-pie-legend-row {
         display: flex;
         align-items: center;
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         margin-bottom: 5px;
     }
     .di-pie-legend-swatch {
@@ -733,7 +733,7 @@ const GLOBAL_CSS = `
         color: #fff;
         padding: 8px 12px;
         border-radius: 6px;
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
     }
     .di-pie-tip-row {
         display: flex;
@@ -760,13 +760,13 @@ const GLOBAL_CSS = `
     .di-pie-tip-label {
         font-weight: bold;
         margin-bottom: 4px;
-        font-size: 14px;
+        font-size: var(--text-md, 14px);
     }
     .di-pie-tip-label--wrap {
         word-wrap: break-word;
     }
     .di-pie-tip-line {
-        font-size: 11px;
+        font-size: var(--text-xs, 11px);
         color: #ccc;
     }
     .di-pie-tip-value {
@@ -834,7 +834,7 @@ const GLOBAL_CSS = `
         margin-bottom: 10px;
     }
     .di-tag-cloud-title {
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
         font-weight: bold;
     }
@@ -876,7 +876,7 @@ const GLOBAL_CSS = `
         color: #fff;
         padding: 8px 12px;
         border-radius: 6px;
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
         transition: opacity 0.15s;
         white-space: nowrap;
     }
@@ -885,18 +885,18 @@ const GLOBAL_CSS = `
         color: #fff;
         padding: 5px 10px;
         border-radius: 6px;
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
         white-space: nowrap;
     }
     .di-tag-cloud-error {
         color: #c00;
     }
     .di-tag-cloud-error--sm {
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
     }
     .di-tag-cloud-loading-text {
         color: var(--di-text-muted, #888);
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
     }
 
     /* -- Widget Locked Placeholder (v9.6.0) -- */
@@ -916,16 +916,16 @@ const GLOBAL_CSS = `
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 1em;
+        font-size: var(--text-md, 14px);
         font-weight: 600;
         color: var(--di-text-heading, var(--di-text, #333333));
     }
     .di-widget-locked-icon {
-        font-size: 1.1em;
+        font-size: var(--text-lg, 16px);
     }
     .di-widget-locked-state {
         margin-top: 4px;
-        font-size: 0.95em;
+        font-size: var(--text-md, 14px);
         color: var(--di-text-secondary, #666666);
     }
     .di-widget-locked-progress {
@@ -943,12 +943,12 @@ const GLOBAL_CSS = `
         transition: width 0.3s ease;
     }
     .di-widget-locked-counter {
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         font-variant-numeric: tabular-nums;
         color: var(--di-text-secondary, #666666);
     }
     .di-widget-locked-message {
-        font-size: 0.8em;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-muted, #888888);
         max-width: 380px;
         line-height: 1.4;
@@ -958,7 +958,7 @@ const GLOBAL_CSS = `
     .di-created-tags-table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
     }
     .di-created-tags-table th {
         text-align: left;
@@ -966,7 +966,7 @@ const GLOBAL_CSS = `
         font-weight: 600;
         padding: 6px 8px;
         border-bottom: 2px solid var(--di-border, #e1e4e8);
-        font-size: 0.85em;
+        font-size: var(--text-xs, 11px);
         text-transform: uppercase;
         letter-spacing: 0.3px;
     }
@@ -993,7 +993,7 @@ const GLOBAL_CSS = `
        clean); the active sort's arrow overrides this and stays lit + accent. */
     .di-cts-arrow {
         opacity: 0;
-        font-size: 9px;
+        font-size: var(--text-xxs, 9px);
         color: var(--di-text-muted, #888);
         transition: opacity 0.12s, color 0.12s;
     }
@@ -1021,7 +1021,7 @@ const GLOBAL_CSS = `
         display: inline-flex;
         align-items: center;
         gap: 3px;
-        font-size: 0.85em;
+        font-size: var(--text-xs, 11px);
         padding: 1px 6px;
         border-radius: 8px;
     }
@@ -1045,7 +1045,7 @@ const GLOBAL_CSS = `
         margin-bottom: 10px;
     }
     .di-created-tags-title {
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
         font-weight: bold;
     }
@@ -1086,7 +1086,7 @@ const GLOBAL_CSS = `
     }
     .di-created-tags-table td.di-created-tags-date {
         color: var(--di-text-muted, #888);
-        font-size: 0.85em;
+        font-size: var(--text-xs, 11px);
     }
     .di-created-tags-pager {
         display: flex;
@@ -1114,7 +1114,7 @@ const GLOBAL_CSS = `
         color: var(--di-text-muted, #888);
         text-align: center;
         padding: 20px;
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
     }
     .di-created-tags-message.di-created-tags-message--error {
         color: #c00;
@@ -1129,11 +1129,11 @@ const GLOBAL_CSS = `
         padding: 8px 16px;
         cursor: pointer;
         color: var(--di-text, #333);
-        font-size: 13px;
+        font-size: var(--text-sm, 12px);
         transition: background 0.2s;
     }
     .di-created-tags-load-hint {
-        font-size: 0.8em;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-muted, #888);
         margin-top: 6px;
     }
@@ -1497,7 +1497,10 @@ const GLOBAL_CSS = `
     }
 
     /* -- User dashboard widgets (apps/dashboard-widget.ts, apps/user-widgets/) --
-       Values moved from inline styles unchanged (v10 stage 1, step 9). A
+       Values moved from inline styles unchanged (v10 stage 1, step 9),
+       except font sizes: every user dashboard text size is one of
+       Danbooru's steps, var(--text-xxs … --text-xxl), with the step's px as
+       the fallback for a page without Danbooru's stylesheet (step 9b). A
        grid row of half-width widgets; the first row also carries
        .di-summary-grid for the phone rule's single column, so this rule
        must stay after .di-summary-grid's. */
@@ -1539,7 +1542,7 @@ const GLOBAL_CSS = `
         border: 1px solid var(--di-border-input, #ddd);
         border-radius: 4px;
         padding: 2px 4px;
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
         background-color: var(--di-bg-tertiary, #f0f0f0);
     }
@@ -1547,11 +1550,11 @@ const GLOBAL_CSS = `
         border: none;
         color: var(--di-link, #007bff);
         cursor: pointer;
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
     }
     .di-milestones-empty {
         color: var(--di-text-muted, #888);
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
     }
     .di-milestones-grid {
         display: grid;
@@ -1576,23 +1579,23 @@ const GLOBAL_CSS = `
         padding: 10px;
     }
     .di-milestones-id {
-        font-size: 0.8em;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-muted, #888);
         letter-spacing: 0.5px;
     }
     .di-milestones-type {
-        font-size: 1.1em;
+        font-size: var(--text-lg, 16px);
         font-weight: bold;
         color: var(--di-link, #007bff);
         margin-top: 4px;
     }
     .di-milestones-date {
-        font-size: 0.8em;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-secondary, #666);
         margin-top: 2px;
     }
     .di-milestones-score {
-        font-size: 0.75em;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-faint, #999);
         margin-top: 4px;
     }
@@ -1624,19 +1627,19 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666);
     }
     .di-milestones-next-label {
-        font-size: 0.7em;
+        font-size: var(--text-xxs, 9px);
         color: var(--di-text-muted, #888);
         letter-spacing: 0.5px;
         text-transform: uppercase;
     }
     .di-milestones-next-value {
-        font-size: 1.1em;
+        font-size: var(--text-lg, 16px);
         font-weight: bold;
         color: var(--di-text-secondary, #666);
         margin-top: 4px;
     }
     .di-milestones-next-remaining {
-        font-size: 0.8em;
+        font-size: var(--text-xs, 11px);
         color: var(--di-chart-axis-secondary, #666);
         margin-top: 6px;
     }
@@ -1654,7 +1657,7 @@ const GLOBAL_CSS = `
         background: var(--di-link, #007bff);
     }
     .di-milestones-next-pct {
-        font-size: 0.7em;
+        font-size: var(--text-xxs, 9px);
         color: var(--di-text-muted, #888);
         margin-top: 3px;
         text-align: right;
@@ -1691,7 +1694,7 @@ const GLOBAL_CSS = `
         margin-bottom: 10px;
     }
     .di-popular-picker {
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-chart-axis-secondary, #666);
         letter-spacing: 0.5px;
         display: flex;
@@ -1705,7 +1708,7 @@ const GLOBAL_CSS = `
         color: var(--di-chart-axis-secondary, #666);
         cursor: pointer;
         text-transform: uppercase;
-        font-size: 1em;
+        font-size: var(--text-sm, 12px);
         outline: none;
     }
     button.di-popular-icon-btn {
@@ -1716,11 +1719,11 @@ const GLOBAL_CSS = `
         opacity: 0.6;
     }
     button.di-popular-icon-btn--refresh {
-        font-size: 1.2em;
+        font-size: var(--text-md, 14px);
         margin-left: 5px;
     }
     button.di-popular-icon-btn--link {
-        font-size: 1.1em;
+        font-size: var(--text-md, 14px);
         margin-left: 2px;
     }
     .di-popular-tabs {
@@ -1732,7 +1735,7 @@ const GLOBAL_CSS = `
     .di-popular-tabs .di-popular-tab {
         border: none;
         padding: 2px 8px;
-        font-size: 11px;
+        font-size: var(--text-xs, 11px);
         cursor: pointer;
         transition: background 0.5s, color 0.5s;
     }
@@ -1741,7 +1744,7 @@ const GLOBAL_CSS = `
     }
     .di-popular-loading {
         color: var(--di-chart-axis-secondary, #666);
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
     }
     .di-popular-empty {
         color: var(--di-text-muted, #888);
@@ -1772,7 +1775,7 @@ const GLOBAL_CSS = `
     }
     .di-popular-title {
         font-weight: bold;
-        font-size: 1.1em;
+        font-size: var(--text-lg, 16px);
         color: var(--di-link, #007bff);
         margin-bottom: 4px;
     }
@@ -1785,7 +1788,7 @@ const GLOBAL_CSS = `
         color: inherit;
     }
     .di-popular-details {
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
         line-height: 1.5;
     }
@@ -1836,7 +1839,7 @@ const GLOBAL_CSS = `
         z-index: 5;
         display: flex;
         gap: 10px;
-        font-size: 0.9em;
+        font-size: var(--text-sm, 12px);
     }
     button.di-scatter-toggle-btn {
         border: 1px solid #d0d7de;
@@ -1844,14 +1847,14 @@ const GLOBAL_CSS = `
         padding: 2px 10px;
         cursor: pointer;
         transition: all 0.2s;
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
         display: flex;
         align-items: center;
         gap: 5px;
     }
     .di-scatter-toggle-help {
         cursor: help;
-        font-size: 0.9em;
+        font-size: var(--text-xs, 11px);
         opacity: 0.8;
     }
     .di-scatter-downvote-bar {
@@ -1867,13 +1870,13 @@ const GLOBAL_CSS = `
         border: 1px solid var(--di-border-light, #eee);
     }
     .di-scatter-downvote-label {
-        font-size: 11px;
+        font-size: var(--text-xs, 11px);
         margin-right: 3px;
     }
     button.di-scatter-downvote-btn {
         border-radius: 12px;
         padding: 1px 8px;
-        font-size: 11px;
+        font-size: var(--text-xs, 11px);
         transition: all 0.2s;
     }
     button.di-scatter-reset {
@@ -1886,14 +1889,14 @@ const GLOBAL_CSS = `
         border-radius: 4px;
         padding: 2px 8px;
         cursor: pointer;
-        font-size: 11px;
+        font-size: var(--text-xs, 11px);
     }
     .di-scatter-year {
         position: absolute;
         bottom: 40px;
         left: 15px;
         z-index: 4;
-        font-size: 16px;
+        font-size: var(--text-lg, 16px);
         font-weight: bold;
         color: var(--di-text, #333);
         pointer-events: none;
@@ -1912,7 +1915,7 @@ const GLOBAL_CSS = `
         gap: 15px;
     }
     .di-scatter-count {
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
         font-weight: bold;
         color: var(--di-text, #333);
         margin-right: 5px;
@@ -1927,7 +1930,7 @@ const GLOBAL_CSS = `
     .di-scatter-rating-label {
         font-weight: normal;
         color: var(--di-text, #333);
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
     }
     .di-scatter-rating-dot {
         width: 16px;
@@ -1989,7 +1992,7 @@ const GLOBAL_CSS = `
         color: #fff;
         padding: 10px 14px;
         border-radius: 6px;
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
         z-index: 10001;
         box-shadow: 0 4px 12px rgba(0,0,0,0.2);
         min-width: 200px;
@@ -2032,7 +2035,7 @@ const GLOBAL_CSS = `
         left: 0;
         right: 0;
         text-align: center;
-        font-size: 11px;
+        font-size: var(--text-xs, 11px);
         color: #fff;
         background: rgba(0,0,0,0.75);
         padding: 3px 10px;
@@ -2044,7 +2047,7 @@ const GLOBAL_CSS = `
         line-height: 1.5;
     }
     .di-scatter-progress {
-        font-size: 10px;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-secondary, #666);
         margin-left: 6px;
     }
@@ -2079,18 +2082,18 @@ const GLOBAL_CSS = `
         width: 60px;
         color: var(--di-link, #007bff);
         font-weight: 500;
-        font-size: 13px;
+        font-size: var(--text-sm, 12px);
         margin-right: 10px;
     }
     .di-scatter-pop-date {
         flex: 1;
         color: var(--di-text-secondary, #666);
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
     }
     .di-scatter-pop-val {
         font-weight: bold;
         color: var(--di-text, #333);
-        font-size: 13px;
+        font-size: var(--text-sm, 12px);
     }
     .di-scatter-pop-head {
         padding: 10px 15px;
@@ -2106,11 +2109,11 @@ const GLOBAL_CSS = `
     }
     .di-scatter-pop-range {
         font-weight: 600;
-        font-size: 13px;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text, #333);
     }
     .di-scatter-pop-sub {
-        font-size: 11px;
+        font-size: var(--text-xs, 11px);
         color: var(--di-text-secondary, #666);
         margin-top: 2px;
     }
@@ -2121,13 +2124,13 @@ const GLOBAL_CSS = `
         margin-top: 2px;
     }
     .di-scatter-pop-count {
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-muted, #888);
     }
     button.di-scatter-pop-close {
         border: none;
         color: var(--di-text-faint, #999);
-        font-size: 16px;
+        font-size: var(--text-lg, 16px);
         cursor: pointer;
         line-height: 1;
         padding: 0;
@@ -2149,13 +2152,13 @@ const GLOBAL_CSS = `
         border-radius: 4px;
         color: var(--di-text-secondary, #666);
         cursor: pointer;
-        font-size: 12px;
+        font-size: var(--text-sm, 12px);
     }
     .di-pie-host {
         color: var(--di-text-muted, #888);
     }
     .di-card-icon {
-        font-size: 2em;
+        font-size: var(--text-xxl, 28px);
         margin-right: 15px;
         margin-top: 5px;
     }
@@ -2164,13 +2167,13 @@ const GLOBAL_CSS = `
         min-width: 0;
     }
     .di-card-label {
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
         text-transform: uppercase;
         letter-spacing: 0.5px;
     }
     .di-card-detail {
-        font-size: 0.85em;
+        font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
     }
     .di-card-muted {
@@ -2205,7 +2208,7 @@ const GLOBAL_CSS = `
         height: 100%;
     }
     .di-uploads-number {
-        font-size: 1.5em;
+        font-size: var(--text-xl, 21px);
         font-weight: bold;
         color: var(--di-text, #333);
     }
