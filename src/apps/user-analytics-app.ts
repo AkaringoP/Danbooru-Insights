@@ -16,28 +16,23 @@ import {
 import {perfLogger} from '../core/perf-logger';
 import {
   UserAnalyticsDataService,
+  type DashboardData,
   buildRecentSummaryInput,
-  deletedCount,
-  statusTriple,
 } from './user-analytics-data';
 import {buildProfileSummary} from '../core/profile-summary';
-import {
-  mountProfileSummaryCard,
-  updateProfileSummaryCard,
-} from '../ui/profile-summary-view';
 import type {ProgressState, ReportProgress} from './progress-tracker';
 import {escapeHtml, getLevelClass} from '../utils';
 import {
-  renderPieWidget,
-  renderTopPostsWidget,
-  renderMilestonesWidget,
-  renderHistoryChart,
-} from './user-analytics-charts';
-import {renderScatterPlot} from './user-analytics-scatter';
-import {renderTagCloudWidget} from '../ui/tag-cloud-widget';
-import {renderWidgetLockedPlaceholder} from '../ui/widget-locked-placeholder';
-import {TAG_CLOUD_MIN_UPLOADS, SCATTER_MIN_UPLOADS} from './widget-gates';
-import {renderCreatedTagsWidget} from './created-tags-widget';
+  createWidgetLifetime,
+  mountWidgets,
+  type MountedDashboard,
+  type WidgetLifetime,
+} from './dashboard-widget';
+import {USER_WIDGETS} from './user-widgets/registry';
+import {
+  createDashboardBackfill,
+  type UserWidgetContext,
+} from './user-widgets/shared/context';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {createModal, type ModalHandle} from '../ui/modal';
 import {
@@ -60,7 +55,7 @@ import {isTouchDevice} from '../ui/two-step-tap';
 import {showToast} from '../ui/toast';
 import type {Database} from '../core/database';
 import type {ProfileContext} from '../core/profile-context';
-import type {ProfileSummaryInput, SyncOutcome, TargetUser} from '../types';
+import type {SyncOutcome, TargetUser} from '../types';
 
 const log = createLogger('UserAnalytics');
 
@@ -100,7 +95,7 @@ type ValidatedProfileContext = ProfileContext & {
  * Returns a `ReportProgress` callback so the orchestrator (or just a
  * caller that knows what's happening) can swap the headline/detail text
  * as work progresses. The returned callback is a no-op if the spinner
- * DOM has been replaced (e.g. by `renderDashboardWidgets`) — that's the
+ * DOM has been replaced (e.g. by the mounted widgets) — that's the
  * usual "fetch settled, dashboard rendered" race and is safe.
  */
 function paintLoadingSpinner(content: HTMLElement): ReportProgress {
@@ -177,11 +172,6 @@ function renderZeroUploadsView(
   content.appendChild(empty);
   content.insertAdjacentHTML('beforeend', dashboardFooterHtml());
 }
-
-/** Awaited shape of `UserAnalyticsDataService.fetchDashboardData`. */
-type DashboardData = Awaited<
-  ReturnType<UserAnalyticsDataService['fetchDashboardData']>
->;
 
 /**
  * Surface a partial sync. A worker that exhausts its retries stops quietly, so
@@ -290,60 +280,6 @@ function scheduleStaleCleanup(
   }, 0);
 }
 
-/** Same single-slot pattern as {@link lazyPieRevalidateListener}. */
-let summaryCardListener: ((e: Event) => void) | null = null;
-
-/**
- * Mounts the dashboard's "At a glance" card (every synced upload) above the
- * summary grid and keeps it live: a status-pie revalidate (lifetime deleted /
- * pending / flagged / banned counts) re-renders it in place. Any builder
- * failure only drops the card — the dashboard keeps rendering.
- */
-export function wireSummaryCard(
-  parent: HTMLElement,
-  input: ProfileSummaryInput,
-): void {
-  let current = input;
-  const build = () => buildProfileSummary(current, Date.now(), 'lifetime');
-  try {
-    if (!mountProfileSummaryCard(parent, build())) return;
-  } catch (e: unknown) {
-    log.warn('At a glance card failed to build', {error: e});
-    return;
-  }
-  if (summaryCardListener) {
-    window.removeEventListener(
-      'DanbooruInsights:DataUpdated',
-      summaryCardListener,
-    );
-  }
-  summaryCardListener = (e: Event) => {
-    const {contentType, data} = ((e as CustomEvent).detail ?? {}) as {
-      contentType?: string;
-      data?: unknown;
-    };
-    if (contentType !== 'status_dist' || !Array.isArray(data)) return;
-    current = {
-      ...current,
-      lifetimeDeleted: deletedCount(data),
-      lifetimeStatus: statusTriple(data),
-    };
-    try {
-      updateProfileSummaryCard(parent, build());
-    } catch (err: unknown) {
-      log.warn('At a glance card failed to update', {error: err});
-    }
-  };
-  window.addEventListener('DanbooruInsights:DataUpdated', summaryCardListener);
-}
-
-/**
- * Module-scoped so re-opening the dashboard replaces the previous open's lazy
- * listener rather than stacking a new one every renderDashboard. The modal is
- * a singleton — only one pie is live at a time — so a single slot is enough.
- */
-let lazyPieRevalidateListener: ((e: Event) => void) | null = null;
-
 /**
  * Like scheduleRevalidateAll but for pie-relevant distributions. Each entry is
  * `[cacheKey, starter]`; when a starter resolves with data that differs from
@@ -359,12 +295,14 @@ let lazyPieRevalidateListener: ((e: Event) => void) | null = null;
  * non-priority starter is registered *lazily*: the pie dispatches
  * `PieTabActivated` on a tab switch and we revalidate that tab then — once,
  * with its "Updating…" badge. A tab that is never viewed never revalidates.
+ * The lazy listener lives as long as the dashboard (`signal`).
  *
  * Exported for the eager/lazy split's regression tests.
  */
 export function schedulePieRevalidate(
   entries: Array<[string, (() => Promise<unknown>) | undefined]>,
   priorityCacheKey: string,
+  signal: AbortSignal,
 ): void {
   const fire = (cacheKey: string, starter: () => Promise<unknown>) => {
     // Announce refresh start/end so the pie can show an "Updating…" badge on
@@ -403,12 +341,6 @@ export function schedulePieRevalidate(
     if (!starter || cacheKey === priorityCacheKey) continue;
     pending.set(cacheKey, starter);
   }
-  if (lazyPieRevalidateListener) {
-    window.removeEventListener(
-      'DanbooruInsights:PieTabActivated',
-      lazyPieRevalidateListener,
-    );
-  }
   const listener = (e: Event) => {
     const detail = (e as CustomEvent).detail as
       | {contentType?: string}
@@ -420,8 +352,10 @@ export function schedulePieRevalidate(
     pending.delete(cacheKey);
     void fire(cacheKey, starter);
   };
-  lazyPieRevalidateListener = listener;
-  window.addEventListener('DanbooruInsights:PieTabActivated', listener);
+  // Goes with the dashboard: the next open's pie has its own starters.
+  window.addEventListener('DanbooruInsights:PieTabActivated', listener, {
+    signal,
+  });
 
   // Fire only the *visible* tab's revalidate on open. The pie shows one tab at
   // a time; converging just the tab the user is looking at (default: copyright)
@@ -435,555 +369,9 @@ export function schedulePieRevalidate(
 }
 
 /**
- * Renders the three summary cards (animated upload-stats pane, user
- * history with scrollable timeline, plus the per-card play/pause /
- * overflow-gradient wiring).
- *
- * The function appends a `.di-summary-grid` wrapper to `parent`; the
- * caller is responsible for appending `parent` (the dashboardDiv) to the
- * modal content.
- */
-// T-26 baseline: 250 LOC / complexity 26 (T-22 archive flagged this; the
-// per-card builders — uploadCard / userHistoryCard / timeline event
-// collector — are the natural next split). Punted from Phase 5c because
-// the body decomposition target was met by other helpers.
-// eslint-disable-next-line max-lines-per-function, complexity
-function renderSummaryCards(
-  parent: HTMLElement,
-  data: DashboardData,
-  user: ValidatedProfileContext['targetUser'],
-): void {
-  const {stats, total, summaryStats, timelineMilestones, levelChanges} = data;
-  const {maxUploads, maxDate, firstUploadDate, lastUploadDate} = summaryStats;
-  const today = new Date();
-  const oneDay = 1000 * 60 * 60 * 24;
-
-  const summaryWrapper = document.createElement('div');
-  summaryWrapper.className = 'di-summary-grid';
-  summaryWrapper.style.display = 'grid';
-  summaryWrapper.style.gridTemplateColumns =
-    'repeat(auto-fit, minmax(300px, 1fr))';
-  summaryWrapper.style.gap = '15px';
-  summaryWrapper.style.marginBottom = '35px';
-
-  /** Creates a summary card HTML string. */
-  const makeCard = (
-    title: string,
-    val: string | number,
-    icon: string,
-    details: string = '',
-  ) => `
-          <div style="background:var(--di-bg, #fff); border:1px solid var(--di-border-light, #eee); border-radius:8px; padding:15px; display:flex; align-items:flex-start;">
-             <div style="font-size:2em; margin-right:15px; margin-top:5px;">${icon}</div>
-             <div style="flex:1; min-width:0;">
-                <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">${title}</div>
-                ${val ? `<div style="font-size:1.5em; font-weight:bold; color:var(--di-text, #333);">${val}</div>` : ''}
-                ${details ? `<div style="font-size:0.85em; color:var(--di-text-secondary, #666);">${details}</div>` : ''}
-             </div>
-          </div>
-       `;
-
-  // Calculations for Card 1 (Uploads) All-Time
-  let avgUploads: number | string = 0;
-  let daysSinceFirst = 0;
-  if (firstUploadDate) {
-    daysSinceFirst = Math.floor(
-      (today.getTime() - firstUploadDate.getTime()) / oneDay,
-    );
-    if (daysSinceFirst > 0) {
-      avgUploads = (stats.count / daysSinceFirst).toFixed(2);
-    }
-  }
-
-  const uploadDetailsAll = `
-       <div style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px;">
-           <div>📈 <strong>Average:</strong> ${avgUploads} posts / day</div>
-           <div>🔥 <strong>Max:</strong> ${maxUploads} posts <span style="color:var(--di-text-muted, #888);">(${maxDate})</span></div>
-       </div>
-    `;
-
-  // Calculations for Card 1 (Uploads) 1-Year
-  const {count1Year, maxUploads1Year, maxDate1Year} = summaryStats;
-  let avgUploads1Year: number | string = 0;
-  const daysSinceFirst1Year = Math.min(daysSinceFirst, 365);
-  if (daysSinceFirst1Year > 0) {
-    avgUploads1Year = ((count1Year || 0) / daysSinceFirst1Year).toFixed(2);
-  }
-
-  const uploadDetails1Year = `
-       <div style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px;">
-           <div>📈 <strong>Average:</strong> ${avgUploads1Year} posts / day</div>
-           <div>🔥 <strong>Max:</strong> ${maxUploads1Year || 0} posts <span style="color:var(--di-text-muted, #888);">(${maxDate1Year || 'N/A'})</span></div>
-       </div>
-    `;
-
-  // Calculations for Card 1 (Uploads) 3rd Pane (Consistency)
-  const {maxStreak, maxStreakStart, maxStreakEnd, activeDays} = summaryStats;
-  let activeRatio = '0.0';
-  if (daysSinceFirst > 0) {
-    activeRatio = ((activeDays / daysSinceFirst) * 100).toFixed(1);
-  } else if (activeDays > 0) {
-    activeRatio = '100.0';
-  }
-
-  let activeAvg = '0.0';
-  if (activeDays > 0) {
-    activeAvg = (stats.count / activeDays).toFixed(1);
-  }
-
-  const streakPeriod =
-    maxStreakStart && maxStreakEnd
-      ? ` <span style="color:var(--di-text-muted, #888);">(${maxStreakStart} ~ ${maxStreakEnd})</span>`
-      : '';
-
-  const consistencyDetails = `
-       <div style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px;">
-           <div>🏃‍♂️ <strong>Max Streak:</strong> ${maxStreak} days${streakPeriod}</div>
-           <div>🌟 <strong>Active Ratio:</strong> ${activeRatio}% <span style="color:var(--di-text-muted, #888);">(${activeDays}/${daysSinceFirst.toLocaleString()} days)</span></div>
-           <div>🎯 <strong>Active Avg:</strong> ${activeAvg} posts/day</div>
-       </div>
-    `;
-
-  // Animated Slide Card for Uploads (Static Icon, Slide Out Left, Slide In Right, 3 Panes)
-  const uploadCardHtml = `
-          <div id="danbooru-insights-upload-card" style="background:var(--di-bg, #fff); border:1px solid var(--di-border-light, #eee); border-radius:8px; padding:15px; display:flex; align-items:flex-start; overflow:hidden; position:relative; min-height:106px;">
-                 <div style="font-size:2em; margin-right:15px; margin-top:5px; flex-shrink:0;">🖼️</div>
-
-                 <div style="position:relative; flex-grow:1; display:grid; height:100%;">
-                     <!-- All Time Pane -->
-                     <div class="di-upload-card-pane" style="grid-area: 1 / 1; animation-name: di-slide-in-out-a;">
-                        <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">TOTAL UPLOADS</div>
-                        <div class="di-upload-card-inner" style="display:flex; align-items:center; gap:12px;">
-                            <div style="font-size:1.5em; font-weight:bold; color:var(--di-text, #333);">${stats.count.toLocaleString()}</div>
-                            <div style="font-size:0.85em; color:var(--di-text-secondary, #666);">${uploadDetailsAll}</div>
-                        </div>
-                     </div>
-
-                     <!-- Last 1 Year Pane -->
-                     <div class="di-upload-card-pane" style="grid-area: 1 / 1; animation-name: di-slide-in-out-b;">
-                        <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">LAST 1 YEAR</div>
-                        <div class="di-upload-card-inner" style="display:flex; align-items:center; gap:12px;">
-                            <div style="font-size:1.5em; font-weight:bold; color:var(--di-text, #333);">${(count1Year || 0).toLocaleString()}</div>
-                            <div style="font-size:0.85em; color:var(--di-text-secondary, #666);">${uploadDetails1Year}</div>
-                        </div>
-                     </div>
-
-                     <!-- Consistency Pane -->
-                     <div class="di-upload-card-pane" style="grid-area: 1 / 1; animation-name: di-slide-in-out-c;">
-                        <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">UPLOAD HABITS</div>
-                        <div class="di-upload-card-inner" style="display:flex; align-items:center; gap:12px;">
-                            <div style="font-size:0.85em; color:var(--di-text-secondary, #666); margin-left: -12px;">${consistencyDetails}</div>
-                        </div>
-                     </div>
-                 </div>
-
-                 <button id="analytics-upload-btn-play-pause" class="di-play-pause-btn" title="Pause Animation">
-                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                         <rect x="5" y="4" width="4" height="16"></rect>
-                         <rect x="15" y="4" width="4" height="16"></rect>
-                     </svg>
-                 </button>
-          </div>
-      `;
-  summaryWrapper.innerHTML += uploadCardHtml;
-
-  // Calculations for Card 2 (Latest Post & Days)
-  const lastDate = lastUploadDate
-    ? lastUploadDate.toISOString().split('T')[0]
-    : 'N/A';
-
-  let daysSinceJoin = 0;
-  let joinDateStr = '';
-  if (user.created_at) {
-    const joinDate = new Date(user.created_at);
-    daysSinceJoin = Math.floor((today.getTime() - joinDate.getTime()) / oneDay);
-    joinDateStr = joinDate.toISOString().split('T')[0];
-  }
-
-  const firstUploadDateStr = firstUploadDate
-    ? firstUploadDate.toISOString().split('T')[0]
-    : '';
-
-  // Build timeline events (all types merged, sorted by date ASC)
-  interface TimelineEvent {
-    date: Date;
-    icon: string;
-    html: string;
-  }
-  const tlEvents: TimelineEvent[] = [];
-
-  // Join
-  if (user.created_at) {
-    const joinDate = new Date(user.created_at);
-    tlEvents.push({
-      date: joinDate,
-      icon: '🎊',
-      html: `🎊 <strong>Join:</strong> ${daysSinceJoin.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${joinDateStr})</span>`,
-    });
-  }
-
-  // 1st Post
-  if (firstUploadDate) {
-    tlEvents.push({
-      date: firstUploadDate,
-      icon: '🚀',
-      html: `🚀 <strong>1st Post:</strong> ${daysSinceFirst.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${firstUploadDateStr})</span>`,
-    });
-  }
-
-  // Timeline milestones (100th, 1000th, 10000th, ...)
-  const milestoneIcons: Record<number, string> = {100: '💯'};
-  timelineMilestones.forEach(m => {
-    const icon = milestoneIcons[m.index] ?? '🏅';
-    const label = `${m.index.toLocaleString()}th Post`;
-    const dateStr = m.date.toISOString().split('T')[0];
-    const daysAgo = Math.floor((today.getTime() - m.date.getTime()) / oneDay);
-    tlEvents.push({
-      date: m.date,
-      icon,
-      html: `${icon} <strong>${label}:</strong> ${daysAgo.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${dateStr})</span>`,
-    });
-  });
-
-  // Level changes
-  levelChanges.forEach(lc => {
-    const icon = lc.isPromotion ? '⬆️' : '⬇️';
-    const dateStr = lc.date.toISOString().split('T')[0];
-    const daysAgo = Math.floor((today.getTime() - lc.date.getTime()) / oneDay);
-    const fromLevelClass = getLevelClass(lc.fromLevel);
-    const toLevelClass = getLevelClass(lc.toLevel);
-    tlEvents.push({
-      date: lc.date,
-      icon,
-      html: `${icon} <strong class="${fromLevelClass}">${lc.fromLevel}</strong> → <strong class="${toLevelClass}">${lc.toLevel}</strong> ${daysAgo.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${dateStr})</span>`,
-    });
-  });
-
-  // Latest Post (with total post count as Nth)
-  if (lastUploadDate) {
-    const daysAgoLast = Math.floor(
-      (today.getTime() - lastUploadDate.getTime()) / oneDay,
-    );
-    const latestLabel =
-      total > 0 ? `${total.toLocaleString()}th Post` : 'Latest Post';
-    tlEvents.push({
-      date: lastUploadDate,
-      icon: '📌',
-      html: `📌 <strong>${latestLabel}:</strong> ${daysAgoLast.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${lastDate})</span>`,
-    });
-  }
-
-  // Sort by date ASC
-  tlEvents.sort((a, b) => a.date.getTime() - b.date.getTime());
-
-  const timelineRows = tlEvents
-    .map(
-      ev =>
-        `<div class="di-timeline-row" style="white-space:nowrap;">${ev.html}</div>`,
-    )
-    .join('');
-
-  // Details for Card 2 — scrollable timeline (3 rows visible by default).
-  // Discoverability for overflowing rows uses two layers:
-  //   1. `di-user-history-timeline` — slim custom scrollbar (Chrome/Firefox).
-  //   2. `di-user-history-wrap` + `has-overflow` class — bottom fade gradient
-  //      for macOS Safari where overlay scrollbars auto-hide regardless of
-  //      custom ::-webkit-scrollbar styles.
-  const dateDetails = `
-       <div class="di-user-history-wrap">
-         <div class="di-user-history-timeline" style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px; max-height:66px; overflow-y:auto;">
-             ${timelineRows}
-         </div>
-       </div>
-    `;
-
-  summaryWrapper.innerHTML += makeCard('User History', '', '📅', dateDetails);
-
-  parent.appendChild(summaryWrapper);
-
-  // Toggle `.has-overflow` on the wrap so the bottom fade gradient only
-  // shows when there's actually more content below the fold. Also hide
-  // the fade when the user has scrolled to the bottom.
-  const historyTimeline = parent.querySelector(
-    '.di-user-history-timeline',
-  ) as HTMLElement | null;
-  const historyWrap = historyTimeline?.parentElement as HTMLElement | null;
-  if (historyTimeline && historyWrap) {
-    if (historyTimeline.scrollHeight > historyTimeline.clientHeight + 1) {
-      historyWrap.classList.add('has-overflow');
-      historyTimeline.addEventListener('scroll', () => {
-        const atBottom =
-          historyTimeline.scrollTop + historyTimeline.clientHeight >=
-          historyTimeline.scrollHeight - 1;
-        historyWrap.classList.toggle('scrolled-to-bottom', atBottom);
-      });
-    }
-  }
-
-  // Bind Play/Pause Button Logic
-  const btnPlayPause = parent.querySelector(
-    '#analytics-upload-btn-play-pause',
-  ) as HTMLElement;
-  const uploadCard = parent.querySelector(
-    '#danbooru-insights-upload-card',
-  ) as HTMLElement;
-  if (btnPlayPause && uploadCard) {
-    let isPaused = false;
-    btnPlayPause.addEventListener('click', () => {
-      isPaused = !isPaused;
-      if (isPaused) {
-        uploadCard.classList.add('paused');
-        btnPlayPause.title = 'Play Animation';
-        btnPlayPause.innerHTML = `
-                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                         <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                     </svg>
-                  `;
-      } else {
-        uploadCard.classList.remove('paused');
-        btnPlayPause.title = 'Pause Animation';
-        btnPlayPause.innerHTML = `
-                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                         <rect x="5" y="4" width="4" height="16"></rect>
-                         <rect x="15" y="4" width="4" height="16"></rect>
-                     </svg>
-                  `;
-      }
-    });
-  }
-}
-
-/**
- * Renders the post-summary widget row: pie chart, top posts, milestones,
- * monthly activity, created tags, tag cloud, scatter plot. Each widget
- * carries its own perfLogger span; the NSFW fan-out callback is wired
- * onto the shared `nsfw` bus once all three NSFW-aware widgets have
- * built their `onNsfwChange` handlers.
- *
- * Every widget gets the open's manager (`data.dataManager`), the one
- * `fetchDashboardData` read the rows with: it holds their one scan (T-501)
- * and drops it when the catch-up or a backfill changes them. The app's own
- * manager would read the rows again for the monthly chart, and count a pie
- * tab opened after a catch-up from a scan made before it.
- *
- * Footer is appended last (caller used to do it; now lives here for
- * locality with the widget chain).
- */
-async function renderDashboardWidgets(
-  parent: HTMLElement,
-  content: HTMLElement,
-  data: DashboardData,
-  app: UserAnalyticsApp,
-  nsfw: NsfwBus,
-  firstUploadDate: Date | null,
-  totalUploads: number,
-): Promise<void> {
-  const {
-    distributions,
-    topPosts,
-    recentPopularPosts,
-    randomPostsPromise,
-    milestones1k,
-    scatterData,
-    levelChanges,
-    tagCloudGeneral,
-    userStats,
-    needsBackfill,
-    dataManager,
-  } = data;
-
-  // --- ROW 2: Top Stats (Pie + Top Post) ---
-  const topStatsRow = document.createElement('div');
-  topStatsRow.style.display = 'grid';
-  topStatsRow.style.gridTemplateColumns =
-    'repeat(auto-fit, minmax(300px, 1fr))'; // Responsive
-  topStatsRow.style.gap = '15px';
-  topStatsRow.style.marginBottom = '35px';
-
-  const pieContainer = document.createElement('div');
-  pieContainer.style.background = 'var(--di-bg, #fff)';
-  pieContainer.style.border = '1px solid var(--di-border-light, #eee)';
-  pieContainer.style.borderRadius = '8px';
-  pieContainer.style.padding = '15px';
-  pieContainer.style.display = 'flex';
-  pieContainer.style.flexDirection = 'column';
-  pieContainer.style.color = 'var(--di-text-muted, #888)';
-
-  const topPostContainer = document.createElement('div');
-  topPostContainer.style.background = 'var(--di-bg, #fff)';
-  topPostContainer.style.border = '1px solid var(--di-border-light, #eee)';
-  topPostContainer.style.borderRadius = '8px';
-  topPostContainer.style.padding = '15px';
-  topPostContainer.style.display = 'flex';
-  topPostContainer.style.flexDirection = 'column';
-
-  // --- PIE CHART WIDGET ---
-  perfLogger.start('dbi:render:widget:pie');
-  const pieResult = renderPieWidget(
-    pieContainer,
-    distributions,
-    nsfw.enabled,
-    dataManager,
-    app.context,
-    firstUploadDate,
-  );
-  perfLogger.end('dbi:render:widget:pie');
-
-  // --- TOP POSTS WIDGET ---
-  // Random posts are passed as a Promise so the widget renders now with
-  // a placeholder and swaps in the real post when the fetch resolves —
-  // keeps Random (the only uncached source) off the blocking path.
-  perfLogger.start('dbi:render:widget:topPosts');
-  const topPostsResult = renderTopPostsWidget(
-    topPostContainer,
-    topPosts,
-    recentPopularPosts,
-    randomPostsPromise,
-    nsfw.enabled,
-    dataManager,
-    app.context,
-  );
-  perfLogger.end('dbi:render:widget:topPosts');
-
-  topStatsRow.appendChild(pieContainer);
-  topStatsRow.appendChild(topPostContainer);
-  parent.appendChild(topStatsRow);
-  content.appendChild(parent);
-
-  // 3. Milestones Widget
-  const milestonesDiv = document.createElement('div');
-  milestonesDiv.style.marginTop = '20px';
-  parent.appendChild(milestonesDiv);
-
-  const milestonesResult = await perfLogger.wrap(
-    'dbi:render:widget:milestones',
-    () =>
-      renderMilestonesWidget(
-        milestonesDiv,
-        app.db,
-        dataManager,
-        app.context,
-        nsfw.enabled,
-      ),
-  );
-
-  // Wire the NSFW fan-out — the header's onchange handler reads
-  // `nsfw.apply` lazily so the apply fn is in place by the time the
-  // checkbox is clickable (widgets are built before the user can see
-  // the dashboard).
-  nsfw.apply = async () => {
-    pieResult.onNsfwChange(nsfw.enabled);
-    topPostsResult.onNsfwChange(nsfw.enabled);
-    await milestonesResult.onNsfwChange(nsfw.enabled);
-  };
-
-  // 4. Monthly Activity Chart
-  await perfLogger.wrap('dbi:render:widget:history', () =>
-    renderHistoryChart(
-      parent,
-      dataManager,
-      app.context,
-      milestones1k,
-      levelChanges,
-    ),
-  );
-
-  // 5. Created Tags Widget (lazy load) — after Monthly Activity
-  const createdTagsContainer = document.createElement('div');
-  createdTagsContainer.style.marginTop = '35px';
-  parent.appendChild(createdTagsContainer);
-  perfLogger.start('dbi:render:widget:createdTags');
-  renderCreatedTagsWidget(
-    createdTagsContainer,
-    dataManager,
-    app.context.targetUser,
-  );
-  perfLogger.end('dbi:render:widget:createdTags');
-
-  // 6. Tag Cloud Widget — gated by upload count (v9.6.0).
-  const tagCloudContainer = document.createElement('div');
-  tagCloudContainer.style.marginTop = '35px';
-  parent.appendChild(tagCloudContainer);
-  perfLogger.start('dbi:render:widget:tagCloud');
-  if (totalUploads < TAG_CLOUD_MIN_UPLOADS) {
-    renderWidgetLockedPlaceholder(tagCloudContainer, {
-      widgetTitle: 'Tag Cloud',
-      icon: '🏷️',
-      currentCount: totalUploads,
-      requiredCount: TAG_CLOUD_MIN_UPLOADS,
-      unlockMessage:
-        'Tag cloud unlocks at 100 uploads to ensure the analysis has enough data to be useful.',
-    });
-  } else {
-    renderTagCloudWidget(tagCloudContainer, {
-      initialData: tagCloudGeneral,
-      fetchData: (catId: number) =>
-        dataManager.getTagCloudData(app.context.targetUser, catId),
-      userName: app.context.targetUser.normalizedName,
-      categories: [
-        {id: 0, label: 'General', color: '#0075f8'},
-        {id: 1, label: 'Artist', color: '#a00'},
-        {id: 3, label: 'Copy', color: '#a800aa'},
-        {id: 4, label: 'Char', color: '#00ab2c'},
-      ],
-    });
-  }
-  perfLogger.end('dbi:render:widget:tagCloud');
-
-  // 7. Scatter Plot Widget — gated by upload count (v9.6.0).
-  perfLogger.start('dbi:render:widget:scatter');
-  if (totalUploads < SCATTER_MIN_UPLOADS) {
-    const scatterContainer = document.createElement('div');
-    scatterContainer.style.marginTop = '35px';
-    parent.appendChild(scatterContainer);
-    renderWidgetLockedPlaceholder(scatterContainer, {
-      widgetTitle: 'Score Distribution',
-      icon: '📊',
-      currentCount: totalUploads,
-      requiredCount: SCATTER_MIN_UPLOADS,
-      unlockMessage:
-        'Score distribution unlocks at 300 uploads so the scatter plot has enough points to reveal patterns.',
-    });
-  } else if (scatterData.length > 0) {
-    renderScatterPlot(parent, scatterData, app.context, levelChanges, {
-      userStats,
-      needsBackfill,
-      runBackfill: needsBackfill
-        ? onProgress =>
-            dataManager.backfillPostMetadata(app.context.targetUser, onProgress)
-        : undefined,
-
-      refreshScatterData: () =>
-        dataManager.getScatterData(app.context.targetUser),
-      fetchPostDetails: (postId: number) =>
-        dataManager.fetchPostDetails(postId),
-    });
-  }
-  perfLogger.end('dbi:render:widget:scatter', {
-    points: scatterData.length,
-    gated: totalUploads < SCATTER_MIN_UPLOADS,
-  });
-
-  // The scatter runs the fields backfill and shows its progress. Without a
-  // scatter (under SCATTER_MIN_UPLOADS, a page or two of posts, or with no
-  // points) it still has to run for the local pies (T-403), unseen.
-  const scatterRanBackfill =
-    totalUploads >= SCATTER_MIN_UPLOADS && scatterData.length > 0;
-  if (needsBackfill && !scatterRanBackfill) {
-    void dataManager
-      .backfillPostMetadata(app.context.targetUser)
-      .catch((e: unknown) => log.warn('Fields backfill failed', {error: e}));
-  }
-
-  // 8. Footer credit (always last)
-  parent.insertAdjacentHTML('beforeend', dashboardFooterHtml());
-}
-
-/**
  * Mutable NSFW bridge between the header (which owns the toggle UI) and
- * the widget bundle (which owns the fan-out `apply()` callback that
- * recomputes pie/topPosts/milestones from the new flag). The header writes
- * `enabled`; renderDashboardWidgets writes `apply` after widget construction.
+ * the mounted widgets. The header writes `enabled`; renderDashboard sets
+ * `apply` to pass the change on to every widget mounted so far.
  */
 interface NsfwBus {
   enabled: boolean;
@@ -1047,8 +435,8 @@ function buildDashboardHeader(
       nsfwToggle.onchange = e => {
         nsfw.enabled = (e.target as HTMLInputElement).checked;
         setNsfwEnabled(nsfw.enabled);
-        // Delegate the actual widget refresh to the apply callback that
-        // renderDashboardWidgets installs after widget construction.
+        // Pass the change on to the mounted widgets (renderDashboard sets
+        // the callback before it mounts them).
         if (nsfw.apply) void nsfw.apply();
       };
     }
@@ -1368,6 +756,21 @@ async function runQuickSync(
   );
 }
 
+/**
+ * A widget's mount inside its `dbi:render:widget:<id>` perf span, held until
+ * a mount that returns a promise settles.
+ */
+function widgetSpan<T>(id: string, run: () => T): T {
+  const label = `dbi:render:widget:${id}`;
+  perfLogger.start(label);
+  const result = run();
+  if (result instanceof Promise) {
+    return result.finally(() => perfLogger.end(label)) as T;
+  }
+  perfLogger.end(label);
+  return result;
+}
+
 export class UserAnalyticsApp {
   db: Database;
   settings: SettingsManager;
@@ -1394,6 +797,8 @@ export class UserAnalyticsApp {
    *  count-cache TTL, so their per-tag counts converge to fresh after a sync
    *  (they are no longer force-refreshed on the blocking path — audit R2). */
   private syncJustRan = false;
+  /** The open dashboard's widgets, destroyed when the next render starts. */
+  private dashboard: MountedDashboard | null = null;
 
   /** The dashboard hover/pinned preview popover, created once in
    *  injectButton(). Hoisted to an instance field so updateHeaderStatus()
@@ -2351,9 +1756,73 @@ export class UserAnalyticsApp {
    * Handles sync checks, header controls, and widget initialization.
    * @return {Promise<void>}
    */
+  /**
+   * Draws the dashboard's widgets (`USER_WIDGETS`, in order) under the header
+   * and the footer after them. Every widget gets the open's manager
+   * (`data.dataManager`), the one `fetchDashboardData` read the rows with: it
+   * holds their one scan (T-501) and drops it when the catch-up or a backfill
+   * changes them.
+   *
+   * The fields backfill (T-403) belongs to the dashboard: the scatter plot
+   * starts it and shows its progress; without one it starts once every
+   * widget is mounted, unseen.
+   *
+   * Returns the dashboard's lifetime, for what the app schedules after paint.
+   */
+  private async mountDashboard(
+    content: HTMLElement,
+    data: DashboardData,
+    nsfw: NsfwBus,
+    totalUploads: number,
+  ): Promise<WidgetLifetime> {
+    const user = this.context.targetUser;
+    const dashboardDiv = document.createElement('div');
+    content.appendChild(dashboardDiv);
+
+    const lifetime = createWidgetLifetime();
+    const backfill = data.needsBackfill
+      ? createDashboardBackfill(onProgress =>
+          data.dataManager.backfillPostMetadata(user, onProgress),
+        )
+      : null;
+    const ctx: UserWidgetContext = {
+      signal: lifetime.signal,
+      listen: lifetime.listen,
+      totalUploads,
+      user,
+      data,
+      dataManager: data.dataManager,
+      db: this.db,
+      nsfwEnabled: () => nsfw.enabled,
+      backfill,
+    };
+    const {dashboard, mounted} = mountWidgets(
+      dashboardDiv,
+      USER_WIDGETS,
+      ctx,
+      lifetime,
+      widgetSpan,
+    );
+    this.dashboard = dashboard;
+    nsfw.apply = () => dashboard.applyNsfw(nsfw.enabled);
+    await mounted;
+
+    if (backfill && !backfill.started) {
+      void backfill
+        .run()
+        .catch((e: unknown) => log.warn('Fields backfill failed', {error: e}));
+    }
+    dashboardDiv.insertAdjacentHTML('beforeend', dashboardFooterHtml());
+    return lifetime;
+  }
+
   async renderDashboard() {
     if (this.isRendering) return;
     this.isRendering = true;
+    // The previous open's widgets let go of their listeners (and the
+    // scatter of its popover on <body>) before this one replaces them.
+    this.dashboard?.destroy();
+    this.dashboard = null;
 
     const perfMeta = {
       path: 'unknown' as 'quickSync' | 'syncSkipped' | 'resumeSync' | 'unknown',
@@ -2445,14 +1914,12 @@ export class UserAnalyticsApp {
             forceDistRevalidate,
           ),
       );
-      // Only the values the main flow still touches — needsSync gate,
-      // summaryStats.firstUploadDate (passed to pie widget), and the SWR
-      // starters scheduled after paint. The rest stay on `dashboardData`
-      // and flow through renderSummaryCards / renderDashboardWidgets.
+      // Only the values the main flow still touches — the needsSync gate and
+      // the SWR starters scheduled after paint. The widgets read the rest
+      // from `dashboardData` (their context).
       const {
         stats,
         total,
-        summaryStats,
         statusStartRevalidate,
         ratingStartRevalidate,
         topPostsStartRevalidate,
@@ -2462,8 +1929,6 @@ export class UserAnalyticsApp {
         distributionRevalidators,
         tagCloudGeneralStartRevalidate,
       } = dashboardData;
-
-      const {firstUploadDate} = summaryStats;
 
       // 1. Header (title + NSFW toggle + reset btn + stale-data bubble).
       // NSFW state lives in a shared bus so the header can flip `enabled`
@@ -2492,17 +1957,10 @@ export class UserAnalyticsApp {
       ) as HTMLElement;
       if (headerControls) headerControls.style.display = 'flex';
 
-      const dashboardDiv = document.createElement('div');
-      renderSummaryCards(dashboardDiv, dashboardData, this.context.targetUser);
-      wireSummaryCard(dashboardDiv, dashboardData.profileSummaryInput);
-
-      await renderDashboardWidgets(
-        dashboardDiv,
+      const lifetime = await this.mountDashboard(
         content,
         dashboardData,
-        this,
         nsfw,
-        firstUploadDate,
         preTotal,
       );
 
@@ -2528,6 +1986,7 @@ export class UserAnalyticsApp {
         // The pie opens on the copyright tab (renderPieWidget's default), so
         // it is the only tab converged eagerly.
         'copyright_dist',
+        lifetime.signal,
       );
       // The rest only warm piestats for the next open (top/recent posts,
       // milestones, level history render from their own widgets; the tag cloud

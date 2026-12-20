@@ -28,6 +28,8 @@ export interface ScatterPlotOptions {
   refreshScatterData?: () => Promise<ScatterDataPoint[]>;
   /** Fetcher used by the hover preview card on popover list items. */
   fetchPostDetails?: (postId: number) => Promise<DanbooruPost | null>;
+  /** Releases the plot when aborted (the dashboard's lifetime). */
+  signal?: AbortSignal;
 }
 
 // ============================================================
@@ -105,11 +107,12 @@ interface ScatterState {
  * and `document`, and whatever is released with them (the popover and the
  * Y=10 tooltip on `<body>`, the two-step tap controller).
  *
- * The dashboard has no teardown hook; a re-render just empties the modal.
- * So the plot lets go by itself, on the first of its global events that
- * finds its wrapper out of the document. Before this, every dashboard open
- * left five listeners behind, each keeping that open's points and canvas
- * alive, and one more popover and tooltip on `<body>`.
+ * The dashboard releases it when the next open destroys it (the `signal`
+ * the plot is given). A plot drawn without one lets go by itself, on the
+ * first of its global events that finds its wrapper out of the document.
+ * Before either, every dashboard open left five listeners behind, each
+ * keeping that open's points and canvas alive, and one more popover and
+ * tooltip on `<body>`.
  */
 interface ScatterLifetime {
   /** `addEventListener` on `window` / `document`, removed with the plot. */
@@ -127,8 +130,19 @@ interface ScatterLifetime {
   releaseIfGone(): boolean;
 }
 
-function createScatterLifetime(wrapper: HTMLElement): ScatterLifetime {
+function createScatterLifetime(
+  wrapper: HTMLElement,
+  signal?: AbortSignal,
+): ScatterLifetime {
   const controller = new AbortController();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else {
+      signal.addEventListener('abort', () => controller.abort(), {
+        once: true,
+      });
+    }
+  }
   let wasInDocument = false;
   const releaseIfGone = (): boolean => {
     if (wrapper.isConnected) {
@@ -249,7 +263,7 @@ function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
 // canvas wrapper. Decomposition would split per-section but adds noise
 // for a fundamentally flat structure.
 // eslint-disable-next-line max-lines-per-function
-function buildScatterDom(): ScatterDom {
+function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // Wrapper for Header + Widget
   const wrapper = document.createElement('div');
   wrapper.style.marginTop = '24px';
@@ -547,7 +561,7 @@ function buildScatterDom(): ScatterDom {
     'position: fixed; z-index: 10000; background: var(--di-bg, #fff); border: 1px solid var(--di-border, #e1e4e8); border-radius: 4px; box-shadow: 0 4px 12px var(--di-shadow, rgba(0,0,0,0.2)); display: none; max-height: 300px; width: 320px; flex-direction: column; font-family: sans-serif; color: var(--di-text, #333);';
   document.body.appendChild(popover);
 
-  const lifetime = createScatterLifetime(wrapper);
+  const lifetime = createScatterLifetime(wrapper, signal);
   lifetime.onRelease(() => {
     y10Tooltip.remove();
     popover.remove();
@@ -1952,7 +1966,7 @@ export function renderScatterPlot(
   levelChanges: LevelChangeEvent[],
   options: ScatterPlotOptions = {},
 ): void {
-  const dom = buildScatterDom();
+  const dom = buildScatterDom(options.signal);
   const state = createInitialScatterState(options);
   const userName = context.targetUser?.normalizedName ?? '';
 

@@ -1933,6 +1933,9 @@ interface ChartModeControl {
  * @param dataManager The AnalyticsDataManager to fetch additional tab data.
  * @param context The chart context providing user information.
  * @param firstUploadDate The user's first upload date (needed for some distributions).
+ * @param signal Removes the pie's window listeners when aborted (the
+ *     dashboard's lifetime). Without it they go on the first event after the
+ *     pie left the document.
  * @returns Cleanup/update callbacks for NSFW toggle integration.
  */
 // T-26 baseline: 203 LOC (3 over budget after T-23). Body is mostly tab
@@ -1946,6 +1949,7 @@ export function renderPieWidget(
   dataManager: AnalyticsDataManager,
   context: ChartContext,
   firstUploadDate: Date | null,
+  signal?: AbortSignal,
 ): {onNsfwChange: (enabled: boolean) => void} {
   // Local state (closure variables)
   const pieData: Record<string, PieTabItem[]> = {...distributions};
@@ -2077,7 +2081,9 @@ export function renderPieWidget(
       requestRender();
     }
   };
-  window.addEventListener('DanbooruInsights:DataUpdated', onPieDataUpdate);
+  window.addEventListener('DanbooruInsights:DataUpdated', onPieDataUpdate, {
+    signal,
+  });
 
   // "Updating…" badge: shown while the *current* tab's per-tag counts are
   // being revalidated in the background. The app dispatches PieTabRefreshing
@@ -2112,6 +2118,7 @@ export function renderPieWidget(
   window.addEventListener(
     'DanbooruInsights:PieTabRefreshing',
     onPieTabRefreshing,
+    {signal},
   );
 
   /**

@@ -38,8 +38,8 @@ vi.mock('../src/ui/two-step-tap', async importOriginal => {
 import {
   UserAnalyticsApp,
   schedulePieRevalidate,
-  wireSummaryCard,
 } from '../src/apps/user-analytics-app';
+import {wireSummaryCard} from '../src/apps/user-widgets/glance';
 import {
   renderHistoryChart,
   renderMilestonesWidget,
@@ -583,6 +583,13 @@ describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
 // ============================================================
 
 describe('schedulePieRevalidate', () => {
+  /** One dashboard open's lifetime; the next open aborts it. */
+  let open: AbortController;
+  beforeEach(() => {
+    open = new AbortController();
+  });
+  afterEach(() => open.abort());
+
   /** Lets the setTimeout(0) starter and its first .then run. */
   const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -605,6 +612,7 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', character],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
 
@@ -624,6 +632,7 @@ describe('schedulePieRevalidate', () => {
     schedulePieRevalidate(
       [['copyright_dist', vi.fn().mockResolvedValue(null)]],
       'copyright_dist',
+      open.signal,
     );
     await flush();
     await flush();
@@ -648,6 +657,7 @@ describe('schedulePieRevalidate', () => {
     schedulePieRevalidate(
       [['copyright_dist', vi.fn().mockResolvedValue(fresh)]],
       'copyright_dist',
+      open.signal,
     );
     await flush();
     await flush();
@@ -664,6 +674,7 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', character],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
     expect(character).not.toHaveBeenCalled();
@@ -685,6 +696,7 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', undefined],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
 
@@ -709,8 +721,12 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', firstOpen],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
+    // The next open destroys this dashboard.
+    open.abort();
+    open = new AbortController();
 
     const secondOpen = vi.fn().mockResolvedValue(null);
     schedulePieRevalidate(
@@ -719,14 +735,15 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', secondOpen],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
 
     activate('character_dist');
     await flush();
 
-    // Only the current open's starter runs; the previous open's listener was
-    // removed, so its stale closure never refires.
+    // Only the current open's starter runs; the previous open's listener
+    // went with its dashboard, so its stale closure never refires.
     expect(secondOpen).toHaveBeenCalledTimes(1);
     expect(firstOpen).not.toHaveBeenCalled();
   });
@@ -819,6 +836,18 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
 });
 
 describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
+  /** One dashboard open's lifetime; the next open aborts it. */
+  let open: AbortController;
+  const listen = (
+    target: EventTarget,
+    type: string,
+    handler: (e: Event) => void,
+  ) => target.addEventListener(type, handler, {signal: open.signal});
+  beforeEach(() => {
+    open = new AbortController();
+  });
+  afterEach(() => open.abort());
+
   const NOW = Date.now();
   const point = (i: number, over: Partial<WindowPoint> = {}): WindowPoint => ({
     id: 1000 - i,
@@ -865,7 +894,7 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
 
   it('mounts the lifetime card above the summary grid', () => {
     const root = dashboard();
-    wireSummaryCard(root, input());
+    wireSummaryCard(root, input(), listen);
     expect(root.firstElementChild?.className).toBe('di-ps-card');
     expect(cardText(root)).toContain(
       'Uploading since 2021-03. All 1,000 uploads are clean — 2 deleted (0.2%)',
@@ -875,13 +904,13 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
   it('drops only the card when the builder throws', () => {
     const root = dashboard();
     const broken = input({lifetimePoints: null as unknown as WindowPoint[]});
-    expect(() => wireSummaryCard(root, broken)).not.toThrow();
+    expect(() => wireSummaryCard(root, broken, listen)).not.toThrow();
     expect(root.querySelector('.di-ps-card')).toBeNull();
   });
 
   it('re-renders when the status pie revalidates', () => {
     const root = dashboard();
-    wireSummaryCard(root, input());
+    wireSummaryCard(root, input(), listen);
     dataUpdated('status_dist', [
       {name: 'deleted', count: 150},
       {name: 'pending', count: 2},
@@ -894,7 +923,7 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
 
   it('ignores other distributions', () => {
     const root = dashboard();
-    wireSummaryCard(root, input());
+    wireSummaryCard(root, input(), listen);
     const before = cardText(root);
     dataUpdated('copyright_dist', []);
     expect(cardText(root)).toBe(before);
@@ -902,9 +931,12 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
 
   it('does not stack listeners across dashboard re-opens', () => {
     const first = dashboard();
-    wireSummaryCard(first, input());
+    wireSummaryCard(first, input(), listen);
+    // The next open destroys this dashboard.
+    open.abort();
+    open = new AbortController();
     const second = dashboard();
-    wireSummaryCard(second, input());
+    wireSummaryCard(second, input(), listen);
     dataUpdated('status_dist', [{name: 'deleted', count: 150}]);
     expect(cardText(first)).toContain('2 deleted (0.2%)');
     expect(cardText(second)).toContain('150 deleted (15%)');
