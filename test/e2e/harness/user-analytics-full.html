@@ -14,7 +14,10 @@
       only on the stored rows and the API, so they hold still across any
       rework of what lies between — which is what they are for.
 
-      `?theme=dark` draws it under Danbooru's dark theme.
+      `?theme=dark` draws it under Danbooru's dark theme. `?profile` draws
+      the profile's heading with the status line (📊, ⚙, 🧩) instead and
+      leaves the dashboard closed, for the layout editor; the spec opens the
+      dashboard after it (`window.__diUserAnalyticsApp.toggleModal(true)`).
 
       The libraries and versions are the userscript's own `@require` list
       (vite.config.ts).
@@ -40,6 +43,8 @@
         if (new URLSearchParams(location.search).get('theme') === 'dark') {
           body.setAttribute('data-current-user-theme', 'dark');
         }
+        // Read before the URL below drops the query.
+        const profile = new URLSearchParams(location.search).has('profile');
         history.replaceState({}, '', `/users/${SEED_USER.id}`);
 
         const {UserAnalyticsApp} = await import(
@@ -92,16 +97,25 @@
         const rateLimiter = new RateLimitedFetch(8, [0, 0], 100, 100);
         const app = new UserAnalyticsApp(db, settings, context, rateLimiter);
 
-        app.run();
-        const overlay = document.getElementById(`${app.modalId}-overlay`);
-        if (overlay) {
-          overlay.style.display = 'flex';
-          overlay.classList.add('visible');
+        if (profile) {
+          const heading = document.createElement('h1');
+          heading.textContent = SEED_USER.name;
+          body.prepend(heading);
         }
 
-        await app.renderDashboard();
-
+        app.run();
         window.__diUserAnalyticsApp = app;
+        if (profile) {
+          // The status line is drawn once its first check is in.
+          await app.initialStatusCheck;
+        } else {
+          const overlay = document.getElementById(`${app.modalId}-overlay`);
+          if (overlay) {
+            overlay.style.display = 'flex';
+            overlay.classList.add('visible');
+          }
+          await app.renderDashboard();
+        }
       } catch (err) {
         console.error('[harness] failed to mount populated dashboard', err);
         document.body.setAttribute('data-harness-error', String(err));

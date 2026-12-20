@@ -563,30 +563,13 @@ function buildDashboardHeader(
             <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
             Enable NSFW
          </label>
-         <span class="di-dash-header-buttons">
-          <button type="button" id="analytics-layout-btn" class="di-dash-layout-btn" title="Dashboard widgets" aria-label="Choose dashboard widgets" aria-haspopup="dialog" aria-expanded="false">🧩</button>
           <button id="analytics-reset-btn" class="di-dash-reset-btn" title="Full Reset (Delete All Data)" style="
              background: none;
              border: 1px solid var(--di-border-light, #eee);
           ">🗑️</button>
-         </span>
        </div>
     `;
   const dBtn = header.querySelector('#analytics-reset-btn') as HTMLElement;
-  const layoutBtn = header.querySelector(
-    '#analytics-layout-btn',
-  ) as HTMLButtonElement;
-  // A widget a release added that the viewer has not seen in the editor.
-  if (app.hasFreshWidgets()) {
-    const dot = document.createElement('span');
-    dot.className = 'di-dash-layout-dot';
-    dot.setAttribute('aria-hidden', 'true');
-    layoutBtn.append(dot);
-  }
-  layoutBtn.addEventListener('click', () => {
-    layoutBtn.querySelector('.di-dash-layout-dot')?.remove();
-    app.toggleLayoutEditor(layoutBtn, true);
-  });
 
   // Defer event wiring by one tick — original code did the same so the
   // header is in the DOM by the time the handlers attach. Functionally
@@ -940,8 +923,6 @@ export class UserAnalyticsApp {
    *  count-cache TTL, so their per-tag counts converge to fresh after a sync
    *  (they are no longer force-refreshed on the blocking path — audit R2). */
   private syncJustRan = false;
-  /** The upload count the open dashboard's locks were decided with. */
-  private dashboardTotal: number | null = null;
   /** The open dashboard's widgets, destroyed when the next render starts. */
   private dashboard: MountedDashboard<UserWidgetContext, UserWidgetDef> | null =
     null;
@@ -1535,6 +1516,9 @@ export class UserAnalyticsApp {
       this.showSyncSettingsPopover(settingBtn);
     };
     row1.appendChild(settingBtn);
+    // A rebuilt line drops the 🧩 the editor hangs from.
+    closeLayoutEditor();
+    row1.appendChild(this.buildLayoutButton());
 
     const miniReport = this.buildMiniReportButton();
     if (miniReport) row1.appendChild(miniReport);
@@ -1586,23 +1570,24 @@ export class UserAnalyticsApp {
   }
 
   /** Whether a widget a release added is not yet seen in the editor. */
-  hasFreshWidgets(): boolean {
+  private hasFreshWidgets(): boolean {
     return loadDashboardLayout(USER_WIDGETS.map(w => w.id)).fresh.size > 0;
   }
 
   /**
-   * Opens the dashboard layout editor below `anchor`, or closes it. Opening
-   * it marks every widget seen (no NEW mark next time) and saves the layout
-   * as it stands. A change is saved at once and, when `live` (opened from the
-   * open dashboard's header), applied to that dashboard.
+   * Opens the dashboard layout editor below `anchor` (the status line's 🧩),
+   * or closes it. It is set before the dashboard opens, so the next open
+   * loads only the widgets shown. Opening it marks every widget seen (no NEW
+   * mark next time) and saves the layout as it stands; a change is saved at
+   * once.
    *
-   * A widget is shown locked by the upload count the dashboard used, or
-   * outside it the one the header last had; without either, none is.
+   * A widget is shown locked by the upload count the status line last had;
+   * before the first status check, none is.
    */
-  toggleLayoutEditor(anchor: HTMLElement, live: boolean): void {
+  private toggleLayoutEditor(anchor: HTMLElement): void {
     const ids = USER_WIDGETS.map(w => w.id);
     const layout = loadDashboardLayout(ids);
-    const total = live ? this.dashboardTotal : this.totalPostCount;
+    const total = this.totalPostCount;
     const save = (state: LayoutEditorState) =>
       saveDashboardLayout({
         order: state.order,
@@ -1625,12 +1610,42 @@ export class UserAnalyticsApp {
       fresh: layout.fresh,
       dark:
         resolveEffectiveDashboardTheme(this.settings.getDarkMode()) === 'dark',
-      onChange: state => {
-        save(state);
-        if (live)
-          void this.dashboard?.setWidgets(widgetsInLayout(USER_WIDGETS, state));
-      },
+      onChange: save,
     });
+  }
+
+  /**
+   * The status line's 🧩, beside ⚙: opens the layout editor. A red dot
+   * while a widget a release added is unseen.
+   */
+  private buildLayoutButton(): HTMLElement {
+    const btn = document.createElement('span');
+    btn.className = 'di-status-layout-btn';
+    btn.textContent = '🧩';
+    btn.title = 'Dashboard widgets';
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('tabindex', '0');
+    btn.setAttribute('aria-label', 'Choose dashboard widgets');
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.setAttribute('aria-expanded', 'false');
+    if (this.hasFreshWidgets()) {
+      const dot = document.createElement('span');
+      dot.className = 'di-status-layout-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      btn.append(dot);
+    }
+    const open = (e: Event) => {
+      // As the gear's: the status line sits by the 📊 entry button.
+      e.stopPropagation();
+      e.preventDefault();
+      btn.querySelector('.di-status-layout-dot')?.remove();
+      this.toggleLayoutEditor(btn);
+    };
+    btn.addEventListener('click', open);
+    btn.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') open(e);
+    });
+    return btn;
   }
 
   /**
@@ -1667,7 +1682,6 @@ export class UserAnalyticsApp {
     const originalDarkMode = settingsManager.getDarkMode();
 
     popover.innerHTML = `
-      <button type="button" id="popover-layout-btn" class="di-dash-pop-link">🧩 Dashboard widgets…</button>
       <div class="di-dash-pop-block">
         <strong>Partial Sync Threshold</strong><br>
         Allow report view without sync if: <br>
@@ -1734,14 +1748,6 @@ export class UserAnalyticsApp {
     };
 
     cancelBtn.onclick = closePopover;
-    // The layout editor takes the popover's place, below the same gear.
-    // Unsaved changes here are dropped, as Cancel drops them.
-    (
-      popover.querySelector('#popover-layout-btn') as HTMLButtonElement
-    ).onclick = () => {
-      closePopover();
-      this.toggleLayoutEditor(target, false);
-    };
 
     saveBtn.onclick = () => {
       const syncThreshVal = parseInt(syncThreshInput.value, 10);
@@ -1982,7 +1988,6 @@ export class UserAnalyticsApp {
   ): Promise<WidgetLifetime> {
     const {resources, dataManager} = open;
     const user = this.context.targetUser;
-    this.dashboardTotal = totalUploads;
     const dashboardDiv = document.createElement('div');
     content.appendChild(dashboardDiv);
 
@@ -2033,7 +2038,6 @@ export class UserAnalyticsApp {
     // scatter of its popover on <body>) before this one replaces them.
     this.dashboard?.destroy();
     this.dashboard = null;
-    this.dashboardTotal = null;
     closeLayoutEditor();
 
     const perfMeta = {
