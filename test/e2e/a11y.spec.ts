@@ -270,4 +270,60 @@ test.describe('accessibility of the user dashboard', () => {
     await expect(page.locator(OVERLAY)).toBeVisible();
     expectCleanRun(mock, errors);
   });
+
+  test('the tag cloud by keyboard', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+    const cloud = page.getByRole('group', {name: /^Tag cloud/});
+    const words = cloud.getByRole('link');
+    const tooltip = page.locator('.di-tag-cloud-tooltip');
+    // One Tab stop: the first word, the most used.
+    await expect(cloud.locator('[tabindex="0"]')).toHaveCount(1);
+    // Tab from the cloud's last category reaches it.
+    await page.locator('.di-tag-cloud-tabs button').last().focus();
+    await page.keyboard.press('Tab');
+    await expect(words.first()).toBeFocused();
+    // Its focus draws the hover: the tooltip with the tag's numbers.
+    const first = await words.first().textContent();
+    await expect(tooltip).toHaveCSS('opacity', '1');
+    await expect(tooltip).toContainText(first ?? '');
+
+    // The arrows move the stop, wrapping at either end.
+    await page.keyboard.press('ArrowRight');
+    await expect(words.nth(1)).toBeFocused();
+    await expect(words.nth(1)).toHaveAttribute('tabindex', '0');
+    await expect(words.first()).toHaveAttribute('tabindex', '-1');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(words.last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(words.first()).toBeFocused();
+
+    // Enter opens the tag's search, as a click does.
+    const name = (await words.first().getAttribute('aria-label')) ?? '';
+    expect(name).toContain(first ?? '');
+    await page.evaluate(() => {
+      const opened: string[] = [];
+      Object.assign(window, {opened});
+      window.open = (url?: string | URL) => {
+        opened.push(String(url));
+        return null;
+      };
+    });
+    await page.keyboard.press('Enter');
+    const opened = await page.evaluate(
+      () => (window as unknown as {opened: string[]}).opened,
+    );
+    expect(opened).toHaveLength(1);
+    const query = decodeURIComponent(opened[0].replace('/posts?tags=', ''));
+    expect(query).toMatch(/^user:\S+ \S+$/);
+    expect(query.split(' ')[1]).toBe(first?.replace(/ /g, '_'));
+
+    // Tab leaves the cloud; the tooltip goes with the focus.
+    await words.first().focus();
+    await page.keyboard.press('Tab');
+    await expect(words.first()).not.toBeFocused();
+    await expect(tooltip).toHaveCSS('opacity', '0');
+    expectCleanRun(mock, errors);
+  });
 });

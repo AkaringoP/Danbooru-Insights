@@ -76,6 +76,43 @@ export function computeFontSizes(
   }));
 }
 
+/** A word's tooltip: the tag, its share and its post count. */
+function wordTooltipHtml(d: D3Any): string {
+  return `<strong>${escapeHtml(d.text)}</strong> — ${(d.frequency * 100).toFixed(2)}% · ${d.count.toLocaleString()} posts`;
+}
+
+/** What a screen reader says for a word: the tooltip's text. */
+function wordLabel(d: D3Any): string {
+  return `${d.text}, ${(d.frequency * 100).toFixed(2)}%, ${d.count.toLocaleString()} posts`;
+}
+
+/**
+ * Moves the cloud's one Tab stop by an arrow key, Home or End: the words
+ * in their order (the most used first), wrapping at either end.
+ */
+function moveWordFocus(
+  words: SVGTextElement[],
+  current: SVGTextElement,
+  event: KeyboardEvent,
+): void {
+  const i = words.indexOf(current);
+  const last = words.length - 1;
+  const target: Record<string, number> = {
+    ArrowRight: i === last ? 0 : i + 1,
+    ArrowDown: i === last ? 0 : i + 1,
+    ArrowLeft: i === 0 ? last : i - 1,
+    ArrowUp: i === 0 ? last : i - 1,
+    Home: 0,
+    End: last,
+  };
+  const next = words[target[event.key] ?? -1];
+  if (!next) return;
+  event.preventDefault();
+  current.setAttribute('tabindex', '-1');
+  next.setAttribute('tabindex', '0');
+  next.focus();
+}
+
 /**
  * Renders a tag cloud widget with category tabs and crossfade transitions.
  */
@@ -170,8 +207,7 @@ export function renderTagCloudWidget(
       onSecondTap: tagName => {
         // Fired only by tooltip click via navigateActive(). Same-tag re-tap
         // on the cloud calls reset() instead, so this path always navigates.
-        const query = `user:${userName} ${tagName}`;
-        window.open(`/posts?tags=${encodeURIComponent(query)}`, '_blank');
+        openTagSearch(tagName);
         resetCloudVisuals();
       },
       onReset: resetCloudVisuals,
@@ -182,6 +218,11 @@ export function renderTagCloudWidget(
       tapController?.navigateActive();
     });
   }
+
+  const openTagSearch = (tagName: string) => {
+    const query = `user:${userName} ${tagName}`;
+    window.open(`/posts?tags=${encodeURIComponent(query)}`, '_blank');
+  };
 
   const getCurrentColor = (): string => {
     return categories.find(c => c.id === currentTab)?.color ?? '#0075f8';
@@ -205,13 +246,39 @@ export function renderTagCloudWidget(
       .append('svg')
       .attr('width', width)
       .attr('height', CLOUD_HEIGHT)
-      .attr('class', 'di-tag-cloud-svg');
+      .attr('class', 'di-tag-cloud-svg')
+      .attr('role', 'group')
+      .attr('aria-label', 'Tag cloud: the arrow keys move between tags');
 
     const g = svg
       .append('g')
       .attr('transform', `translate(${width / 2},${CLOUD_HEIGHT / 2})`);
 
-    g.selectAll('text')
+    // The hover's highlight and tooltip, which a keyboard focus draws too.
+    const highlight = (el: SVGTextElement, d: D3Any) => {
+      g.selectAll('text').style('opacity', 0.25);
+      d3.select(el)
+        .style('opacity', 1)
+        .style('font-size', `${d.size * 1.08}px`);
+    };
+    const unhighlight = (el: SVGTextElement, d: D3Any) => {
+      g.selectAll('text').style('opacity', 1);
+      d3.select(el).style('font-size', `${d.size}px`);
+      tooltip.style('opacity', '0');
+    };
+    const showTooltip = (d: D3Any, left: number, top: number) => {
+      tooltip
+        .html(wordTooltipHtml(d))
+        .style('left', `${left}px`)
+        .style('top', `${top}px`)
+        .style('opacity', '1');
+    };
+    // Set while a word holds a keyboard focus, so a blur after a tap
+    // (touch) or a click leaves the touch tooltip's highlight alone.
+    let keyFocused = false;
+
+    const words = g
+      .selectAll<SVGTextElement, D3Any>('text')
       .data(placedWords)
       .join('text')
       .attr(
@@ -228,63 +295,99 @@ export function renderTagCloudWidget(
         'transform',
         (d: D3Any) => `translate(${d.x},${d.y})rotate(${d.rotate || 0})`,
       )
+      // One Tab stop for the cloud: the arrow keys move it between words.
+      .attr('tabindex', (_d: D3Any, i: number) => (i === 0 ? 0 : -1))
+      .attr('role', 'link')
+      .attr('aria-label', (d: D3Any) => wordLabel(d))
       .text((d: D3Any) => d.text)
-      .on('mouseover', function (event: MouseEvent, d: D3Any) {
-        if (isTouch) return;
-        g.selectAll('text').style('opacity', 0.25);
-        d3.select(this)
-          .style('opacity', 1)
-          .style('font-size', `${d.size * 1.08}px`);
-        tooltip
-          .html(
-            `<strong>${d.text}</strong> — ${(d.frequency * 100).toFixed(2)}% · ${d.count.toLocaleString()} posts`,
-          )
-          .style('left', `${event.pageX + 15}px`)
-          .style('top', `${event.pageY + 15}px`)
-          .style('opacity', '1');
-      })
+      .on(
+        'mouseover',
+        function (this: SVGTextElement, event: MouseEvent, d: D3Any) {
+          if (isTouch) return;
+          highlight(this, d);
+          showTooltip(d, event.pageX + 15, event.pageY + 15);
+        },
+      )
       .on('mousemove', (event: MouseEvent) => {
         if (isTouch) return;
         tooltip
           .style('left', `${event.pageX + 15}px`)
           .style('top', `${event.pageY + 15}px`);
       })
-      .on('mouseout', function (_event: MouseEvent, d: D3Any) {
-        if (isTouch) return;
-        g.selectAll('text').style('opacity', 1);
-        d3.select(this).style('font-size', `${d.size}px`);
-        tooltip.style('opacity', '0');
-      })
-      .on('click', function (_event: MouseEvent, d: D3Any) {
-        if (tapController) {
-          const tagName = d.tagName as string;
-          // 2nd tap on same tag → toggle off (no navigation here; tooltip
-          // click is the navigation trigger).
-          if (tapController.active === tagName) {
-            tapController.reset();
+      .on(
+        'mouseout',
+        function (this: SVGTextElement, _event: MouseEvent, d: D3Any) {
+          if (isTouch) return;
+          unhighlight(this, d);
+        },
+      )
+      .on(
+        'focus',
+        function (this: SVGTextElement, _event: FocusEvent, d: D3Any) {
+          // A tap or a click focuses the word too; only a keyboard focus
+          // draws the hover.
+          if (!this.matches(':focus-visible')) return;
+          keyFocused = true;
+          highlight(this, d);
+          const rect = this.getBoundingClientRect();
+          showTooltip(
+            d,
+            rect.left + window.scrollX,
+            rect.bottom + window.scrollY + 8,
+          );
+        },
+      )
+      .on(
+        'blur',
+        function (this: SVGTextElement, _event: FocusEvent, d: D3Any) {
+          if (!keyFocused) return;
+          keyFocused = false;
+          unhighlight(this, d);
+        },
+      )
+      .on(
+        'keydown',
+        function (this: SVGTextElement, event: KeyboardEvent, d: D3Any) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (!event.repeat) openTagSearch(d.tagName);
             return;
           }
-          // 1st tap or switch to a different tag → show tooltip + highlight.
-          // tap() records active for outside-tap detection and tooltip-click
-          // navigation via navigateActive().
-          tapController.tap(tagName);
-          g.selectAll<SVGTextElement, D3Any>('text')
-            .style('opacity', 0.2)
-            .style('font-size', wd => `${wd.size}px`);
-          d3.select(this)
-            .style('opacity', 1)
-            .style('font-size', `${d.size * 1.08}px`);
-          cloudTooltip.innerHTML = `<strong>${escapeHtml(d.text)}</strong> — ${(d.frequency * 100).toFixed(2)}% · ${d.count.toLocaleString()} posts`;
-          cloudTooltip.style.opacity = '1';
-          const rect = (this as Element).getBoundingClientRect();
-          cloudTooltip.style.left = `${rect.left + window.scrollX + rect.width / 2 - cloudTooltip.offsetWidth / 2}px`;
-          cloudTooltip.style.top = `${rect.top + window.scrollY - cloudTooltip.offsetHeight - 8}px`;
-          return;
-        }
-        // Desktop: navigate directly
-        const query = `user:${userName} ${d.tagName}`;
-        window.open(`/posts?tags=${encodeURIComponent(query)}`, '_blank');
-      });
+          moveWordFocus(words.nodes(), this, event);
+        },
+      )
+      .on(
+        'click',
+        function (this: SVGTextElement, _event: MouseEvent, d: D3Any) {
+          if (tapController) {
+            const tagName = d.tagName as string;
+            // 2nd tap on same tag → toggle off (no navigation here; tooltip
+            // click is the navigation trigger).
+            if (tapController.active === tagName) {
+              tapController.reset();
+              return;
+            }
+            // 1st tap or switch to a different tag → show tooltip + highlight.
+            // tap() records active for outside-tap detection and tooltip-click
+            // navigation via navigateActive().
+            tapController.tap(tagName);
+            g.selectAll<SVGTextElement, D3Any>('text')
+              .style('opacity', 0.2)
+              .style('font-size', wd => `${wd.size}px`);
+            d3.select(this)
+              .style('opacity', 1)
+              .style('font-size', `${d.size * 1.08}px`);
+            cloudTooltip.innerHTML = wordTooltipHtml(d);
+            cloudTooltip.style.opacity = '1';
+            const rect = this.getBoundingClientRect();
+            cloudTooltip.style.left = `${rect.left + window.scrollX + rect.width / 2 - cloudTooltip.offsetWidth / 2}px`;
+            cloudTooltip.style.top = `${rect.top + window.scrollY - cloudTooltip.offsetHeight - 8}px`;
+            return;
+          }
+          // Desktop: navigate directly
+          openTagSearch(d.tagName);
+        },
+      );
 
     return wrapper;
   };
