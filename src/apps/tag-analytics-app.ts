@@ -32,6 +32,7 @@ import type {SettingsManager} from '../core/settings';
 import {
   TagAnalyticsDataService,
   cachedRankingResult,
+  countArtistsLocally,
   hasUnknownCount,
   keepCachedOnFailure,
   knownCounts,
@@ -40,8 +41,14 @@ import type {
   InitialStats,
   LocalStats,
   MonthlyHistory,
+  PopularPostMode,
   RankingResult,
 } from './tag-analytics-data';
+import {mountTopArtists, type ArtistCounts} from './tag-widgets/top-artists';
+import {
+  mountPopularPosts,
+  type PopularPostsState,
+} from './tag-widgets/popular-posts';
 import {TagAnalyticsChartRenderer, rankingFailed} from './tag-analytics-charts';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {showToast} from '../ui/toast';
@@ -120,6 +127,27 @@ export class TagAnalyticsApp {
   isFetching: boolean;
   chartRenderer: TagAnalyticsChartRenderer;
   modal: ModalHandle | null = null;
+
+  /** The Top Artists / Popular Posts row's widgets, ended by each redraw. */
+  private _tagWidgets: Array<{destroy: () => void}> = [];
+  private _popularWidget: {onNsfwChange: (enabled: boolean) => void} | null =
+    null;
+  /** Popular Posts' menu and SFW / NSFW choice, kept across redraws. */
+  private readonly _popularState: PopularPostsState = {
+    mode: 'all',
+    nsfw: false,
+  };
+  /** Popular Posts' answers for this open, by `mode:nsfw`. */
+  private readonly _popularPosts = new Map<
+    string,
+    Promise<DanbooruPost | null>
+  >();
+  /** Top Artists' loads, once per analysis (`meta`), whatever the redraws. */
+  private _artists: {
+    meta: TagAnalyticsMeta;
+    load: Promise<ArtistCounts | null>;
+    refine?: Promise<ArtistCounts | null>;
+  } | null = null;
 
   /**
    * Initializes the TagAnalyticsApp.
@@ -623,6 +651,11 @@ export class TagAnalyticsApp {
     // Calculate Related Tag Distribution Locally
     this.injectAnalyticsButton(null, 85, 'Analyzing tag distribution... (85%)');
     await this._calculateLocalTagDistribution(initialPosts, meta);
+    if (meta.category !== 1) {
+      // Every post is here: Top Artists is counted, not estimated.
+      meta.artistCounts = countArtistsLocally(initialPosts);
+      meta.relatedCountsExact = {...meta.relatedCountsExact, artist: true};
+    }
 
     this.injectAnalyticsButton(meta, 100, '');
     this._showUpdatedStatus(meta.updatedAt);
@@ -2098,13 +2131,17 @@ export class TagAnalyticsApp {
     const titleColor = colorMap[tagData.category] || 'var(--di-text, #333)';
 
     installThumbFallback(content);
+    this._destroyTagWidgets();
     content.innerHTML = `
       ${this.buildDashboardHeader(tagData, titleColor, categoryLabel)}
       ${this.buildMainGrid(tagData)}
       ${this.buildRankingsSection(tagData)}
+      <div id="di-tag-widget-row" class="di-tag-widget-row"></div>
       ${this.buildBottomSections()}
       ${dashboardFooterHtml(tagHistoryZoneNote())}
     `;
+
+    this._mountTagWidgets(tagData);
 
     // Inject Header Controls (Settings, Reset)
     const anchor = document.getElementById('tag-settings-anchor');
@@ -2115,8 +2152,10 @@ export class TagAnalyticsApp {
     if (nsfwCheck) {
       (nsfwCheck as HTMLInputElement).checked = getNsfwEnabled();
       nsfwCheck.onchange = e => {
-        setNsfwEnabled((e.target as HTMLInputElement).checked);
+        const enabled = (e.target as HTMLInputElement).checked;
+        setNsfwEnabled(enabled);
         this.updateNsfwVisibility();
+        this._popularWidget?.onNsfwChange(enabled);
       };
       // Apply initial state
       this.updateNsfwVisibility();
@@ -2143,6 +2182,120 @@ export class TagAnalyticsApp {
     if (tagData.rankings) {
       this._wireRankTabHandlers(tagData);
     }
+  }
+
+  /** Ends the Top Artists / Popular Posts widgets of the last draw. */
+  private _destroyTagWidgets(): void {
+    for (const w of this._tagWidgets) w.destroy();
+    this._tagWidgets = [];
+    this._popularWidget = null;
+  }
+
+  /**
+   * Mounts the row after User Rankings: Top Artists (not on an artist's
+   * own page) and Popular Posts. Their data is loaded once per analysis
+   * and open, so the dashboard's progressive redraws send nothing again.
+   */
+  private _mountTagWidgets(meta: TagAnalyticsMeta): void {
+    const row = document.getElementById('di-tag-widget-row');
+    if (!row) return;
+    if (meta.category !== 1) {
+      const host = document.createElement('div');
+      host.className = 'di-tag-widget';
+      host.dataset.widget = 'topArtists';
+      row.append(host);
+      this._tagWidgets.push(
+        mountTopArtists(host, {
+          tagName: this.tagName,
+          total: meta.post_count,
+          load: () => this._loadArtists(meta),
+          refine: () => this._refineArtists(meta),
+        }),
+      );
+    }
+    const host = document.createElement('div');
+    host.className = 'di-tag-widget';
+    host.dataset.widget = 'popularPosts';
+    row.append(host);
+    const popular = mountPopularPosts(host, {
+      tagName: this.tagName,
+      state: this._popularState,
+      nsfwEnabled: getNsfwEnabled(),
+      fetch: (mode, nsfw, fresh) => this._popularPost(mode, nsfw, fresh),
+    });
+    this._popularWidget = popular;
+    this._tagWidgets.push(popular);
+  }
+
+  /** Top Artists as the report holds it, or estimated now and kept on it. */
+  private _loadArtists(meta: TagAnalyticsMeta): Promise<ArtistCounts | null> {
+    if (this._artists?.meta === meta) return this._artists.load;
+    const load = (async (): Promise<ArtistCounts | null> => {
+      if (meta.artistCounts) {
+        return {
+          counts: meta.artistCounts,
+          exact: Boolean(meta.relatedCountsExact?.artist),
+        };
+      }
+      const counts = await this.dataService.fetchTopArtists(
+        this.tagName,
+        meta.post_count,
+      );
+      if (!counts) return null;
+      meta.artistCounts = counts;
+      await this.dataService.patchCachedReport({artistCounts: counts});
+      return {counts, exact: false};
+    })();
+    this._artists = {meta, load};
+    return load;
+  }
+
+  /**
+   * Counts each listed artist (`<tag> <artist>`, ten counts at most) and
+   * keeps the counts on the report, marked exact only when none was lost.
+   */
+  private _refineArtists(meta: TagAnalyticsMeta): Promise<ArtistCounts | null> {
+    const entry = this._artists;
+    if (!entry || entry.meta !== meta) return this._loadArtists(meta);
+    if (entry.refine) return entry.refine;
+    entry.refine = (async (): Promise<ArtistCounts | null> => {
+      const current = await entry.load;
+      if (!current || current.exact) return current;
+      const {counts, complete} = await this.dataService.fetchExactRelatedCounts(
+        this.tagName,
+        current.counts,
+      );
+      meta.artistCounts = counts;
+      if (complete) {
+        meta.relatedCountsExact = {...meta.relatedCountsExact, artist: true};
+      }
+      await this.dataService.patchCachedReport({
+        artistCounts: counts,
+        relatedCountsExact: meta.relatedCountsExact,
+      });
+      return {counts, exact: complete};
+    })();
+    return entry.refine;
+  }
+
+  /** One Popular Posts answer, reused for the open unless `fresh`. */
+  private _popularPost(
+    mode: PopularPostMode,
+    nsfw: boolean,
+    fresh: boolean,
+  ): Promise<DanbooruPost | null> {
+    const key = `${mode}:${nsfw}`;
+    const known = this._popularPosts.get(key);
+    if (known && !fresh) return known;
+    const post = this.dataService.fetchPopularPost(this.tagName, mode, nsfw);
+    this._popularPosts.set(key, post);
+    // A failed or empty answer is asked again next time.
+    void post.then(p => {
+      if (!p && this._popularPosts.get(key) === post) {
+        this._popularPosts.delete(key);
+      }
+    });
+    return post;
   }
 
   /**

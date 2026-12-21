@@ -591,6 +591,87 @@ export function buildDistributionApprox(
   return finalTags;
 }
 
+/** How many artists Top Artists lists. */
+const TOP_ARTISTS_N = 10;
+
+/**
+ * Artist-category tags that name no artist: Top Artists leaves them out.
+ */
+const NOT_AN_ARTIST = new Set([
+  'banned_artist',
+  'unknown_artist',
+  'anonymous_artist',
+]);
+
+/**
+ * A tag's most frequent artists from a `/related_tag.json` answer
+ * (category 1), as `{artist: frequency × the tag's post count}`: an
+ * estimate from Danbooru's sample, refined by
+ * {@link TagAnalyticsDataService.fetchExactRelatedCounts}. Pure.
+ */
+export function topArtistsApprox(
+  related: DanbooruRelatedTag[],
+  totalCount: number,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  const freq = (c: DanbooruRelatedTag): number =>
+    c.related_tag ? c.related_tag.frequency : c.frequency || 0;
+  [...related]
+    .filter(c => !NOT_AN_ARTIST.has(c.tag.name))
+    .sort((a, b) => freq(b) - freq(a))
+    .slice(0, TOP_ARTISTS_N)
+    .forEach(c => {
+      out[c.tag.name] = Math.floor(freq(c) * Math.max(0, totalCount));
+    });
+  return out;
+}
+
+/**
+ * The most frequent artists among a small tag's posts, all of which are in
+ * memory: exact counts. Pure.
+ */
+export function countArtistsLocally(
+  posts: Array<Pick<DanbooruPost, 'tag_string_artist'>>,
+): Record<string, number> {
+  const counts = new Map<string, number>();
+  for (const p of posts) {
+    for (const tag of (p.tag_string_artist ?? '').split(' ')) {
+      if (tag && !NOT_AN_ARTIST.has(tag)) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+  }
+  const out: Record<string, number> = {};
+  [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, TOP_ARTISTS_N)
+    .forEach(([tag, n]) => {
+      out[tag] = n;
+    });
+  return out;
+}
+
+/** What the Popular Posts card shows. */
+export type PopularPostMode = 'all' | 'month' | 'random';
+
+/**
+ * The search behind a Popular Posts mode: two terms (the tag and `order:`;
+ * `age:` and `is:` are free), within an anonymous viewer's limit.
+ */
+export function popularPostQuery(
+  tagName: string,
+  mode: PopularPostMode,
+  nsfw: boolean,
+): string {
+  const order =
+    mode === 'random'
+      ? 'order:random'
+      : mode === 'month'
+        ? 'order:score age:..1mo'
+        : 'order:score';
+  return `${tagName} ${order} ${nsfw ? 'is:nsfw' : 'is:sfw'}`;
+}
+
 /** Collapses distribution slices into the `{tag: count}` shape the pie chart expects. */
 export function distributionToCountMap(
   slices: DistributionSlice[],
@@ -1060,7 +1141,7 @@ export class TagAnalyticsDataService {
           tags: `${tagName} ${dateFilter}`,
           limit: String(fetchLimit),
           page: currentPage,
-          only: 'id,created_at,uploader_id,approver_id,file_url,preview_file_url,rating,score,tag_string_copyright,tag_string_character',
+          only: 'id,created_at,uploader_id,approver_id,file_url,preview_file_url,rating,score,tag_string_artist,tag_string_copyright,tag_string_character',
         });
         const url = `/posts.json?${params.toString()}`;
 
@@ -1106,7 +1187,7 @@ export class TagAnalyticsDataService {
             tags: `${tagName}`,
             limit: String(fetchLimit),
             page: currentPage,
-            only: 'id,created_at,uploader_id,approver_id,file_url,preview_file_url,rating,score,tag_string_copyright,tag_string_character',
+            only: 'id,created_at,uploader_id,approver_id,file_url,preview_file_url,rating,score,tag_string_artist,tag_string_copyright,tag_string_character',
           });
           const fbBatch = await this.rateLimiter
             .fetch(`/posts.json?${fbParams.toString()}`)
@@ -1512,6 +1593,52 @@ export class TagAnalyticsDataService {
       return posts && posts.length > 0 ? posts[0] : null;
     } catch (e) {
       log.warn('Failed to fetch latest post', {error: e});
+      return null;
+    }
+  }
+
+  /**
+   * The tag's most frequent artists, estimated from one `/related_tag.json`
+   * (category 1, by frequency). `null` when Danbooru did not answer.
+   */
+  async fetchTopArtists(
+    tagName: string,
+    totalTagCount: number,
+  ): Promise<Record<string, number> | null> {
+    const url = `/related_tag.json?commit=Search&search[category]=1&search[order]=Frequency&search[query]=${encodeURIComponent(tagName)}`;
+    try {
+      const resp: DanbooruRelatedTagResponse = await this.rateLimiter
+        .fetch(url)
+        .then((r: Response) => r.json());
+      if (!resp || !Array.isArray(resp.related_tags)) return null;
+      return topArtistsApprox(
+        resp.related_tags.filter(c => c.tag.name !== tagName),
+        totalTagCount,
+      );
+    } catch (e) {
+      log.warn('Failed to fetch top artists', {error: e});
+      return null;
+    }
+  }
+
+  /**
+   * One post for the Popular Posts card ({@link popularPostQuery}), or
+   * `null` when there is none or the request failed.
+   */
+  async fetchPopularPost(
+    tagName: string,
+    mode: PopularPostMode,
+    nsfw: boolean,
+  ): Promise<DanbooruPost | null> {
+    const tags = popularPostQuery(tagName, mode, nsfw);
+    const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,created_at,media_asset[variants],rating,score,fav_count,preview_file_url,tag_string_artist,tag_string_copyright,tag_string_character`;
+    try {
+      const posts = await this.rateLimiter
+        .fetch(url)
+        .then((r: Response) => r.json());
+      return Array.isArray(posts) && posts.length > 0 ? posts[0] : null;
+    } catch (e) {
+      log.warn('Failed to fetch a popular post', {error: e, mode});
       return null;
     }
   }
