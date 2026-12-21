@@ -8,6 +8,7 @@ import {
   attachWidgetPreviews,
   HOVER_DELAY_MS,
   placeWidgetPreview,
+  widgetPreviewWidth,
 } from '../src/ui/layout-editor-preview';
 
 const rect = (left: number, top: number, width: number, height: number) =>
@@ -64,6 +65,20 @@ describe('placeWidgetPreview', () => {
     expect(
       placeWidgetPreview(editor, rect(16, 600, 358, 30), small, phone),
     ).toEqual({top: 600 - 8 - 300, left: 8});
+  });
+});
+
+describe('widgetPreviewWidth', () => {
+  it('keeps the full width where a side has room', () => {
+    expect(widgetPreviewWidth({left: 1000, right: 1300}, 1600)).toBe(422);
+  });
+
+  it('narrows to the room beside the editor', () => {
+    expect(widgetPreviewWidth({left: 422, right: 920}, 1280)).toBe(406);
+  });
+
+  it('keeps the full width where neither side takes a readable card', () => {
+    expect(widgetPreviewWidth({left: 124, right: 430}, 412)).toBe(422);
   });
 });
 

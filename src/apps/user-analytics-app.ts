@@ -45,6 +45,7 @@ import {
   type WidgetLifetime,
 } from './dashboard-widget';
 import {USER_WIDGETS} from './user-widgets/registry';
+import {PREVIEW_HEIGHTS} from './user-widgets/shared/previews/heights';
 import {
   createDashboardBackfill,
   type UserWidgetContext,
@@ -1665,6 +1666,8 @@ export class UserAnalyticsApp {
         icon: w.icon,
         description: w.description,
         picture: dark ? w.preview.dark : w.preview.light,
+        width: w.width,
+        height: PREVIEW_HEIGHTS[w.id],
         lockedMessage:
           total !== null && isWidgetLocked(w, total)
             ? w.lock?.message

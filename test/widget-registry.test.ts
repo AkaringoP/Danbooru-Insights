@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {describe, expect, it} from 'vitest';
 import {USER_WIDGETS} from '../src/apps/user-widgets/registry';
+import {PREVIEW_HEIGHTS} from '../src/apps/user-widgets/shared/previews/heights';
 
 /**
  * The layout editor's card shows each widget's description and example
@@ -23,4 +24,13 @@ describe('user widget registry', () => {
       expect(widget.preview.light).not.toBe(widget.preview.dark);
     },
   );
+
+  it('has a height for every widget, for the editor map, and none more', () => {
+    expect(Object.keys(PREVIEW_HEIGHTS).sort()).toEqual(
+      USER_WIDGETS.map(w => w.id).sort(),
+    );
+    for (const height of Object.values(PREVIEW_HEIGHTS)) {
+      expect(height).toBeGreaterThan(20);
+    }
+  });
 });

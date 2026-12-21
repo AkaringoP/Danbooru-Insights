@@ -18,6 +18,12 @@ import {
   createClickOutsideHandler,
 } from './popover-utils';
 import {attachWidgetPreviews} from './layout-editor-preview';
+import {
+  drawLayoutMap,
+  type MapEntry,
+  markLayoutMap,
+  type MapWidth,
+} from './layout-editor-map';
 
 /** One widget as the editor shows it, in the code's default order. */
 export interface LayoutEditorItem {
@@ -30,6 +36,10 @@ export interface LayoutEditorItem {
   readonly description?: string;
   /** The card's example picture, in the editor's theme. */
   readonly picture?: string;
+  /** How wide the dashboard draws it (default full). */
+  readonly width?: MapWidth;
+  /** Its height in px on a 1280px-wide dashboard, for the map. */
+  readonly height?: number;
 }
 
 /** The layout the editor changes. */
@@ -55,6 +65,14 @@ export interface LayoutEditorOptions {
 
 const EDITOR_ID = 'di-layout-editor';
 const EDITOR_WIDTH = 280;
+/** The map of the dashboard beside the list, and the space before it. */
+const MAP_WIDTH = 176;
+const MAP_GAP = 16;
+/** Below this window width the map is left out (a phone's dashboard is
+ * one column anyway, and the editor needs the room). */
+const MAP_MIN_VIEWPORT = 600;
+/** A widget's height on the map when none is given. */
+const DEFAULT_HEIGHT = 150;
 
 /** Whether the layout editor is open. */
 export function isLayoutEditorOpen(): boolean {
@@ -66,12 +84,100 @@ export function closeLayoutEditor(): void {
   document.getElementById(EDITOR_ID)?.dispatchEvent(new Event('di-close'));
 }
 
-/** `order` with the widget at `index` swapped with its neighbour. */
-function moved(order: readonly string[], index: number, dir: -1 | 1): string[] {
+/**
+ * The index of the next widget from `index` in direction `dir` that is
+ * shown, or -1: a move swaps a widget with its shown neighbour, past any
+ * hidden one (those keep their places, where a switch puts them back).
+ */
+function shownNeighbour(
+  order: readonly string[],
+  hidden: ReadonlySet<string>,
+  index: number,
+  dir: -1 | 1,
+): number {
+  for (let i = index + dir; i >= 0 && i < order.length; i += dir) {
+    if (!hidden.has(order[i])) return i;
+  }
+  return -1;
+}
+
+/** `order` with the widgets at `a` and `b` swapped. */
+function swapped(order: readonly string[], a: number, b: number): string[] {
   const next = [...order];
-  const other = index + dir;
-  [next[index], next[other]] = [next[other], next[index]];
+  [next[a], next[b]] = [next[b], next[a]];
   return next;
+}
+
+/** A titled group of rows (its title is set by the editor's refresh). */
+function addGroup(
+  groups: HTMLElement,
+  key: string,
+): {head: HTMLElement; list: HTMLOListElement} {
+  const head = el('div', 'di-layout-editor-group');
+  head.id = `di-layout-editor-${key}`;
+  const list = el('ol', 'di-layout-editor-list');
+  list.setAttribute('aria-labelledby', head.id);
+  groups.append(head, list);
+  return {head, list};
+}
+
+/** The map beside the list: a picture of what the list already says. */
+function buildMap(): {map: HTMLElement; mapBlocks: HTMLElement} {
+  const map = el('div', 'di-layout-editor-map');
+  map.setAttribute('aria-hidden', 'true');
+  const mapBlocks = el('div', 'di-layout-map');
+  map.append(
+    el('div', 'di-layout-editor-group', 'On the dashboard'),
+    mapBlocks,
+  );
+  return {map, mapBlocks};
+}
+
+/** The map's widgets: the shown ones but the locked (never drawn). */
+function mapEntries(
+  shown: readonly string[],
+  byId: ReadonlyMap<string, LayoutEditorItem>,
+): MapEntry[] {
+  return shown.flatMap(id => {
+    const item = byId.get(id)!;
+    if (item.lockedMessage !== undefined) return [];
+    return [
+      {
+        id,
+        title: item.title,
+        icon: item.icon,
+        width: item.width ?? 'full',
+        height: item.height ?? DEFAULT_HEIGHT,
+        picture: item.picture,
+      },
+    ];
+  });
+}
+
+/**
+ * Calls `onChange` with the id of the row under the mouse or holding a
+ * keyboard focus in `groups`, and with `null` when there is none.
+ */
+function watchActiveRow(
+  groups: HTMLElement,
+  onChange: (id: string | null) => void,
+): void {
+  const rowId = (target: EventTarget | null) =>
+    target instanceof Element
+      ? (target.closest<HTMLElement>('li[data-id]')?.dataset.id ?? null)
+      : null;
+  groups.addEventListener('mouseover', e => onChange(rowId(e.target)));
+  groups.addEventListener('mouseleave', () => onChange(null));
+  // A keyboard focus only: the editor focuses its first switch on opening,
+  // which a mouse user did not ask to mark.
+  groups.addEventListener('focusin', e => {
+    if ((e.target as Element).matches(':focus-visible')) {
+      onChange(rowId(e.target));
+    }
+  });
+  groups.addEventListener('focusout', e => {
+    if (!groups.contains(e.relatedTarget as Node | null)) onChange(null);
+  });
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -112,7 +218,11 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
     'di-layout-editor-hint',
     'Turn widgets on or off and change their order. Applies to every profile.',
   );
-  const list = el('ol', 'di-layout-editor-list');
+  // The rows in two groups: the widgets shown, in order, and those
+  // switched off, below them in the order they hold.
+  const groups = el('div', 'di-layout-editor-groups');
+  const shownGroup = addGroup(groups, 'shown');
+  const hiddenGroup = addGroup(groups, 'hidden');
   const footer = el('div', 'di-layout-editor-footer');
   const reset = el('button', 'di-layout-editor-btn', 'Reset to default');
   reset.type = 'button';
@@ -123,7 +233,12 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   );
   done.type = 'button';
   footer.append(reset, done);
-  popover.append(heading, hint, list, footer);
+  const main = el('div', 'di-layout-editor-main');
+  main.append(heading, hint, groups, footer);
+  const {map, mapBlocks} = buildMap();
+  const body = el('div', 'di-layout-editor-body');
+  body.append(main, map);
+  popover.append(body);
 
   const commit = () => options.onChange({order: [...order], hidden});
 
@@ -155,6 +270,8 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
         else hidden.add(id);
         refresh();
         commit();
+        // The row moved to the other group, which drops the focus.
+        toggle.focus();
       });
       label.append(toggle);
     }
@@ -173,7 +290,10 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
       btn.dataset.dir = word;
       btn.setAttribute('aria-label', `Move ${item.title} ${word}`);
       btn.addEventListener('click', () => {
-        order = moved(order, order.indexOf(id), dir);
+        const index = order.indexOf(id);
+        const neighbour = shownNeighbour(order, hidden, index, dir);
+        if (neighbour < 0) return;
+        order = swapped(order, index, neighbour);
         refresh();
         commit();
         // Keep the keyboard on the widget that moved (moving a node drops
@@ -194,26 +314,55 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   };
   const rows = new Map(order.map(id => [id, buildRow(id)]));
 
-  /** Puts the rows in `order` and their switches and arrows in step. */
-  const refresh = () => {
-    order.forEach((id, index) => {
+  /** Puts `ids`' rows into `list`, in that order, moving only what moved. */
+  const place = (list: HTMLElement, ids: readonly string[]) => {
+    ids.forEach((id, index) => {
       const row = rows.get(id)!;
-      if (list.children[index] !== row)
+      if (list.children[index] !== row) {
         list.insertBefore(row, list.children[index] ?? null);
-      const toggle = row.querySelector<HTMLInputElement>('input');
-      if (toggle) {
-        toggle.checked = !hidden.has(id);
-        row.classList.toggle('di-layout-editor-row--off', hidden.has(id));
-      }
-      for (const btn of row.querySelectorAll<HTMLButtonElement>(
-        'button[data-dir]',
-      )) {
-        const to = index + (btn.dataset.dir === 'up' ? -1 : 1);
-        btn.disabled = to < 0 || to >= order.length;
       }
     });
   };
+  let activeId: string | null = null;
+  /**
+   * Puts the rows in their groups in `order`, their switches and arrows in
+   * step, and draws the map.
+   */
+  const refresh = () => {
+    const shown = order.filter(id => !hidden.has(id));
+    const off = order.filter(id => hidden.has(id));
+    place(shownGroup.list, shown);
+    place(hiddenGroup.list, off);
+    shownGroup.head.textContent = `Shown · ${shown.length}`;
+    hiddenGroup.head.textContent = `Hidden · ${off.length}`;
+    hiddenGroup.head.hidden = off.length === 0;
+    order.forEach((id, index) => {
+      const row = rows.get(id)!;
+      const isHidden = hidden.has(id);
+      const toggle = row.querySelector<HTMLInputElement>('input');
+      if (toggle) {
+        toggle.checked = !isHidden;
+        row.classList.toggle('di-layout-editor-row--off', isHidden);
+      }
+      // A hidden widget has no place on the dashboard to move.
+      row.querySelector<HTMLElement>('.di-layout-editor-moves')!.hidden =
+        isHidden;
+      for (const btn of row.querySelectorAll<HTMLButtonElement>(
+        'button[data-dir]',
+      )) {
+        const dir = btn.dataset.dir === 'up' ? -1 : 1;
+        btn.disabled = shownNeighbour(order, hidden, index, dir) < 0;
+      }
+    });
+    drawLayoutMap(mapBlocks, mapEntries(shown, byId), MAP_WIDTH, activeId);
+  };
   refresh();
+
+  // The row under the mouse, or holding the keyboard, marks its block.
+  watchActiveRow(groups, id => {
+    activeId = id;
+    markLayoutMap(mapBlocks, id);
+  });
 
   reset.addEventListener('click', () => {
     order = items.map(item => item.id);
@@ -227,16 +376,19 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   // and the clamp to the window must count them (a phone otherwise gets
   // the editor's right edge past the screen).
   const frame = Math.max(0, popover.offsetWidth - EDITOR_WIDTH);
-  const place = () => {
+  const position = () => {
+    const viewport = document.documentElement.clientWidth || window.innerWidth;
+    map.hidden = viewport < MAP_MIN_VIEWPORT;
+    const content = EDITOR_WIDTH + (map.hidden ? 0 : MAP_GAP + MAP_WIDTH);
     const {top, left, width} = calcPopoverPositionBelow(
       anchor,
-      EDITOR_WIDTH + frame,
+      content + frame,
     );
     popover.style.top = `${top}px`;
     popover.style.left = `${left}px`;
     popover.style.width = `${width - frame}px`;
   };
-  place();
+  position();
 
   anchor.setAttribute('aria-expanded', 'true');
   const outside = createClickOutsideHandler(popover, () => close(false), {
@@ -248,7 +400,7 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
       close(true);
     }
   };
-  const detachPreviews = attachWidgetPreviews(popover, list, id => {
+  const detachPreviews = attachWidgetPreviews(popover, groups, id => {
     const item = byId.get(id)!;
     return {
       title: item.title,
@@ -264,7 +416,7 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
     anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('click', outside);
     document.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('resize', place);
+    window.removeEventListener('resize', position);
     if (returnFocus && anchor.isConnected) anchor.focus();
   };
   popover.addEventListener('di-close', () => close(false));
@@ -274,6 +426,6 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   setTimeout(() => document.addEventListener('click', outside), 0);
   // Capture: Escape closes the editor, not the dashboard modal under it.
   document.addEventListener('keydown', onKey, true);
-  window.addEventListener('resize', place);
-  list.querySelector<HTMLElement>('input, button:not(:disabled)')?.focus();
+  window.addEventListener('resize', position);
+  groups.querySelector<HTMLElement>('input, button:not(:disabled)')?.focus();
 }

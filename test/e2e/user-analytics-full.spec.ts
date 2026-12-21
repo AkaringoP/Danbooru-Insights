@@ -415,10 +415,11 @@ test.describe('UserAnalyticsApp layout editor widget cards', () => {
     expect(
       await picture.evaluate(img => (img as HTMLImageElement).naturalWidth),
     ).toBe(400);
-    // Beside the editor, inside the window.
+    // Beside the editor (narrowed to the room there), inside the window.
     const at = (await card.boundingBox())!;
     const box = (await editor.boundingBox())!;
-    expect(at.x).toBeGreaterThanOrEqual(box.x + box.width);
+    expect(at.x + at.width <= box.x || at.x >= box.x + box.width).toBe(true);
+    expect(at.x).toBeGreaterThanOrEqual(0);
     expect(at.x + at.width).toBeLessThanOrEqual(1280);
     expect(at.y + at.height).toBeLessThanOrEqual(900);
 

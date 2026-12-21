@@ -32,6 +32,9 @@ const LEAVE_DELAY_MS = 150;
 const CARD_ID = 'di-layout-preview';
 const GAP = 8;
 const MARGIN = 8;
+/** The card's width (the stylesheet's), and the narrowest kept beside. */
+const CARD_WIDTH = 422;
+const MIN_SIDE_WIDTH = 300;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -42,6 +45,23 @@ function el<K extends keyof HTMLElementTagNameMap>(
   node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/**
+ * The card's width: its full width, or the widest room beside the editor
+ * when that is narrower but still takes a readable card, else (a phone)
+ * the full width, which the stylesheet keeps inside the window.
+ */
+export function widgetPreviewWidth(
+  editor: {left: number; right: number},
+  viewportWidth: number,
+): number {
+  const room = Math.max(
+    editor.left - GAP - MARGIN,
+    viewportWidth - editor.right - GAP - MARGIN,
+  );
+  if (room >= CARD_WIDTH) return CARD_WIDTH;
+  return room >= MIN_SIDE_WIDTH ? Math.floor(room) : CARD_WIDTH;
 }
 
 /**
@@ -127,15 +147,20 @@ export function attachWidgetPreviews(
 
   const place = () => {
     if (!shownFor) return;
+    const viewport = {
+      width: document.documentElement.clientWidth || window.innerWidth,
+      height: window.innerHeight,
+    };
+    const editorRect = editor.getBoundingClientRect();
+    // Narrowed to the room beside the editor when that is all there is
+    // (its picture shrinks with it), so it covers neither list nor map.
+    card.style.width = `${widgetPreviewWidth(editorRect, viewport.width)}px`;
     const rect = card.getBoundingClientRect();
     const {top, left} = placeWidgetPreview(
-      editor.getBoundingClientRect(),
+      editorRect,
       shownFor.getBoundingClientRect(),
       {width: rect.width, height: rect.height},
-      {
-        width: document.documentElement.clientWidth || window.innerWidth,
-        height: window.innerHeight,
-      },
+      viewport,
     );
     card.style.top = `${top}px`;
     card.style.left = `${left}px`;

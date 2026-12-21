@@ -15,7 +15,8 @@ import {openDashboard} from './helpers/user-dashboard';
  * PREVIEW_WIDTH by the browser, then encoded as WebP there too (canvas
  * `toDataURL`), so no image library is needed. A full-width widget is
  * shown whole, smaller; At a glance only its left part (its text would be
- * too small to read whole).
+ * too small to read whole). The light run also writes each widget's height
+ * (`heights.ts`), which the editor's map of the dashboard is drawn from.
  */
 const OUT = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -25,6 +26,14 @@ const PREVIEW_WIDTH = 400;
 const QUALITY = 0.75;
 /** CSS px of the widget kept from its left edge; the rest is whole. */
 const CROP_WIDTH: Record<string, number> = {glance: 560};
+
+const HEADER = `/**
+ * Each widget's height in CSS px on a 1280px-wide dashboard (the seeded
+ * e2e account), for the layout editor's map. Written by
+ * \`npm run previews:update\` (test/e2e/widget-previews.spec.ts).
+ */
+export const PREVIEW_HEIGHTS: Readonly<Record<string, number>> = {
+`;
 
 test.use({timezoneId: 'UTC', locale: 'en-US', deviceScaleFactor: 2});
 test.skip(
@@ -40,9 +49,12 @@ for (const theme of ['light', 'dark'] as const) {
       .locator('[data-widget]')
       .evaluateAll(list => list.map(el => (el as HTMLElement).dataset.widget!));
     expect(ids.length).toBeGreaterThanOrEqual(10);
+    const heights: string[] = [];
+    const files = new Map<string, Buffer>();
     for (const id of ids) {
       const host = page.locator(`[data-widget="${id}"]`);
       const box = (await host.boundingBox())!;
+      heights.push(`  ${id}: ${Math.round(box.height)},`);
       const width = Math.min(box.width, CROP_WIDTH[id] ?? box.width);
       const png = await page.screenshot({
         clip: {x: box.x, y: box.y, width, height: box.height},
@@ -67,10 +79,18 @@ for (const theme of ['light', 'dark'] as const) {
         },
       );
       expect(webp.startsWith('data:image/webp;base64,')).toBe(true);
-      writeFileSync(
-        join(OUT, `${id}-${theme}.webp`),
+      files.set(
+        `${id}-${theme}.webp`,
         Buffer.from(webp.split(',')[1], 'base64'),
       );
     }
+    // Written once every picture is taken: the dev server reloads the page
+    // when a module it serves (these are imported) changes.
+    for (const [name, data] of files) writeFileSync(join(OUT, name), data);
+    if (theme === 'light')
+      writeFileSync(
+        join(OUT, 'heights.ts'),
+        HEADER + heights.join('\n') + '\n};\n',
+      );
   });
 }
