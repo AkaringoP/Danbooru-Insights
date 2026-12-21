@@ -67,11 +67,16 @@ const POST_COUNT = 8000;
 const FIRST_UPLOAD = Date.parse('2022-03-01T09:00:00.000Z');
 const LAST_UPLOAD = Date.parse('2026-06-14T18:00:00.000Z');
 
-/** Copyright tags, the share of uploads each gets, and its characters. */
+/**
+ * Copyright tags, the share of uploads each gets, and its characters. A
+ * `trend` multiplies the weight in each year from 2022 (the account's
+ * tastes move: Taste Timeline has something to draw).
+ */
 const COPYRIGHTS: ReadonlyArray<{
   tags: string;
   weight: number;
   characters: readonly string[];
+  trend?: readonly number[];
 }> = [
   {tags: 'original', weight: 250, characters: []},
   {
@@ -84,6 +89,7 @@ const COPYRIGHTS: ReadonlyArray<{
       'remilia_scarlet',
       'flandre_scarlet',
     ],
+    trend: [1.6, 1.3, 1, 0.7, 0.6],
   },
   {
     tags: 'fate/grand_order fate_(series)',
@@ -93,31 +99,37 @@ const COPYRIGHTS: ReadonlyArray<{
       'mash_kyrielight',
       "jeanne_d'arc_(fate)",
     ],
+    trend: [0.6, 1.8, 2.2, 1, 0.6],
   },
   {
     tags: 'fate/stay_night fate_(series)',
     weight: 25,
     characters: ['artoria_pendragon_(fate)', 'tohsaka_rin'],
+    trend: [1, 1.5, 1.5, 0.8, 0.5],
   },
   {
     tags: 'kantai_collection',
     weight: 90,
     characters: ['shimakaze_(kancolle)', 'kongou_(kancolle)'],
+    trend: [3, 1.4, 0.5, 0.2, 0.15],
   },
   {
     tags: 'vocaloid',
     weight: 80,
     characters: ['hatsune_miku', 'kagamine_rin'],
+    trend: [1.2, 1, 1, 0.9, 0.8],
   },
   {
     tags: 'blue_archive',
     weight: 80,
     characters: ['shiroko_(blue_archive)', 'hoshino_(blue_archive)'],
+    trend: [0.05, 0.3, 1.4, 2.6, 3.2],
   },
   {
     tags: 'genshin_impact',
     weight: 60,
     characters: ['hu_tao_(genshin_impact)', 'ganyu_(genshin_impact)'],
+    trend: [0.4, 1.6, 2.4, 1.2, 0.7],
   },
   {
     tags: 'idolmaster idolmaster_cinderella_girls',
@@ -125,7 +137,12 @@ const COPYRIGHTS: ReadonlyArray<{
     characters: ['shibuya_rin', 'shimamura_uzuki'],
   },
   {tags: 'pokemon', weight: 40, characters: ['pikachu', 'eevee']},
-  {tags: 'hololive', weight: 40, characters: ['houshou_marine']},
+  {
+    tags: 'hololive',
+    weight: 40,
+    characters: ['houshou_marine'],
+    trend: [0.5, 1.5, 2, 1, 0.8],
+  },
   {tags: 'arknights', weight: 30, characters: ['amiya_(arknights)']},
   {tags: 'azur_lane', weight: 8, characters: []},
   {tags: 'girls_und_panzer', weight: 7, characters: ['nishizumi_miho']},
@@ -308,7 +325,12 @@ function buildPost(rnd: () => number, index: number, id: number): SeedPost {
   const now = Date.parse(SEED_NOW);
   const updated = Math.min(now - 3_600_000, created + rnd() * 200 * 86_400_000);
 
-  const copyright = pickWeighted(rnd, COPYRIGHTS, c => c.weight);
+  const year = new Date(created).getUTCFullYear() - 2022;
+  const copyright = pickWeighted(
+    rnd,
+    COPYRIGHTS,
+    c => c.weight * (c.trend?.[year] ?? 1),
+  );
   const characters: string[] = [];
   if (copyright.characters.length > 0 && rnd() < 0.85) {
     characters.push(

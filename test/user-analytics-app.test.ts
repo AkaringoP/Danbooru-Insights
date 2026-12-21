@@ -1019,6 +1019,7 @@ describe('renderDashboard — one data manager per open', () => {
         lifetimePoints: [],
         window: [],
       },
+      tasteTimeline: null,
     };
     const defs = Object.fromEntries(
       Object.entries(values).map(([key, value]) => [

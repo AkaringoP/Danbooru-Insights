@@ -1454,6 +1454,140 @@ const GLOBAL_CSS = `
         stroke-width: 0.1px !important;
     }
 
+    /* Taste Timeline (apps/user-widgets/taste-timeline-render.ts). */
+    .di-taste-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        color: var(--di-chart-axis, #333);
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        padding-bottom: 10px;
+        margin-bottom: 15px;
+    }
+    .di-taste-title {
+        margin: 0;
+    }
+    .di-taste-frame {
+        padding: 12px 14px;
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 8px;
+        background-color: var(--di-chart-bg, #fff);
+    }
+    .di-taste-tabs {
+        display: flex;
+        gap: 6px;
+    }
+    .di-taste-sub, .di-taste-note {
+        margin: 0 0 8px;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text-muted, #666);
+    }
+    .di-taste-scroll {
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+    .di-taste-svg {
+        display: block;
+    }
+    .di-taste-grid {
+        stroke: var(--di-border-light, #eee);
+    }
+    .di-taste-axis {
+        fill: var(--di-text-muted, #666);
+        font-size: 11px;
+    }
+    .di-taste-column {
+        cursor: pointer;
+    }
+    .di-taste-seg {
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 1;
+    }
+    .di-taste-column:hover .di-taste-seg {
+        opacity: 0.85;
+    }
+    .di-taste-share {
+        fill: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        pointer-events: none;
+    }
+    .di-taste-years {
+        display: flex;
+        margin-top: 4px;
+    }
+    button.di-taste-year {
+        flex: none;
+        padding: 2px 0;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--di-text-secondary, #555);
+        font-size: var(--text-xs, 11px);
+        cursor: pointer;
+    }
+    button.di-taste-year[aria-pressed="true"] {
+        color: var(--di-link, #007bff);
+        font-weight: 700;
+    }
+    .di-taste-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        list-style: none;
+        margin: 10px 0 0;
+        padding: 0;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text-secondary, #555);
+    }
+    .di-taste-legend li {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .di-taste-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        forced-color-adjust: none;
+    }
+    a.di-taste-link,
+    a.di-taste-link:visited,
+    a.di-taste-link:hover,
+    a.di-taste-link:active {
+        color: var(--di-link, #007bff);
+        text-decoration: none;
+    }
+    .di-taste-detail {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 28px;
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--di-border-light, #eee);
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text, #333);
+    }
+    .di-taste-detail-key {
+        margin-bottom: 3px;
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-muted, #666);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    /* Among the detail's words a link needs more than its colour
+       (axe link-in-text-block). */
+    .di-taste-detail a.di-taste-link {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+    a.di-taste-detail-count {
+        font-size: var(--text-md, 14px);
+        font-weight: 700;
+    }
+
     /* Monthly Activity (apps/user-widgets/monthly-render.ts). Values moved
        from inline styles unchanged (v10 stage 1, step 9). */
     .di-monthly-chart {

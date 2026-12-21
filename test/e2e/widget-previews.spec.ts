@@ -43,7 +43,7 @@ test.skip(
 
 for (const theme of ['light', 'dark'] as const) {
   test(`widget previews, ${theme}`, async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 2500});
+    await page.setViewportSize({width: 1280, height: 3000});
     await openDashboard(page, theme === 'dark' ? {theme: 'dark'} : {});
     const ids = await page
       .locator('[data-widget]')
