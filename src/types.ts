@@ -262,9 +262,10 @@ export interface DistributionItem {
    */
   locked?: boolean;
   /**
-   * Fav_Copy (v10): Danbooru did not return this slice's exact count, so
-   * `count` is the `/related_tag.json` estimate (`frequency × the
-   * favourites`). The legend marks it with "≈"; the next open counts it again.
+   * Fav_Copy and the remote Artist pie (v10): this slice's exact count has
+   * not come back (yet), so `count` is the `/related_tag.json` estimate
+   * (`frequency × the favourites`, or the uploads). The legend marks it with
+   * "≈".
    */
   estimated?: boolean;
   /**

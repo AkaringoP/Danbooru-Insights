@@ -589,6 +589,40 @@ test.describe('UserAnalyticsApp dashboard between phone and desktop', () => {
   });
 });
 
+test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
+  test('opens whole: its thumbnails came with the dashboard', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const asked: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('.json')) {
+        asked.push(url.pathname + decodeURIComponent(url.search));
+      }
+    });
+    const pictures = () =>
+      asked.filter(u => /fixture_artist_\w+[ +]order:score/.test(u)).length;
+    const {mock, errors} = await openDashboard(page);
+    const opened = pictures();
+    expect(opened).toBeGreaterThan(0);
+    asked.length = 0;
+
+    await page.click('.di-pie-tab[data-mode="artist"]');
+    // First: the tab before may still be fading out beside it.
+    await expect(page.locator('.di-pie-legend-title').first()).toHaveText(
+      'ARTISTS',
+    );
+    await expect(page.locator('.di-pie-legend-count').first()).toHaveText(
+      /^[\d.]+%$/,
+    );
+    await page.waitForLoadState('networkidle');
+    // The change catch-up may still be reading its own pages.
+    expect(asked.filter(u => !u.includes('order:change'))).toEqual([]);
+    expectCleanRun(mock, errors);
+  });
+});
+
 test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   test('the header line shows its progress, then goes', async ({page}) => {
     await page.setViewportSize({width: 1280, height: 3000});
@@ -631,6 +665,48 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
     );
     expect(texts[0]).toBe('Updating stored posts…');
     expect(texts[texts.length - 1]).toBe('Updating stored posts · 100%');
+    expectCleanRun(mock, errors);
+  });
+
+  test('the Artist tab draws estimates, then the counts', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      backfill: true,
+      profile: true,
+    });
+    // The update stays unfinished and the artists' counts wait.
+    let release = () => {};
+    const counted = new Promise<void>(resolve => (release = resolve));
+    await page.route(
+      url =>
+        (url.pathname === '/posts.json' &&
+          decodeURIComponent(url.search).includes('status:any id:')) ||
+        (url.pathname === '/counts/posts.json' &&
+          /user:\S+[ +]fixture_artist_/.test(decodeURIComponent(url.search))),
+      async route => {
+        await counted;
+        await route.fallback();
+      },
+    );
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await page.click('.di-pie-tab[data-mode="artist"]');
+    const shares = page.locator('.di-pie-legend-count');
+    await expect(page.locator('.di-pie-legend-title').first()).toHaveText(
+      'ARTISTS',
+    );
+    await expect(shares.first()).toContainText('≈');
+    await expect(page.locator('.di-pie-updating-badge')).toContainText(
+      'Counting · 0%',
+    );
+    release();
+    await expect(shares.first()).not.toContainText('≈', {timeout: 30_000});
+    await expect(page.locator('.di-pie-updating-badge')).toBeHidden();
     expectCleanRun(mock, errors);
   });
 

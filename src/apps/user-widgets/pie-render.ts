@@ -146,10 +146,10 @@ function sourceWaitingHtml(progress: number | null): string {
 const UNKNOWN_COUNT_TITLE =
   'Unknown: Danbooru did not return this count. The search may be over ' +
   "your account's tag limit.";
-/** Legend tooltip of a Fav_Copy slice estimated from the sample (`estimated`). */
+/** Legend tooltip of a slice estimated from the sample (`estimated`). */
 const ESTIMATED_COUNT_TITLE =
-  'Estimated from a sample of the favorites: Danbooru did not return the ' +
-  'exact count. It is counted again on the next open.';
+  "Estimated from a sample: Danbooru's exact count is not back yet, or was " +
+  'not returned and is asked again on a later open.';
 /** Legend tooltip of a slice not counted for the viewer's tag limit (T-408). */
 const LOCKED_COUNT_TITLE =
   'Locked: this count needs more search tags than your account allows ' +
@@ -457,7 +457,7 @@ export function subSlicesToTooltipItems(
 
 /**
  * A legend row's share and its count's tooltip: "🔒" for a locked slice,
- * "—" for an unknown one, "≈" before an estimated one's (Fav_Copy).
+ * "—" for an unknown one, "≈" before an estimated one's.
  */
 function legendCount(
   details: PieDetails,
@@ -1433,6 +1433,7 @@ async function fetchDistributionForTab(
   user: TargetUser,
   firstUploadDate: Date | null,
   onCountProgress?: (done: number, total: number) => void,
+  onEstimate?: (items: PieTabItem[]) => void,
 ): Promise<PieTabItem[]> {
   if (tabName === 'rating') {
     return dataManager.getRatingDistribution(user, firstUploadDate);
@@ -1464,6 +1465,7 @@ async function fetchDistributionForTab(
       false,
       null,
       onCountProgress,
+      onEstimate,
     );
   }
   if (tabName === 'source') {
@@ -2098,6 +2100,9 @@ export function renderPieWidget(
   // settles (changed or not), so a briefly-stale cached count isn't mistaken
   // for the final value. Only the visible tab's state drives the badge.
   const refreshingTabs = new Set<string>();
+  // Tabs drawn from estimates while their counts run, with the percent done:
+  // the badge gives it, as the loading message does before anything is drawn.
+  const countingTabs = new Map<string, number>();
   const updatePieUpdatingBadge = () => {
     // Resolved per call, not captured once: this runs *above* the
     // `container.innerHTML` that creates the badge, so a hoisted reference
@@ -2105,7 +2110,16 @@ export function renderPieWidget(
     // would swallow it, so the badge simply never appeared. Re-querying also
     // survives any later rebuild of the container's markup.
     const badge = container.querySelector('.di-pie-updating-badge');
-    badge?.classList.toggle('is-active', refreshingTabs.has(currentPieTab));
+    const counted = countingTabs.get(currentPieTab);
+    badge?.classList.toggle(
+      'is-active',
+      counted !== undefined || refreshingTabs.has(currentPieTab),
+    );
+    const label = badge?.querySelector('.di-pie-updating-label');
+    if (label) {
+      label.textContent =
+        counted === undefined ? 'Updating…' : `Counting · ${counted}%`;
+    }
   };
   const onPieTabRefreshing = (e: Event) => {
     if (!document.body.contains(container)) {
@@ -2221,7 +2235,7 @@ export function renderPieWidget(
                  </div>
              </div>
              <span class="di-pie-updating-badge" title="Refreshing this tab's counts in the background">
-                 <span class="di-pie-updating-spin">⟳</span>Updating…
+                 <span class="di-pie-updating-spin">⟳</span><span class="di-pie-updating-label">Updating…</span>
              </span>
          </div>
          <div class="pie-content di-pie-content" style="display:flex; justify-content:center; align-items:center;">
@@ -2233,6 +2247,14 @@ export function renderPieWidget(
   const loadTab = async (tabName: string) => {
     if (pieData[tabName]) {
       renderPieContent();
+      // The pictures the open did not wait for: a top ten changed since the
+      // stored pie.
+      if (tabName === 'artist') {
+        void dataManager.enrichDeferredThumbnails(
+          'artist_dist',
+          context.targetUser,
+        );
+      }
       return;
     }
 
@@ -2243,6 +2265,11 @@ export function renderPieWidget(
     // Fav_Copy and the remote Artist tab count one search per candidate
     // at the counts lane's 1 req/s: the wait shows how far they are.
     const onCountProgress = (done: number, total: number) => {
+      if (total > 0 && countingTabs.has(tabName)) {
+        countingTabs.set(tabName, Math.floor((done / total) * 100));
+        updatePieUpdatingBadge();
+        return;
+      }
       if (currentPieTab !== tabName || pieData[tabName] || total === 0) return;
       const content = container.querySelector('.pie-content');
       if (!content) return;
@@ -2254,6 +2281,17 @@ export function renderPieWidget(
       }
       line.textContent = `Counting · ${Math.floor((done / total) * 100)}%`;
     };
+    // The remote Artist tab knows the sample's estimates before its counts:
+    // it is drawn from them at once, then again from the counts.
+    const onEstimate = (items: PieTabItem[]) => {
+      if (pieData[tabName] || items.length === 0) return;
+      pieData[tabName] = items;
+      countingTabs.set(tabName, 0);
+      if (currentPieTab !== tabName) return;
+      renderPieContent();
+      updatePieTabs();
+      updatePieUpdatingBadge();
+    };
     try {
       const data = await fetchDistributionForTab(
         tabName,
@@ -2261,8 +2299,10 @@ export function renderPieWidget(
         context.targetUser,
         firstUploadDate,
         onCountProgress,
+        onEstimate,
       );
-      pieData[tabName] = data;
+      // A run that failed after its estimates leaves them on screen.
+      if (data.length > 0 || !pieData[tabName]) pieData[tabName] = data;
 
       if (currentPieTab === tabName) {
         renderPieContent();
@@ -2272,6 +2312,9 @@ export function renderPieWidget(
       log.error('Failed to load pie chart data', {error: e});
       const pieContent = container.querySelector('.pie-content');
       if (pieContent) pieContent.innerHTML = 'Error loading data.';
+    } finally {
+      countingTabs.delete(tabName);
+      updatePieUpdatingBadge();
     }
   };
 

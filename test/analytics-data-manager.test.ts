@@ -2826,6 +2826,58 @@ describe('getArtistDistribution — related_tag category 1 + user: counts', () =
     expect(result[2]).toMatchObject({isOther: true, count: 650});
   });
 
+  it('gives the estimates before the first count, and keeps one never counted', async () => {
+    const script: FetchScript = {
+      totalPostCount: 1000,
+      related: [
+        {name: 'artist_a', frequency: 0.3, isTopLevel: true, count: 100},
+        {name: 'artist_b', frequency: 0.2, isTopLevel: true, count: 250},
+        {name: 'artist_c', frequency: 0.1, isTopLevel: true, count: 0},
+      ],
+    };
+    const base = buildDistFetch(script, 'user');
+    const {adm, rl} = makeDistAdm(async (rawUrl: string) => {
+      if (decodeURIComponent(rawUrl).endsWith('artist_c')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({counts: {posts: null}}),
+        };
+      }
+      return base(rawUrl);
+    }, 1000);
+    const seen: unknown[] = [];
+    const user = makeSyncUser({id: '42', name: 'tester'});
+
+    const result = await adm.getArtistDistribution(
+      user,
+      false,
+      null,
+      undefined,
+      items => {
+        seen.push(items.map(i => [i.tagName, i.count, i.estimated ?? false]));
+        expect(urls(rl).some(u => u.includes('tester artist_'))).toBe(false);
+      },
+    );
+
+    expect(seen).toEqual([
+      [
+        ['artist_a', 300, true],
+        ['artist_b', 200, true],
+        ['artist_c', 100, true],
+        ['', 400, false],
+      ],
+    ]);
+    expect(result.map(i => [i.tagName, i.count, i.estimated ?? false])).toEqual(
+      [
+        ['artist_b', 250, false],
+        ['artist_a', 100, false],
+        ['artist_c', 100, true],
+        ['', 550, false],
+      ],
+    );
+  });
+
   it('clamps Others at 0 when co-credited posts make the sum exceed the uploads', async () => {
     const script: FetchScript = {
       totalPostCount: 100,
@@ -4497,7 +4549,7 @@ describe('pies from the local rows (T-406)', () => {
     const adm = new AnalyticsDataManager(db as never, rl as never);
     const user = makeSyncUser({id: '42'});
     const counted = () => asked.filter(u => u.startsWith('/counts/'));
-    return {adm, user, asked, counted, posts};
+    return {adm, user, asked, counted, posts, rl, db};
   }
 
   it('counts every status but appealed from the rows', async () => {
@@ -4797,6 +4849,79 @@ describe('pies from the local rows (T-406)', () => {
       expect(byName(artist)).toEqual({foo: 3, baz: 3, bar: 2});
       expect(counted()).toEqual([]);
       expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(false);
+    });
+
+    it('does not hold the Artist pie back for its thumbnails', async () => {
+      const {adm, user, rl} = setUp(v4, sourced());
+      // The thumbnail searches never answer.
+      rl.fetch.mockImplementation(() => new Promise(() => {}));
+
+      const artist = await adm.getArtistDistribution(user, true);
+
+      expect(byName(artist)).toEqual({foo: 3, baz: 3, bar: 2});
+      expect(rl.fetch).toHaveBeenCalled();
+    });
+
+    it('prepares the Artist and Source pies while a dashboard opens, sending nothing', async () => {
+      const {adm, user, asked} = setUp(v4, sourced());
+      const save = vi.spyOn(adm, 'saveStats');
+
+      const tabs = await adm.prepareLocalPieTabs(user);
+
+      expect(byName(tabs?.artist ?? [])).toEqual({foo: 3, baz: 3, bar: 2});
+      expect(tabs?.source.map(i => i.name)).toContain('Pixiv');
+      expect(save.mock.calls.map(c => c[0])).toEqual([
+        'artist_dist',
+        'source_dist',
+      ]);
+      expect(asked).toEqual([]);
+
+      expect(tabs?.artistIsNew).toBe(true);
+
+      // The thumbnails are the caller's to ask for, once.
+      await adm.enrichDeferredThumbnails('artist_dist', user);
+      expect(asked).toHaveLength(3);
+      await adm.enrichDeferredThumbnails('artist_dist', user);
+      expect(asked).toHaveLength(3);
+    });
+
+    it.each([
+      ["asks for a new pie's thumbnails while the dashboard opens", null, 3],
+      ["leaves a stored pie's missing ones to its tab", [], 0],
+    ])('%s', async (_name, stored, searches) => {
+      const {user, asked, rl, db} = setUp(v4, sourced());
+      vi.spyOn(AnalyticsDataManager.prototype, 'getStats').mockImplementation(
+        async key => (key === 'artist_dist' ? stored : null) as never,
+      );
+      const {resources} = new UserAnalyticsDataService(
+        db as never,
+        rl as never,
+      ).open(user, {
+        prefetched: {syncStats: {count: 8, lastSync: null}, totalCount: 8},
+        forceDistRevalidate: false,
+      });
+
+      await resources.load([['pie', ['pieTabs', 'artistThumbs']]]);
+
+      expect(
+        asked.filter(u => u.includes('order:score rating:g')),
+      ).toHaveLength(searches);
+      const {distributions} = await resources.get('pieTabs', 'test');
+      expect(byName(distributions.artist ?? [])).toEqual({
+        foo: 3,
+        baz: 3,
+        bar: 2,
+      });
+      vi.mocked(AnalyticsDataManager.prototype.getStats).mockRestore();
+    });
+
+    it('prepares nothing below version 4, nor when it fails', async () => {
+      const below = setUp({fieldsVersion: 3}, sourced());
+      expect(await below.adm.prepareLocalPieTabs(below.user)).toBeNull();
+
+      const {adm, user} = setUp(v4, sourced());
+      vi.spyOn(adm, 'saveStats').mockRejectedValue(new Error('quota'));
+      expect(await adm.prepareLocalPieTabs(user)).toBeNull();
     });
 
     it('counts the Artist pie remotely while a row lacks its source', async () => {
@@ -5274,6 +5399,7 @@ describe('one row scan per dashboard open (T-501)', () => {
       'copyrightThumbs',
       'characterThumbs',
       'pieTabs',
+      'artistThumbs',
       'topPosts',
       'recentPopular',
       'randomPosts',

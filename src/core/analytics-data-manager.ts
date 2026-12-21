@@ -2796,9 +2796,12 @@ export class AnalyticsDataManager extends DataManager {
    * ({@link getLocalSourceCounts}, fields version 4); otherwise the remote
    * path: one `/related_tag.json` (category 1, `user:<name>`) for the
    * candidates, then one `user:<name> <artist>` count each (2 terms, fine for
-   * a logged-out viewer), reranked by count. Lazy: the pie loads it when its
-   * tab is first opened. No top-level filter and no sub-tag breakdown: an
-   * artist tag implies nothing.
+   * a logged-out viewer), reranked by count. The counts take a second each,
+   * so the sample's estimates go to `onEstimate` before the first one; a
+   * count that never comes keeps its estimate, marked. Lazy: the pie loads it
+   * when its tab is first opened. No top-level filter and no sub-tag
+   * breakdown: an artist tag implies nothing. The slices' thumbnails follow
+   * on their own ({@link followWithThumbnails}).
    * @param {Object} userInfo The user's info object.
    * @param {boolean} [forceRefresh=false] Whether to bypass cache.
    * @return {Promise<Array>}
@@ -2808,6 +2811,7 @@ export class AnalyticsDataManager extends DataManager {
     forceRefresh: boolean = false,
     reportSubStatus: ((msg: string) => void) | null = null,
     onCountProgress?: CountProgress,
+    onEstimate?: (items: DistributionItem[]) => void,
   ): Promise<DistributionItem[]> {
     if (!userInfo.name) return [];
     const uploaderId = parseInt(userInfo.id || '0');
@@ -2824,7 +2828,9 @@ export class AnalyticsDataManager extends DataManager {
 
     const local = await this.getLocalSourceCounts(uploaderId);
     if (local) {
-      return this.localArtistDistribution(userInfo, local, reportSubStatus);
+      const items = await this.localArtistDistribution(userInfo, local);
+      this.followWithThumbnails(cacheKey, uploaderId, items, userInfo, true);
+      return items;
     }
 
     const normalizedName = userInfo.name.replace(/ /g, '_');
@@ -2842,22 +2848,28 @@ export class AnalyticsDataManager extends DataManager {
       // 15: with nothing filtered out, ten candidates would leave the count
       // rerank no room.
       const pool = Math.max(ARTIST_MIN_POOL, copyPoolSize(N).filtered);
-      const preItems: Array<DistributionItem & {tagName: string}> = tags
-        .filter(item => !NOT_AN_ARTIST.has(item.tag.name))
-        .slice(0, pool)
-        .map(item => ({
-          name: item.tag.name.replace(/_/g, ' '),
-          tagName: item.tag.name,
-          count: 0,
-          frequency: item.frequency,
-          thumb: null,
-          isOther: false,
-        }));
+      const estimates: FavCopyPool = {
+        total: N,
+        candidates: tags
+          .filter(item => !NOT_AN_ARTIST.has(item.tag.name))
+          .slice(0, pool)
+          .map(item => ({
+            tagName: item.tag.name,
+            frequency: item.frequency,
+            count: null,
+          })),
+      };
+      // Others = uploads not credited to a top-ten artist (a post with no
+      // artist tag included). A post with two of them counts twice in the
+      // sum, so it is clamped at 0.
+      const pieOf = (p: FavCopyPool) =>
+        buildFavCopyItems(p).filter(item => item.count > 0);
+      onEstimate?.(pieOf(estimates));
 
-      // A failed count stays 0 and ranks last (`selectTopKByCount`).
-      const progress = countTicker(preItems.length, onCountProgress);
-      await this.mapConcurrent(preItems, 6, async obj => {
-        if (reportSubStatus) reportSubStatus(`Fetching Count: ${obj.name}`);
+      const candidates = estimates.candidates.map(c => ({...c}));
+      const progress = countTicker(candidates.length, onCountProgress);
+      await this.mapConcurrent(candidates, 6, async obj => {
+        if (reportSubStatus) reportSubStatus(`Fetching Count: ${obj.tagName}`);
         try {
           obj.count = await counts.lookup(
             `user:${normalizedName} ${obj.tagName}`,
@@ -2870,24 +2882,7 @@ export class AnalyticsDataManager extends DataManager {
         }
         progress();
       });
-
-      const top10 = selectTopKByCount(preItems, 10).filter(o => o.count > 0);
-      // Others = uploads not credited to a top-ten artist (a post with no
-      // artist tag included). A post with two of them counts twice in the
-      // sum, so it is clamped at 0.
-      const sumCount = top10.reduce((acc, curr) => acc + curr.count, 0);
-      const othersCount = Math.max(0, N - sumCount);
-      const items: DistributionItem[] = top10;
-      if (othersCount > 0) {
-        items.push({
-          name: 'Others',
-          tagName: '',
-          count: othersCount,
-          frequency: 0,
-          thumb: '',
-          isOther: true,
-        });
-      }
+      const items = pieOf({total: N, candidates});
 
       // Reuse unchanged thumbs before this write replaces the cache (L-2).
       await this.carryOverThumbs(cacheKey, uploaderId, items);
@@ -2898,12 +2893,11 @@ export class AnalyticsDataManager extends DataManager {
         counts.failed,
       );
 
-      await this.enrichThumbnails(
+      this.followWithThumbnails(
         cacheKey,
         uploaderId,
         shown,
         userInfo,
-        reportSubStatus,
         !counts.failed,
       );
 
@@ -2918,13 +2912,12 @@ export class AnalyticsDataManager extends DataManager {
    * The Artist pie from the local rows (fields version 4): artists ranked
    * by their exact count, the remote path's left-out names skipped
    * (`NOT_AN_ARTIST`), the top ten, Others = the uploads − their sum
-   * (clamped at 0: a co-credited post counts in two slices). No request but
-   * the slices' thumbnails.
+   * (clamped at 0: a co-credited post counts in two slices). Cached with the
+   * thumbnails known so far; the caller sees to the missing ones.
    */
   private async localArtistDistribution(
     userInfo: TargetUser,
     local: LocalDistributions,
-    reportSubStatus: ((msg: string) => void) | null,
   ): Promise<DistributionItem[]> {
     const uploaderId = parseInt(userInfo.id || '0');
     const cacheKey = 'artist_dist';
@@ -2953,21 +2946,42 @@ export class AnalyticsDataManager extends DataManager {
       });
     }
     await this.carryOverThumbs(cacheKey, uploaderId, items);
-    const shown = await this.cacheUnlessPartial(
-      cacheKey,
-      uploaderId,
-      items,
-      false,
-    );
-    await this.enrichThumbnails(
-      cacheKey,
-      uploaderId,
-      shown,
-      userInfo,
-      reportSubStatus,
-      true,
-    );
-    return shown;
+    return this.cacheUnlessPartial(cacheKey, uploaderId, items, false);
+  }
+
+  /**
+   * The Artist and Source pies counted and cached while a dashboard opens,
+   * from the one scan of the rows it makes anyway, so their tabs show at
+   * once like Copyright and Character. Sends nothing: the Artist pie's
+   * missing thumbnails are the caller's to ask for
+   * ({@link enrichDeferredThumbnails}). `artistIsNew`: no Artist pie was
+   * stored before, so none of its thumbnails is known.
+   * Null, and nothing cached, while the rows lack the sources and artists
+   * ({@link getLocalSourceCounts}); the tabs then load when opened.
+   */
+  async prepareLocalPieTabs(userInfo: TargetUser): Promise<{
+    artist: DistributionItem[];
+    source: DistributionItem[];
+    artistIsNew: boolean;
+  } | null> {
+    const uploaderId = parseInt(userInfo.id || '0');
+    try {
+      const local = await this.getLocalSourceCounts(uploaderId);
+      if (!local) return null;
+      const artistIsNew =
+        (await this.getStats('artist_dist', uploaderId)) === null;
+      const artist = await this.localArtistDistribution(userInfo, local);
+      this.deferredThumbs.set('artist_dist', {items: artist, persist: true});
+      return {
+        artist,
+        source: await this.localSourceDistribution(uploaderId, local),
+        artistIsNew,
+      };
+    } catch (e: unknown) {
+      // The tabs still load when opened: no reason to fail the dashboard.
+      log.warn('Artist and Source pies not prepared', {error: e});
+      return null;
+    }
   }
 
   /**
@@ -2999,7 +3013,14 @@ export class AnalyticsDataManager extends DataManager {
     );
     if (cached) return cached;
     const local = await this.getLocalSourceCounts(uploaderId);
-    if (!local) return [];
+    return local ? this.localSourceDistribution(uploaderId, local) : [];
+  }
+
+  /** The Source pie from the local rows, cached. */
+  private async localSourceDistribution(
+    uploaderId: number,
+    local: LocalDistributions,
+  ): Promise<DistributionItem[]> {
     const tally = tallySources(local.sourceHosts);
     const shown = tally.sites.slice(0, SOURCE_PIE_SITES);
     const rest = tally.sites
@@ -3035,7 +3056,7 @@ export class AnalyticsDataManager extends DataManager {
         isOther: false,
       });
     }
-    return this.cacheUnlessPartial(cacheKey, uploaderId, items, false);
+    return this.cacheUnlessPartial('source_dist', uploaderId, items, false);
   }
 
   /**
@@ -5360,6 +5381,30 @@ export class AnalyticsDataManager extends DataManager {
       reportSubStatus,
       pending.persist,
     );
+  }
+
+  /**
+   * Fetches a pie's thumbnails without holding the pie back: ten searches
+   * by score, seconds each on a large account, for a picture only a slice's
+   * tooltip shows. They reach the open pie through `DataUpdated`.
+   */
+  private followWithThumbnails(
+    cacheKey: string,
+    uploaderId: number,
+    items: DistributionItem[],
+    userInfo: TargetUser,
+    persist: boolean,
+  ): void {
+    this.enrichThumbnails(
+      cacheKey,
+      uploaderId,
+      items,
+      userInfo,
+      null,
+      persist,
+    ).catch((e: unknown) => {
+      log.warn('Pie thumbnails failed', {cacheKey, error: e});
+    });
   }
 
   async enrichThumbnails(
