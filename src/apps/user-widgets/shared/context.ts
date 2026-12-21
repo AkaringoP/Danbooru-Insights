@@ -68,4 +68,12 @@ export interface UserWidgetContext extends WidgetContextBase {
 export interface UserWidgetDef extends WidgetDef<UserWidgetContext> {
   /** The resources `mount` reads, loaded before the dashboard draws. */
   readonly needs: readonly UserResourceKey[];
+  /** What the widget shows, in a sentence or two (the layout editor's card). */
+  readonly description: string;
+  /**
+   * An example of the widget, per dashboard theme: a WebP data URL inlined
+   * at build time (Danbooru's CSP allows `data:` images, not other hosts).
+   * Made by `npm run previews:update` from the populated e2e harness.
+   */
+  readonly preview: {readonly light: string; readonly dark: string};
 }

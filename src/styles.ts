@@ -1082,6 +1082,69 @@ const GLOBAL_CSS = `
         opacity: 0.35;
         cursor: default;
     }
+    /* The ⓘ that opens a row's card on a touch screen (no hover there). */
+    #di-layout-editor button.di-layout-editor-info {
+        font-family: inherit;
+        width: 24px;
+        height: 22px;
+        padding: 0;
+        border: 1px solid var(--di-border-light, #eeeeee);
+        border-radius: 4px;
+        background: var(--di-bg, #ffffff);
+        color: var(--di-text-secondary, #666666);
+        font-size: var(--text-sm, 12px);
+        cursor: pointer;
+    }
+    /* The widget card (ui/layout-editor-preview.ts): inside the editor,
+       fixed to the window beside it. The picture is 400px wide. */
+    .di-layout-preview {
+        position: fixed;
+        z-index: 1;
+        box-sizing: border-box;
+        width: 422px;
+        max-width: calc(100vw - 16px);
+        padding: 10px;
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 6px;
+        background: var(--di-bg, #ffffff);
+        box-shadow: 0 4px 16px var(--di-shadow, rgba(0,0,0,0.2));
+        color: var(--di-text, #333333);
+    }
+    .di-layout-preview[hidden] {
+        display: none;
+    }
+    /* A mouse passes through it to the rows; a tap on it closes it. */
+    @media (hover: hover) {
+        .di-layout-preview {
+            pointer-events: none;
+        }
+    }
+    .di-layout-preview-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--text-sm, 12px);
+        font-weight: 600;
+        color: var(--di-text-heading, var(--di-text, #333333));
+    }
+    .di-layout-preview-text,
+    .di-layout-preview-lock {
+        margin: 4px 0 0;
+        font-size: var(--text-xs, 11px);
+        line-height: 1.4;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-layout-preview-lock {
+        color: var(--di-text-muted, #888888);
+    }
+    .di-layout-preview-img {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin-top: 8px;
+        border: 1px solid var(--di-border-light, #eeeeee);
+        border-radius: 4px;
+    }
     .di-layout-editor-lock {
         flex-basis: 100%;
         padding-left: 19px;

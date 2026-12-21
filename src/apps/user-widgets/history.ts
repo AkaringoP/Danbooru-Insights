@@ -7,6 +7,8 @@ import type {TargetUser} from '../../types';
 import type {UserResources} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';
 import {daysSince} from './shared/dates';
+import historyDark from './shared/previews/history-dark.webp?inline';
+import historyLight from './shared/previews/history-light.webp?inline';
 
 /** What the timeline is built from. */
 interface HistoryInput {
@@ -150,6 +152,9 @@ export const historyWidget: UserWidgetDef = {
   id: 'history',
   title: 'User History',
   icon: '📅',
+  description:
+    'When the user joined, their first and 100th posts, and every level change since.',
+  preview: {light: historyLight, dark: historyDark},
   width: 'half',
   needs: ['total', 'summaryStats', 'timeline', 'levelChanges'],
   mount(host, ctx) {

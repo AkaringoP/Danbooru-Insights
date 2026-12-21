@@ -4,11 +4,16 @@
 import {renderTagCloudWidget} from '../../ui/tag-cloud-widget';
 import {TAG_CLOUD_MIN_UPLOADS} from '../widget-gates';
 import type {UserWidgetDef} from './shared/context';
+import tagCloudDark from './shared/previews/tagCloud-dark.webp?inline';
+import tagCloudLight from './shared/previews/tagCloud-light.webp?inline';
 
 export const tagCloudWidget: UserWidgetDef = {
   id: 'tagCloud',
   title: 'Tag Cloud',
   icon: '🏷️',
+  description:
+    'The tags this user uploads more often than Danbooru as a whole does, larger the more they stand out, by category: general, artist, copyright, character.',
+  preview: {light: tagCloudLight, dark: tagCloudDark},
   width: 'full',
   lock: {
     minUploads: TAG_CLOUD_MIN_UPLOADS,
