@@ -23,3 +23,33 @@ export const RATING_LABELS: Record<RatingKey, string> = {
   q: 'Questionable',
   e: 'Explicit',
 };
+
+/** Which ratings a rating filter lets through. */
+export type RatingSelection = Record<RatingKey, boolean>;
+
+/** Every rating on: a filter's starting state. */
+export function allRatings(): RatingSelection {
+  return {g: true, s: true, q: true, e: true};
+}
+
+/** Whether every rating is on. */
+export function isAllRatings(sel: RatingSelection): boolean {
+  return RATING_KEYS.every(k => sel[k]);
+}
+
+/**
+ * A rating filter's next state after a click on `key`: with every rating
+ * on, the click keeps that one alone; otherwise it turns that one on or
+ * off, and turning the last one off turns all four back on. So the first
+ * click picks a rating and the next ones add or drop others.
+ */
+export function nextRatingSelection(
+  sel: RatingSelection,
+  key: RatingKey,
+): RatingSelection {
+  if (isAllRatings(sel)) {
+    return {g: false, s: false, q: false, e: false, [key]: true};
+  }
+  const next = {...sel, [key]: !sel[key]};
+  return RATING_KEYS.some(k => next[k]) ? next : allRatings();
+}

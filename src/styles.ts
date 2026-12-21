@@ -1594,7 +1594,7 @@ const GLOBAL_CSS = `
     .di-monthly-chart {
         margin-top: 24px;
     }
-    /* The title and the Total / By rating switch (v10). */
+    /* The title and the G / S / Q / E switches (v10). */
     .di-monthly-head {
         display: flex;
         flex-wrap: wrap;
@@ -1609,38 +1609,32 @@ const GLOBAL_CSS = `
     .di-monthly-title {
         margin: 0;
     }
-    .di-monthly-controls {
+    .di-monthly-ratings {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
-        gap: 6px 14px;
-    }
-    .di-monthly-tabs {
-        display: flex;
-        gap: 6px;
-    }
-    .di-monthly-legend {
-        display: flex;
-        gap: 10px;
-        margin: 0;
-        padding: 0;
-        list-style: none;
+        gap: 12px;
         font-size: var(--text-sm, 12px);
-        color: var(--di-text-secondary, #666);
+        color: var(--di-text, #333);
     }
-    /* Only under By rating: under Total the switch keeps its place beside
-       the title on a phone too. */
-    .di-monthly-chart:not(.di-monthly-chart--rating) .di-monthly-legend {
-        display: none;
+    .di-monthly-rating {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        user-select: none;
     }
-    .di-monthly-swatch {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        margin-right: 4px;
-        border-radius: 2px;
-        vertical-align: -1px;
+    .di-monthly-rating-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--di-rating-color);
+        box-shadow: 0 1px 3px var(--di-shadow, rgba(0,0,0,0.2));
+        transition: background 0.3s, opacity 0.3s;
         forced-color-adjust: none;
+    }
+    .di-monthly-rating[aria-pressed="false"] .di-monthly-rating-dot {
+        background: var(--di-rating-off, #e0e0e0);
+        opacity: 0.7;
     }
     .di-monthly-segs {
         display: none;
@@ -1648,6 +1642,9 @@ const GLOBAL_CSS = `
     }
     .di-monthly-chart--rating .di-monthly-segs {
         display: inline;
+    }
+    .di-monthly-seg--off {
+        display: none;
     }
     .di-monthly-chart--rating .di-monthly-column .monthly-bar {
         fill: transparent;

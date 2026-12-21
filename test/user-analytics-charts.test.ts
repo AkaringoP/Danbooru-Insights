@@ -623,66 +623,88 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('shows the total at first and ratings on the switch', async () => {
+  it('shows the total with every rating on, and picks ratings by click', async () => {
     const container = await renderChart();
-    const chart = container.querySelector('.di-monthly-chart')!;
-    const [total, rating] = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('.di-monthly-tabs button'),
+    const chart = container.querySelector<HTMLElement>('.di-monthly-chart')!;
+    const buttons = Array.from(
+      container.querySelectorAll<HTMLElement>('.di-monthly-rating'),
     );
-    expect(total.textContent).toBe('Total');
-    expect(total.getAttribute('aria-pressed')).toBe('true');
-    expect(rating.getAttribute('aria-pressed')).toBe('false');
+    const pressed = () =>
+      buttons.map(b => b.getAttribute('aria-pressed')).join(',');
+    expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([
+      'G: General',
+      'S: Sensitive',
+      'Q: Questionable',
+      'E: Explicit',
+    ]);
+    expect(pressed()).toBe('true,true,true,true');
     expect(chart.classList.contains('di-monthly-chart--rating')).toBe(false);
 
-    rating.click();
+    // With all on, a click keeps that rating alone.
+    buttons[3].click();
+    expect(pressed()).toBe('false,false,false,true');
     expect(chart.classList.contains('di-monthly-chart--rating')).toBe(true);
-    expect(rating.getAttribute('aria-pressed')).toBe('true');
-    expect(total.getAttribute('aria-pressed')).toBe('false');
-
-    total.click();
+    // The next clicks add others…
+    buttons[0].click();
+    expect(pressed()).toBe('true,false,false,true');
+    // …or drop them; dropping the last turns all four back on.
+    buttons[0].click();
+    buttons[3].click();
+    expect(pressed()).toBe('true,true,true,true');
     expect(chart.classList.contains('di-monthly-chart--rating')).toBe(false);
   });
 
-  it('cuts each bar by rating, General at the bottom', async () => {
+  it('stacks the ratings shown, General at the bottom, on the same scale', async () => {
     const container = await renderChart();
     const [jan, feb] = Array.from(container.querySelectorAll('.month-column'));
-    // February has no General-free gap: G, S, Q, E segments, E (2) on top.
-    const febSegs = Array.from(feb.querySelectorAll('.di-monthly-segs rect'));
+    const febSegs = Array.from(
+      feb.querySelectorAll<SVGRectElement>('.di-monthly-segs rect'),
+    );
     expect(febSegs.map(r => r.getAttribute('fill'))).toEqual([
       '#28a745',
       '#fd7e14',
       '#6f42c1',
       '#dc3545',
     ]);
-    const ys = febSegs.map(r => Number(r.getAttribute('y')));
-    expect([...ys].sort((a, b) => b - a)).toEqual(ys);
-    // The segments fill the bar exactly.
-    const bar = feb.querySelector('.monthly-bar')!;
-    const height = febSegs.reduce(
-      (n, r) => n + Number(r.getAttribute('height')),
-      0,
-    );
-    expect(height).toBeCloseTo(Number(bar.getAttribute('height')), 6);
-    expect(Number(febSegs[3].getAttribute('y'))).toBeCloseTo(
-      Number(bar.getAttribute('y')),
-      6,
-    );
     // A rating with no uploads draws nothing.
     expect(jan.querySelectorAll('.di-monthly-segs rect')).toHaveLength(2);
+
+    const bar = feb.querySelector('.monthly-bar')!;
+    const base =
+      Number(bar.getAttribute('y')) + Number(bar.getAttribute('height'));
+    const h = (r: Element) => Number(r.getAttribute('height'));
+    const y = (r: Element) => Number(r.getAttribute('y'));
+    // Feb: G 1, S 1, Q 1, E 2 of 5 — E is two fifths of the bar.
+    expect(h(febSegs[3])).toBeCloseTo(
+      (Number(bar.getAttribute('height')) * 2) / 5,
+      6,
+    );
+
+    const buttons =
+      container.querySelectorAll<HTMLElement>('.di-monthly-rating');
+    buttons[3].click(); // E alone: from the base.
+    expect(y(febSegs[3])).toBeCloseTo(base - h(febSegs[3]), 6);
+    expect(
+      febSegs.map(r => r.classList.contains('di-monthly-seg--off')),
+    ).toEqual([true, true, true, false]);
+    buttons[0].click(); // G and E: G at the bottom, E on it.
+    expect(y(febSegs[0])).toBeCloseTo(base - h(febSegs[0]), 6);
+    expect(y(febSegs[3])).toBeCloseTo(y(febSegs[0]) - h(febSegs[3]), 6);
   });
 
-  it("adds the month's ratings to the tooltip under By rating", async () => {
+  it("adds the shown ratings' counts to the tooltip", async () => {
     const container = await renderChart();
     const overlay = container.querySelectorAll('.column-overlay')[1];
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(tooltip()!.textContent).not.toContain('G 1');
 
     overlay.dispatchEvent(new MouseEvent('mouseout', {bubbles: true}));
-    container
-      .querySelectorAll<HTMLButtonElement>('.di-monthly-tabs button')[1]
-      .click();
+    const buttons =
+      container.querySelectorAll<HTMLElement>('.di-monthly-rating');
+    buttons[0].click();
+    buttons[3].click();
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-    expect(tooltip()!.textContent).toContain('G 1 · S 1 · Q 1 · E 2');
+    expect(tooltip()!.textContent).toBe('Feb 2024 — 5 postsG 1 · E 2');
   });
 
   it('names every month and makes the latest the Tab stop', async () => {

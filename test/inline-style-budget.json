@@ -6,7 +6,7 @@
   "apps/user-widgets/milestones-render.ts": 5,
   "apps/user-widgets/pie-render.ts": 49,
   "apps/user-widgets/popular-render.ts": 19,
-  "apps/user-widgets/scatter-render.ts": 45,
+  "apps/user-widgets/scatter-render.ts": 42,
   "core/scroll-lock.ts": 5,
   "dev/diagnostic.ts": 73,
   "ui/approval-detail-popover.ts": 7,

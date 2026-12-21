@@ -8,22 +8,38 @@ import type {MilestoneEntry} from '../../types';
 import {calcTooltipPositionAbove} from '../../ui/popover-utils';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {ChartContext} from './shared/chart-context';
-import {RATING_COLORS, RATING_KEYS, RATING_LABELS} from './shared/ratings';
+import {actAsButton} from '../../ui/keyboard-button';
+import {
+  allRatings,
+  isAllRatings,
+  nextRatingSelection,
+  RATING_COLORS,
+  RATING_KEYS,
+  RATING_LABELS,
+} from './shared/ratings';
+import type {RatingKey, RatingSelection} from './shared/ratings';
 
 // ============================================================
 // MONTHLY HISTORY CHART
 // ============================================================
 
-/** "G 80 · S 25 · Q 10 · E 5": a month's uploads by rating. */
-function ratingLine(m: MonthlyStatEntry): string {
-  return RATING_KEYS.map(
-    k => `${k.toUpperCase()} ${m.ratings[k].toLocaleString()}`,
+/** "80,25,10,5": a month's uploads by rating, in `RATING_KEYS` order. */
+function ratingCounts(m: MonthlyStatEntry): string {
+  return RATING_KEYS.map(k => m.ratings[k]).join(',');
+}
+
+/** "G 80 · E 5": a month's uploads of the ratings shown. */
+function ratingLine(counts: string, sel: RatingSelection): string {
+  const n = counts.split(',').map(Number);
+  return RATING_KEYS.flatMap((k, i) =>
+    sel[k] ? [`${k.toUpperCase()} ${(n[i] ?? 0).toLocaleString()}`] : [],
   ).join(' · ');
 }
 
 /**
- * A month's bar cut by rating, General at the bottom, drawn over the
- * whole bar and shown only while the chart shows ratings.
+ * A month's bar cut by rating, one rect a rating with uploads, shown only
+ * while some ratings are off. `restack` places the ones shown, General at
+ * the bottom, on the chart's own scale.
  */
 function ratingSegments(
   m: MonthlyStatEntry,
@@ -32,20 +48,34 @@ function ratingSegments(
   base: number,
   perPost: number,
 ): string {
-  let top = base;
   const rects = RATING_KEYS.map(k => {
     const h = m.ratings[k] * perPost;
     if (h <= 0) return '';
-    top -= h;
-    return `<rect x="${x}" y="${top}" width="${width}" height="${h}" fill="${RATING_COLORS[k]}" />`;
+    return `<rect data-r="${k}" x="${x}" y="${base - h}" width="${width}" height="${h}" fill="${RATING_COLORS[k]}" />`;
   }).join('');
-  return `<g class="di-monthly-segs">${rects}</g>`;
+  return `<g class="di-monthly-segs" data-base="${base}">${rects}</g>`;
+}
+
+/** Stacks each month's segments of the ratings in `sel`, from the base. */
+function restack(chartDiv: HTMLElement, sel: RatingSelection): void {
+  for (const g of chartDiv.querySelectorAll('.di-monthly-segs')) {
+    let top = Number(g.getAttribute('data-base'));
+    for (const rect of g.querySelectorAll('rect')) {
+      const on = sel[rect.getAttribute('data-r') as RatingKey];
+      rect.classList.toggle('di-monthly-seg--off', !on);
+      if (!on) continue;
+      top -= Number(rect.getAttribute('height'));
+      rect.setAttribute('y', String(top));
+    }
+  }
 }
 
 /**
- * The title, the rating key (shown under By rating only) and the Total /
- * By rating switch, which toggles a class on `chartDiv`: the bars are
- * drawn both ways once, and a switch draws nothing again.
+ * The title and the G / S / Q / E switches. With all four on the bars are
+ * the month's total; a click keeps one rating alone, the next ones add or
+ * drop others (`nextRatingSelection`), and the bars then show those
+ * ratings stacked, General at the bottom, on the same scale. The choice is
+ * kept on `chartDiv` (`data-ratings-on`) for the tooltip.
  */
 function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   const head = document.createElement('div');
@@ -54,52 +84,46 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   title.className = 'di-monthly-title';
   title.textContent = '📅 Monthly Activity';
 
-  const key = document.createElement('ul');
-  key.className = 'di-monthly-legend';
-  for (const k of RATING_KEYS) {
-    const item = document.createElement('li');
-    const swatch = document.createElement('span');
-    swatch.className = 'di-monthly-swatch';
-    swatch.style.backgroundColor = RATING_COLORS[k];
-    item.append(swatch, RATING_LABELS[k]);
-    key.append(item);
-  }
-
-  const tabs = document.createElement('div');
-  tabs.className = 'di-monthly-tabs';
-  tabs.setAttribute('role', 'group');
-  tabs.setAttribute('aria-label', 'Bars');
-  const buttons = (
-    [
-      ['total', 'Total'],
-      ['rating', 'By rating'],
-    ] as const
-  ).map(([mode, label]) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'di-pie-tab';
-    b.textContent = label;
-    b.dataset.bars = mode;
+  const bar = document.createElement('div');
+  bar.className = 'di-monthly-ratings';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Ratings');
+  let sel = allRatings();
+  const buttons = RATING_KEYS.map(k => {
+    const b = document.createElement('div');
+    b.className = 'di-monthly-rating';
+    b.dataset.rating = k;
+    const label = document.createElement('span');
+    label.textContent = k.toUpperCase();
+    const dot = document.createElement('span');
+    dot.className = 'di-monthly-rating-dot';
+    dot.style.setProperty('--di-rating-color', RATING_COLORS[k]);
+    b.append(label, dot);
+    b.title = RATING_LABELS[k];
+    actAsButton(b, `${k.toUpperCase()}: ${RATING_LABELS[k]}`);
     return b;
   });
-  const select = (mode: string) => {
-    chartDiv.classList.toggle('di-monthly-chart--rating', mode === 'rating');
+  const apply = () => {
+    const all = isAllRatings(sel);
+    chartDiv.classList.toggle('di-monthly-chart--rating', !all);
+    chartDiv.dataset.ratingsOn = RATING_KEYS.filter(k => sel[k]).join('');
     for (const b of buttons) {
-      const on = b.dataset.bars === mode;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute(
+        'aria-pressed',
+        String(sel[b.dataset.rating as RatingKey]),
+      );
     }
+    if (!all) restack(chartDiv, sel);
   };
   for (const b of buttons) {
-    b.addEventListener('click', () => select(b.dataset.bars ?? 'total'));
+    b.addEventListener('click', () => {
+      sel = nextRatingSelection(sel, b.dataset.rating as RatingKey);
+      apply();
+    });
   }
-  select('total');
-  tabs.append(...buttons);
-
-  const controls = document.createElement('div');
-  controls.className = 'di-monthly-controls';
-  controls.append(key, tabs);
-  head.append(title, controls);
+  apply();
+  bar.append(...buttons);
+  head.append(title, bar);
   return head;
 }
 
@@ -224,7 +248,7 @@ export async function renderHistoryChart(
     const posts = `${m.count.toLocaleString()} posts`;
     const isLast = idx === monthly.length - 1;
     svg += `
-      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" data-ratings="${ratingLine(m)}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
+      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" data-ratings="${ratingCounts(m)}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
         <rect class="column-overlay" x="${colX}" y="0" width="${colWidth}" height="${vHeight - padBottom}" fill="transparent" />
         <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" fill="#40c463" rx="2" />
         ${ratingSegments(m, x, barWidth, vHeight - padBottom, (vHeight - padBottom - padTop) / tickMax)}
@@ -391,9 +415,19 @@ function wireMonthColumns(
       strong,
       ` — ${column.getAttribute('data-posts') ?? ''}`,
     );
-    if (chartWrapper.closest('.di-monthly-chart--rating')) {
+    const chart = chartWrapper.closest<HTMLElement>(
+      '.di-monthly-chart--rating',
+    );
+    if (chart) {
+      const on = chart.dataset.ratingsOn ?? '';
+      const sel = Object.fromEntries(
+        RATING_KEYS.map(k => [k, on.includes(k)]),
+      ) as RatingSelection;
       const split = document.createElement('div');
-      split.textContent = column.getAttribute('data-ratings') ?? '';
+      split.textContent = ratingLine(
+        column.getAttribute('data-ratings') ?? '',
+        sel,
+      );
       tooltip.appendChild(split);
     }
     tooltip.classList.add('di-monthly-tooltip--shown');

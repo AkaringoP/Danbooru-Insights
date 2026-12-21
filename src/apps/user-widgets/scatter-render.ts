@@ -8,6 +8,7 @@ import {getPalette} from '../../ui/theme-palette';
 import {createLogger} from '../../core/logger';
 import {replaceArrayContents} from '../../utils';
 import {actAsButton} from '../../ui/keyboard-button';
+import {nextRatingSelection} from './shared/ratings';
 
 const log = createLogger('Scatter');
 
@@ -1289,17 +1290,20 @@ function wireRatingFilter(
   dom: ScatterDom,
   rerender: () => void,
 ): void {
-  dom.ratingButtons.forEach(({key, root, circle, color}) => {
+  // With every rating on, a click keeps that one alone; the next clicks
+  // add or drop others, and dropping the last turns all four back on.
+  dom.ratingButtons.forEach(({key, root}) => {
     root.onclick = () => {
-      state.activeRatingFilters[key] = !state.activeRatingFilters[key];
-      root.setAttribute('aria-pressed', String(state.activeRatingFilters[key]));
-      if (state.activeRatingFilters[key]) {
-        circle.style.background = color;
-        circle.style.opacity = '1';
-      } else {
-        circle.style.background = '#e0e0e0';
-        circle.style.opacity = '0.7';
-      }
+      state.activeRatingFilters = nextRatingSelection(
+        state.activeRatingFilters,
+        key,
+      );
+      dom.ratingButtons.forEach(b => {
+        const on = state.activeRatingFilters[b.key];
+        b.root.setAttribute('aria-pressed', String(on));
+        b.circle.style.background = on ? b.color : '#e0e0e0';
+        b.circle.style.opacity = on ? '1' : '0.7';
+      });
       rerender();
     };
   });

@@ -224,15 +224,19 @@ test.describe('accessibility of the user dashboard', () => {
     const count = page.locator('.di-scatter-count');
     const all = await count.textContent();
 
-    // A rating is a switch: Space turns it off and back on.
+    // A rating is a switch: with all four on, Space keeps that one alone;
+    // turning the last one off turns all four back on.
     const rating = page.getByRole('button', {name: 'Rating G'});
+    const other = page.getByRole('button', {name: 'Rating S'});
     await rating.focus();
     await expect(rating).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Space');
-    await expect(rating).toHaveAttribute('aria-pressed', 'false');
+    await expect(rating).toHaveAttribute('aria-pressed', 'true');
+    await expect(other).toHaveAttribute('aria-pressed', 'false');
     await expect(count).not.toHaveText(all ?? '');
     await page.keyboard.press('Space');
     await expect(rating).toHaveAttribute('aria-pressed', 'true');
+    await expect(other).toHaveAttribute('aria-pressed', 'true');
     await expect(count).toHaveText(all ?? '');
 
     // A grid label's focus counts the posts above it, as the hover does,
@@ -509,7 +513,7 @@ test.describe('accessibility of the user dashboard', () => {
     // The colour keys keep their colours, as the chart beside them does:
     // painted over, they would all be the one system background.
     const keys = await background(
-      '.di-pie-legend-swatch, .di-scatter-rating-dot',
+      '.di-pie-legend-swatch, .di-scatter-rating-dot, .di-monthly-rating-dot',
     );
     expect(keys.length).toBeGreaterThan(4);
     expect(new Set(keys).size).toBeGreaterThan(4);
