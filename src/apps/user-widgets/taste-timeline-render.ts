@@ -1,0 +1,469 @@
+/**
+ * Taste Timeline's drawing: one column a year, filled to 100% with the
+ * shares of the works (or characters) that led some year, Others on top;
+ * the years as buttons under the columns, a legend, and the chosen year's
+ * detail.
+ */
+import {
+  TASTE_TOP_PER_YEAR,
+  type TasteKind,
+  type TasteTagCount,
+  type TasteTimeline,
+} from '../../core/taste-timeline';
+import type {DanbooruPost} from '../../types';
+import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
+
+type Kind = 'copyright' | 'character';
+
+/**
+ * One colour a series, in the series' order (the largest first): hues
+ * apart for neighbouring columns, each dark enough for white text (4.5:1).
+ */
+export const TASTE_COLORS = [
+  '#c2185b',
+  '#1565c0',
+  '#00796b',
+  '#5e35b1',
+  '#d84315',
+  '#2e7d32',
+  '#6d4c41',
+  '#8e24aa',
+] as const;
+const OTHERS_COLOR = '#9e9e9e';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** The frame's padding and border, both sides. */
+const FRAME_INSET = 30;
+/** The y axis' room, left of the columns. */
+const AXIS_WIDTH = 40;
+/** Narrower than this, the plot scrolls sideways instead. */
+const MIN_COLUMN = 44;
+const PLOT_HEIGHT = 200;
+const PLOT_TOP = 8;
+/** Room under the 0% line for its label. */
+const PLOT_BOTTOM = 6;
+/** A share is written on its segment from this share up. */
+const LABEL_MIN_SHARE = 0.08;
+
+export interface TasteTimelineOptions {
+  /** The account's name as a search term (`user:<name>`). */
+  userName: string;
+  signal: AbortSignal;
+  listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
+  fetchPostDetails(postId: number): Promise<DanbooruPost | null>;
+}
+
+/** A segment of a column: a series' (or Others') share of the year. */
+interface Segment {
+  tag: string | null;
+  count: number;
+  color: string;
+}
+
+/**
+ * The segments of year `i`, bottom up: the series in their order, then
+ * Others (the year's uploads not in them). Overlaps (a crossover holds two
+ * works) can make the series add up past the year's uploads; the column is
+ * then filled by their sum, and Others is empty.
+ */
+export function yearSegments(
+  kind: TasteKind,
+  posts: number,
+  i: number,
+): Segment[] {
+  const segments: Segment[] = kind.series.map((s, k) => ({
+    tag: s.tag,
+    count: s.counts[i] ?? 0,
+    color: TASTE_COLORS[k % TASTE_COLORS.length],
+  }));
+  const sum = segments.reduce((n, s) => n + s.count, 0);
+  segments.push({
+    tag: null,
+    count: Math.max(0, posts - sum),
+    color: OTHERS_COLOR,
+  });
+  return segments;
+}
+
+/** `fate_(series)` → `fate (series)`. */
+const tagLabel = (tag: string) => tag.replace(/_/g, ' ');
+
+const percent = (count: number, of: number) =>
+  of > 0 ? `${Math.round((count / of) * 100)}%` : '0%';
+
+function searchUrl(terms: string): string {
+  return `/posts?tags=${encodeURIComponent(terms)}`;
+}
+
+function svgEl<K extends keyof SVGElementTagNameMap>(
+  name: K,
+  attrs: Record<string, string | number>,
+): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+
+/** The plot: the axis, then one column per year. */
+function drawPlot(
+  data: TasteTimeline,
+  kind: TasteKind,
+  column: number,
+  selected: number,
+  onPick: (i: number) => void,
+): SVGSVGElement {
+  const width = AXIS_WIDTH + column * data.years.length;
+  const height = PLOT_TOP + PLOT_HEIGHT + PLOT_BOTTOM;
+  const svg = svgEl('svg', {
+    class: 'di-taste-svg',
+    width,
+    height,
+    viewBox: `0 0 ${width} ${height}`,
+    'aria-hidden': 'true',
+  });
+  for (const p of [0, 25, 50, 75, 100]) {
+    const y = PLOT_TOP + PLOT_HEIGHT * (1 - p / 100);
+    svg.append(
+      svgEl('line', {
+        class: 'di-taste-grid',
+        x1: AXIS_WIDTH,
+        x2: width,
+        y1: y,
+        y2: y,
+      }),
+    );
+    const label = svgEl('text', {
+      class: 'di-taste-axis',
+      x: AXIS_WIDTH - 6,
+      y: y + 4,
+      'text-anchor': 'end',
+    });
+    label.textContent = `${p}%`;
+    svg.append(label);
+  }
+  const bar = Math.min(column * 0.64, 72);
+  data.years.forEach((year, i) => {
+    const g = svgEl('g', {
+      class:
+        'di-taste-column' + (i === selected ? ' di-taste-column--active' : ''),
+      'data-year': year,
+    });
+    g.addEventListener('click', () => onPick(i));
+    const x = AXIS_WIDTH + column * i + (column - bar) / 2;
+    const segments = yearSegments(kind, data.posts[i], i);
+    const fill = Math.max(
+      data.posts[i],
+      segments.reduce((n, s) => n + s.count, 0),
+    );
+    let top = PLOT_TOP + PLOT_HEIGHT;
+    for (const s of segments) {
+      if (s.count <= 0 || fill <= 0) continue;
+      const h = (PLOT_HEIGHT * s.count) / fill;
+      top -= h;
+      const rect = svgEl('rect', {
+        class: 'di-taste-seg',
+        x,
+        y: top,
+        width: bar,
+        height: h,
+        fill: s.color,
+      });
+      const title = svgEl('title', {});
+      title.textContent = `${s.tag ? tagLabel(s.tag) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${percent(s.count, data.posts[i])})`;
+      rect.append(title);
+      g.append(rect);
+      if (s.tag && s.count / fill >= LABEL_MIN_SHARE && bar >= 26) {
+        const text = svgEl('text', {
+          class: 'di-taste-share',
+          x: x + bar / 2,
+          y: top + h / 2 + 4,
+          'text-anchor': 'middle',
+        });
+        text.textContent = percent(s.count, data.posts[i]);
+        g.append(text);
+      }
+    }
+    svg.append(g);
+  });
+  return svg;
+}
+
+/** The years under the columns, as buttons that choose the detail. */
+function drawYears(
+  data: TasteTimeline,
+  column: number,
+  selected: number,
+  onPick: (i: number) => void,
+): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'di-taste-years';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Years');
+  row.style.paddingLeft = `${AXIS_WIDTH}px`;
+  data.years.forEach((year, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'di-taste-year';
+    b.textContent = year;
+    b.style.width = `${column}px`;
+    b.setAttribute('aria-pressed', String(i === selected));
+    b.setAttribute(
+      'aria-label',
+      `${year}, ${data.posts[i].toLocaleString()} uploads`,
+    );
+    b.addEventListener('click', () => onPick(i));
+    row.append(b);
+  });
+  return row;
+}
+
+function drawLegend(kind: TasteKind, userName: string): HTMLElement {
+  const list = document.createElement('ul');
+  list.className = 'di-taste-legend';
+  kind.series.forEach((s, k) => {
+    list.append(
+      legendItem(
+        tagLabel(s.tag),
+        TASTE_COLORS[k % TASTE_COLORS.length],
+        searchUrl(`user:${userName} ${s.tag}`),
+      ),
+    );
+  });
+  list.append(legendItem('Others', OTHERS_COLOR, null));
+  return list;
+}
+
+function legendItem(
+  label: string,
+  color: string,
+  href: string | null,
+): HTMLElement {
+  const li = document.createElement('li');
+  const swatch = document.createElement('span');
+  swatch.className = 'di-taste-swatch';
+  swatch.style.background = color;
+  const name = href
+    ? document.createElement('a')
+    : document.createElement('span');
+  name.textContent = label;
+  if (name instanceof HTMLAnchorElement && href) {
+    name.className = 'di-taste-link';
+    name.href = href;
+    name.target = '_blank';
+  }
+  li.append(swatch, name);
+  return li;
+}
+
+/** One line of the detail: a heading over its tags, each a search. */
+function detailTags(
+  heading: string,
+  tags: TasteTagCount[],
+  posts: number,
+  userName: string,
+  year: string,
+): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'di-taste-detail-part';
+  const k = document.createElement('div');
+  k.className = 'di-taste-detail-key';
+  k.textContent = heading;
+  box.append(k);
+  if (tags.length === 0) {
+    box.append('—');
+    return box;
+  }
+  tags.forEach(({tag, count}, i) => {
+    if (i > 0) box.append(' · ');
+    const a = document.createElement('a');
+    a.className = 'di-taste-link';
+    a.href = searchUrl(`user:${userName} ${tag} ${yearTerm(year)}`);
+    a.target = '_blank';
+    a.textContent = tagLabel(tag);
+    box.append(a, ` ${percent(count, posts)}`);
+  });
+  return box;
+}
+
+/** A year as Danbooru reads a bare date: in the account's time zone. */
+function yearTerm(year: string): string {
+  return `date:${year}-01-01...${Number(year) + 1}-01-01`;
+}
+
+function drawDetail(
+  data: TasteTimeline,
+  i: number,
+  options: TasteTimelineOptions,
+): HTMLElement {
+  const year = data.years[i];
+  const posts = data.posts[i];
+  const box = document.createElement('div');
+  box.className = 'di-taste-detail';
+
+  const head = document.createElement('div');
+  head.className = 'di-taste-detail-part';
+  const k = document.createElement('div');
+  k.className = 'di-taste-detail-key';
+  k.textContent = year;
+  const count = document.createElement('a');
+  count.className = 'di-taste-link di-taste-detail-count';
+  count.href = searchUrl(`user:${options.userName} ${yearTerm(year)}`);
+  count.target = '_blank';
+  count.textContent = posts.toLocaleString();
+  head.append(k, count, ' uploads');
+  box.append(
+    head,
+    detailTags(
+      'Top works',
+      data.copyright.top[i],
+      posts,
+      options.userName,
+      year,
+    ),
+    detailTags(
+      'Top characters',
+      data.character.top[i],
+      posts,
+      options.userName,
+      year,
+    ),
+  );
+
+  const best = data.best[i];
+  const part = document.createElement('div');
+  part.className = 'di-taste-detail-part';
+  const bk = document.createElement('div');
+  bk.className = 'di-taste-detail-key';
+  bk.textContent = 'Best score';
+  part.append(bk);
+  if (best) {
+    const a = document.createElement('a');
+    a.className = 'di-taste-link';
+    a.href = `/posts/${best.id}`;
+    a.target = '_blank';
+    a.textContent = `#${best.id}`;
+    attachPostHoverCard(a, best.id, options.fetchPostDetails);
+    part.append(a, ` · score ${best.score.toLocaleString()}`);
+  } else {
+    part.append('—');
+  }
+  box.append(part);
+  return box;
+}
+
+function note(host: HTMLElement, text: string): void {
+  const p = document.createElement('p');
+  p.className = 'di-taste-note';
+  p.textContent = text;
+  host.append(p);
+}
+
+/** The header: the title and the Copyright / Character switch. */
+function drawHeader(
+  kind: Kind,
+  onKind: ((k: Kind) => void) | null,
+): HTMLElement {
+  const head = document.createElement('div');
+  head.className = 'di-taste-head';
+  const title = document.createElement('h3');
+  title.className = 'di-taste-title';
+  title.textContent = '🎭 Taste Timeline';
+  head.append(title);
+  if (!onKind) return head;
+  const tabs = document.createElement('div');
+  tabs.className = 'di-taste-tabs';
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Tags shown');
+  for (const [k, label] of [
+    ['copyright', 'Copyright'],
+    ['character', 'Character'],
+  ] as const) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'di-pie-tab' + (k === kind ? ' active' : '');
+    b.textContent = label;
+    b.setAttribute('aria-pressed', String(k === kind));
+    b.addEventListener('click', () => onKind(k));
+    tabs.append(b);
+  }
+  head.append(tabs);
+  return head;
+}
+
+/**
+ * Draws the widget into `host`. `data` null: the rows cannot stand for the
+ * uploads yet (a sync under way, rows before fields version 2).
+ */
+export function renderTasteTimeline(
+  host: HTMLElement,
+  data: TasteTimeline | null,
+  options: TasteTimelineOptions,
+): void {
+  host.classList.add('di-taste');
+  options.signal.addEventListener('abort', hidePostHoverCard);
+  if (!data) {
+    host.append(drawHeader('copyright', null));
+    note(host, 'Shown once every upload is synced.');
+    return;
+  }
+  if (data.years.length < 2) {
+    host.append(drawHeader('copyright', null));
+    note(host, 'Shown once there are uploads in two years or more.');
+    return;
+  }
+
+  let kind: Kind = 'copyright';
+  let selected = data.years.length - 1;
+
+  const draw = () => {
+    const keepScroll =
+      host.querySelector<HTMLElement>('.di-taste-scroll')?.scrollLeft ?? null;
+    hidePostHoverCard();
+    host.replaceChildren();
+    const avail = Math.max(0, host.clientWidth - FRAME_INSET - AXIS_WIDTH);
+    const column = Math.max(MIN_COLUMN, avail / data.years.length);
+    const series = data[kind];
+    const pick = (i: number) => {
+      selected = i;
+      draw();
+      host
+        .querySelectorAll<HTMLButtonElement>('.di-taste-year')
+        [i]?.focus({preventScroll: true});
+    };
+
+    host.append(
+      drawHeader(kind, k => {
+        kind = k;
+        draw();
+      }),
+    );
+    const frame = document.createElement('div');
+    frame.className = 'di-taste-frame';
+    const sub = document.createElement('p');
+    sub.className = 'di-taste-sub';
+    sub.textContent = `Share of each year's uploads · a ${kind === 'copyright' ? 'work' : 'character'} is drawn when it was in some year's top ${TASTE_TOP_PER_YEAR}`;
+    const scroll = document.createElement('div');
+    scroll.className = 'di-taste-scroll';
+    scroll.append(
+      drawPlot(data, series, column, selected, pick),
+      drawYears(data, column, selected, pick),
+    );
+    frame.append(
+      sub,
+      scroll,
+      drawLegend(series, options.userName),
+      drawDetail(data, selected, options),
+    );
+    host.append(frame);
+    // The latest years in view on a narrow screen, then where the viewer
+    // left them.
+    scroll.scrollLeft = keepScroll ?? scroll.scrollWidth;
+  };
+
+  draw();
+  let pending = 0;
+  options.listen(window, 'resize', () => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(draw);
+  });
+}

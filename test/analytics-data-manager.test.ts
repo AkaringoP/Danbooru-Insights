@@ -4898,6 +4898,38 @@ describe('one row scan per dashboard open (T-501)', () => {
     expect(posts._chain.each).toHaveBeenCalledTimes(1);
   });
 
+  it('builds the taste timeline from the same scan', async () => {
+    const {adm, posts, user} = setUp();
+    await adm.getLocalDistributions(42);
+
+    const t = await adm.getTasteTimeline(user);
+
+    const recentYear = recent1.slice(0, 4);
+    expect(t?.years).toEqual(['2020', recentYear]);
+    expect(t?.posts).toEqual([5, 3]);
+    expect(t?.copyright.top).toEqual([
+      [{tag: 'touhou', count: 5}],
+      [{tag: 'touhou', count: 3}],
+    ]);
+    expect(t?.character.top[0]).toEqual([
+      {tag: 'reimu', count: 5},
+      {tag: 'marisa', count: 3},
+    ]);
+    // 2020's best: id 4, score 10; the recent year's: id 8, score 7.
+    expect(t?.best).toEqual([
+      {id: 4, score: 10},
+      {id: 8, score: 7},
+    ]);
+    expect(posts._chain.each).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives no taste timeline while the rows cannot stand for the uploads', async () => {
+    const {adm, user} = setUp();
+    storage.delete('danbooru_grass_last_sync_42');
+
+    expect(await adm.getTasteTimeline(user)).toBeNull();
+  });
+
   it('a whole dashboard load reads them once (v10 stage 2)', async () => {
     const posts = makePostsTable(rows);
     const db = makeSyncDb(posts, {
@@ -4933,6 +4965,7 @@ describe('one row scan per dashboard open (T-501)', () => {
       'userStats',
       'needsBackfill',
       'glance',
+      'tasteTimeline',
     ];
 
     await resources.load([['test', every]]);

@@ -169,7 +169,7 @@ class TagFlagTally {
 }
 
 /** Adds one to every distinct tag of a space-separated tag string. */
-function countTags(into: Map<string, number>, tagString?: string): void {
+export function countTags(into: Map<string, number>, tagString?: string): void {
   if (!tagString) return;
   const seen = new Set<string>();
   for (const tag of tagString.split(/\s+/)) {

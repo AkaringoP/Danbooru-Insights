@@ -12,6 +12,7 @@ import {popularWidget} from './popular';
 import {scatterWidget} from './scatter';
 import type {UserWidgetDef} from './shared/context';
 import {tagCloudWidget} from './tag-cloud';
+import {tasteTimelineWidget} from './taste-timeline';
 import {uploadsWidget} from './uploads';
 
 export const USER_WIDGETS: readonly UserWidgetDef[] = [
@@ -22,6 +23,7 @@ export const USER_WIDGETS: readonly UserWidgetDef[] = [
   popularWidget,
   milestonesWidget,
   monthlyWidget,
+  tasteTimelineWidget,
   createdTagsWidget,
   tagCloudWidget,
   scatterWidget,

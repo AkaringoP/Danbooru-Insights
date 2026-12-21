@@ -3,6 +3,7 @@ import {perfLogger} from '../core/perf-logger';
 import {getCountCacheTtlMs, getNsfwEnabled} from '../core/settings';
 import type {Database} from '../core/database';
 import type {RateLimitedFetch} from '../core/rate-limiter';
+import type {TasteTimeline} from '../core/taste-timeline';
 import {
   WINDOW_SIZE,
   newestPoints,
@@ -416,6 +417,8 @@ export interface UserResources {
   needsBackfill: boolean;
   /** "At a glance" input over every synced upload. */
   glance: ProfileSummaryInput;
+  /** Null until the rows can stand for every upload (the local pies' rule). */
+  tasteTimeline: TasteTimeline | null;
 }
 
 export type UserResourceKey = keyof UserResources & string;
@@ -467,6 +470,27 @@ function uploaderIdOf(user: TargetUser): number {
 /** A resource read with a `dbi:net:fetchData:<label>` perf span. */
 function timed<T>(label: string, run: () => Promise<T>): Promise<T> {
   return perfLogger.wrap(`dbi:net:fetchData:${label}`, run);
+}
+
+/**
+ * The taste timeline. The pies' top-level check of the same tags runs
+ * first when they are loading anyway, so the two do not ask for the same
+ * implications at once.
+ */
+function tasteTimelineResource(
+  o: UserResourceOptions,
+): ResourceDefs<UserResources>['tasteTimeline'] {
+  return {
+    label: 'taste timeline',
+    load: async rc => {
+      for (const key of ['copyright', 'character'] as const) {
+        if (o.built(key)) await rc.need(key);
+      }
+      return timed('tasteTimeline', () =>
+        o.dataManager.getTasteTimeline(o.user),
+      );
+    },
+  };
 }
 
 /** The definitions of {@link UserResources} for one open. */
@@ -661,6 +685,7 @@ function userDashboardResources(
       load: () =>
         timed('needsBackfill', () => dm.needsPostMetadataBackfill(user)),
     },
+    tasteTimeline: tasteTimelineResource(o),
     // The dashboard's "At a glance" card judges every synced upload — no
     // live window request on the dashboard path (that lives in the popover).
     glance: {

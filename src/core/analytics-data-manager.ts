@@ -90,6 +90,14 @@ function distributionItemKey(item: DistributionItem): string {
 import {getBestThumbnailUrl} from '../utils';
 import {getTopLevelFlags, pruneImplicationCache} from './top-level-tags';
 import {
+  bestPostByYear,
+  buildTasteKind,
+  createYearTagCounter,
+  tasteCandidates,
+  type TasteTimeline,
+  type YearTagCounts,
+} from './taste-timeline';
+import {
   classifySyncFetchError,
   SYNC_PAGE_MAX_ATTEMPTS,
   syncRetryDelayMs,
@@ -399,6 +407,8 @@ interface RowSnapshot {
   days: string[];
   /** Every row counted for the local pies; used only when they qualify. */
   local: LocalDistributions;
+  /** The taste timeline's counts; used only when the local pies qualify. */
+  years: YearTagCounts;
 }
 
 /**
@@ -3162,6 +3172,42 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
+   * The taste timeline: each year's uploads, its top copyrights and
+   * characters, and its highest-scored upload, from the open's one scan of
+   * the rows. The tags are checked as the local pies check theirs (a tag
+   * that implies another is left out; the implication cache is shared), so
+   * the only requests are those checks the pies have not made yet. Null
+   * when the rows cannot stand for the uploads ({@link
+   * getLocalDistributions}' conditions: a sync under way, a gap, rows from
+   * before fields version 2).
+   */
+  async getTasteTimeline(userInfo: TargetUser): Promise<TasteTimeline | null> {
+    const uploaderId = parseInt(userInfo.id ?? '0');
+    if (!uploaderId) return null;
+    if (!(await this.getLocalDistributions(uploaderId))) return null;
+    const {years: counts, points, days} = await this.getRowSnapshot(uploaderId);
+    const years = [...counts.posts.keys()];
+    const posts = years.map(year => counts.posts.get(year) ?? 0);
+    const flags = await getTopLevelFlags(
+      this.rateLimiter,
+      this.db,
+      [
+        ...tasteCandidates(counts.copyrights),
+        ...tasteCandidates(counts.characters),
+      ],
+      uploaderId,
+    );
+    const isTopLevel = (tag: string) => flags.get(tag) !== false;
+    return {
+      years,
+      posts,
+      best: bestPostByYear(years, points, days),
+      copyright: buildTasteKind(years, posts, counts.copyrights, isTopLevel),
+      character: buildTasteKind(years, posts, counts.characters, isTopLevel),
+    };
+  }
+
+  /**
    * The user's rows read once for the dashboard (T-501): the summary, the
    * monthly chart, the scatter and the local pies all derive from it, so an
    * open reads `posts` once instead of four times. Kept for
@@ -3192,11 +3238,13 @@ export class AnalyticsDataManager extends DataManager {
     const points: ScatterDataPoint[] = [];
     const days: string[] = [];
     const counter = createLocalDistributionCounter();
+    const years = createYearTagCounter();
     await this.db.posts
       .where('uploader_id')
       .equals(uploaderId)
       .each((row: PostRecord) => {
         counter.add(row);
+        years.add(row);
         if (!row.created_at) return;
         points.push({
           id: row.id,
@@ -3211,7 +3259,7 @@ export class AnalyticsDataManager extends DataManager {
         });
         days.push(row.created_at.split('T')[0]);
       });
-    return {points, days, local: counter.result()};
+    return {points, days, local: counter.result(), years: years.result()};
   }
 
   /**

@@ -91,7 +91,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test('desktop, light: the dashboard and each widget state', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 2500});
+    await page.setViewportSize({width: 1280, height: 3000});
     const {mock, errors} = await openDashboard(page);
 
     await expect.soft(page).toHaveScreenshot('dashboard-light.png', EXACT);
@@ -181,7 +181,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test('desktop, light, NSFW on: the dashboard and the extra pie tab', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 2500});
+    await page.setViewportSize({width: 1280, height: 3000});
     const {mock, errors} = await openDashboard(page);
 
     await page.locator('#user-analytics-nsfw-toggle').check();
@@ -205,7 +205,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   });
 
   test('desktop, dark: the dashboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 2500});
+    await page.setViewportSize({width: 1280, height: 3000});
     const {mock, errors} = await openDashboard(page, {theme: 'dark'});
     await expect.soft(page).toHaveScreenshot('dashboard-dark.png', EXACT);
     expectCleanRun(mock, errors);
@@ -216,7 +216,7 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
   test('desktop, light: the editor from the status line, and the dashboard it sets', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 2500});
+    await page.setViewportSize({width: 1280, height: 3000});
     const {mock, errors} = await openDashboard(page, {profile: true});
 
     await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
@@ -257,7 +257,7 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
     context,
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 2500});
+    await page.setViewportSize({width: 1280, height: 3000});
     const {mock, errors} = await openDashboard(page);
     await expect(page.locator('.pie-content')).toHaveCount(1);
     const blockClasses = () =>
@@ -288,6 +288,71 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
 
     expectCleanRun(mock, errors);
     expectCleanRun(second.mock, second.errors);
+  });
+});
+
+test.describe('UserAnalyticsApp a widget a release adds', () => {
+  test('arrives at its default place, marked NEW until the editor is opened', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    // A layout saved before Taste Timeline existed: every other widget
+    // seen, Milestones hidden.
+    const before = [
+      'glance',
+      'uploads',
+      'history',
+      'pie',
+      'popular',
+      'milestones',
+      'monthly',
+      'createdTags',
+      'tagCloud',
+      'scatter',
+    ];
+    await page.addInitScript(ids => {
+      if (localStorage.getItem('di.dashboard.layout')) return;
+      localStorage.setItem(
+        'di.dashboard.layout',
+        JSON.stringify({v: 1, order: ids, hidden: ['milestones'], seen: ids}),
+      );
+    }, before);
+    const {mock, errors} = await openDashboard(page, {profile: true});
+
+    const button = page.getByRole('button', {name: 'Choose dashboard widgets'});
+    await expect(button.locator('.di-status-layout-dot')).toHaveCount(1);
+    await button.click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    const row = editor.locator('li[data-id="tasteTimeline"]');
+    await expect(row.locator('.di-layout-editor-new')).toHaveText('NEW');
+    await expect(row.getByRole('switch')).toBeChecked();
+    await editor.getByRole('button', {name: 'Done'}).click();
+    await expect(button.locator('.di-status-layout-dot')).toHaveCount(0);
+
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await dashboardDrawn(page);
+    const drawn = await page.$$eval('[data-widget]', hosts =>
+      hosts.map(h => h.getAttribute('data-widget')),
+    );
+    expect(drawn).toEqual([
+      'glance',
+      'uploads',
+      'history',
+      'pie',
+      'popular',
+      'monthly',
+      'tasteTimeline',
+      'createdTags',
+      'tagCloud',
+      'scatter',
+    ]);
+    expectCleanRun(mock, errors);
   });
 });
 
@@ -336,7 +401,7 @@ test.describe('UserAnalyticsApp dashboard between phone and desktop', () => {
 
 test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   test('the header line shows its progress, then goes', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 2500});
+    await page.setViewportSize({width: 1280, height: 3000});
     const order = [
       'glance',
       'uploads',
