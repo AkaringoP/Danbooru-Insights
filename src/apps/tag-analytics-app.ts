@@ -8,7 +8,7 @@ import type {RateLimitedFetch} from '../core/rate-limiter';
 import {createModal, type ModalHandle} from '../ui/modal';
 import {
   applyPopoverChrome,
-  calcPopoverPosition,
+  placePopoverBeside,
   createClickOutsideHandler,
   DASHBOARD_THEME_SELECT_HTML,
 } from '../ui/popover-utils';
@@ -1499,10 +1499,6 @@ export class TagAnalyticsApp {
     }
     applyPopoverChrome(popover, {width: '260px', zIndex: '11001'});
 
-    const {top, left} = calcPopoverPosition(target);
-    popover.style.top = `${top}px`;
-    popover.style.left = `${left}px`;
-
     popover.innerHTML = `
   <div class="di-section">
     <strong>Data Retention Period</strong><br>
@@ -1538,6 +1534,7 @@ export class TagAnalyticsApp {
 `;
 
     document.body.appendChild(popover);
+    placePopoverBeside(popover, target);
 
     const daysInput = popover.querySelector(
       '#retention-days-input',

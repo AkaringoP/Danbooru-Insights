@@ -818,6 +818,28 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
   });
 });
 
+test.describe('UserAnalyticsApp sync settings on a phone', () => {
+  const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
+  test.use({...phone});
+
+  test('the ⚙ popover opens below the ⚙, inside the screen', async ({page}) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const gear = page.getByRole('button', {name: 'Sync settings'});
+    await gear.click();
+    const settings = page.getByRole('dialog', {name: 'Sync settings'});
+    await expect(settings).toBeVisible();
+    const box = (await settings.boundingBox())!;
+    const at = (await gear.boundingBox())!;
+    const width = await page.evaluate(
+      () => document.documentElement.clientWidth,
+    );
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y).toBeGreaterThan(at.y + at.height);
+    expectCleanRun(mock, errors);
+  });
+});
+
 test.describe('UserAnalyticsApp preview popover profile card', () => {
   for (const theme of ['light', 'dark'] as const) {
     test(`${theme}: the card of a synced user, from its rows`, async ({
