@@ -19,6 +19,7 @@ import {
   mergeMonthlyCounts,
   monthKeysBetween,
   nextMonthStart,
+  parseGroupReport,
   parseMonthlyReport,
   splitReportRange,
   trimMonthlyCounts,
@@ -159,36 +160,6 @@ export function milestoneLookup(
     page,
     index: (offset - 1) % limit,
   };
-}
-
-/**
- * Reads a grouped report (`search[group]` without `search[period]`): rows
- * like `{rating: "g", posts: 12}` or `{is_deleted: true, posts: 3}`, one
- * per value that has posts. Keys are the values as strings. Throws on
- * anything but such a list, so a broken reply is never read as zeros.
- */
-export function parseGroupReport(
-  body: unknown,
-  column: string,
-): Map<string, number> {
-  if (!Array.isArray(body)) throw new Error('Group report is not a list');
-  const counts = new Map<string, number>();
-  for (const row of body as unknown[]) {
-    const r = (row ?? {}) as Record<string, unknown>;
-    const value = r[column];
-    const posts = r['posts'];
-    if (
-      (typeof value !== 'string' && typeof value !== 'boolean') ||
-      typeof posts !== 'number' ||
-      !Number.isInteger(posts) ||
-      posts < 0
-    ) {
-      throw new Error(`Group report row unreadable: ${JSON.stringify(row)}`);
-    }
-    const key = String(value);
-    counts.set(key, (counts.get(key) ?? 0) + posts);
-  }
-  return counts;
 }
 
 /** A report request that came back with an HTTP error. */

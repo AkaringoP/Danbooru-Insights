@@ -34,6 +34,8 @@ import type {
 } from '../types';
 import {renderSummaryText} from './profile-summary-view';
 import {attachTagRankCards} from './tag-rank-card';
+import {createProfileCard, type ProfileCardHeader} from './profile-card-view';
+import type {ProfileCardData} from '../core/profile-card';
 import type {TagRankCardData} from '../core/tag-uploader-rank';
 import {
   ACTIVITY_COLORS,
@@ -120,6 +122,8 @@ interface PopoverRefs {
   legendTap: TwoStepTapController<string> | null;
   /** "At a glance" text — null when no `fetchSummary` was provided. */
   summary: HTMLElement | null;
+  /** The profile card's place — null when no `profileCard` was provided. */
+  card: HTMLElement | null;
 }
 
 /** Relative "Xm/h/d ago" label for an activity segment's tooltip. */
@@ -788,6 +792,7 @@ function syncPopoverTheme(el: HTMLElement): void {
 function buildPopoverDom(opts: {
   hasActivity: boolean;
   hasSummary: boolean;
+  hasCard: boolean;
   onEnter: () => void;
   onLeave: () => void;
 }): PopoverRefs {
@@ -803,7 +808,14 @@ function buildPopoverDom(opts: {
 
   const body = document.createElement('div');
   body.className = 'di-preview-body';
-  // Top: the newest-200 "At a glance" sentences (dashboard shows lifetime).
+  // Top: the profile card (v10 stage 4), redrawn on each open.
+  let card: HTMLElement | null = null;
+  if (opts.hasCard) {
+    card = document.createElement('div');
+    card.className = 'di-preview-card';
+    body.appendChild(card);
+  }
+  // Then the newest-200 "At a glance" sentences (dashboard shows lifetime).
   let summary: HTMLElement | null = null;
   if (opts.hasSummary) {
     const section = document.createElement('div');
@@ -866,6 +878,7 @@ function buildPopoverDom(opts: {
     legend,
     legendTap,
     summary,
+    card,
   };
 }
 
@@ -907,6 +920,14 @@ export interface DashboardPreviewPopoverOptions {
    * a hover, a keyboard focus or a first tap of the tag's link.
    */
   loadTagRank?: (tag: string) => Promise<TagRankCardData>;
+  /**
+   * Optional: the profile card at the top (v10 stage 4) — what the page
+   * says, drawn at once, and the rest, loaded.
+   */
+  profileCard?: {
+    header: () => ProfileCardHeader;
+    load: () => Promise<ProfileCardData>;
+  };
 }
 
 export interface DashboardPreviewPopover {
@@ -964,6 +985,55 @@ function loadSummary(
 }
 
 /**
+ * The profile card: drawn at once from the page's facts, then filled from a
+ * fresh cache at once or when the load resolves, unless this open is over.
+ */
+function loadCard(
+  fetcher: CachedFetcher<ProfileCardData>,
+  host: HTMLElement,
+  header: ProfileCardHeader,
+  isCurrent: () => boolean,
+): void {
+  const view = createProfileCard(header);
+  host.replaceChildren(view.el);
+  const fresh = fetcher.peekFresh();
+  if (fresh) {
+    view.fill(fresh);
+    return;
+  }
+  void fetcher.get().then(
+    data => {
+      if (isCurrent()) view.fill(data);
+    },
+    () => {
+      if (isCurrent()) view.fail();
+    },
+  );
+}
+
+/**
+ * The two sections above the grid: the profile card and At a glance, each
+ * from its own cached fetcher, dropped if the open is no longer current.
+ */
+function loadTopSections(
+  refs: PopoverRefs,
+  fetchers: {
+    cardFetcher: CachedFetcher<ProfileCardData> | null;
+    summaryFetcher: CachedFetcher<ProfileSummary> | null;
+  },
+  options: DashboardPreviewPopoverOptions,
+  isCurrent: () => boolean,
+): void {
+  const {cardFetcher, summaryFetcher} = fetchers;
+  if (cardFetcher && refs.card && options.profileCard) {
+    loadCard(cardFetcher, refs.card, options.profileCard.header(), isCurrent);
+  }
+  if (summaryFetcher && refs.summary) {
+    loadSummary(summaryFetcher, refs.summary, isCurrent);
+  }
+}
+
+/**
  * The popover's per-section cached fetchers. An empty result is never cached
  * (an error degrades to one — see createCachedFetcher); a real empty just
  * re-fetches cheaply on the next open.
@@ -985,6 +1055,14 @@ function createPopoverFetchers(options: DashboardPreviewPopoverOptions) {
       : null,
     summaryFetcher: fetchSummary
       ? createCachedFetcher(fetchSummary, CACHE_TTL_MS, s => s.lines.length > 0)
+      : null,
+    // A card with a lost part is shown but asked again on the next open.
+    cardFetcher: options.profileCard
+      ? createCachedFetcher(
+          options.profileCard.load,
+          CACHE_TTL_MS,
+          c => !c.partial,
+        )
       : null,
   };
 }
@@ -1094,7 +1172,7 @@ export function createDashboardPreviewPopover(
   let visible = false;
   let generation = 0;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
-  const {postsFetcher, activityFetcher, summaryFetcher} =
+  const {postsFetcher, activityFetcher, summaryFetcher, cardFetcher} =
     createPopoverFetchers(options);
   let clickOutside: ((e: MouseEvent) => void) | null = null;
   let onKeydown: ((e: KeyboardEvent) => void) | null = null;
@@ -1273,6 +1351,7 @@ export function createDashboardPreviewPopover(
       refs = buildPopoverDom({
         hasActivity: !!fetchActivity,
         hasSummary: !!fetchSummary,
+        hasCard: !!cardFetcher,
         onEnter: keepOpen,
         onLeave: scheduleHide,
       });
@@ -1292,13 +1371,8 @@ export function createDashboardPreviewPopover(
     viewport.start();
     setupDismiss();
     rankCards.open(refs);
-    if (summaryFetcher && refs.summary) {
-      loadSummary(
-        summaryFetcher,
-        refs.summary,
-        () => gen === generation && visible,
-      );
-    }
+    const isCurrent = () => gen === generation && visible;
+    loadTopSections(refs, {cardFetcher, summaryFetcher}, options, isCurrent);
     // Touch + pinned (the mobile mini-report): one spinner → render both
     // sections at once. Desktop keeps the progressive A-first / B-background.
     if (isTouchDevice() && pinned) {

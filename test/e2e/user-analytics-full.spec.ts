@@ -705,3 +705,37 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
     expectCleanRun(mock, errors);
   });
 });
+
+test.describe('UserAnalyticsApp preview popover profile card', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${theme}: the card of a synced user, from its rows`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({width: 1280, height: 1200});
+      const {mock, errors} = await openDashboard(page, {
+        profile: true,
+        ...(theme === 'dark' ? {theme} : {}),
+      });
+      const before = mock.requests.length;
+      await page.hover('.di-analytics-entry-btn');
+      const card = page.locator('.di-pcard');
+      await expect(card).toHaveAttribute('data-state', 'ready');
+      await expect(card.locator('.di-pcard-art--shown')).toHaveCount(1);
+      await expect(card.locator('.di-sparkline')).toHaveCount(1);
+      await page.waitForLoadState('networkidle');
+      await expect.soft(card).toHaveScreenshot(`profile-card-${theme}.png`, {
+        ...EXACT,
+        // The picture fades in over 300 ms.
+        animations: 'disabled',
+      });
+
+      // The rows give the counts, the top tags and the months: no report,
+      // count or related-tag search for the card.
+      const sent = mock.requests.slice(before).map(decodeURIComponent);
+      expect(sent.filter(u => u.includes('search[group]=rating'))).toEqual([]);
+      expect(sent.filter(u => u.startsWith('/related_tag.json'))).toEqual([]);
+      expect(sent.filter(u => u.includes('order:score rating:g'))).toEqual([]);
+      expectCleanRun(mock, errors);
+    });
+  }
+});

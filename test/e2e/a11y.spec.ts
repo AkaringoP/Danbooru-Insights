@@ -191,6 +191,19 @@ test.describe('accessibility of the user dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test('the preview popover and its profile card', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 1200});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await page.hover('.di-analytics-entry-btn');
+    await expect(page.locator('.di-pcard')).toHaveAttribute(
+      'data-state',
+      'ready',
+    );
+    await page.waitForLoadState('networkidle');
+    expectBaseline('profile-card', await scan(page, '.di-pcard'));
+    expectCleanRun(mock, errors);
+  });
+
   test('a keyboard opens the report and the sync settings, and gets back', async ({
     page,
   }) => {
