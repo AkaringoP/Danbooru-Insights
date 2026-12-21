@@ -8,6 +8,8 @@ import type {TasteTimeline} from '../src/core/taste-timeline';
 import {
   TASTE_COLORS,
   renderTasteTimeline,
+  segmentLabel,
+  sharePercent,
   yearSegments,
 } from '../src/apps/user-widgets/taste-timeline-render';
 
@@ -69,6 +71,28 @@ describe('yearSegments', () => {
   });
 });
 
+describe('sharePercent', () => {
+  it('keeps one decimal, a whole number only when it is exact', () => {
+    expect(sharePercent(1, 66)).toBe('1.5%');
+    expect(sharePercent(12, 20)).toBe('60%');
+    expect(sharePercent(66, 66)).toBe('100%');
+  });
+
+  it('never rounds up to all or down to none', () => {
+    expect(sharePercent(3999, 4000)).toBe('99.9%');
+    expect(sharePercent(1, 4000)).toBe('<0.1%');
+    expect(sharePercent(0, 4000)).toBe('0%');
+    expect(sharePercent(0, 0)).toBe('0%');
+  });
+
+  it('drops the decimal on a narrow bar, still never to 100', () => {
+    expect(segmentLabel(264, 1001, 72)).toBe('26.4%');
+    expect(segmentLabel(264, 1001, 28)).toBe('26%');
+    expect(segmentLabel(3999, 4000, 28)).toBe('99%');
+    expect(segmentLabel(66, 66, 28)).toBe('100%');
+  });
+});
+
 describe('renderTasteTimeline', () => {
   it('says why it is empty while the rows cannot stand for the uploads', () => {
     const host = draw(null);
@@ -108,7 +132,7 @@ describe('renderTasteTimeline', () => {
       'true',
     ]);
     expect(host.querySelector('.di-taste-detail')?.textContent).toContain(
-      'blue archive 60%',
+      'blue archive 12\u00a0(60%)',
     );
 
     years()[0].click();
@@ -118,7 +142,7 @@ describe('renderTasteTimeline', () => {
       'false',
     ]);
     const detail = host.querySelector('.di-taste-detail');
-    expect(detail?.textContent).toContain('touhou 60%');
+    expect(detail?.textContent).toContain('touhou 6\u00a0(60%)');
     expect(detail?.querySelector('a[href="/posts/11"]')?.textContent).toBe(
       '#11',
     );
