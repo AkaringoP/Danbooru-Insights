@@ -1,6 +1,7 @@
 import {CONFIG} from '../config';
 import {
   applyDashboardTheme,
+  bindDashboardThemeChoice,
   resolveEffectiveDashboardTheme,
 } from '../ui/theme-palette';
 import type {RateLimitedFetch} from '../core/rate-limiter';
@@ -1487,7 +1488,6 @@ export class TagAnalyticsApp {
     const currentDays = this.dataService.getRetentionDays();
     const currentThreshold = this.dataService.getSyncThreshold();
     const currentCountTtl = getCountCacheTtlMin();
-    const originalDarkMode = this.settings.getDarkMode();
 
     const popover = document.createElement('div');
     popover.id = 'tag-analytics-settings-popover';
@@ -1548,10 +1548,6 @@ export class TagAnalyticsApp {
     const countTtlInput = popover.querySelector(
       '#count-ttl-input',
     ) as HTMLInputElement;
-    const darkModeSelect = popover.querySelector(
-      '#dark-mode-select',
-    ) as HTMLSelectElement;
-    darkModeSelect.value = originalDarkMode;
 
     const saveBtn = popover.querySelector(
       '#popover-save-btn',
@@ -1565,13 +1561,17 @@ export class TagAnalyticsApp {
         daysInput.value !== String(currentDays) ||
         thresholdInput.value !== String(currentThreshold) ||
         countTtlInput.value !== String(currentCountTtl) ||
-        darkModeSelect.value !== originalDarkMode;
+        themeChoice.changed();
       saveBtn.disabled = !isDirty;
     };
     daysInput.addEventListener('input', checkDirty);
     thresholdInput.addEventListener('input', checkDirty);
     countTtlInput.addEventListener('input', checkDirty);
-    darkModeSelect.addEventListener('change', checkDirty);
+    const themeChoice = bindDashboardThemeChoice(
+      popover,
+      this.settings,
+      checkDirty,
+    );
 
     const closeHandler = createClickOutsideHandler(
       popover,
@@ -1619,12 +1619,7 @@ export class TagAnalyticsApp {
       if (retentionChanged) this.dataService.setRetentionDays(days);
       if (thresholdChanged) this.dataService.setSyncThreshold(threshold);
       if (countTtl !== currentCountTtl) setCountCacheTtlMin(countTtl);
-      if (darkModeSelect.value !== originalDarkMode) {
-        this.settings.setDarkMode(
-          darkModeSelect.value as 'auto' | 'light' | 'dark',
-        );
-        applyDashboardTheme(this.settings);
-      }
+      themeChoice.save();
 
       closePopover();
 
@@ -1818,6 +1813,8 @@ export class TagAnalyticsApp {
 
     const closeBtn = document.getElementById('tag-analytics-close');
     if (closeBtn) closeBtn.onclick = () => this.toggleModal(false);
+    // The seasonal backdrop needs the window, which exists from here.
+    applyDashboardTheme(this.settings);
   }
 
   /**
@@ -1827,6 +1824,8 @@ export class TagAnalyticsApp {
   toggleModal(show: boolean): void {
     if (!this.modal) this.createModal();
     if (!this.modal) return;
+    // The theme and the day's seasonal backdrop, as of this open.
+    if (show) applyDashboardTheme(this.settings);
     this.modal.toggle(show);
     if (show) {
       const closeBtn = document.getElementById('tag-analytics-close');

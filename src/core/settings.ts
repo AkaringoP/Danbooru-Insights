@@ -386,6 +386,16 @@ export class SettingsManager {
     this.save({darkMode: pref});
   }
 
+  /** Whether the dashboards show the season's backdrop (default: true). */
+  getSeasonalBackdrop(): boolean {
+    return this.settings.seasonalBackdrop !== false;
+  }
+
+  /** Turns the dashboards' seasonal backdrop on or off. */
+  setSeasonalBackdrop(enabled: boolean): void {
+    this.save({seasonalBackdrop: enabled});
+  }
+
   /** Gets snap-to-edge preference (default: true). */
   getSnapToEdge(): boolean {
     return this.settings.snapToEdge !== false;

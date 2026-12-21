@@ -11,8 +11,10 @@
  * in `src/main.ts`). Apps and popovers consume these directly without
  * back-importing from the entry-point.
  */
+import {currentSeason} from '../core/seasons';
 import type {SettingsManager} from '../core/settings';
 import type {DarkModePreference} from '../types';
+import {applySeasonalBackdrop} from './seasonal-backdrop';
 
 export interface ThemePalette {
   /* Surface */
@@ -153,8 +155,10 @@ export function resolveEffectiveDashboardTheme(
 
 /**
  * Sets or removes `data-di-theme="dark"` on all existing dashboard
- * containers. Called when the dashboard theme setting changes or when
- * Danbooru's page theme toggles (auto mode).
+ * containers, and puts today's seasonal backdrop (when it is on) on the
+ * dashboard windows in that theme. Called when the dashboard theme
+ * setting changes, when Danbooru's page theme toggles (auto mode) and
+ * when a dashboard opens.
  */
 export function applyDashboardTheme(settings: SettingsManager): void {
   const effective = resolveEffectiveDashboardTheme(settings.getDarkMode());
@@ -168,4 +172,53 @@ export function applyDashboardTheme(settings: SettingsManager): void {
       }
     }
   }
+  applySeasonalBackdrop(
+    settings.getSeasonalBackdrop() ? currentSeason() : null,
+    effective,
+  );
+}
+
+/** The theme choices of a settings popover, applied only on its Save. */
+export interface DashboardThemeChoice {
+  /** Whether the select or the switch differs from the saved settings. */
+  changed(): boolean;
+  /** Saves what changed and applies it to the open dashboards. */
+  save(): void;
+}
+
+/**
+ * Binds the `DASHBOARD_THEME_SELECT_HTML` block inside `popover`: shows
+ * the saved theme and seasonal switch and calls `onChange` (the popover's
+ * dirty check) when either moves. Nothing is saved before `save()`.
+ */
+export function bindDashboardThemeChoice(
+  popover: HTMLElement,
+  settings: SettingsManager,
+  onChange: () => void,
+): DashboardThemeChoice {
+  const theme = settings.getDarkMode();
+  const seasonal = settings.getSeasonalBackdrop();
+  const select = popover.querySelector<HTMLSelectElement>('#dark-mode-select');
+  const toggle = popover.querySelector<HTMLInputElement>(
+    '#seasonal-backdrop-toggle',
+  );
+  if (select) select.value = theme;
+  if (toggle) toggle.checked = seasonal;
+  select?.addEventListener('change', onChange);
+  toggle?.addEventListener('change', onChange);
+  const themeChanged = () => !!select && select.value !== theme;
+  const seasonalChanged = () => !!toggle && toggle.checked !== seasonal;
+  return {
+    changed: () => themeChanged() || seasonalChanged(),
+    save: () => {
+      if (!themeChanged() && !seasonalChanged()) return;
+      if (select && themeChanged()) {
+        settings.setDarkMode(select.value as DarkModePreference);
+      }
+      if (toggle && seasonalChanged()) {
+        settings.setSeasonalBackdrop(toggle.checked);
+      }
+      applyDashboardTheme(settings);
+    },
+  };
 }

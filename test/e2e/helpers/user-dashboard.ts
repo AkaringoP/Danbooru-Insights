@@ -24,6 +24,9 @@ export interface OpenOptions {
   profile?: boolean;
   /** Rows a fields version behind, so the dashboard runs the backfill. */
   backfill?: boolean;
+  /** The clock's start, an ISO time (default `SEED_NOW`); the rows are
+   * then synced an hour before it. */
+  time?: string;
 }
 
 /**
@@ -40,7 +43,7 @@ export async function openDashboard(
   });
   page.on('pageerror', err => errors.push(String(err)));
 
-  await page.clock.install({time: new Date(SEED_NOW)});
+  await page.clock.install({time: new Date(options.time ?? SEED_NOW)});
   await page.addInitScript(() => {
     Math.random = () => 0.5;
   });
@@ -50,6 +53,7 @@ export async function openDashboard(
   if (options.theme) params.set('theme', options.theme);
   if (options.profile) params.set('profile', '');
   if (options.backfill) params.set('backfill', '');
+  if (options.time) params.set('moved', '');
   const query = params.size > 0 ? `?${params}` : '';
   await page.goto(`/test/e2e/harness/user-analytics-full.html${query}`);
   // `attached`, not visible: the open modal locks the body's scrolling,
