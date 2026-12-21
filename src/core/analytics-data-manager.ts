@@ -99,6 +99,22 @@ const TOTAL_COUNT_MEMO_MS = 30_000;
 const ARTIST_MIN_POOL = 15;
 /** Sites the Source pie names; the rest join Others. */
 const SOURCE_PIE_SITES = 10;
+/** Hears a pie's counts: how many are done, of how many. */
+type CountProgress = (done: number, total: number) => void;
+
+/**
+ * A tick per count done, reported to `onProgress` (0 of `total` at once,
+ * so a wait shows 0% before the first count returns).
+ */
+function countTicker(
+  total: number,
+  onProgress: CountProgress | undefined,
+): () => void {
+  let done = 0;
+  onProgress?.(0, total);
+  return () => onProgress?.(++done, total);
+}
+
 /** piestats keys of the Fav_Copy pie and the pool it was built from. */
 const FAV_COPY_KEY = 'fav_copyright_dist';
 const FAV_COPY_POOL_KEY = 'fav_copyright_pool';
@@ -2504,12 +2520,14 @@ export class AnalyticsDataManager extends DataManager {
    * sample, and the pie is cached all the same; an open within the count
    * TTL then counts only the missing ones ({@link countFavCopyPool}) instead
    * of the whole pool. Only a run that got neither the total nor any count
-   * is not cached (the previous pie is shown).
+   * is not cached (the previous pie is shown). `onCountProgress` hears the
+   * counts sent so far and how many there are, for the tab's wait.
    */
   async getFavCopyrightDistribution(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
     reportSubStatus: ((msg: string) => void) | null = null,
+    onCountProgress?: CountProgress,
   ): Promise<DistributionItem[]> {
     if (!userInfo.name) return [];
     const uploaderId = parseInt(userInfo.id || '0');
@@ -2529,7 +2547,12 @@ export class AnalyticsDataManager extends DataManager {
         getCountCacheTtlMs(),
       );
       if (!pool || !favCopyPoolIncomplete(pool)) return cached;
-      return this.finishFavCopy(pool, userInfo, reportSubStatus);
+      return this.finishFavCopy(
+        pool,
+        userInfo,
+        reportSubStatus,
+        onCountProgress,
+      );
     }
 
     // limit=1000: see comment in getCharacterDistribution.
@@ -2563,7 +2586,12 @@ export class AnalyticsDataManager extends DataManager {
           count: null,
         })),
       };
-      return await this.finishFavCopy(pool, userInfo, reportSubStatus);
+      return await this.finishFavCopy(
+        pool,
+        userInfo,
+        reportSubStatus,
+        onCountProgress,
+      );
     } catch (e: unknown) {
       log.warn('Failed to fetch fav copyright distribution', {error: e});
       return [];
@@ -2578,9 +2606,15 @@ export class AnalyticsDataManager extends DataManager {
     pool: FavCopyPool,
     userInfo: TargetUser,
     reportSubStatus: ((msg: string) => void) | null,
+    onCountProgress?: CountProgress,
   ): Promise<DistributionItem[]> {
     const uploaderId = parseInt(userInfo.id || '0');
-    await this.countFavCopyPool(pool, userInfo, reportSubStatus);
+    await this.countFavCopyPool(
+      pool,
+      userInfo,
+      reportSubStatus,
+      onCountProgress,
+    );
     const items = buildFavCopyItems(pool);
     const learntNothing =
       pool.total === null && pool.candidates.every(c => c.count === null);
@@ -2616,10 +2650,15 @@ export class AnalyticsDataManager extends DataManager {
     pool: FavCopyPool,
     userInfo: TargetUser,
     reportSubStatus: ((msg: string) => void) | null,
+    onCountProgress?: CountProgress,
   ): Promise<void> {
     const prefix = `fav:${(userInfo.name ?? '').replace(/ /g, '_')}`;
     const counts = this.countBatch();
     const missing = pool.candidates.filter(c => c.count === null);
+    const progress = countTicker(
+      missing.length + (pool.total === null ? 1 : 0),
+      onCountProgress,
+    );
     await this.mapConcurrent(missing, 6, async c => {
       if (reportSubStatus) {
         reportSubStatus(`Fetching Count: ${c.tagName.replace(/_/g, ' ')}`);
@@ -2632,6 +2671,7 @@ export class AnalyticsDataManager extends DataManager {
           error: e,
         });
       }
+      progress();
     });
     if (pool.total !== null) return;
     try {
@@ -2639,6 +2679,7 @@ export class AnalyticsDataManager extends DataManager {
     } catch (e: unknown) {
       log.debug('Failed to fetch total fav count', {error: e});
     }
+    progress();
   }
 
   /**
@@ -2766,6 +2807,7 @@ export class AnalyticsDataManager extends DataManager {
     userInfo: TargetUser,
     forceRefresh: boolean = false,
     reportSubStatus: ((msg: string) => void) | null = null,
+    onCountProgress?: CountProgress,
   ): Promise<DistributionItem[]> {
     if (!userInfo.name) return [];
     const uploaderId = parseInt(userInfo.id || '0');
@@ -2813,6 +2855,7 @@ export class AnalyticsDataManager extends DataManager {
         }));
 
       // A failed count stays 0 and ranks last (`selectTopKByCount`).
+      const progress = countTicker(preItems.length, onCountProgress);
       await this.mapConcurrent(preItems, 6, async obj => {
         if (reportSubStatus) reportSubStatus(`Fetching Count: ${obj.name}`);
         try {
@@ -2825,6 +2868,7 @@ export class AnalyticsDataManager extends DataManager {
             error: e,
           });
         }
+        progress();
       });
 
       const top10 = selectTopKByCount(preItems, 10).filter(o => o.count > 0);
@@ -3863,7 +3907,9 @@ export class AnalyticsDataManager extends DataManager {
     // second one over the same ranges (twice the requests, and two runs
     // saving their progress over each other).
     const running = AnalyticsDataManager.backfillRuns.get(uploaderId);
-    if (running) return running;
+    // A run another open's manager started rewrites the rows this one has
+    // read too.
+    if (running) return running.then(() => this.forgetLocalRows(uploaderId));
     const started = this.runPostMetadataBackfill(
       userInfo,
       uploaderId,

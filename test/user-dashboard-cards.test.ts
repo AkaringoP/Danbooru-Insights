@@ -150,4 +150,55 @@ describe('createDashboardBackfill', () => {
     finish();
     await a;
   });
+
+  it('watch hears a run without starting it, and its end', async () => {
+    let report: (c: number, t: number) => void = () => {};
+    let finish: () => void = () => {};
+    const backfill = createDashboardBackfill(
+      onProgress =>
+        new Promise<void>(resolve => {
+          report = onProgress;
+          finish = resolve;
+        }),
+    );
+    const progress = vi.fn();
+    const done = vi.fn();
+    backfill.watch(progress, done);
+    expect(backfill.started).toBe(false);
+
+    const run = backfill.run();
+    report(2, 4);
+    expect(progress).toHaveBeenCalledWith(2, 4);
+    finish();
+    await run;
+    await Promise.resolve();
+    expect(done).toHaveBeenCalledTimes(1);
+
+    // A watcher that comes after the end hears nothing.
+    const late = vi.fn();
+    backfill.watch(vi.fn(), late);
+    expect(late).not.toHaveBeenCalled();
+  });
+
+  it('watch stops with its signal and hears no failed end', async () => {
+    let fail: (e: Error) => void = () => {};
+    const backfill = createDashboardBackfill(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const done = vi.fn();
+    const stopped = vi.fn();
+    const aborter = new AbortController();
+    backfill.watch(vi.fn(), stopped, aborter.signal);
+    backfill.watch(vi.fn(), done);
+    aborter.abort();
+    const run = backfill.run();
+    fail(new Error('429'));
+    await expect(run).rejects.toThrow('429');
+    await Promise.resolve();
+    expect(done).not.toHaveBeenCalled();
+    expect(stopped).not.toHaveBeenCalled();
+  });
 });

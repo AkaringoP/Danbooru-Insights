@@ -804,6 +804,10 @@ const GLOBAL_CSS = `
         padding: 30px;
         text-align: center;
     }
+    .di-pie-message-progress {
+        margin-top: 6px;
+        font-size: var(--text-sm, 12px);
+    }
     .di-pie-loading {
         color: var(--di-chart-axis-secondary, #666);
     }
@@ -1225,25 +1229,47 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .di-layout-map-icon {
         background: rgba(20, 21, 32, 0.75);
     }
-    #di-layout-editor button.di-layout-editor-move {
+    /* A row's drag handle (ui/layout-editor-drag.ts); ↑ ↓ while focused.
+       Only the handle keeps a finger from scrolling the page. */
+    #di-layout-editor button.di-layout-editor-handle {
         font-family: inherit;
-        width: 24px;
+        width: 28px;
         height: 22px;
         padding: 0;
         border: 1px solid var(--di-border-light, #eeeeee);
         border-radius: 4px;
         background: var(--di-bg, #ffffff);
         color: var(--di-text-secondary, #666666);
-        font-size: var(--text-xxs, 9px);
-        cursor: pointer;
+        font-size: var(--text-md, 14px);
+        line-height: 1;
+        cursor: grab;
+        touch-action: none;
     }
-    #di-layout-editor button.di-layout-editor-move:hover:not(:disabled) {
+    #di-layout-editor button.di-layout-editor-handle:hover {
         background: var(--di-bg-tertiary, #f0f0f0);
         color: var(--di-text, #333333);
     }
-    #di-layout-editor button.di-layout-editor-move:disabled {
-        opacity: 0.35;
-        cursor: default;
+    /* While a row is dragged: the others slide aside, the dragged one is
+       lifted over them and follows the pointer, then slides into its gap. */
+    .di-layout-editor-list--sorting {
+        user-select: none;
+        -webkit-user-select: none;
+    }
+    .di-layout-editor-list--sorting > .di-layout-editor-row {
+        transition: transform 150ms ease;
+    }
+    .di-layout-editor-list--sorting > .di-layout-editor-row--dragging {
+        position: relative;
+        z-index: 1;
+        background: var(--di-bg, #ffffff);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        transition: none;
+    }
+    .di-layout-editor-list--sorting > .di-layout-editor-row--settling {
+        transition: transform 150ms ease;
+    }
+    #di-layout-editor .di-layout-editor-row--dragging button.di-layout-editor-handle {
+        cursor: grabbing;
     }
     /* The ⓘ that opens a row's card (a click, a tap, or a mouse resting). */
     #di-layout-editor button.di-layout-editor-info {
@@ -3339,6 +3365,15 @@ const GLOBAL_CSS = `
       .di-tag-widget-row {
         grid-template-columns: minmax(0, 1fr);
       }
+      /* The pie's two tab rows wrap one after the other on a narrow screen,
+         so a row's leftover room is not left empty before the next one. */
+      .di-pie-tabs {
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .di-pie-tabs-row {
+        display: contents;
+      }
       #danbooru-grass-modal-window {
         width: 100% !important;
         height: 100% !important;
@@ -4181,6 +4216,13 @@ const GLOBAL_CSS = `
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    .di-pcard-line--tags {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
     }
     a.di-pcard-link, a.di-pcard-link:visited, a.di-pcard-link:hover, a.di-pcard-link:active {
       color: #ffffff;

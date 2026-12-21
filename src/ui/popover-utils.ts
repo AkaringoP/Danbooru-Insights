@@ -32,6 +32,42 @@ export function calcPopoverPosition(target: Element): {
 }
 
 /**
+ * Places a popover already in the document to the right of `target`
+ * ({@link calcPopoverPosition}) when it fits in the window there, and
+ * otherwise below it, clamped to the window and narrowed to it when wider
+ * ({@link calcPopoverPositionBelow}): the settings popovers open by a ⚙
+ * that sits halfway across a phone's screen, and to its right they ran
+ * past the edge, where the page does not scroll. Reads the popover's
+ * width as drawn (padding and border included) and sets its `top`,
+ * `left` and, when narrowed, `width` (content-box: the frame taken off).
+ */
+export function placePopoverBeside(popover: HTMLElement, target: Element) {
+  const outer = popover.offsetWidth;
+  const beside = calcPopoverPosition(target);
+  const viewportWidth =
+    document.documentElement.clientWidth || window.innerWidth;
+  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  if (beside.left - scrollLeft + outer <= viewportWidth - 8) {
+    popover.style.top = `${beside.top}px`;
+    popover.style.left = `${beside.left}px`;
+    return;
+  }
+  const below = calcPopoverPositionBelow(target, outer);
+  popover.style.top = `${below.top}px`;
+  popover.style.left = `${below.left}px`;
+  if (below.width < outer) {
+    // Border (offset − client width) and padding come on top of `width`.
+    const style = getComputedStyle(popover);
+    const frame =
+      outer -
+      popover.clientWidth +
+      (parseFloat(style.paddingLeft) || 0) +
+      (parseFloat(style.paddingRight) || 0);
+    popover.style.width = `${Math.max(0, below.width - frame)}px`;
+  }
+}
+
+/**
  * Document-coordinate position for a popover placed **below** `target`
  * with an 8px gap, **horizontally centred** in the viewport. Used for
  * touch / narrow-viewport layouts where the right-edge placement from
