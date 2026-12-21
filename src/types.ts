@@ -1093,7 +1093,18 @@ export interface TagAnalyticsMeta {
    * approximations until the user opens that tab, which counts them
    * (T-307); a small tag's are counted from its posts. Absent = approximate.
    */
-  relatedCountsExact?: {copyright?: boolean; character?: boolean};
+  relatedCountsExact?: {
+    copyright?: boolean;
+    character?: boolean;
+    artist?: boolean;
+  };
+  /**
+   * Top Artists: the tag's most frequent artists. Estimates from
+   * `/related_tag.json` until counted (`relatedCountsExact.artist`); a small
+   * tag's are counted from its posts. Absent on reports saved before it, and
+   * on artist tags, which do not show it.
+   */
+  artistCounts?: Record<string, number>;
   latestPost?: DanbooruPost;
   trendingPost?: DanbooruPost;
   trendingPostNSFW?: DanbooruPost;

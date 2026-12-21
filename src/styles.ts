@@ -66,6 +66,9 @@ const GLOBAL_CSS = `
       --di-chart-axis: #cccccc;
       --di-chart-axis-secondary: #999999;
       --di-history-total: #f06292;
+      /* Artist names (Top Artists): Danbooru's artist tag colour, red-3 on
+         dark (red-6 on light, the fallback at the use site). */
+      --di-artist: #ff8a8b;
 
       /* Scrollbar */
       --di-scrollbar-thumb: #444466;
@@ -2873,6 +2876,129 @@ const GLOBAL_CSS = `
         gap: 15px;
     }
 
+    /* Top Artists + Popular Posts row (apps/tag-widgets/, v10). Two halves
+       after User Rankings; one column at 768px and below (media rule). */
+    .di-tag-widget-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 15px;
+        margin-bottom: 30px;
+    }
+    .di-tag-widget-row:empty {
+        display: none;
+    }
+    .di-tag-widget > .di-card-sm {
+        height: 100%;
+        box-sizing: border-box;
+    }
+    .di-top-artists-title {
+        margin: 0 0 10px 0;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text-secondary, #666);
+        text-align: center;
+        border-bottom: 1px solid var(--di-border-input, #ddd);
+        padding-bottom: 5px;
+    }
+    .di-top-artist-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: var(--text-sm, 12px);
+        padding: 3px 5px;
+        border-bottom: 1px solid var(--di-border-light, #f5f5f5);
+        background: linear-gradient(90deg, var(--di-ranking-row-fill, rgba(0,0,0,0.06)) var(--di-row-fill, 0%), transparent var(--di-row-fill, 0%));
+    }
+    .di-top-artist-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+    }
+    a.di-top-artist-link,
+    a.di-top-artist-link:visited,
+    a.di-top-artist-link:hover,
+    a.di-top-artist-link:active {
+        color: var(--di-artist, #c00004);
+        text-decoration: none;
+    }
+    a.di-top-artist-link:hover {
+        text-decoration: underline;
+    }
+    .di-top-artist-count {
+        flex-shrink: 0;
+        color: var(--di-chart-axis-secondary, #666);
+    }
+    .di-top-artist-share {
+        color: var(--di-text-muted, #757575);
+    }
+    .di-top-artists-note {
+        margin-top: 6px;
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-muted, #757575);
+    }
+    .di-top-artists-empty {
+        text-align: center;
+        color: var(--di-text-muted, #757575);
+        font-size: var(--text-sm, 12px);
+        padding: 20px 8px;
+    }
+    .di-tag-popular-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+    .di-tag-popular-picker {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .di-tag-popular [hidden] {
+        display: none;
+    }
+    button.di-tag-popular-icon,
+    a.di-tag-popular-icon,
+    a.di-tag-popular-icon:visited,
+    a.di-tag-popular-icon:hover,
+    a.di-tag-popular-icon:active {
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        padding: 0 4px;
+        font-size: var(--text-md, 14px);
+        color: var(--di-chart-axis-secondary, #666);
+        text-decoration: none;
+    }
+    .di-tag-popular-tabs {
+        display: flex;
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 6px;
+        overflow: hidden;
+    }
+    .di-tag-popular-tabs button.di-tag-popular-tab {
+        border: none;
+        padding: 2px 8px;
+        font-size: var(--text-xs, 11px);
+        cursor: pointer;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        color: var(--di-text, #333);
+    }
+    .di-tag-popular-tabs button.di-tag-popular-tab + button.di-tag-popular-tab {
+        border-left: 1px solid var(--di-border-input, #ddd);
+    }
+    .di-tag-popular-tabs button.di-tag-popular-tab[aria-pressed="true"] {
+        background: var(--di-link, #007bff);
+        color: var(--di-bg, #fff);
+    }
+    .di-tag-popular-content--loading {
+        opacity: 0.5;
+    }
+    .di-tag-popular .di-popular-thumb {
+        width: 130px;
+        height: 130px;
+    }
+
     /* Milestones + charts containers (buildBottomSections) */
     #tag-analytics-milestones {
         margin-bottom: 30px;
@@ -3105,6 +3231,9 @@ const GLOBAL_CSS = `
     /* ===== Mobile Responsive ===== */
 
     @media (max-width: 768px) {
+      .di-tag-widget-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
       #danbooru-grass-modal-window {
         width: 100% !important;
         height: 100% !important;

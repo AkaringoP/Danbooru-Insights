@@ -1,0 +1,343 @@
+// @vitest-environment jsdom
+/**
+ * The tag dashboard's row after User Rankings (v10): Top Artists (estimates
+ * from `/related_tag.json`, then each artist counted once and kept on the
+ * report) and Popular Posts (one post: best of all, of the month, random).
+ */
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import type {Database} from '../src/core/database';
+import type {RateLimitedFetch} from '../src/core/rate-limiter';
+import type {SettingsManager} from '../src/core/settings';
+import type {DanbooruPost, TagAnalyticsMeta} from '../src/types';
+
+vi.mock('d3', () => ({}));
+
+import {TagAnalyticsApp} from '../src/apps/tag-analytics-app';
+import {
+  TagAnalyticsDataService,
+  countArtistsLocally,
+  popularPostQuery,
+  topArtistsApprox,
+} from '../src/apps/tag-analytics-data';
+import {
+  mountTopArtists,
+  type ArtistCounts,
+} from '../src/apps/tag-widgets/top-artists';
+import {mountPopularPosts} from '../src/apps/tag-widgets/popular-posts';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.innerHTML = '';
+});
+
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+const related = (name: string, frequency: number) =>
+  ({tag: {name}, frequency}) as never;
+
+describe('topArtistsApprox', () => {
+  it('ranks by frequency, leaves out tags that name no artist, keeps ten', () => {
+    const tags = [
+      related('banned_artist', 0.5),
+      related('b', 0.2),
+      related('a', 0.3),
+      related('unknown_artist', 0.1),
+      ...Array.from({length: 12}, (_, i) => related(`x${i}`, 0.01)),
+    ];
+    const out = topArtistsApprox(tags, 1000);
+    expect(Object.keys(out)).toHaveLength(10);
+    expect(Object.keys(out).slice(0, 3)).toEqual(['a', 'b', 'x0']);
+    expect(out.a).toBe(300);
+    expect(out).not.toHaveProperty('banned_artist');
+    expect(out).not.toHaveProperty('unknown_artist');
+  });
+});
+
+describe('countArtistsLocally', () => {
+  it('counts every artist of every post, most first', () => {
+    const out = countArtistsLocally([
+      {tag_string_artist: 'a b'},
+      {tag_string_artist: 'b'},
+      {tag_string_artist: ''},
+      {tag_string_artist: 'anonymous_artist'},
+      {},
+    ]);
+    expect(Object.entries(out)).toEqual([
+      ['b', 2],
+      ['a', 1],
+    ]);
+  });
+});
+
+describe('popularPostQuery', () => {
+  it('uses two counted terms in every mode', () => {
+    expect(popularPostQuery('touhou', 'all', false)).toBe(
+      'touhou order:score is:sfw',
+    );
+    expect(popularPostQuery('touhou', 'month', true)).toBe(
+      'touhou order:score age:..1mo is:nsfw',
+    );
+    expect(popularPostQuery('touhou', 'random', false)).toBe(
+      'touhou order:random is:sfw',
+    );
+  });
+});
+
+function makeService(serve: (url: string) => unknown) {
+  const rl = {
+    fetch: vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => serve(url),
+    })),
+  };
+  const service = new TagAnalyticsDataService(
+    {} as Database,
+    rl as unknown as RateLimitedFetch,
+    'touhou',
+  );
+  return {service, urls: () => rl.fetch.mock.calls.map(c => c[0] as string)};
+}
+
+describe('fetchTopArtists', () => {
+  it('asks the artist category once and drops the tag itself', async () => {
+    const {service, urls} = makeService(() => ({
+      related_tags: [related('touhou', 1), related('zun', 0.1)],
+    }));
+    expect(await service.fetchTopArtists('touhou', 500)).toEqual({zun: 50});
+    expect(urls()).toHaveLength(1);
+    expect(urls()[0]).toContain('search[category]=1');
+  });
+});
+
+describe('mountTopArtists', () => {
+  const rows = (host: HTMLElement) =>
+    [...host.querySelectorAll('.di-top-artist-row')].map(r =>
+      [...r.children].map(c => c.textContent?.trim()).join(' '),
+    );
+
+  it('draws the estimates, then the counted list in its own order', async () => {
+    const host = document.createElement('div');
+    let finish!: (v: ArtistCounts) => void;
+    mountTopArtists(host, {
+      tagName: 'touhou',
+      total: 1000,
+      load: async () => ({counts: {a: 300, b: 200}, exact: false}),
+      refine: () => new Promise(r => (finish = r)),
+    });
+    await tick();
+    expect(rows(host)).toEqual(['1. a 300 (30.0%)', '2. b 200 (20.0%)']);
+    expect(host.querySelector('.di-top-artists-note')?.textContent).toMatch(
+      /Counting/,
+    );
+    const link = host.querySelector('a') as HTMLAnchorElement;
+    expect(decodeURIComponent(link.href)).toContain('/posts?tags=touhou a');
+
+    finish({counts: {a: 150, b: 210}, exact: true});
+    await tick();
+    expect(rows(host)).toEqual(['1. b 210 (21.0%)', '2. a 150 (15.0%)']);
+    expect(host.querySelector('.di-top-artists-note')).toBeNull();
+  });
+
+  it('says so when Danbooru gave nothing, and asks no counts', async () => {
+    const host = document.createElement('div');
+    const refine = vi.fn();
+    mountTopArtists(host, {
+      tagName: 't',
+      total: 10,
+      load: async () => null,
+      refine,
+    });
+    await tick();
+    expect(host.textContent).toMatch(/did not return/);
+    expect(refine).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing after destroy', async () => {
+    const host = document.createElement('div');
+    const w = mountTopArtists(host, {
+      tagName: 't',
+      total: 10,
+      load: async () => ({counts: {a: 1}, exact: true}),
+      refine: vi.fn(),
+    });
+    w.destroy();
+    await tick();
+    expect(host.childElementCount).toBe(0);
+  });
+});
+
+const post = (id: number): DanbooruPost =>
+  ({
+    id,
+    created_at: '2024-01-02T03:04:05.000-05:00',
+    rating: 'g',
+    score: 9,
+    fav_count: 4,
+    tag_string_artist: 'zun',
+  }) as DanbooruPost;
+
+describe('mountPopularPosts', () => {
+  function setUp(nsfwEnabled = false) {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const fetch = vi.fn(async () => post(1));
+    const state = {mode: 'all' as const, nsfw: false} as {
+      mode: 'all' | 'month' | 'random';
+      nsfw: boolean;
+    };
+    const w = mountPopularPosts(host, {
+      tagName: 'touhou',
+      state,
+      nsfwEnabled,
+      fetch,
+    });
+    const nsfwBtn = host.querySelector(
+      'button[data-nsfw="true"]',
+    ) as HTMLButtonElement;
+    const select = host.querySelector('select') as HTMLSelectElement;
+    const refresh = host.querySelector(
+      'button.di-tag-popular-icon',
+    ) as HTMLButtonElement;
+    return {host, fetch, state, w, nsfwBtn, select, refresh};
+  }
+
+  it('shows the best post of all first, and another mode on a change', async () => {
+    const {host, fetch, select, refresh} = setUp();
+    await tick();
+    expect(fetch).toHaveBeenLastCalledWith('all', false, false);
+    expect(host.textContent).toContain('Post #1');
+    expect(refresh.hidden).toBe(true);
+
+    select.value = 'random';
+    select.dispatchEvent(new Event('change'));
+    expect(fetch).toHaveBeenLastCalledWith('random', false, false);
+    expect(refresh.hidden).toBe(false);
+    refresh.click();
+    expect(fetch).toHaveBeenLastCalledWith('random', false, true);
+    const more = host.querySelector(
+      'a.di-tag-popular-icon',
+    ) as HTMLAnchorElement;
+    expect(decodeURIComponent(more.href)).toContain(
+      'touhou order:random is:sfw',
+    );
+  });
+
+  it('offers NSFW only while it is on, and falls back to SFW', async () => {
+    const {fetch, state, w, nsfwBtn} = setUp();
+    expect(nsfwBtn.hidden).toBe(true);
+
+    w.onNsfwChange(true);
+    expect(nsfwBtn.hidden).toBe(false);
+    nsfwBtn.click();
+    expect(state.nsfw).toBe(true);
+    expect(nsfwBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(fetch).toHaveBeenLastCalledWith('all', true, false);
+
+    w.onNsfwChange(false);
+    expect(state.nsfw).toBe(false);
+    expect(fetch).toHaveBeenLastCalledWith('all', false, false);
+  });
+});
+
+describe('the tag dashboard row', () => {
+  function makeApp() {
+    const app = new TagAnalyticsApp(
+      {} as unknown as Database,
+      {} as unknown as SettingsManager,
+      'touhou',
+      {fetch: vi.fn()} as unknown as RateLimitedFetch,
+    );
+    const patch = vi
+      .spyOn(app.dataService, 'patchCachedReport')
+      .mockResolvedValue();
+    return {app, patch};
+  }
+  type Internals = {
+    _mountTagWidgets(meta: TagAnalyticsMeta): void;
+    _destroyTagWidgets(): void;
+    _popularPost(
+      mode: 'all',
+      nsfw: boolean,
+      fresh: boolean,
+    ): Promise<DanbooruPost | null>;
+  };
+  const mount = (app: TagAnalyticsApp, meta: TagAnalyticsMeta) => {
+    document.body.innerHTML = '<div id="di-tag-widget-row"></div>';
+    (app as unknown as Internals)._destroyTagWidgets();
+    (app as unknown as Internals)._mountTagWidgets(meta);
+  };
+  const widgets = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-widget]')].map(
+      e => e.dataset.widget,
+    );
+
+  it('estimates and counts the artists once, whatever the redraws', async () => {
+    const {app, patch} = makeApp();
+    const approx = vi
+      .spyOn(app.dataService, 'fetchTopArtists')
+      .mockResolvedValue({a: 30});
+    const exact = vi
+      .spyOn(app.dataService, 'fetchExactRelatedCounts')
+      .mockResolvedValue({counts: {a: 31}, complete: true});
+    vi.spyOn(app.dataService, 'fetchPopularPost').mockResolvedValue(null);
+    const meta = {category: 4, post_count: 100} as TagAnalyticsMeta;
+
+    mount(app, meta);
+    mount(app, meta);
+    await tick();
+    await tick();
+    expect(widgets()).toEqual(['topArtists', 'popularPosts']);
+    expect(approx).toHaveBeenCalledTimes(1);
+    expect(exact).toHaveBeenCalledTimes(1);
+    expect(meta.artistCounts).toEqual({a: 31});
+    expect(meta.relatedCountsExact).toEqual({artist: true});
+    expect(patch).toHaveBeenLastCalledWith({
+      artistCounts: {a: 31},
+      relatedCountsExact: {artist: true},
+    });
+  });
+
+  it('sends nothing for a report that holds counted artists', async () => {
+    const {app} = makeApp();
+    const approx = vi.spyOn(app.dataService, 'fetchTopArtists');
+    const exact = vi.spyOn(app.dataService, 'fetchExactRelatedCounts');
+    vi.spyOn(app.dataService, 'fetchPopularPost').mockResolvedValue(null);
+    mount(app, {
+      category: 3,
+      post_count: 100,
+      artistCounts: {a: 5},
+      relatedCountsExact: {artist: true},
+    } as unknown as TagAnalyticsMeta);
+    await tick();
+    expect(document.body.textContent).toContain('a');
+    expect(approx).not.toHaveBeenCalled();
+    expect(exact).not.toHaveBeenCalled();
+  });
+
+  it('has no Top Artists on an artist page', () => {
+    const {app} = makeApp();
+    vi.spyOn(app.dataService, 'fetchPopularPost').mockResolvedValue(null);
+    mount(app, {category: 1, post_count: 5} as TagAnalyticsMeta);
+    expect(widgets()).toEqual(['popularPosts']);
+  });
+
+  it('reuses a popular post for the open, and asks again when fresh or empty', async () => {
+    const {app} = makeApp();
+    const fetch = vi
+      .spyOn(app.dataService, 'fetchPopularPost')
+      .mockResolvedValueOnce(post(1))
+      .mockResolvedValueOnce(post(2))
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(post(3));
+    const get = (fresh = false) =>
+      (app as unknown as Internals)._popularPost('all', false, fresh);
+    expect((await get())?.id).toBe(1);
+    expect((await get())?.id).toBe(1);
+    expect((await get(true))?.id).toBe(2);
+    expect(await get(true)).toBeNull();
+    await tick();
+    expect((await get())?.id).toBe(3);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+});
