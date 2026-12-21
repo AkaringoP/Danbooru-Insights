@@ -11,7 +11,7 @@
 const MOTION_SCOPE = `:where([id^="danbooru-"], [id^="tag-analytics"], [id^="di-"],
     [id^="scatter-"], [class^="di-"], [class*=" di-"],
     [class^="danbooru-grass"], [class*=" danbooru-grass"],
-    .tag-pie-tooltip, .tag-analytics-tooltip)`;
+    .tag-pie-tooltip)`;
 const MOTION_SCOPE_RULE = [
   '',
   '::before',
@@ -65,6 +65,7 @@ const GLOBAL_CSS = `
       --di-chart-grid: #2e2e48;
       --di-chart-axis: #cccccc;
       --di-chart-axis-secondary: #999999;
+      --di-history-total: #f06292;
 
       /* Scrollbar */
       --di-scrollbar-thumb: #444466;
@@ -2877,12 +2878,179 @@ const GLOBAL_CSS = `
     }
     #history-chart-monthly {
         width: 100%;
-        height: 300px;
-        margin-bottom: 20px;
     }
-    #history-chart-cumulative {
+
+    /* The Post History chart (apps/tag-history-chart.ts): monthly bars on
+       the left axis, the running total over them on the right one, and a
+       strip of the whole period above while the bars scroll. */
+    .di-history-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        white-space: nowrap;
+        margin-bottom: 5px;
+        padding-left: 10px;
+        border-left: 4px solid var(--di-link, #007bff);
+        color: var(--di-text-heading, #444);
+        font-size: var(--text-md, 14px);
+        font-weight: bold;
+        text-align: left;
+    }
+    .di-history-zone {
+        margin-left: 6px;
+        color: var(--di-text-muted, #888);
+        font-size: var(--text-xs, 11px);
+        font-weight: normal;
+    }
+    .di-history-key {
+        margin-left: auto;
+        color: var(--di-text-secondary, #666);
+        font-size: var(--text-sm, 12px);
+        font-weight: normal;
+        white-space: nowrap;
+    }
+    .di-history-key-bar,
+    .di-history-key-line {
+        display: inline-block;
+        margin: 0 5px 0 12px;
+        vertical-align: middle;
+        forced-color-adjust: none;
+    }
+    .di-history-key-bar {
+        width: 10px;
+        height: 10px;
+        border-radius: 1px;
+        background: #69b3a2;
+    }
+    .di-history-key-line {
+        width: 18px;
+        border-top: 2px solid var(--di-history-total, #c2185b);
+    }
+    .di-history-frame {
+        display: flex;
+        position: relative;
         width: 100%;
-        height: 300px;
+    }
+    .di-history-axis {
+        flex-shrink: 0;
+        z-index: 5;
+        background: var(--di-chart-bg, #fff);
+    }
+    .di-history-axis--total {
+        color: var(--di-history-total, #c2185b);
+    }
+    .di-history-axis svg,
+    .di-history-scroll svg,
+    .di-history-strip {
+        display: block;
+    }
+    .di-history-scroll {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+    .di-history-grid {
+        stroke-opacity: 0.05;
+    }
+    .di-history-hit {
+        fill: transparent;
+        cursor: pointer;
+        pointer-events: all;
+    }
+    .di-history-hit--active {
+        fill: rgba(0, 123, 255, 0.05);
+    }
+    .di-history-bar {
+        fill: #69b3a2;
+        pointer-events: none;
+    }
+    .di-history-bar--active {
+        fill: #2e7d32;
+    }
+    .di-history-line {
+        fill: none;
+        stroke: var(--di-history-total, #c2185b);
+        stroke-width: 2;
+        stroke-linejoin: round;
+        pointer-events: none;
+    }
+    .di-history-guide,
+    .di-history-dot {
+        display: none;
+        pointer-events: none;
+    }
+    .di-history-guide {
+        stroke: var(--di-text-muted, #888);
+        stroke-dasharray: 3 3;
+    }
+    .di-history-dot {
+        fill: var(--di-history-total, #c2185b);
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 2;
+    }
+    .di-history-mark--shown {
+        display: inline;
+    }
+    .di-milestone-stars a {
+        text-decoration: none;
+    }
+    .di-history-star {
+        cursor: pointer;
+        pointer-events: all;
+    }
+    .di-history-star:not(.star-shiny) {
+        filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));
+    }
+    .di-history-strip {
+        margin-bottom: 4px;
+        cursor: pointer;
+        touch-action: pan-y;
+        user-select: none;
+    }
+    .di-history-strip-area {
+        fill: var(--di-history-total, #c2185b);
+        fill-opacity: 0.16;
+    }
+    .di-history-strip-line {
+        fill: none;
+        stroke: var(--di-history-total, #c2185b);
+        stroke-width: 1.5;
+    }
+    .di-history-strip-tick {
+        stroke: var(--di-text-muted, #888);
+        stroke-opacity: 0.25;
+    }
+    .di-history-strip-year {
+        fill: var(--di-text-secondary, #666);
+        font-size: 10px;
+    }
+    .di-history-strip-window {
+        fill: var(--di-link, #007bff);
+        fill-opacity: 0.1;
+        stroke: var(--di-link, #007bff);
+    }
+    .di-history-tooltip {
+        position: absolute;
+        z-index: 11000;
+        opacity: 0;
+        pointer-events: none;
+        padding: 8px;
+        border-radius: 4px;
+        background: rgba(0, 0, 0, 0.8);
+        color: #fff;
+        font-size: var(--text-sm, 12px);
+        line-height: 1.5;
+        white-space: nowrap;
+        transition: opacity 0.15s;
+    }
+    .di-history-tooltip--shown {
+        opacity: 1;
+    }
+    /* On a phone the tooltip is what a tap opens the month's search from. */
+    .di-history-tooltip--touch.di-history-tooltip--shown {
+        pointer-events: auto;
+        cursor: pointer;
     }
 
     /* ===== Mobile Responsive ===== */

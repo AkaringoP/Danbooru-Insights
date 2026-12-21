@@ -77,7 +77,7 @@ If the choice is not obvious, note the reason briefly. This keeps the pipeline r
 - `npm run build` — `vitest run && tsc && vite build` → outputs `dist/danbooruinsights.user.js`
 - `npm run compile` — `tsc` alone (type check only, no bundle)
 - `npm run lint` / `npm run fix` — GTS lint / auto-fix
-- `npm run test` — Vitest unit tests (currently 1700 cases)
+- `npm run test` — Vitest unit tests (currently 1708 cases)
 - `npm run check:dead` — knip dead-code detection (Phase 6 gate)
 - `npm run test:e2e` — Playwright e2e tests (`test/e2e/`, 34 tests, 28 screenshot baselines: 24 of them the populated user dashboard, see Gate 8; 10 of the tests are the accessibility checks)
 - `npm run test:e2e:update` — update the e2e snapshot baselines (only for an intended visual change)
@@ -116,7 +116,7 @@ Dependency direction: `core/ → ui/ → apps/`. A lower layer must not import a
 |---|---|---|
 | `src/core/` | Data layer — API, DB, rate limiting, settings, quota, domain utilities | `data-manager.ts`, `analytics-data-manager.ts`, `database.ts`, `rate-limiter.ts`, `rate-lane.ts`, `fetch-retry.ts`, `search-terms.ts`, `grass-load-gate.ts`, `monthly-report.ts`, `post-record.ts`, `post-tag-flags.ts`, `sync-meta.ts`, `local-distributions.ts`, `change-catch-up.ts`, `profile-context.ts`, `settings.ts`, `tab-coordinator.ts`, `quota-manager.ts`, `global-tag-stats.ts`, `sub-tag-resolver.ts`, `threshold-tuner.ts`, `scroll-lock.ts`, `logger.ts`, `perf-logger.ts`, `dashboard-preview.ts`, `grass-month-stats.ts`, `grass-prev-month.ts`, `related-tag-rerank.ts`, `top-level-tags.ts`, `profile-summary.ts`, `dashboard-layout.ts`, `taste-timeline.ts` |
 | `src/ui/` | Reusable UI primitives — no app orchestration | `graph-renderer.ts`, `settings-popover.ts`, `approval-detail-popover.ts`, `post-hover-card.ts`, `dashboard-footer.ts`, `modal.ts`, `popover-utils.ts`, `theme-palette.ts`, `tag-cloud-widget.ts`, `subtag-breakdown-tooltip.ts`, `dashboard-layout-editor.ts`, `backfill-status.ts`, `threshold-preview-modal.ts`, `toast.ts`, `keyboard-button.ts`, `two-step-tap.ts`, `dashboard-preview-popover.ts`, `grass-month-popover.ts`, `profile-summary-view.ts`, `layout-editor-preview.ts`, `layout-editor-map.ts`, `motion.ts` |
-| `src/apps/` | App orchestration — combines core + ui | `grass-app.ts`, `user-analytics-app.ts`, `user-analytics-data.ts`, `dashboard-resources.ts`, `dashboard-widget.ts`, `user-widgets/` (below), `tag-analytics-app.ts`, `tag-analytics-data.ts`, `tag-analytics-charts.ts`, `progress-tracker.ts`, `widget-gates.ts` |
+| `src/apps/` | App orchestration — combines core + ui | `grass-app.ts`, `user-analytics-app.ts`, `user-analytics-data.ts`, `dashboard-resources.ts`, `dashboard-widget.ts`, `user-widgets/` (below), `tag-analytics-app.ts`, `tag-analytics-data.ts`, `tag-analytics-charts.ts`, `tag-history-chart.ts`, `progress-tracker.ts`, `widget-gates.ts` |
 | `src/dev/` | Developer diagnostics — isolated, dev-only modules | `diagnostic.ts`, `log-capture.ts` |
 | `src/` (root) | Entry, shared types/utils/config | `main.ts`, `types.ts`, `utils.ts`, `config.ts`, `styles.ts`, `version.ts` |
 
