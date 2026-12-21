@@ -186,12 +186,31 @@ describe('buildRecentSummaryInput (popover)', () => {
       },
     ];
     expect(sourceTallyOfPie(pie)).toEqual({
-      sites: [{site: 'Pixiv', count: 60, domain: 'pixiv.net'}],
+      sites: [
+        {site: 'Pixiv', count: 60, domain: 'pixiv.net', domains: ['pixiv.net']},
+      ],
       other: 30,
       none: 10,
       total: 100,
     });
     expect(sourceTallyOfPie([])).toBeNull();
+    // A site searched by its domains OR'ed gives them all back.
+    expect(
+      sourceTallyOfPie([
+        {
+          ...pie[0],
+          name: 'Twitter',
+          originalTag: '~source:*x.com* ~source:*twitter.com*',
+        },
+      ])?.sites,
+    ).toEqual([
+      {
+        site: 'Twitter',
+        count: 60,
+        domain: 'x.com',
+        domains: ['x.com', 'twitter.com'],
+      },
+    ]);
     const dm = {
       getRecentUploadWindow: vi.fn(async () => []),
       getScatterData: vi.fn(async () => []),

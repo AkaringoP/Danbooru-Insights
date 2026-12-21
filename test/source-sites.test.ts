@@ -1,8 +1,10 @@
-import {describe, expect, it} from 'vitest';
+// @vitest-environment jsdom
+import {afterEach, describe, expect, it} from 'vitest';
 import {
   isNoSourceHost,
   searchDomainOfHost,
   siteOfHost,
+  siteSearchTerms,
   sourceHostOf,
   tallySources,
 } from '../src/core/source-sites';
@@ -91,11 +93,61 @@ describe('tallySources', () => {
       ]),
     );
     expect(t.sites).toEqual([
-      {site: 'Pixiv', count: 8, domain: 'pximg.net'},
-      {site: 'Twitter', count: 8, domain: 'twimg.com'},
+      {
+        site: 'Pixiv',
+        count: 8,
+        domain: 'pximg.net',
+        domains: ['pximg.net', 'pixiv.net'],
+      },
+      {
+        site: 'Twitter',
+        count: 8,
+        domain: 'twimg.com',
+        domains: ['twimg.com', 'x.com'],
+      },
     ]);
     expect(t.other).toBe(3);
     expect(t.none).toBe(6);
     expect(t.total).toBe(25);
+  });
+});
+
+describe('siteSearchTerms', () => {
+  const twitter = {
+    site: 'Twitter',
+    count: 10,
+    domain: 'x.com',
+    domains: ['x.com', 'twitter.com', 'twimg.com'],
+  };
+  const atLevel = (level: string | null) => {
+    if (level === null) delete document.body.dataset.currentUserLevel;
+    else document.body.dataset.currentUserLevel = level;
+  };
+  afterEach(() => atLevel(null));
+
+  it('ORs every domain from Gold', () => {
+    atLevel('30');
+    expect(siteSearchTerms(twitter)).toBe(
+      '~source:*x.com* ~source:*twitter.com* ~source:*twimg.com*',
+    );
+  });
+
+  it('ORs the two with the most posts for a Member (user: and two terms)', () => {
+    atLevel('20');
+    expect(siteSearchTerms(twitter)).toBe(
+      '~source:*x.com* ~source:*twitter.com*',
+    );
+  });
+
+  it('keeps the domain with the most posts alone for a logged-out viewer', () => {
+    atLevel('0');
+    expect(siteSearchTerms(twitter)).toBe('source:*x.com*');
+  });
+
+  it('keeps a site of one domain plain', () => {
+    atLevel('30');
+    expect(
+      siteSearchTerms({...twitter, domain: 'x.com', domains: ['x.com']}),
+    ).toBe('source:*x.com*');
   });
 });

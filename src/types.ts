@@ -787,6 +787,9 @@ export interface SourceSiteCount {
   count: number;
   /** The domain most of its posts' sources are on, to search them by. */
   domain: string;
+  /** Every domain its posts' sources are on, most posts first
+   * (`domain` the first). */
+  domains: string[];
 }
 
 /** A user's posts by the site of their source. */

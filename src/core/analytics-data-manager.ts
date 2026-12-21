@@ -17,7 +17,7 @@ import {
   TAG_FLAGS_FIELDS_VERSION,
   toPostRecord,
 } from './post-record';
-import {tallySources} from './source-sites';
+import {siteSearchTerms, tallySources} from './source-sites';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
@@ -2977,9 +2977,10 @@ export class AnalyticsDataManager extends DataManager {
    * that is not a URL, and the sites past the ten) and No source. Empty,
    * and not cached, while the rows do not hold the sources
    * ({@link getLocalSourceCounts}): the pie then says it waits for them.
-   * A slice searches `user:<name> source:*<domain>*` by the domain most of
-   * its posts' sources are on (a site with several domains shows the
-   * largest part); No source searches `source:none`. No thumbnails.
+   * A slice searches `user:<name>` and its site's domains OR'ed, as many as
+   * the viewer's tag limit takes (`siteSearchTerms`; one domain, the one
+   * most of its posts are on, for a logged-out viewer); No source searches
+   * `source:none`. No thumbnails.
    */
   async getSourceDistribution(
     userInfo: TargetUser,
@@ -3007,7 +3008,7 @@ export class AnalyticsDataManager extends DataManager {
     const items: DistributionItem[] = shown.map(site => ({
       name: site.site,
       tagName: '',
-      originalTag: `source:*${site.domain}*`,
+      originalTag: siteSearchTerms(site),
       count: site.count,
       frequency: site.count / tally.total,
       thumb: '',

@@ -942,7 +942,7 @@ export async function buildRecentSummaryInput(
 
 /**
  * The cached Source pie as a tally, the popover's usual sources: its named
- * sites (the domain read back from the slice's search), Others and No
+ * sites (the domains read back from the slice's search), Others and No
  * source. Null when it was never counted.
  */
 export function sourceTallyOfPie(
@@ -952,10 +952,17 @@ export function sourceTallyOfPie(
   const tally: SourceTally = {sites: [], other: 0, none: 0, total: 0};
   for (const item of items) {
     tally.total += item.count;
-    const domain = /^source:\*(.+)\*$/.exec(item.originalTag ?? '')?.[1];
+    const domains = [
+      ...(item.originalTag ?? '').matchAll(/(?:^|\s)~?source:\*([^*\s]+)\*/g),
+    ].map(m => m[1]);
     if (item.isOther) tally.other += item.count;
-    else if (domain) {
-      tally.sites.push({site: item.name, count: item.count, domain});
+    else if (domains.length) {
+      tally.sites.push({
+        site: item.name,
+        count: item.count,
+        domain: domains[0],
+        domains,
+      });
     } else tally.none += item.count;
   }
   return tally;
