@@ -20,6 +20,13 @@ import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
 import {
+  createBackgroundPicker,
+  loadProfileCard,
+  type BackgroundCandidates,
+  type ProfileCardData,
+} from './profile-card';
+import {accountIanaZone} from './account-time-zone';
+import {
   patchSyncMeta,
   readSyncMeta,
   responseServerTime,
@@ -417,6 +424,8 @@ interface RowSnapshot {
   local: LocalDistributions;
   /** The taste timeline's counts; used only when the local pies qualify. */
   years: YearTagCounts;
+  /** The profile card's picture candidates; used only when they qualify. */
+  candidates: BackgroundCandidates;
 }
 
 /**
@@ -2616,6 +2625,78 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
+   * The preview popover's profile card (v10 stage 4, `core/profile-card.ts`):
+   * from the synced rows when they qualify for the local pies (one request,
+   * the picture's), else from three reports for a logged-in viewer, else
+   * from five counts with no monthly line. The top character and copyright
+   * are the pies' when cached. Kept in piestats `profile_card` for the count
+   * TTL; a card with a lost part is not kept.
+   * @param total The user's uploads (the profile's count).
+   */
+  async getProfileCard(
+    userInfo: TargetUser,
+    total: number,
+    forceRefresh = false,
+  ): Promise<ProfileCardData> {
+    const uploaderId = parseInt(userInfo.id || '0');
+    const cacheKey = 'profile_card';
+    const cached = await this.tryGetCachedStats<ProfileCardData>(
+      cacheKey,
+      uploaderId,
+      forceRefresh,
+      getCountCacheTtlMs(),
+    );
+    if (cached) return cached;
+
+    const local =
+      uploaderId && (await this.getLocalDistributions(uploaderId))
+        ? await this.getRowSnapshot(uploaderId)
+        : null;
+    const topOf = async (key: string): Promise<string | null> => {
+      if (!uploaderId) return null;
+      const items = (await this.getStats(key, uploaderId)) as
+        | DistributionItem[]
+        | null;
+      return items?.find(i => !i.isOther && i.tagName)?.tagName ?? null;
+    };
+    const [character, copyright] = await Promise.all([
+      topOf('character_dist'),
+      topOf('copyright_dist'),
+    ]);
+    const counts = this.countBatch();
+    const card = await loadProfileCard(
+      userInfo.name.replace(/ /g, '_'),
+      total,
+      {
+        fetchJson: async url => {
+          const resp = await this.rateLimiter.fetch(url, {
+            headers: {Accept: 'application/json'},
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return resp.json();
+        },
+        count: tags => counts.lookup(tags),
+      },
+      {
+        local: local
+          ? {local: local.local, days: local.days, candidates: local.candidates}
+          : null,
+        known: {character, copyright},
+        anonymous: isAnonymousViewer(),
+        to: defaultReportTo(),
+        now: new Date(),
+        zone: accountIanaZone(),
+      },
+    );
+    if (card.partial) {
+      log.warn('Profile card partial, not cached', {user: userInfo.name});
+    } else if (uploaderId) {
+      await this.saveStats(cacheKey, uploaderId, card);
+    }
+    return card;
+  }
+
+  /**
    * Fetches the Artist distribution: the artists of the user's uploads.
    * The rows hold no artist tags (`SYNC_POST_FIELDS`), so this is always the
    * remote path: one `/related_tag.json` (category 1, `user:<name>`) for the
@@ -3432,12 +3513,14 @@ export class AnalyticsDataManager extends DataManager {
     const days: string[] = [];
     const counter = createLocalDistributionCounter();
     const years = createYearTagCounter();
+    const picker = createBackgroundPicker();
     await this.db.posts
       .where('uploader_id')
       .equals(uploaderId)
       .each((row: PostRecord) => {
         counter.add(row);
         years.add(row);
+        picker.add(row);
         if (!row.created_at) return;
         points.push({
           id: row.id,
@@ -3452,7 +3535,13 @@ export class AnalyticsDataManager extends DataManager {
         });
         days.push(row.created_at.split('T')[0]);
       });
-    return {points, days, local: counter.result(), years: years.result()};
+    return {
+      points,
+      days,
+      local: counter.result(),
+      years: years.result(),
+      candidates: picker.result(),
+    };
   }
 
   /**

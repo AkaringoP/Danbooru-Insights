@@ -10,10 +10,8 @@ import type {RateLimitedFetch} from '../src/core/rate-limiter';
 
 vi.mock('d3', () => ({}));
 
-import {
-  TagAnalyticsDataService,
-  parseGroupReport,
-} from '../src/apps/tag-analytics-data';
+import {TagAnalyticsDataService} from '../src/apps/tag-analytics-data';
+import {parseGroupReport} from '../src/core/monthly-report';
 
 afterEach(() => {
   vi.useRealTimers();

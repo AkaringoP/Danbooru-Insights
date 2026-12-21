@@ -4102,6 +4102,134 @@ const GLOBAL_CSS = `
     .di-preview-body {
       padding: 12px;
     }
+    /* Profile card (v10 stage 4): white text over a dark veil on the
+       user's best rating:g upload, whatever the theme. */
+    .di-pcard {
+      position: relative;
+      height: 150px;
+      margin-bottom: 12px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #2c2d3f;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+      font-size: var(--text-xs, 11px);
+      line-height: 1.45;
+    }
+    .di-pcard-art {
+      position: absolute;
+      inset: 0;
+      background-position: center 25%;
+      background-size: cover;
+      opacity: 0;
+      transition: opacity 300ms ease;
+    }
+    .di-pcard-art--shown {
+      opacity: 1;
+    }
+    .di-pcard-art--logo {
+      opacity: 0.35;
+      background: url("/images/danbooru-logo-500x500.png") right 16px center / 120px 120px no-repeat;
+    }
+    .di-pcard-veil {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(12, 14, 28, 0.86) 0%, rgba(12, 14, 28, 0.66) 100%);
+    }
+    .di-pcard-top {
+      position: absolute;
+      inset: 12px 14px auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .di-pcard-who {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .di-pcard-name {
+      font-size: var(--text-lg, 16px);
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .di-pcard-line {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    a.di-pcard-link, a.di-pcard-link:visited, a.di-pcard-link:hover, a.di-pcard-link:active {
+      color: #ffffff;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    a.di-pcard-link:hover, a.di-pcard-link:focus-visible {
+      text-decoration: underline;
+    }
+    .di-pcard-mix {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      flex-shrink: 0;
+      text-align: right;
+    }
+    .di-pcard-bar {
+      display: flex;
+      width: 150px;
+      height: 6px;
+      border-radius: 3px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.25);
+      forced-color-adjust: none;
+    }
+    .di-pcard-seg--g { background: #28a745; }
+    .di-pcard-seg--s { background: #fd7e14; }
+    .di-pcard-seg--q { background: #6f42c1; }
+    .di-pcard-seg--e { background: #dc3545; }
+    .di-pcard-keys {
+      display: flex;
+      gap: 7px;
+      margin-top: 3px;
+      font-size: var(--text-xxs, 9px);
+    }
+    a.di-pcard-link.di-pcard-credit {
+      font-weight: 400;
+      font-size: var(--text-xxs, 9px);
+      opacity: 0.85;
+    }
+    .di-pcard-trend {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 8px;
+    }
+    .di-pcard-trend--note {
+      padding-top: 8px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.4);
+    }
+    .di-pcard-trend-label {
+      font-size: var(--text-xxs, 9px);
+      opacity: 0.85;
+    }
+    .di-sparkline {
+      display: block;
+      width: 100%;
+      overflow: visible;
+    }
+    .di-sparkline-area {
+      fill: currentColor;
+      fill-opacity: 0.18;
+    }
+    .di-sparkline-line {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+    }
     .di-preview-section-label {
       font-size: 10px;
       font-weight: 600;

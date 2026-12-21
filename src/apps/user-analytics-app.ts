@@ -60,6 +60,7 @@ import {
   createClickOutsideHandler,
   DASHBOARD_THEME_SELECT_HTML,
 } from '../ui/popover-utils';
+import type {ProfileCardHeader} from '../ui/profile-card-view';
 import {
   createDashboardPreviewPopover,
   RECENT_POSTS_LIMIT,
@@ -1159,6 +1160,18 @@ export class UserAnalyticsApp {
         // A summary tag's uploader ranking (one report, cached per page).
         loadTagRank: tag =>
           this.dataManager.getTagRankCard(this.context.targetUser.name, tag),
+        // The profile card on top (v10 stage 4): the page's facts at once,
+        // the rest from the rows, three reports or five counts.
+        profileCard: {
+          header: () => this.profileCardHeader(),
+          load: async () => {
+            const user = this.context.targetUser;
+            const total =
+              this.totalPostCount ??
+              (await this.dataManager.getTotalPostCount(user));
+            return this.dataManager.getProfileCard(user, total);
+          },
+        },
       });
       // Hoist so updateHeaderStatus() can attach the touch 📋 next to the gear.
       this.previewPopover = previewPopover;
@@ -1557,6 +1570,24 @@ export class UserAnalyticsApp {
   }
 
   /** The popover's newest-200 summary (see {@link buildRecentSummaryInput}). */
+  /** What the profile card draws before it loads: the page's facts. */
+  private profileCardHeader(): ProfileCardHeader {
+    const user = this.context.targetUser;
+    const total = this.totalPostCount;
+    const joined = /^\d{4}-\d{2}-\d{2}/.exec(user.created_at)?.[0] ?? null;
+    return {
+      name: user.name.replace(/_/g, ' '),
+      searchName: user.name.replace(/ /g, '_'),
+      level: user.level_string,
+      joined,
+      total,
+      nextMilestone:
+        total === null
+          ? null
+          : this.dataManager.getNextMilestone(total, 'auto'),
+    };
+  }
+
   private async buildRecentSummary() {
     const user = this.context.targetUser;
     const total =
