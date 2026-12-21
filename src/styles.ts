@@ -1229,25 +1229,47 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .di-layout-map-icon {
         background: rgba(20, 21, 32, 0.75);
     }
-    #di-layout-editor button.di-layout-editor-move {
+    /* A row's drag handle (ui/layout-editor-drag.ts); ↑ ↓ while focused.
+       Only the handle keeps a finger from scrolling the page. */
+    #di-layout-editor button.di-layout-editor-handle {
         font-family: inherit;
-        width: 24px;
+        width: 28px;
         height: 22px;
         padding: 0;
         border: 1px solid var(--di-border-light, #eeeeee);
         border-radius: 4px;
         background: var(--di-bg, #ffffff);
         color: var(--di-text-secondary, #666666);
-        font-size: var(--text-xxs, 9px);
-        cursor: pointer;
+        font-size: var(--text-md, 14px);
+        line-height: 1;
+        cursor: grab;
+        touch-action: none;
     }
-    #di-layout-editor button.di-layout-editor-move:hover:not(:disabled) {
+    #di-layout-editor button.di-layout-editor-handle:hover {
         background: var(--di-bg-tertiary, #f0f0f0);
         color: var(--di-text, #333333);
     }
-    #di-layout-editor button.di-layout-editor-move:disabled {
-        opacity: 0.35;
-        cursor: default;
+    /* While a row is dragged: the others slide aside, the dragged one is
+       lifted over them and follows the pointer, then slides into its gap. */
+    .di-layout-editor-list--sorting {
+        user-select: none;
+        -webkit-user-select: none;
+    }
+    .di-layout-editor-list--sorting > .di-layout-editor-row {
+        transition: transform 150ms ease;
+    }
+    .di-layout-editor-list--sorting > .di-layout-editor-row--dragging {
+        position: relative;
+        z-index: 1;
+        background: var(--di-bg, #ffffff);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        transition: none;
+    }
+    .di-layout-editor-list--sorting > .di-layout-editor-row--settling {
+        transition: transform 150ms ease;
+    }
+    #di-layout-editor .di-layout-editor-row--dragging button.di-layout-editor-handle {
+        cursor: grabbing;
     }
     /* The ⓘ that opens a row's card (a click, a tap, or a mouse resting). */
     #di-layout-editor button.di-layout-editor-info {

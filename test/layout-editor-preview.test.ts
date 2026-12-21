@@ -303,6 +303,16 @@ describe('attachWidgetPreviews', () => {
       expect(info.getAttribute('aria-expanded')).toBe('false');
     });
 
+    it('closes when a drag starts on a handle', () => {
+      const handle = document.createElement('button');
+      handle.className = 'di-layout-editor-handle';
+      row('glance').querySelector('.di-layout-editor-moves')!.append(handle);
+      row('pie').querySelector<HTMLButtonElement>('button')!.click();
+      expect(card().hidden).toBe(false);
+      handle.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+      expect(card().hidden).toBe(true);
+    });
+
     it('closes on a tap on the card itself, the editor staying open', () => {
       row('pie').querySelector<HTMLButtonElement>('button')!.click();
       card().querySelector('p')!.click();

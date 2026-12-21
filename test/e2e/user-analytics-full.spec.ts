@@ -385,10 +385,39 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
     await expect(editor).toBeVisible();
     await expect.soft(editor).toHaveScreenshot('layout-editor.png', EXACT);
 
-    // Distribution off; Score Distribution moved from last to first.
+    // Distribution off; Score Distribution dragged from last to first.
     await editor.locator('li[data-id="pie"]').getByRole('switch').uncheck();
-    const up = editor.getByRole('button', {name: 'Move Score Distribution up'});
-    while (await up.isEnabled()) await up.click();
+    const handle = (await editor
+      .getByRole('button', {name: 'Move Score Distribution'})
+      .boundingBox())!;
+    const first = (await editor.locator('li[data-id]').first().boundingBox())!;
+    await page.mouse.move(
+      handle.x + handle.width / 2,
+      handle.y + handle.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2, first.y + 2, {
+      steps: 12,
+    });
+    // Lifted and following the pointer, the order not saved yet.
+    await expect(
+      editor.locator('li[data-id="scatter"].di-layout-editor-row--dragging'),
+    ).toHaveCount(1);
+    await page.mouse.up();
+    const shownIds = () =>
+      editor
+        .locator('ol')
+        .first()
+        .locator('li[data-id]')
+        .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.id));
+    await expect.poll(shownIds).toContain('scatter');
+    await expect.poll(async () => (await shownIds())[0]).toBe('scatter');
+    // ↓ on the handle moves it back a place and ↑ to the top again.
+    const keys = editor.getByRole('button', {name: 'Move Score Distribution'});
+    await keys.press('ArrowDown');
+    expect((await shownIds())[1]).toBe('scatter');
+    await keys.press('ArrowUp');
+    expect((await shownIds())[0]).toBe('scatter');
     await editor.getByRole('button', {name: 'Done'}).click();
     await expect(editor).toHaveCount(0);
 
@@ -719,14 +748,14 @@ test.describe('UserAnalyticsApp layout editor widget cards', () => {
       .hover();
     await expect(card).toBeHidden();
 
-    // A click keeps it while the mouse goes on to the arrows, which act;
-    // the click there closes it.
+    // A click keeps it while the mouse goes on to the handle; a press
+    // there closes it, and its keys still move the widget.
     await scatter.click();
     await expect(card).toBeVisible();
-    await editor
-      .getByRole('button', {name: 'Move Score Distribution up'})
-      .click();
+    const move = editor.getByRole('button', {name: 'Move Score Distribution'});
+    await move.click();
     await expect(card).toBeHidden();
+    await move.press('ArrowUp');
     expect(
       await editor
         .locator('li[data-id]')
@@ -768,7 +797,7 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
     await expect(editor).toBeVisible();
     await expect(info).toHaveAttribute('aria-expanded', 'false');
 
-    // While the card is open, a tap on a row's name or arrows only closes
+    // While the card is open, a tap on a row's name or handle only closes
     // it: the widget stays on and in its place.
     const row = editor.locator('li[data-id="scatter"]');
     const order = () =>
@@ -782,7 +811,7 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
     await expect(card).toBeHidden();
     await expect(row.getByRole('switch')).toBeChecked();
     await info.click();
-    await row.getByRole('button', {name: 'Move Score Distribution up'}).click();
+    await row.getByRole('button', {name: 'Move Score Distribution'}).click();
     await expect(card).toBeHidden();
     expect(await order()).toEqual(before);
     expectCleanRun(mock, errors);

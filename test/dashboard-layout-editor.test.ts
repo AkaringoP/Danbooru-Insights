@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The dashboard layout editor (v10 stage 3): rows in the layout's order,
- * switches, moves, locks, NEW marks, reset, and how it closes.
+ * switches, moves (drag and keys), locks, NEW marks, reset, and how it closes.
  */
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import {
@@ -44,9 +44,13 @@ function open(over: Partial<LayoutEditorOptions> = {}) {
     );
   const row = (id: string) =>
     editor.querySelector<HTMLLIElement>(`li[data-id="${id}"]`)!;
-  const move = (id: string, dir: 'up' | 'down') =>
-    row(id).querySelector<HTMLButtonElement>(`[data-dir="${dir}"]`)!;
-  return {anchor, editor, changes, rows, row, move};
+  const handle = (id: string) =>
+    row(id).querySelector<HTMLButtonElement>('.di-layout-editor-handle')!;
+  const press = (id: string, key: string) =>
+    handle(id).dispatchEvent(
+      new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}),
+    );
+  return {anchor, editor, changes, rows, row, handle, press};
 }
 
 beforeEach(() => {
@@ -114,31 +118,31 @@ describe('layout editor — changes', () => {
     expect([...changes[1].hidden]).toEqual([]);
   });
 
-  it('moves a widget and keeps the keyboard on it', () => {
-    const {move, rows, changes} = open();
-    move('glance', 'down').click();
+  it('moves a widget with ↑ ↓ on its handle and keeps the keyboard on it', () => {
+    const {press, handle, rows, changes} = open();
+    expect(handle('glance').getAttribute('aria-label')).toBe(
+      'Move At a glance',
+    );
+    press('glance', 'ArrowDown');
     expect(rows()).toEqual(['pie', 'glance', 'cloud']);
     expect(changes[0].order).toEqual(['pie', 'glance', 'cloud']);
-    expect(document.activeElement).toBe(move('glance', 'down'));
+    expect(document.activeElement).toBe(handle('glance'));
+    press('glance', 'ArrowUp');
+    expect(rows()).toEqual(['glance', 'pie', 'cloud']);
   });
 
-  it('turns to the other arrow once a widget reaches an end', () => {
-    const {move} = open();
-    move('pie', 'up').click();
-    expect(move('pie', 'up').disabled).toBe(true);
-    expect(document.activeElement).toBe(move('pie', 'down'));
-  });
-
-  it('cannot move the first widget up or the last one down', () => {
-    const {move} = open();
-    expect(move('glance', 'up').disabled).toBe(true);
-    expect(move('cloud', 'down').disabled).toBe(true);
-    expect(move('pie', 'up').disabled).toBe(false);
+  it('does not move the first widget up or the last one down', () => {
+    const {press, rows, changes} = open();
+    press('glance', 'ArrowUp');
+    press('cloud', 'ArrowDown');
+    press('pie', 'Enter');
+    expect(rows()).toEqual(['glance', 'pie', 'cloud']);
+    expect(changes).toEqual([]);
   });
 
   it('can move a locked widget', () => {
-    const {move, rows} = open();
-    move('cloud', 'up').click();
+    const {press, rows} = open();
+    press('cloud', 'ArrowUp');
     expect(rows()).toEqual(['glance', 'cloud', 'pie']);
   });
 
@@ -195,9 +199,10 @@ describe('layout editor — opening and closing', () => {
   });
 
   it('stays open after a move or a reset (their buttons stay in the document)', async () => {
-    const {move, editor} = open();
+    const {handle, press, editor} = open();
     await new Promise(resolve => setTimeout(resolve, 0));
-    move('glance', 'down').click();
+    handle('glance').click();
+    press('glance', 'ArrowDown');
     expect(isLayoutEditorOpen()).toBe(true);
     editor
       .querySelector<HTMLButtonElement>(
@@ -259,7 +264,7 @@ describe('layout editor — shown and hidden groups', () => {
     });
   });
 
-  it('gives a hidden widget no arrows', () => {
+  it('gives a hidden widget no handle', () => {
     const {row} = open({
       state: {order: ['glance', 'pie', 'cloud'], hidden: new Set(['pie'])},
     });
@@ -270,12 +275,12 @@ describe('layout editor — shown and hidden groups', () => {
   });
 
   it('moves a widget past a hidden one, which keeps its place', () => {
-    const {move, changes} = open({
+    const {press, changes} = open({
       state: {order: ['glance', 'pie', 'cloud'], hidden: new Set(['pie'])},
     });
-    expect(move('glance', 'down').disabled).toBe(false);
-    expect(move('cloud', 'down').disabled).toBe(true);
-    move('cloud', 'up').click();
+    press('cloud', 'ArrowDown');
+    expect(changes).toEqual([]);
+    press('cloud', 'ArrowUp');
     expect(changes.at(-1)?.order).toEqual(['cloud', 'pie', 'glance']);
   });
 });
@@ -335,8 +340,10 @@ describe('layout editor — map of the dashboard', () => {
     expect(active()).toEqual(['pie']);
     // A redraw keeps the mark.
     row('glance')
-      .querySelector<HTMLButtonElement>('[data-dir="down"]')!
-      .click();
+      .querySelector<HTMLButtonElement>('.di-layout-editor-handle')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}),
+      );
     row('pie').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(active()).toEqual(['pie']);
     editor
@@ -362,5 +369,106 @@ describe('layout editor — map of the dashboard', () => {
         configurable: true,
       });
     }
+  });
+});
+
+describe('layout editor — drag', () => {
+  /** The shown rows 30px tall from 100px down, as a browser would lay out. */
+  const layOut = (editor: HTMLElement) => {
+    const list = editor.querySelector('ol')!;
+    Array.from(list.children).forEach((li, i) => {
+      li.getBoundingClientRect = () =>
+        ({top: 100 + i * 30, height: 30}) as DOMRect;
+    });
+  };
+  const pointer = (type: string, clientY: number) =>
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      clientY,
+    });
+  const settled = () => new Promise(resolve => setTimeout(resolve, 200));
+  const transform = (li: HTMLElement) => li.style.transform;
+
+  it('drops a row where its centre has passed a neighbour, and saves it', async () => {
+    const {editor, handle, row, rows, changes} = open();
+    layOut(editor);
+    handle('glance').dispatchEvent(pointer('pointerdown', 110));
+    document.dispatchEvent(pointer('pointermove', 150));
+    const list = editor.querySelector('ol')!;
+    expect(list.classList.contains('di-layout-editor-list--sorting')).toBe(
+      true,
+    );
+    // The row follows the pointer; the one it passed slides up.
+    expect(transform(row('glance'))).toBe('translateY(40px)');
+    expect(transform(row('pie'))).toBe('translateY(-30px)');
+    expect(transform(row('cloud'))).toBe('');
+    document.dispatchEvent(pointer('pointerup', 150));
+    expect(changes).toEqual([]);
+    await settled();
+    expect(rows()).toEqual(['pie', 'glance', 'cloud']);
+    expect(changes[0].order).toEqual(['pie', 'glance', 'cloud']);
+    expect(transform(row('glance'))).toBe('');
+    expect(transform(row('pie'))).toBe('');
+    expect(list.classList.contains('di-layout-editor-list--sorting')).toBe(
+      false,
+    );
+  });
+
+  it('drags among the shown rows, a hidden widget keeping its place', async () => {
+    const {editor, handle, changes} = open({
+      state: {order: ['glance', 'pie', 'cloud'], hidden: new Set(['pie'])},
+    });
+    layOut(editor);
+    handle('cloud').dispatchEvent(pointer('pointerdown', 140));
+    document.dispatchEvent(pointer('pointermove', 100));
+    document.dispatchEvent(pointer('pointerup', 100));
+    await settled();
+    expect(changes[0].order).toEqual(['cloud', 'pie', 'glance']);
+  });
+
+  it('slides the row home on Escape, and the editor stays open', async () => {
+    const {editor, handle, rows, row, changes} = open();
+    layOut(editor);
+    handle('glance').dispatchEvent(pointer('pointerdown', 110));
+    document.dispatchEvent(pointer('pointermove', 180));
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(isLayoutEditorOpen()).toBe(true);
+    // The pointer let go after the cancel moves nothing.
+    document.dispatchEvent(pointer('pointerup', 180));
+    await settled();
+    expect(rows()).toEqual(['glance', 'pie', 'cloud']);
+    expect(changes).toEqual([]);
+    expect(transform(row('glance'))).toBe('');
+  });
+
+  it('starts only on a handle', () => {
+    const {editor, row} = open();
+    layOut(editor);
+    row('glance')
+      .querySelector('.di-layout-editor-name')!
+      .dispatchEvent(pointer('pointerdown', 110));
+    expect(
+      editor
+        .querySelector('ol')!
+        .classList.contains('di-layout-editor-list--sorting'),
+    ).toBe(false);
+  });
+
+  it('ends a drag when the editor closes', () => {
+    const {editor, handle, row} = open();
+    layOut(editor);
+    handle('glance').dispatchEvent(pointer('pointerdown', 110));
+    document.dispatchEvent(pointer('pointermove', 150));
+    closeLayoutEditor();
+    expect(transform(row('pie'))).toBe('');
+    // The document no longer hears it.
+    document.dispatchEvent(pointer('pointermove', 200));
+    expect(transform(row('glance'))).toBe('');
   });
 });

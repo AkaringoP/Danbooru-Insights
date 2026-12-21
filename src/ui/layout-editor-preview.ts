@@ -2,17 +2,19 @@
  * The layout editor's widget card: what a widget shows, in a sentence or
  * two, and an example picture of it.
  *
- * Each row has an ⓘ button before its arrows, the card's only way in, so
- * a mouse on its way to a switch or an arrow opens nothing. A click (a tap)
+ * Each row has an ⓘ button before its drag handle, the card's only way in,
+ * so a mouse on its way to a switch or a handle opens nothing. A click (a tap)
  * on an ⓘ opens its card and keeps it open, a second closes it, another
  * row's ⓘ moves the card to that row, and a click anywhere else in the
  * editor closes it. With a mouse, resting on an ⓘ for HOVER_DELAY_MS opens
  * the card too; once one is open, another ⓘ's opens at once, and leaving
  * the ⓘ closes it after LEAVE_DELAY_MS unless a click opened it. A keyboard
  * focus on an ⓘ opens it at once. On a touch screen, where nothing hovers,
- * a tap on a row (its switch, name or arrows) while a card is open only
+ * a tap on a row (its switch, name or handle) while a card is open only
  * closes the card: the widget's name is the label of its switch, so a tap
- * meant to dismiss the card would otherwise switch the widget.
+ * meant to dismiss the card would otherwise switch the widget. A drag
+ * starting on a handle closes the card too: it would cover the rows the
+ * drag moves among.
  *
  * The card lives inside the editor (removed with it, themed with it, and
  * inside its outside-click check), placed beside the editor where the
@@ -34,6 +36,8 @@ export interface WidgetPreviewContent {
 export const HOVER_DELAY_MS = 300;
 const LEAVE_DELAY_MS = 150;
 const CARD_ID = 'di-layout-preview';
+/** A row's drag handle (dashboard-layout-editor.ts). */
+const HANDLE = '.di-layout-editor-handle';
 const GAP = 8;
 const MARGIN = 8;
 /** The card's width (the stylesheet's), and the narrowest kept beside. */
@@ -255,7 +259,7 @@ export function attachWidgetPreviews(
   if (isTouchDevice()) {
     // While a card is open, a tap on a row but on an ⓘ only closes it: the
     // switch is not switched (the default action, a label's included, is
-    // cancelled) and the arrows do not move (the tap stops here, before
+    // cancelled) and the handle does nothing (the tap stops here, before
     // their handlers). Taken in the capture phase, ahead of them.
     const dismiss = (e: MouseEvent) => {
       if (!shownFor || !(e.target instanceof Element)) return;
@@ -287,6 +291,10 @@ export function attachWidgetPreviews(
       if (!pinned) hideTimer = setTimeout(hide, LEAVE_DELAY_MS);
     });
   }
+  // A drag on a handle (layout-editor-drag.ts) closes the card.
+  on(list, 'pointerdown', e => {
+    if (e.target instanceof Element && e.target.closest(HANDLE)) hide();
+  });
   // A keyboard focus on an ⓘ shows its card at once.
   on(list, 'focusin', e => {
     const target = e.target as HTMLElement;
