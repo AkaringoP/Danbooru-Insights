@@ -590,17 +590,24 @@ test.describe('UserAnalyticsApp dashboard between phone and desktop', () => {
 });
 
 test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
-  test('shows at once, its thumbnails still on their way', async ({page}) => {
+  test('opens whole: its thumbnails came with the dashboard', async ({
+    page,
+  }) => {
     await page.setViewportSize({width: 1280, height: 3000});
-    const {mock, errors} = await openDashboard(page);
     const asked: string[] = [];
-    let release = () => {};
-    const answered = new Promise<void>(resolve => (release = resolve));
-    await page.route('**/*.json*', async route => {
-      asked.push(decodeURIComponent(route.request().url()));
-      await answered;
-      await route.fallback();
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('.json')) {
+        asked.push(url.pathname + decodeURIComponent(url.search));
+      }
     });
+    const pictures = () =>
+      asked.filter(u => /fixture_artist_\w+[ +]order:score/.test(u)).length;
+    const {mock, errors} = await openDashboard(page);
+    const opened = pictures();
+    expect(opened).toBeGreaterThan(0);
+    asked.length = 0;
+
     await page.click('.di-pie-tab[data-mode="artist"]');
     // First: the tab before may still be fading out beside it.
     await expect(page.locator('.di-pie-legend-title').first()).toHaveText(
@@ -609,14 +616,9 @@ test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
     await expect(page.locator('.di-pie-legend-count').first()).toHaveText(
       /^[\d.]+%$/,
     );
-    // Its pictures are asked for, and no count or candidate search (the
-    // change catch-up may still be reading its own pages).
-    await expect
-      .poll(() => asked.some(u => u.includes('order:score rating:g')))
-      .toBe(true);
-    expect(asked.filter(u => /counts|related_tag/.test(u))).toEqual([]);
-    release();
     await page.waitForLoadState('networkidle');
+    // The change catch-up may still be reading its own pages.
+    expect(asked.filter(u => !u.includes('order:change'))).toEqual([]);
     expectCleanRun(mock, errors);
   });
 });

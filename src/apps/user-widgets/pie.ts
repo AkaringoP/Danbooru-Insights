@@ -22,6 +22,7 @@ export const pieWidget: UserWidgetDef = {
     'copyrightThumbs',
     'characterThumbs',
     'pieTabs',
+    'artistThumbs',
     'summaryStats',
   ],
   mount(host, ctx) {

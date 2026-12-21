@@ -4549,7 +4549,7 @@ describe('pies from the local rows (T-406)', () => {
     const adm = new AnalyticsDataManager(db as never, rl as never);
     const user = makeSyncUser({id: '42'});
     const counted = () => asked.filter(u => u.startsWith('/counts/'));
-    return {adm, user, asked, counted, posts, rl};
+    return {adm, user, asked, counted, posts, rl, db};
   }
 
   it('counts every status but appealed from the rows', async () => {
@@ -4876,11 +4876,43 @@ describe('pies from the local rows (T-406)', () => {
       ]);
       expect(asked).toEqual([]);
 
-      // The thumbnails wait for the tab, and are asked for once.
+      expect(tabs?.artistIsNew).toBe(true);
+
+      // The thumbnails are the caller's to ask for, once.
       await adm.enrichDeferredThumbnails('artist_dist', user);
       expect(asked).toHaveLength(3);
       await adm.enrichDeferredThumbnails('artist_dist', user);
       expect(asked).toHaveLength(3);
+    });
+
+    it.each([
+      ["asks for a new pie's thumbnails while the dashboard opens", null, 3],
+      ["leaves a stored pie's missing ones to its tab", [], 0],
+    ])('%s', async (_name, stored, searches) => {
+      const {user, asked, rl, db} = setUp(v4, sourced());
+      vi.spyOn(AnalyticsDataManager.prototype, 'getStats').mockImplementation(
+        async key => (key === 'artist_dist' ? stored : null) as never,
+      );
+      const {resources} = new UserAnalyticsDataService(
+        db as never,
+        rl as never,
+      ).open(user, {
+        prefetched: {syncStats: {count: 8, lastSync: null}, totalCount: 8},
+        forceDistRevalidate: false,
+      });
+
+      await resources.load([['pie', ['pieTabs', 'artistThumbs']]]);
+
+      expect(
+        asked.filter(u => u.includes('order:score rating:g')),
+      ).toHaveLength(searches);
+      const {distributions} = await resources.get('pieTabs', 'test');
+      expect(byName(distributions.artist ?? [])).toEqual({
+        foo: 3,
+        baz: 3,
+        bar: 2,
+      });
+      vi.mocked(AnalyticsDataManager.prototype.getStats).mockRestore();
     });
 
     it('prepares nothing below version 4, nor when it fails', async () => {
@@ -5367,6 +5399,7 @@ describe('one row scan per dashboard open (T-501)', () => {
       'copyrightThumbs',
       'characterThumbs',
       'pieTabs',
+      'artistThumbs',
       'topPosts',
       'recentPopular',
       'randomPosts',

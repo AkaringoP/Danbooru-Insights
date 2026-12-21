@@ -2247,7 +2247,8 @@ export function renderPieWidget(
   const loadTab = async (tabName: string) => {
     if (pieData[tabName]) {
       renderPieContent();
-      // Counted while the dashboard opened, without its pictures.
+      // The pictures the open did not wait for: a top ten changed since the
+      // stored pie.
       if (tabName === 'artist') {
         void dataManager.enrichDeferredThumbnails(
           'artist_dist',

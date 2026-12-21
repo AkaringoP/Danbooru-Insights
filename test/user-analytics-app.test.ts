@@ -997,6 +997,7 @@ describe('renderDashboard — one data manager per open', () => {
       character: none,
       copyrightThumbs: true,
       characterThumbs: true,
+      artistThumbs: true,
       pieTabs: {distributions: {}, revalidators: []},
       topPosts: {data: {g: null, s: null, q: null, e: null}},
       recentPopular: {data: {sfw: null, nsfw: null}},

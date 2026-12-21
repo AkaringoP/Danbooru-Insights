@@ -2953,22 +2953,29 @@ export class AnalyticsDataManager extends DataManager {
    * The Artist and Source pies counted and cached while a dashboard opens,
    * from the one scan of the rows it makes anyway, so their tabs show at
    * once like Copyright and Character. Sends nothing: the Artist pie's
-   * missing thumbnails wait for its tab ({@link enrichDeferredThumbnails}).
+   * missing thumbnails are the caller's to ask for
+   * ({@link enrichDeferredThumbnails}). `artistIsNew`: no Artist pie was
+   * stored before, so none of its thumbnails is known.
    * Null, and nothing cached, while the rows lack the sources and artists
    * ({@link getLocalSourceCounts}); the tabs then load when opened.
    */
-  async prepareLocalPieTabs(
-    userInfo: TargetUser,
-  ): Promise<{artist: DistributionItem[]; source: DistributionItem[]} | null> {
+  async prepareLocalPieTabs(userInfo: TargetUser): Promise<{
+    artist: DistributionItem[];
+    source: DistributionItem[];
+    artistIsNew: boolean;
+  } | null> {
     const uploaderId = parseInt(userInfo.id || '0');
     try {
       const local = await this.getLocalSourceCounts(uploaderId);
       if (!local) return null;
+      const artistIsNew =
+        (await this.getStats('artist_dist', uploaderId)) === null;
       const artist = await this.localArtistDistribution(userInfo, local);
       this.deferredThumbs.set('artist_dist', {items: artist, persist: true});
       return {
         artist,
         source: await this.localSourceDistribution(uploaderId, local),
+        artistIsNew,
       };
     } catch (e: unknown) {
       // The tabs still load when opened: no reason to fail the dashboard.

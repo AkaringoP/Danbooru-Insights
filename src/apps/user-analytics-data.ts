@@ -336,6 +336,8 @@ export interface PieTabs {
   revalidators: Array<
     [string, (() => Promise<DistributionItem[] | null>) | undefined]
   >;
+  /** The Artist pie was counted for the first time in this open. */
+  artistIsNew?: boolean;
 }
 
 /**
@@ -420,6 +422,7 @@ export interface UserResources {
   /** The pictures of a freshly computed pie, put on its items in place. */
   copyrightThumbs: true;
   characterThumbs: true;
+  artistThumbs: true;
   /** The pie's other eight tabs, from their cache only. */
   pieTabs: PieTabs;
   topPosts: SwrResult<Got<'getTopPostsByType'>>;
@@ -686,8 +689,23 @@ function userDashboardResources(
               !(prepared && (k === 'artist' || k === 'source')),
           ),
         );
-        Object.assign(tabs.distributions, prepared);
-        return tabs;
+        if (!prepared) return tabs;
+        const {artist, source, artistIsNew} = prepared;
+        Object.assign(tabs.distributions, {artist, source});
+        return {...tabs, artistIsNew};
+      },
+    },
+    // As the copyright and character pies' above: waited for when the pie
+    // is new. Later opens show the stored ones, and the few a changed top
+    // ten lacks are asked for when the tab is opened.
+    artistThumbs: {
+      label: 'artist thumbnails',
+      load: async rc => {
+        const {artistIsNew} = await rc.need('pieTabs');
+        if (artistIsNew) {
+          await dm.enrichDeferredThumbnails('artist_dist', user, rc.sub);
+        }
+        return true;
       },
     },
     // SWR with the count-cache TTL: without it, `refreshCriticalStats`
