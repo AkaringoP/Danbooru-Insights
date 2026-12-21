@@ -7,6 +7,7 @@ import {
   mountProfileSummaryCard,
   updateProfileSummaryCard,
 } from '../../ui/profile-summary-view';
+import {attachTagRankCards} from '../../ui/tag-rank-card';
 import type {ProfileSummaryInput} from '../../types';
 import {deletedCount, statusTriple} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';
@@ -62,11 +63,30 @@ export const glanceWidget: UserWidgetDef = {
   title: 'At a glance',
   icon: '🔎',
   description:
-    "A short summary of all of this user's uploads: the main copyrights and characters, how many were deleted, banned or are pending, tagging, pace and streaks.",
+    "A short summary of all of this user's uploads: the main copyrights and characters (hover one for its top uploaders), deletions, bans, tagging, pace and streaks.",
   preview: {light: glanceLight, dark: glanceDark},
   width: 'full',
   needs: ['glance'],
   mount(host, ctx) {
-    wireSummaryCard(host, ctx.resource('glance'), ctx.listen);
+    const input = ctx.resource('glance');
+    wireSummaryCard(host, input, ctx.listen);
+    // The tag cards: the user's own count of a top tag is already known
+    // from the pies; any other is counted only when the report lacks it.
+    const known = new Map<string, number>();
+    for (const t of [
+      ...(input.lifetimeFocus?.copyright ?? []),
+      ...(input.lifetimeFocus?.character ?? []),
+    ]) {
+      known.set(t.tag, t.count);
+    }
+    attachTagRankCards(host, {
+      load: tag =>
+        ctx.dataManager.getTagRankCard(
+          input.userName,
+          tag,
+          known.get(tag) ?? null,
+        ),
+      signal: ctx.signal,
+    });
   },
 };

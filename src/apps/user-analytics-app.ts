@@ -1153,6 +1153,9 @@ export class UserAnalyticsApp {
         // Newest-200 "At a glance" (1 piestats-cached request; the dashboard
         // card shows the lifetime view instead).
         fetchSummary: () => this.buildRecentSummary(),
+        // A summary tag's uploader ranking (one report, cached per page).
+        loadTagRank: tag =>
+          this.dataManager.getTagRankCard(this.context.targetUser.name, tag),
       });
       // Hoist so updateHeaderStatus() can attach the touch 📋 next to the gear.
       this.previewPopover = previewPopover;

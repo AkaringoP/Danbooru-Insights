@@ -214,6 +214,45 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test("desktop, light: an At a glance tag's card of its top uploaders", async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page);
+    const link = page.locator(`${CONTENT} .di-ps-card a[data-di-rank-tag]`);
+    const card = page.locator('#di-tag-rank-card');
+    await link.first().hover();
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
+    await expect(link.first()).toHaveAttribute(
+      'aria-describedby',
+      'di-tag-rank-card',
+    );
+    await expect.soft(card).toHaveScreenshot('glance-tag-card.png', EXACT);
+
+    // Away and back: the card comes from the page's cache.
+    await page.mouse.move(5, 5);
+    await expect(card).toHaveCount(0);
+    await link.first().hover();
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
+    const reports = mock.requests.filter(r =>
+      r.startsWith('/reports/posts.json'),
+    );
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toContain('search[group_limit]=200');
+
+    // A keyboard focus opens it at once; Escape closes it.
+    await page.mouse.move(5, 5);
+    await expect(card).toHaveCount(0);
+    await link.first().focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+
+    expectCleanRun(mock, errors);
+  });
+
   test('desktop, dark: the dashboard', async ({page}) => {
     await page.setViewportSize({width: 1280, height: 3000});
     const {mock, errors} = await openDashboard(page, {theme: 'dark'});
@@ -468,6 +507,22 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
   test('light: the dashboard', async ({page}) => {
     const {mock, errors} = await openDashboard(page);
     await expect.soft(page).toHaveScreenshot('dashboard-phone.png', EXACT);
+    expectCleanRun(mock, errors);
+  });
+
+  test("an At a glance tag's first tap opens its card, a tap elsewhere closes it", async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page);
+    const link = page
+      .locator(`${CONTENT} .di-ps-card a[data-di-rank-tag]`)
+      .first();
+    const url = page.url();
+    await link.tap();
+    await expect(page.locator('#di-tag-rank-card .di-trc-rows')).toBeVisible();
+    expect(page.url()).toBe(url);
+    await page.locator(`${CONTENT} .di-ps-label`).tap();
+    await expect(page.locator('#di-tag-rank-card')).toHaveCount(0);
     expectCleanRun(mock, errors);
   });
 });
