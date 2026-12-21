@@ -435,7 +435,12 @@ function detailTags(
     a.href = searchUrl(`user:${userName} ${tag} ${yearTerm(year)}`);
     a.target = '_blank';
     a.textContent = tagLabel(tag);
-    box.append(a, ` ${sharePercent(count, posts)}`);
+    // The count shows why shares can pass 100% together: a crossover counts
+    // for each of its works. A no-break space keeps the two on one line.
+    box.append(
+      a,
+      ` ${count.toLocaleString()}\u00a0(${sharePercent(count, posts)})`,
+    );
   });
   return box;
 }

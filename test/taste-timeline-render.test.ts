@@ -132,7 +132,7 @@ describe('renderTasteTimeline', () => {
       'true',
     ]);
     expect(host.querySelector('.di-taste-detail')?.textContent).toContain(
-      'blue archive 60%',
+      'blue archive 12\u00a0(60%)',
     );
 
     years()[0].click();
@@ -142,7 +142,7 @@ describe('renderTasteTimeline', () => {
       'false',
     ]);
     const detail = host.querySelector('.di-taste-detail');
-    expect(detail?.textContent).toContain('touhou 60%');
+    expect(detail?.textContent).toContain('touhou 6\u00a0(60%)');
     expect(detail?.querySelector('a[href="/posts/11"]')?.textContent).toBe(
       '#11',
     );
