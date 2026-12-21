@@ -2622,6 +2622,91 @@ describe('getFavCopyrightDistribution — uses fav: count query', () => {
   });
 });
 
+describe('getArtistDistribution — related_tag category 1 + user: counts', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const urls = (rl: {fetch: {mock: {calls: Array<[string]>}}}) =>
+    rl.fetch.mock.calls.map((c: [string]) => decodeURIComponent(c[0]));
+
+  it('asks category 1 for the uploads and counts user:<name> <artist>', async () => {
+    const script: FetchScript = {
+      totalPostCount: 1000,
+      related: [
+        {name: 'artist_a', frequency: 0.3, isTopLevel: true, count: 300},
+        {name: 'artist_b', frequency: 0.2, isTopLevel: true, count: 200},
+      ],
+    };
+    const {adm, rl} = makeDistAdm(buildDistFetch(script, 'user'), 1000);
+
+    await adm.getArtistDistribution(makeSyncUser({id: '42', name: 'tester'}));
+
+    const all = urls(rl);
+    const related = all.filter(u => u.startsWith('/related_tag.json'));
+    expect(related).toHaveLength(1);
+    expect(related[0]).toContain('search[category]=1');
+    expect(related[0]).toContain('search[query]=user:tester');
+    const counts = all.filter(u => u.startsWith('/counts/posts.json'));
+    expect(counts).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('tags=user:tester artist_a'),
+        expect.stringContaining('tags=user:tester artist_b'),
+      ]),
+    );
+    // An artist tag implies nothing: no top-level lookup.
+    expect(all.some(u => u.startsWith('/tag_implications.json'))).toBe(false);
+  });
+
+  it('leaves out banned / unknown / anonymous artist and ranks by count', async () => {
+    const script: FetchScript = {
+      totalPostCount: 1000,
+      related: [
+        {name: 'banned_artist', frequency: 0.5, isTopLevel: true, count: 500},
+        {name: 'artist_a', frequency: 0.3, isTopLevel: true, count: 100},
+        {name: 'unknown_artist', frequency: 0.2, isTopLevel: true, count: 90},
+        {name: 'artist_b', frequency: 0.1, isTopLevel: true, count: 250},
+        {name: 'anonymous_artist', frequency: 0.1, isTopLevel: true, count: 9},
+      ],
+    };
+    const {adm} = makeDistAdm(buildDistFetch(script, 'user'), 1000);
+
+    const result = await adm.getArtistDistribution(
+      makeSyncUser({id: '42', name: 'tester'}),
+    );
+
+    expect(result.map(r => r.tagName)).toEqual(['artist_b', 'artist_a', '']);
+    // Others = the uploads − Σ the artists shown.
+    expect(result[2]).toMatchObject({isOther: true, count: 650});
+  });
+
+  it('clamps Others at 0 when co-credited posts make the sum exceed the uploads', async () => {
+    const script: FetchScript = {
+      totalPostCount: 100,
+      related: [
+        {name: 'artist_a', frequency: 0.8, isTopLevel: true, count: 80},
+        {name: 'artist_b', frequency: 0.5, isTopLevel: true, count: 50},
+      ],
+    };
+    const {adm} = makeDistAdm(buildDistFetch(script, 'user'), 100);
+
+    const result = await adm.getArtistDistribution(
+      makeSyncUser({id: '42', name: 'tester'}),
+    );
+
+    expect(result.some(r => r.isOther)).toBe(false);
+  });
+});
+
 describe('getRecentPostsPreview — uploader tag-count (mintag) join', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
@@ -3120,6 +3205,7 @@ describe('AnalyticsDataManager.refreshCriticalStats', () => {
     'getCharacterDistribution',
     'getCopyrightDistribution',
     'getFavCopyrightDistribution',
+    'getArtistDistribution',
     'getBreastsDistribution',
     'getHairLengthDistribution',
     'getHairColorDistribution',

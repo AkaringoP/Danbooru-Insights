@@ -45,6 +45,7 @@ function makeStubDataManager(): AnalyticsDataManager {
     getCharacterDistribution: noop,
     getCopyrightDistribution: noop,
     getFavCopyrightDistribution: noop,
+    getArtistDistribution: noop,
     getStatusDistribution: noop,
     getRatingDistribution: noop,
     getBreastsDistribution: noop,
@@ -72,7 +73,7 @@ afterEach(() => {
 });
 
 describe('renderPieWidget - initial scaffolding', () => {
-  it('injects the 11-tab DOM structure into the container', () => {
+  it('injects the 12-tab DOM structure into the container', () => {
     const container = makeContainer();
     renderPieWidget(
       container,
@@ -84,12 +85,13 @@ describe('renderPieWidget - initial scaffolding', () => {
     );
 
     const tabs = container.querySelectorAll('.di-pie-tab');
-    expect(tabs.length).toBe(11);
+    expect(tabs.length).toBe(12);
 
     const modes = Array.from(tabs).map(t => t.getAttribute('data-mode'));
     expect(modes).toEqual([
       'copyright',
       'character',
+      'artist',
       'fav_copyright',
       'status',
       'rating',
@@ -435,6 +437,7 @@ describe('renderPieWidget — lazy tab loading', () => {
   const FETCHER_BY_TAB: Record<string, keyof AnalyticsDataManager> = {
     character: 'getCharacterDistribution',
     fav_copyright: 'getFavCopyrightDistribution',
+    artist: 'getArtistDistribution',
     status: 'getStatusDistribution',
     rating: 'getRatingDistribution',
     breasts: 'getBreastsDistribution',

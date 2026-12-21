@@ -46,6 +46,7 @@ import {applySubTagBreakdown, fetchSubTagsForParents} from './sub-tag-resolver';
 import {
   charPoolSize,
   copyPoolSize,
+  NOT_AN_ARTIST,
   selectTopKByCount,
 } from './related-tag-rerank';
 import {
@@ -77,6 +78,9 @@ const workerLog = createLogger('Analytics:Worker');
  * distributions), not to act as a cache — see getTotalPostCount.
  */
 const TOTAL_COUNT_MEMO_MS = 30_000;
+
+/** The Artist pie's smallest candidate pool (`getArtistDistribution`). */
+const ARTIST_MIN_POOL = 15;
 
 /**
  * Identity used to match a distribution row across refreshes. Which field
@@ -2569,6 +2573,121 @@ export class AnalyticsDataManager extends DataManager {
       return shown;
     } catch (e: unknown) {
       log.warn('Failed to fetch fav copyright distribution', {error: e});
+      return [];
+    }
+  }
+
+  /**
+   * Fetches the Artist distribution: the artists of the user's uploads.
+   * The rows hold no artist tags (`SYNC_POST_FIELDS`), so this is always the
+   * remote path: one `/related_tag.json` (category 1, `user:<name>`) for the
+   * candidates, then one `user:<name> <artist>` count each (2 terms, fine for
+   * a logged-out viewer), reranked by count. Lazy: the pie loads it when its
+   * tab is first opened. No top-level filter and no sub-tag breakdown: an
+   * artist tag implies nothing.
+   * @param {Object} userInfo The user's info object.
+   * @param {boolean} [forceRefresh=false] Whether to bypass cache.
+   * @return {Promise<Array>}
+   */
+  async getArtistDistribution(
+    userInfo: TargetUser,
+    forceRefresh: boolean = false,
+    reportSubStatus: ((msg: string) => void) | null = null,
+  ): Promise<DistributionItem[]> {
+    if (!userInfo.name) return [];
+    const uploaderId = parseInt(userInfo.id || '0');
+    const cacheKey = 'artist_dist';
+    const counts = this.countBatch();
+
+    const cached = await this.tryGetCachedStats<DistributionItem[]>(
+      cacheKey,
+      uploaderId,
+      forceRefresh,
+      getCountCacheTtlMs(),
+    );
+    if (cached) return cached;
+
+    const normalizedName = userInfo.name.replace(/ /g, '_');
+    // limit=1000: see comment in getCharacterDistribution.
+    const url = `/related_tag.json?commit=Search&search[category]=1&search[order]=Frequency&search[query]=user:${encodeURIComponent(normalizedName)}&limit=1000`;
+
+    try {
+      const resp = await this.rateLimiter.fetch(url).then(r => r.json());
+      if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
+        return [];
+
+      const tags: DanbooruRelatedTag[] = resp.related_tags;
+      const N = await this.getTotalPostCount(userInfo);
+      // The copyright tab's pool after its top-level filter, but never under
+      // 15: with nothing filtered out, ten candidates would leave the count
+      // rerank no room.
+      const pool = Math.max(ARTIST_MIN_POOL, copyPoolSize(N).filtered);
+      const preItems: Array<DistributionItem & {tagName: string}> = tags
+        .filter(item => !NOT_AN_ARTIST.has(item.tag.name))
+        .slice(0, pool)
+        .map(item => ({
+          name: item.tag.name.replace(/_/g, ' '),
+          tagName: item.tag.name,
+          count: 0,
+          frequency: item.frequency,
+          thumb: null,
+          isOther: false,
+        }));
+
+      // A failed count stays 0 and ranks last (`selectTopKByCount`).
+      await this.mapConcurrent(preItems, 6, async obj => {
+        if (reportSubStatus) reportSubStatus(`Fetching Count: ${obj.name}`);
+        try {
+          obj.count = await counts.lookup(
+            `user:${normalizedName} ${obj.tagName}`,
+          );
+        } catch (e: unknown) {
+          log.warn('Count fetch failed for artist tag', {
+            tagName: obj.tagName,
+            error: e,
+          });
+        }
+      });
+
+      const top10 = selectTopKByCount(preItems, 10).filter(o => o.count > 0);
+      // Others = uploads not credited to a top-ten artist (a post with no
+      // artist tag included). A post with two of them counts twice in the
+      // sum, so it is clamped at 0.
+      const sumCount = top10.reduce((acc, curr) => acc + curr.count, 0);
+      const othersCount = Math.max(0, N - sumCount);
+      const items: DistributionItem[] = top10;
+      if (othersCount > 0) {
+        items.push({
+          name: 'Others',
+          tagName: '',
+          count: othersCount,
+          frequency: 0,
+          thumb: '',
+          isOther: true,
+        });
+      }
+
+      // Reuse unchanged thumbs before this write replaces the cache (L-2).
+      await this.carryOverThumbs(cacheKey, uploaderId, items);
+      const shown = await this.cacheUnlessPartial(
+        cacheKey,
+        uploaderId,
+        items,
+        counts.failed,
+      );
+
+      await this.enrichThumbnails(
+        cacheKey,
+        uploaderId,
+        shown,
+        userInfo,
+        reportSubStatus,
+        !counts.failed,
+      );
+
+      return shown;
+    } catch (e: unknown) {
+      log.warn('Failed to fetch artist distribution', {error: e});
       return [];
     }
   }

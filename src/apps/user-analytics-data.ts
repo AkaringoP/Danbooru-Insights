@@ -114,12 +114,13 @@ export async function swrStats<T>(
   return {data};
 }
 
-/** The nine heavy tag-distribution keys as they appear on the dashboard
+/** The ten heavy tag-distribution keys as they appear on the dashboard
  *  `distributions` object. */
 type HeavyDistKey =
   | 'character'
   | 'copyright'
   | 'fav_copyright'
+  | 'artist'
   | 'breasts'
   | 'hair_length'
   | 'hair_color'
@@ -153,6 +154,7 @@ interface HeavyDistDef {
     | 'getCharacterDistribution'
     | 'getCopyrightDistribution'
     | 'getFavCopyrightDistribution'
+    | 'getArtistDistribution'
     | 'getBreastsDistribution'
     | 'getHairLengthDistribution'
     | 'getHairColorDistribution'
@@ -179,6 +181,12 @@ const HEAVY_DISTS: readonly HeavyDistDef[] = [
     cacheKey: 'fav_copyright_dist',
     label: 'favCopyright',
     method: 'getFavCopyrightDistribution',
+  },
+  {
+    key: 'artist',
+    cacheKey: 'artist_dist',
+    label: 'artist',
+    method: 'getArtistDistribution',
   },
   {
     key: 'breasts',
@@ -266,7 +274,7 @@ function heavyDef(key: HeavyDistKey): HeavyDistDef {
 }
 
 /**
- * SWR-fetches heavy tag distributions in parallel (all nine unless `only`
+ * SWR-fetches heavy tag distributions in parallel (all ten unless `only`
  * names some). Each returns its cached value immediately (stale allowed);
  * when the cache is older than the count-cache TTL, `revalidators` carries a
  * starter the caller runs post-paint.
@@ -401,7 +409,7 @@ export interface UserResources {
   /** The pictures of a freshly computed pie, put on its items in place. */
   copyrightThumbs: true;
   characterThumbs: true;
-  /** The pie's other seven tabs, from their cache only. */
+  /** The pie's other eight tabs, from their cache only. */
   pieTabs: PieTabs;
   topPosts: SwrResult<Got<'getTopPostsByType'>>;
   recentPopular: SwrResult<Got<'getRecentPopularPosts'>>;
