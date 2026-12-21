@@ -29,7 +29,7 @@ import {
   SUSPICIOUS_SCORE_MAX,
 } from './dashboard-preview';
 import {numericExtent} from '../utils';
-import {sourceHostOf, tallySources} from './source-sites';
+import {siteSearchTerms, sourceHostOf, tallySources} from './source-sites';
 
 const DAY = 86_400_000;
 
@@ -1010,8 +1010,8 @@ const SOURCE_SHIFT_MIN = 0.4;
 function siteLink(name: string, site: SourceSiteCount): SummaryPart {
   return {
     text: site.site,
-    href: userSearchUrl(name, `source:*${site.domain}*`),
-    title: `Sources on ${site.domain}`,
+    href: userSearchUrl(name, siteSearchTerms(site)),
+    title: `Sources on ${site.domains.join(', ')}`,
   };
 }
 

@@ -723,7 +723,12 @@ describe('sources (v10)', () => {
   ) => {
     const named = sites.reduce((acc, [, n]) => acc + n, 0);
     return {
-      sites: sites.map(([site, count, domain]) => ({site, count, domain})),
+      sites: sites.map(([site, count, domain]) => ({
+        site,
+        count,
+        domain,
+        domains: [domain],
+      })),
       other,
       none,
       total: named + other + none,

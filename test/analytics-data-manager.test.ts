@@ -4768,9 +4768,11 @@ describe('pies from the local rows (T-406)', () => {
         Others: 2,
         'No source': 1,
       });
+      // Each site's domains OR'ed, most posts first (no level on the
+      // page: no limit known).
       expect(source.map(s => s.originalTag)).toEqual([
-        'source:*pixiv.net*',
-        'source:*twimg.com*',
+        '~source:*pixiv.net* ~source:*pximg.net*',
+        '~source:*twimg.com* ~source:*x.com*',
         undefined,
         'source:none',
       ]);

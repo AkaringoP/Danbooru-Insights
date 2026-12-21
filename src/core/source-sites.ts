@@ -17,6 +17,7 @@
  */
 
 import type {SourceSiteCount, SourceTally} from '../types';
+import {fitsViewerTagLimit} from './search-terms';
 
 /** Hosts whose domain is shared, where the host names the site. */
 const HOSTS: ReadonlyMap<string, string> = new Map([
@@ -310,14 +311,35 @@ export function tallySources(hosts: ReadonlyMap<string, number>): SourceTally {
     bySite.set(site, entry);
   }
   const sites: SourceSiteCount[] = [...bySite].map(
-    ([site, {count, domains}]) => ({
-      site,
-      count,
-      domain: [...domains].sort(
-        (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-      )[0][0],
-    }),
+    ([site, {count, domains}]) => {
+      const byPosts = [...domains]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([domain]) => domain);
+      return {site, count, domain: byPosts[0], domains: byPosts};
+    },
   );
   sites.sort((a, b) => b.count - a.count || a.site.localeCompare(b.site));
   return {sites, other, none, total};
+}
+
+/**
+ * The search for a site's posts, after `user:<name>`: its domains OR'ed
+ * (`~source:*x.com* ~source:*twitter.com*`), most posts first, as many as
+ * the viewer's tag limit takes with the `user:` term — all from Gold, two
+ * for a Member — so the search finds what the slice counts. Where only one
+ * fits (a logged-out viewer), the domain most posts are on, alone: the
+ * other domains' posts are counted but not in that search.
+ */
+export function siteSearchTerms(site: SourceSiteCount): string {
+  const terms = (n: number) =>
+    n === 1
+      ? `source:*${site.domain}*`
+      : site.domains
+          .slice(0, n)
+          .map(domain => `~source:*${domain}*`)
+          .join(' ');
+  for (let n = site.domains.length; n > 1; n--) {
+    if (fitsViewerTagLimit(`user:x ${terms(n)}`)) return terms(n);
+  }
+  return terms(1);
 }
