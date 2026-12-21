@@ -309,8 +309,8 @@ const GLOBAL_CSS = `
         position: absolute;
         top: -45px;
         right: 0px;
-        background: #ffeb3b;
-        color: var(--di-text, #333333);
+        background: #c00004;
+        color: #ffffff;
         padding: 8px 12px;
         border-radius: 6px;
         font-size: var(--text-sm, 12px);
@@ -326,7 +326,7 @@ const GLOBAL_CSS = `
         height: 0;
         border-left: 6px solid transparent;
         border-right: 6px solid transparent;
-        border-top: 6px solid #ffeb3b;
+        border-top: 6px solid #c00004;
     }
     .di-dash-empty {
         text-align: center;
