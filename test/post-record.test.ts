@@ -54,7 +54,25 @@ describe('toPostRecord', () => {
       tc: 25,
       chr: 'a b',
       cpy: 'c',
+      art: '',
     });
+  });
+
+  it('keeps the source host and the artist tags of version 4', () => {
+    const row = toPostRecord(
+      {
+        ...post,
+        source: 'https://www.pixiv.net/artworks/1',
+        tag_string_artist: 'foo bar',
+      },
+      9,
+    );
+    expect(row.src).toBe('pixiv.net');
+    expect(row.art).toBe('foo bar');
+    expect('source' in row).toBe(false);
+    expect(toPostRecord({...post, source: ''}, 9).src).toBe('');
+    // An item without the field leaves it unset, not "no source".
+    expect(toPostRecord(post, 9).src).toBeUndefined();
   });
 
   it('leaves a missing count or time unset instead of 0', () => {
@@ -101,6 +119,8 @@ describe('toPostRecord', () => {
       'tag_string_copyright',
       'tag_string_general',
       'tag_string_meta',
+      'tag_string_artist',
+      'source',
     ]) {
       expect(fields).toContain(f);
     }

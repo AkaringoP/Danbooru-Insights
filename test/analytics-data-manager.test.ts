@@ -2622,6 +2622,135 @@ describe('getFavCopyrightDistribution — uses fav: count query', () => {
   });
 });
 
+describe('getFavCopyrightDistribution — no sub-series, recount what failed', () => {
+  beforeEach(() => {
+    resetTopLevelSessionCache();
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const script: FetchScript = {
+    totalPostCount: 1000, // the fav:tester total
+    related: [
+      {name: 'fate', frequency: 0.3, isTopLevel: true, count: 300},
+      {name: 'touhou', frequency: 0.2, isTopLevel: true, count: 210},
+      {name: 'idolmaster', frequency: 0.1, isTopLevel: true, count: 90},
+    ],
+  };
+  /** The script's answers, with `touhou`'s count null until `heal()`. */
+  const failingTouhou = () => {
+    const base = buildDistFetch(script, 'fav');
+    let broken = true;
+    const fetchImpl: typeof base = async (rawUrl: string) => {
+      const url = decodeURIComponent(rawUrl);
+      if (
+        broken &&
+        /^\/counts\/posts\.json\?tags=fav:tester touhou/.test(url)
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({counts: {posts: null}}),
+        };
+      }
+      return base(rawUrl);
+    };
+    return {fetchImpl, heal: () => (broken = false)};
+  };
+  const countUrls = (rl: {fetch: {mock: {calls: Array<[string]>}}}) =>
+    rl.fetch.mock.calls
+      .map((c: [string]) => decodeURIComponent(c[0]))
+      .filter(u => u.startsWith('/counts/posts.json'));
+
+  it('counts no sub-series', async () => {
+    const {adm} = makeDistAdm(buildDistFetch(script, 'fav'), 500);
+    const subs = adm as unknown as {attachSubTagBreakdowns: () => unknown};
+    const result = await adm.getFavCopyrightDistribution(
+      makeSyncUser({id: '42', name: 'tester'}),
+    );
+    expect(subs.attachSubTagBreakdowns).not.toHaveBeenCalled();
+    expect(result.every(r => r.subTags === undefined)).toBe(true);
+  });
+
+  it('estimates a lost count, caches the pie and recounts only that one', async () => {
+    const {fetchImpl, heal} = failingTouhou();
+    const {adm, rl, db} = makeDistAdm(fetchImpl, 500);
+    // A piestats table that keeps what is saved (as IndexedDB, a copy).
+    const stored = new Map<string, unknown>();
+    const table = db.piestats as unknown as {
+      put: ReturnType<typeof vi.fn>;
+      get: ReturnType<typeof vi.fn>;
+    };
+    table.put.mockImplementation(async (r: {key: string; userId: number}) => {
+      stored.set(`${r.key}/${r.userId}`, structuredClone(r));
+    });
+    table.get.mockImplementation(
+      async (q: {key: string; userId: number}) =>
+        structuredClone(stored.get(`${q.key}/${q.userId}`)) ?? null,
+    );
+    const user = makeSyncUser({id: '42', name: 'tester'});
+
+    const first = await adm.getFavCopyrightDistribution(user);
+    const touhou = first.find(r => r.tagName === 'touhou');
+    // 0.2 × 1000 favourites, from the sample.
+    expect(touhou).toMatchObject({count: 200, estimated: true});
+    expect(first.find(r => r.tagName === 'fate')?.estimated).toBeUndefined();
+    // Others = 1000 − (300 + 200 + 90).
+    expect(first.find(r => r.isOther)?.count).toBe(410);
+
+    heal();
+    rl.fetch.mockClear();
+    const second = await adm.getFavCopyrightDistribution(user);
+    expect(countUrls(rl)).toEqual([
+      '/counts/posts.json?tags=fav:tester touhou',
+    ]);
+    expect(
+      rl.fetch.mock.calls.some((c: [string]) =>
+        c[0].startsWith('/related_tag.json'),
+      ),
+    ).toBe(false);
+    expect(second.find(r => r.tagName === 'touhou')).toMatchObject({
+      count: 210,
+    });
+    expect(second.find(r => r.tagName === 'touhou')?.estimated).toBeUndefined();
+    expect(second.find(r => r.isOther)?.count).toBe(400);
+
+    // Whole now: a third open is the cache alone.
+    rl.fetch.mockClear();
+    await adm.getFavCopyrightDistribution(user);
+    expect(rl.fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not cache a run that got no count at all', async () => {
+    const base = buildDistFetch(script, 'fav');
+    const {adm, db} = makeDistAdm(async (rawUrl: string) => {
+      if (rawUrl.startsWith('/counts/posts.json')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({counts: {posts: null}}),
+        };
+      }
+      return base(rawUrl);
+    }, 500);
+    const result = await adm.getFavCopyrightDistribution(
+      makeSyncUser({id: '42', name: 'tester'}),
+    );
+    // Every slice unknown, no Others (the total is unknown too).
+    expect(result.map(r => r.unknown)).toEqual([true, true, true]);
+    const put = (db.piestats as unknown as {put: ReturnType<typeof vi.fn>}).put;
+    expect(put).not.toHaveBeenCalled();
+  });
+});
+
 describe('getArtistDistribution — related_tag category 1 + user: counts', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
@@ -2822,7 +2951,7 @@ describe('getRecentUploadWindow — live window for the At a glance pane', () =>
     const url = rl.fetch.mock.calls[0][0] as string;
     expect(url).toContain(`tags=${encodeURIComponent('user:a_b')}&`);
     expect(url).toContain('limit=200');
-    expect(url).toContain('tag_string_copyright,tag_string_character');
+    expect(url).toContain('tag_string_copyright,tag_string_character,source');
     expect(url).not.toContain('status');
   });
 
@@ -4587,6 +4716,70 @@ describe('pies from the local rows (T-406)', () => {
       await adm.getBreastsDistribution(user, true);
 
       expect(counted()).toHaveLength(6);
+    });
+  });
+
+  describe('the source and artist fields (version 4)', () => {
+    const sourced = () => [
+      v2({src: 'i.pximg.net', art: 'foo'}),
+      v2({src: 'pixiv.net', art: 'foo bar'}),
+      v2({src: 'x.com', art: 'bar'}),
+      v2({src: 'pbs.twimg.com', art: 'foo banned_artist'}),
+      v2({src: 'pixiv.net', art: ''}),
+      v2({src: 'd1.cloudfront.net', art: 'baz'}),
+      v2({src: '?', art: 'baz'}),
+      v2({src: '', art: 'baz'}),
+    ];
+    const v4 = {fieldsVersion: 4};
+    const byName = (items: Array<{name: string; count: number}>) =>
+      Object.fromEntries(items.map(i => [i.name, i.count]));
+
+    it('counts the Source pie by site, with no request', async () => {
+      const {adm, user, asked} = setUp(v4, sourced());
+
+      const source = await adm.getSourceDistribution(user, true);
+
+      expect(byName(source)).toEqual({
+        Pixiv: 3,
+        Twitter: 2,
+        Others: 2,
+        'No source': 1,
+      });
+      expect(source.map(s => s.originalTag)).toEqual([
+        'source:*pixiv.net*',
+        'source:*twimg.com*',
+        undefined,
+        'source:none',
+      ]);
+      expect(source[2].isOther).toBe(true);
+      expect(asked).toEqual([]);
+    });
+
+    it('leaves the Source pie empty and uncached below version 4', async () => {
+      const {adm, user} = setUp({fieldsVersion: 3}, sourced());
+      const save = vi.spyOn(adm, 'saveStats');
+
+      expect(await adm.getSourceDistribution(user, true)).toEqual([]);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('counts the Artist pie from the rows, without its search', async () => {
+      const {adm, user, asked, counted} = setUp(v4, sourced());
+
+      const artist = await adm.getArtistDistribution(user, true);
+
+      // banned_artist is left out, as on the remote path; Others = 8 − 8 = 0.
+      expect(byName(artist)).toEqual({foo: 3, baz: 3, bar: 2});
+      expect(counted()).toEqual([]);
+      expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(false);
+    });
+
+    it('counts the Artist pie remotely while a row lacks its source', async () => {
+      const {adm, user, asked} = setUp(v4, [...sourced(), v2({})]);
+
+      await adm.getArtistDistribution(user, true);
+
+      expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(true);
     });
   });
 });

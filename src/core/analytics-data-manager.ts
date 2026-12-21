@@ -12,10 +12,12 @@ import {
 import {
   LOCAL_PIES_FIELDS_VERSION,
   POST_FIELDS_VERSION,
+  SOURCE_FIELDS_VERSION,
   SYNC_POST_FIELDS,
   TAG_FLAGS_FIELDS_VERSION,
   toPostRecord,
 } from './post-record';
+import {tallySources} from './source-sites';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
@@ -59,6 +61,11 @@ import {
   selectTopKByCount,
 } from './related-tag-rerank';
 import {
+  buildFavCopyItems,
+  favCopyPoolIncomplete,
+  type FavCopyPool,
+} from './fav-copyright';
+import {
   buildMintagVersionsUrl,
   buildPostVersionsUrl,
   buildPreviewPostUrls,
@@ -90,6 +97,11 @@ const TOTAL_COUNT_MEMO_MS = 30_000;
 
 /** The Artist pie's smallest candidate pool (`getArtistDistribution`). */
 const ARTIST_MIN_POOL = 15;
+/** Sites the Source pie names; the rest join Others. */
+const SOURCE_PIE_SITES = 10;
+/** piestats keys of the Fav_Copy pie and the pool it was built from. */
+const FAV_COPY_KEY = 'fav_copyright_dist';
+const FAV_COPY_POOL_KEY = 'fav_copyright_pool';
 
 /**
  * Identity used to match a distribution row across refreshes. Which field
@@ -132,6 +144,7 @@ import type {
   ActivityType,
   ActivitySegment,
   ActivityDistribution,
+  SourceTally,
   SyncOutcome,
   WindowPoint,
 } from '../types';
@@ -426,6 +439,11 @@ interface RowSnapshot {
   years: YearTagCounts;
   /** The profile card's picture candidates; used only when they qualify. */
   candidates: BackgroundCandidates;
+  /**
+   * Posts per stored source host among those of the last 365 days (at the
+   * scan), At a glance's "lately"; used only when the sources qualify.
+   */
+  recentSourceHosts: Map<string, number>;
 }
 
 /**
@@ -2248,6 +2266,33 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
+   * The local counts when they can serve the Source pie and the Artist pie
+   * too: {@link getLocalDistributions}' conditions, and every row holding
+   * the source's host and the artist tags (`sync_meta.fieldsVersion` at
+   * {@link SOURCE_FIELDS_VERSION}, no row without them). Otherwise the
+   * Source pie waits for the fields backfill and the Artist pie counts
+   * remotely.
+   */
+  async getLocalSourceCounts(
+    uploaderId: number,
+  ): Promise<LocalDistributions | null> {
+    const local = await this.getLocalDistributions(uploaderId);
+    if (!local) return null;
+    const meta = await readSyncMeta(this.db, uploaderId);
+    if (
+      (meta?.fieldsVersion ?? 0) < SOURCE_FIELDS_VERSION ||
+      local.sourcedRows !== local.rows
+    ) {
+      log.debug('Source and artist pies not local', {
+        uploaderId,
+        reason: 'sources not on every row (fields version below 4)',
+      });
+      return null;
+    }
+    return local;
+  }
+
+  /**
    * Sets every slice's count from the local tag counts (T-703) when the rows
    * can stand for them; true when it did, and the caller then sends none of
    * its counts. Shapes, cache keys and thumbnails stay as on the counted path.
@@ -2368,11 +2413,11 @@ export class AnalyticsDataManager extends DataManager {
    * tooltip (v9.6.0+).
    *
    * Designed to be invoked concurrently with the per-tag count-fetch
-   * loop in each distribution method (Copy / Fav_Copy / Char). Sub-tag
+   * loop in each distribution method (Copy / Char). Sub-tag
    * candidate fetch is batched and 180d-cached.
    *
    * Per-sub counts are fetched via `/counts/posts.json` with the caller's
-   * `countQueryPrefix` (`user:NAME` for Copy/Char, `fav:NAME` for Fav_Copy
+   * `countQueryPrefix` (`user:NAME`
    * — the same prefix `getXDistribution` uses for the parent count). The
    * accurate count avoids the rounding drift that the previous
    * `frequency * resp.post_count` estimate produced (sub-tag totals could
@@ -2446,11 +2491,20 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * Fetches Favorite Copyright distribution.
-   * Uses ordfav:{user} to find favorites.
-   * @param {Object} userInfo The user's info object.
-   * @param {boolean} [forceRefresh=false] Whether to bypass cache.
-   * @return {Promise<Array>}
+   * The Fav_Copy pie: the copyrights of the user's favourites (v10 rework).
+   *
+   * One `/related_tag.json` (`ordfav:X`, category 3) proposes the
+   * candidates, the top-level check keeps the series, and one `fav:X <tag>`
+   * count per candidate plus one `fav:X` total rank them
+   * ({@link buildFavCopyItems}). No sub-series breakdown: its one count per
+   * sub-series the favourites hold took minutes at the counts lane's 1 req/s.
+   *
+   * What the run learnt is kept beside the pie (`fav_copyright_pool`). A
+   * count Danbooru did not return leaves its slice estimated from the
+   * sample, and the pie is cached all the same; an open within the count
+   * TTL then counts only the missing ones ({@link countFavCopyPool}) instead
+   * of the whole pool. Only a run that got neither the total nor any count
+   * is not cached (the previous pie is shown).
    */
   async getFavCopyrightDistribution(
     userInfo: TargetUser,
@@ -2459,18 +2513,25 @@ export class AnalyticsDataManager extends DataManager {
   ): Promise<DistributionItem[]> {
     if (!userInfo.name) return [];
     const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = 'fav_copyright_dist';
-    const counts = this.countBatch();
+    const normalizedName = userInfo.name.replace(/ /g, '_');
 
     const cached = await this.tryGetCachedStats<DistributionItem[]>(
-      cacheKey,
+      FAV_COPY_KEY,
       uploaderId,
       forceRefresh,
       getCountCacheTtlMs(),
     );
-    if (cached) return cached;
+    if (cached) {
+      const pool = await this.tryGetCachedStats<FavCopyPool>(
+        FAV_COPY_POOL_KEY,
+        uploaderId,
+        false,
+        getCountCacheTtlMs(),
+      );
+      if (!pool || !favCopyPoolIncomplete(pool)) return cached;
+      return this.finishFavCopy(pool, userInfo, reportSubStatus);
+    }
 
-    const normalizedName = userInfo.name.replace(/ /g, '_');
     // limit=1000: see comment in getCharacterDistribution.
     const url = `/related_tag.json?commit=Search&search[category]=3&search[order]=Frequency&search[query]=ordfav:${encodeURIComponent(normalizedName)}&limit=1000`;
 
@@ -2488,103 +2549,95 @@ export class AnalyticsDataManager extends DataManager {
       const N = await this.getTotalPostCount(userInfo);
       const {filtered: filteredCap, raw: rawCap} = copyPoolSize(N);
 
-      const rawCandidates: DanbooruRelatedTag[] = tags.slice(0, rawCap);
-
       // Implication data is a property of the tag name alone, so the fav tab
       // shares the same cached lookup as the user-scoped tabs.
       const filteredCandidates = (
-        await this.filterTopLevelCandidates(rawCandidates, userInfo)
+        await this.filterTopLevelCandidates(tags.slice(0, rawCap), userInfo)
       ).slice(0, filteredCap);
 
-      // _item is a transient prop, deleted before the array is returned.
-      const preItems: Array<
-        DistributionItem & {_item?: DanbooruRelatedTag; tagName: string}
-      > = filteredCandidates.map(item => ({
-        name: item.tag.name.replace(/_/g, ' '),
-        tagName: item.tag.name,
-        count: 0,
-        frequency: item.frequency,
-        thumb: null,
-        isOther: false,
-        _item: item,
-      }));
-
-      // Use fav: for counting (more standard), ordfav: for sorting/linking.
-      // No post_count fallback here — fav-scoped count failures stay 0
-      // and `selectTopKByCount` naturally ranks them last.
-      await this.mapConcurrent(preItems, 6, async obj => {
-        if (reportSubStatus) reportSubStatus(`Fetching Count: ${obj.name}`);
-        try {
-          obj.count = await counts.lookup(
-            `fav:${normalizedName} ${obj.tagName}`,
-          );
-        } catch (e: unknown) {
-          log.warn('Count fetch failed for fav copyright tag', {
-            tagName: obj.tagName,
-            error: e,
-          });
-        }
-      });
-
-      const top10 = selectTopKByCount(preItems, 10);
-      for (const obj of top10) delete obj._item;
-
-      await this.attachSubTagBreakdowns(
-        top10,
-        tags,
-        `fav:${normalizedName}`,
-        counts,
-      );
-
-      // Others base = total favourite count (the fav set's size, not the
-      // owner's upload count). One extra /counts/posts.json — negligible
-      // next to the candidate-pool fetches. Multi-tag overlap clamp same
-      // as character/copyright.
-      let totalFavCount = 0;
-      try {
-        totalFavCount = await counts.lookup(`fav:${normalizedName}`);
-      } catch (e: unknown) {
-        log.debug('Failed to fetch total fav count', {error: e});
-      }
-      const sumCount = top10.reduce(
-        (acc: number, curr: {count: number}) => acc + curr.count,
-        0,
-      );
-      const othersCount = Math.max(0, totalFavCount - sumCount);
-
-      if (othersCount > 0) {
-        top10.push({
-          name: 'Others',
-          tagName: '',
-          count: othersCount,
-          frequency: 0,
-          thumb: '',
-          isOther: true,
-        });
-      }
-
-      // Reuse unchanged thumbs before this write replaces the cache (L-2).
-      await this.carryOverThumbs(cacheKey, uploaderId, top10);
-      const shown = await this.cacheUnlessPartial(
-        cacheKey,
-        uploaderId,
-        top10,
-        counts.failed,
-      );
-
-      await this.enrichThumbnails(
-        cacheKey,
-        uploaderId,
-        shown,
-        userInfo,
-        reportSubStatus,
-        !counts.failed,
-      );
-
-      return shown;
+      const pool: FavCopyPool = {
+        total: null,
+        candidates: filteredCandidates.map(item => ({
+          tagName: item.tag.name,
+          frequency: item.frequency,
+          count: null,
+        })),
+      };
+      return await this.finishFavCopy(pool, userInfo, reportSubStatus);
     } catch (e: unknown) {
       log.warn('Failed to fetch fav copyright distribution', {error: e});
       return [];
+    }
+  }
+
+  /**
+   * Counts what `pool` still lacks, builds the pie, caches pie and pool
+   * (unless nothing at all came back) and adds the thumbnails.
+   */
+  private async finishFavCopy(
+    pool: FavCopyPool,
+    userInfo: TargetUser,
+    reportSubStatus: ((msg: string) => void) | null,
+  ): Promise<DistributionItem[]> {
+    const uploaderId = parseInt(userInfo.id || '0');
+    await this.countFavCopyPool(pool, userInfo, reportSubStatus);
+    const items = buildFavCopyItems(pool);
+    const learntNothing =
+      pool.total === null && pool.candidates.every(c => c.count === null);
+
+    // Reuse unchanged thumbs before this write replaces the cache (L-2).
+    await this.carryOverThumbs(FAV_COPY_KEY, uploaderId, items);
+    if (uploaderId && !learntNothing) {
+      await this.saveStats(FAV_COPY_POOL_KEY, uploaderId, pool);
+    }
+    const shown = await this.cacheUnlessPartial(
+      FAV_COPY_KEY,
+      uploaderId,
+      items,
+      learntNothing,
+    );
+    await this.enrichThumbnails(
+      FAV_COPY_KEY,
+      uploaderId,
+      shown,
+      userInfo,
+      reportSubStatus,
+      !learntNothing,
+    );
+    return shown;
+  }
+
+  /**
+   * One `fav:X <tag>` count per candidate whose count is missing, and the
+   * `fav:X` total when it is; a count that does not come back (after the
+   * count batch's one retry) stays `null`.
+   */
+  private async countFavCopyPool(
+    pool: FavCopyPool,
+    userInfo: TargetUser,
+    reportSubStatus: ((msg: string) => void) | null,
+  ): Promise<void> {
+    const prefix = `fav:${(userInfo.name ?? '').replace(/ /g, '_')}`;
+    const counts = this.countBatch();
+    const missing = pool.candidates.filter(c => c.count === null);
+    await this.mapConcurrent(missing, 6, async c => {
+      if (reportSubStatus) {
+        reportSubStatus(`Fetching Count: ${c.tagName.replace(/_/g, ' ')}`);
+      }
+      try {
+        c.count = await counts.lookup(`${prefix} ${c.tagName}`);
+      } catch (e: unknown) {
+        log.warn('Count fetch failed for fav copyright tag', {
+          tagName: c.tagName,
+          error: e,
+        });
+      }
+    });
+    if (pool.total !== null) return;
+    try {
+      pool.total = await counts.lookup(prefix);
+    } catch (e: unknown) {
+      log.debug('Failed to fetch total fav count', {error: e});
     }
   }
 
@@ -2698,8 +2751,9 @@ export class AnalyticsDataManager extends DataManager {
 
   /**
    * Fetches the Artist distribution: the artists of the user's uploads.
-   * The rows hold no artist tags (`SYNC_POST_FIELDS`), so this is always the
-   * remote path: one `/related_tag.json` (category 1, `user:<name>`) for the
+   * Counted from the local rows when they hold the artist tags
+   * ({@link getLocalSourceCounts}, fields version 4); otherwise the remote
+   * path: one `/related_tag.json` (category 1, `user:<name>`) for the
    * candidates, then one `user:<name> <artist>` count each (2 terms, fine for
    * a logged-out viewer), reranked by count. Lazy: the pie loads it when its
    * tab is first opened. No top-level filter and no sub-tag breakdown: an
@@ -2725,6 +2779,11 @@ export class AnalyticsDataManager extends DataManager {
       getCountCacheTtlMs(),
     );
     if (cached) return cached;
+
+    const local = await this.getLocalSourceCounts(uploaderId);
+    if (local) {
+      return this.localArtistDistribution(userInfo, local, reportSubStatus);
+    }
 
     const normalizedName = userInfo.name.replace(/ /g, '_');
     // limit=1000: see comment in getCharacterDistribution.
@@ -2809,6 +2868,129 @@ export class AnalyticsDataManager extends DataManager {
       log.warn('Failed to fetch artist distribution', {error: e});
       return [];
     }
+  }
+
+  /**
+   * The Artist pie from the local rows (fields version 4): artists ranked
+   * by their exact count, the remote path's left-out names skipped
+   * (`NOT_AN_ARTIST`), the top ten, Others = the uploads − their sum
+   * (clamped at 0: a co-credited post counts in two slices). No request but
+   * the slices' thumbnails.
+   */
+  private async localArtistDistribution(
+    userInfo: TargetUser,
+    local: LocalDistributions,
+    reportSubStatus: ((msg: string) => void) | null,
+  ): Promise<DistributionItem[]> {
+    const uploaderId = parseInt(userInfo.id || '0');
+    const cacheKey = 'artist_dist';
+    const items: DistributionItem[] = [...local.artists]
+      .filter(([tag]) => !NOT_AN_ARTIST.has(tag))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 10)
+      .map(([tag, count]) => ({
+        name: tag.replace(/_/g, ' '),
+        tagName: tag,
+        count,
+        frequency: count / local.rows,
+        thumb: null,
+        isOther: false,
+      }));
+    const sum = items.reduce((acc, item) => acc + item.count, 0);
+    const others = Math.max(0, local.rows - sum);
+    if (others > 0) {
+      items.push({
+        name: 'Others',
+        tagName: '',
+        count: others,
+        frequency: 0,
+        thumb: '',
+        isOther: true,
+      });
+    }
+    await this.carryOverThumbs(cacheKey, uploaderId, items);
+    const shown = await this.cacheUnlessPartial(
+      cacheKey,
+      uploaderId,
+      items,
+      false,
+    );
+    await this.enrichThumbnails(
+      cacheKey,
+      uploaderId,
+      shown,
+      userInfo,
+      reportSubStatus,
+      true,
+    );
+    return shown;
+  }
+
+  /**
+   * The Source pie: the user's uploads by the site of their source
+   * (`core/source-sites`), from the local rows only — the ten sites with
+   * the most posts, then Others (an unknown site, a shared CDN, a source
+   * that is not a URL, and the sites past the ten) and No source. Empty,
+   * and not cached, while the rows do not hold the sources
+   * ({@link getLocalSourceCounts}): the pie then says it waits for them.
+   * A slice searches `user:<name> source:*<domain>*` by the domain most of
+   * its posts' sources are on (a site with several domains shows the
+   * largest part); No source searches `source:none`. No thumbnails.
+   */
+  async getSourceDistribution(
+    userInfo: TargetUser,
+    forceRefresh: boolean = false,
+    // The heavy distributions' signature; nothing here is slow to report.
+    _reportSubStatus: ((msg: string) => void) | null = null,
+  ): Promise<DistributionItem[]> {
+    const uploaderId = parseInt(userInfo.id || '0');
+    if (!uploaderId) return [];
+    const cacheKey = 'source_dist';
+    const cached = await this.tryGetCachedStats<DistributionItem[]>(
+      cacheKey,
+      uploaderId,
+      forceRefresh,
+      getCountCacheTtlMs(),
+    );
+    if (cached) return cached;
+    const local = await this.getLocalSourceCounts(uploaderId);
+    if (!local) return [];
+    const tally = tallySources(local.sourceHosts);
+    const shown = tally.sites.slice(0, SOURCE_PIE_SITES);
+    const rest = tally.sites
+      .slice(SOURCE_PIE_SITES)
+      .reduce((acc, site) => acc + site.count, tally.other);
+    const items: DistributionItem[] = shown.map(site => ({
+      name: site.site,
+      tagName: '',
+      originalTag: `source:*${site.domain}*`,
+      count: site.count,
+      frequency: site.count / tally.total,
+      thumb: '',
+      isOther: false,
+    }));
+    if (rest > 0) {
+      items.push({
+        name: 'Others',
+        tagName: '',
+        count: rest,
+        frequency: rest / tally.total,
+        thumb: '',
+        isOther: true,
+      });
+    }
+    if (tally.none > 0) {
+      items.push({
+        name: 'No source',
+        tagName: '',
+        originalTag: 'source:none',
+        count: tally.none,
+        frequency: tally.none / tally.total,
+        thumb: '',
+        isOther: false,
+      });
+    }
+    return this.cacheUnlessPartial(cacheKey, uploaderId, items, false);
   }
 
   /**
@@ -3427,12 +3609,14 @@ export class AnalyticsDataManager extends DataManager {
   async getGlanceHabits(userInfo: TargetUser): Promise<{
     days: string[];
     breadth: {copyrights: number; characters: number} | null;
+    sources: {life: SourceTally; lately: SourceTally} | null;
   }> {
     const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return {days: [], breadth: null};
-    const [{days}, local] = await Promise.all([
+    if (!uploaderId) return {days: [], breadth: null, sources: null};
+    const [{days, recentSourceHosts}, local, sourced] = await Promise.all([
       this.getRowSnapshot(uploaderId),
       this.getLocalDistributions(uploaderId),
+      this.getLocalSourceCounts(uploaderId),
     ]);
     return {
       days,
@@ -3440,6 +3624,12 @@ export class AnalyticsDataManager extends DataManager {
         ? {
             copyrights: local.copyrights.size,
             characters: local.characters.size,
+          }
+        : null,
+      sources: sourced
+        ? {
+            life: tallySources(sourced.sourceHosts),
+            lately: tallySources(recentSourceHosts),
           }
         : null,
     };
@@ -3514,6 +3704,8 @@ export class AnalyticsDataManager extends DataManager {
     const counter = createLocalDistributionCounter();
     const years = createYearTagCounter();
     const picker = createBackgroundPicker();
+    const recentSourceHosts = new Map<string, number>();
+    const yearAgo = Date.now() - 365 * 86_400_000;
     await this.db.posts
       .where('uploader_id')
       .equals(uploaderId)
@@ -3534,6 +3726,13 @@ export class AnalyticsDataManager extends DataManager {
           ban: row.is_banned,
         });
         days.push(row.created_at.split('T')[0]);
+        const at = points[points.length - 1].d;
+        if (typeof row.src === 'string' && at >= yearAgo) {
+          recentSourceHosts.set(
+            row.src,
+            (recentSourceHosts.get(row.src) ?? 0) + 1,
+          );
+        }
       });
     return {
       points,
@@ -3541,6 +3740,7 @@ export class AnalyticsDataManager extends DataManager {
       local: counter.result(),
       years: years.result(),
       candidates: picker.result(),
+      recentSourceHosts,
     };
   }
 

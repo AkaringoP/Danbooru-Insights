@@ -39,9 +39,9 @@ test.describe('renderPieWidget', () => {
     const host = page.locator('#pie-host');
     await expect(host).toBeVisible();
 
-    // Structural sanity — twelve tabs and one .pie-content holding the
+    // Structural sanity — thirteen tabs and one .pie-content holding the
     // d3-rendered SVG.
-    await expect(host.locator('.di-pie-tab')).toHaveCount(12);
+    await expect(host.locator('.di-pie-tab')).toHaveCount(13);
     await expect(host.locator('.pie-content svg')).toHaveCount(1);
 
     await expect(host).toHaveScreenshot('pie-widget-copyright.png');

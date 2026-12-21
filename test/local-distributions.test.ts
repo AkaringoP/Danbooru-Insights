@@ -179,3 +179,24 @@ describe('tag flags (T-703)', () => {
     expect(d.tagFlags.get('*_text')).toBe(5);
   });
 });
+
+describe('sources and artists (fields version 4)', () => {
+  it('counts the stored hosts and the artist tags', () => {
+    const d = count([
+      row({src: 'pixiv.net', art: 'foo bar'}),
+      row({src: 'pixiv.net', art: 'foo'}),
+      row({src: '', art: ''}),
+      row({}),
+    ]);
+    expect([...d.sourceHosts]).toEqual([
+      ['pixiv.net', 2],
+      ['', 1],
+    ]);
+    // A row without `src` is not counted as having one.
+    expect(d.sourcedRows).toBe(3);
+    expect([...d.artists]).toEqual([
+      ['foo', 2],
+      ['bar', 1],
+    ]);
+  });
+});

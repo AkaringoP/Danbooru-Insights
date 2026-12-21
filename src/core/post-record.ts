@@ -4,6 +4,7 @@
  */
 import type {DanbooruPost, PostRecord} from '../types';
 import {tagFlagsOf} from './post-tag-flags';
+import {sourceHostOf} from './source-sites';
 
 /**
  * What a sync row holds; `sync_meta.fieldsVersion` records it per user once
@@ -15,8 +16,10 @@ import {tagFlagsOf} from './post-tag-flags';
  *     character and copyright tags — what the pies need to be counted
  *     locally (T-405, T-406) and the change catch-up to work (T-407).
  *   3: plus the tag flags of the secondary pies (`tf`, T-703).
+ *   4: plus the source's host (`src`) and the artist tags (`art`): the
+ *     Source pie and the Artist pie counted locally (v10).
  */
-export const POST_FIELDS_VERSION = 3;
+export const POST_FIELDS_VERSION = 4;
 
 /**
  * The version the change catch-up and the first local pies (status, rating,
@@ -33,12 +36,19 @@ export const LOCAL_PIES_FIELDS_VERSION = 2;
 export const TAG_FLAGS_FIELDS_VERSION = 3;
 
 /**
+ * The version whose rows hold the source's host and the artist tags: the
+ * Source pie and the local Artist pie count from it on.
+ */
+export const SOURCE_FIELDS_VERSION = 4;
+
+/**
  * `only=` of the sync's `/posts.json` pages. No thumbnail (T-506, audit
  * DA-01): `variants` is not a post field, and `preview_file_url` cost about
  * 100 bytes in every row for the few the milestone cards show — their
  * lookup (`getMilestones`) fetches those, with the larger sizes. The
  * general and meta tag strings are read for the tag flags and not stored
- * (T-703); they make a page about four times larger.
+ * (T-703); they make a page about four times larger. Of `source` a row
+ * keeps the host (fields version 4).
  */
 export const SYNC_POST_FIELDS = [
   'id',
@@ -58,6 +68,8 @@ export const SYNC_POST_FIELDS = [
   'tag_string_copyright',
   'tag_string_general',
   'tag_string_meta',
+  'tag_string_artist',
+  'source',
 ].join(',');
 
 /**
@@ -88,5 +100,8 @@ export function toPostRecord(p: DanbooruPost, no: number): PostRecord {
     chr: p.tag_string_character ?? '',
     cpy: p.tag_string_copyright ?? '',
     tf: tagFlagsOf(p.tag_string_general, p.tag_string_meta),
+    // Unset when the response lacks it: '' would read as "no source".
+    src: p.source === undefined ? undefined : sourceHostOf(p.source),
+    art: p.tag_string_artist ?? '',
   };
 }

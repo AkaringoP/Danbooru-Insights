@@ -262,9 +262,17 @@ export interface DistributionItem {
    */
   locked?: boolean;
   /**
+   * Fav_Copy (v10): Danbooru did not return this slice's exact count, so
+   * `count` is the `/related_tag.json` estimate (`frequency × the
+   * favourites`). The legend marks it with "≈"; the next open counts it again.
+   */
+  estimated?: boolean;
+  /**
    * Sub-tag breakdown for legend hover/tap (v9.6.0+). Populated for Copy /
-   * Fav_Copy / Char distributions when the top-level tag has implications
-   * (sub-tags) that the user actually uses. Empty/undefined = no tooltip.
+   * Char distributions when the top-level tag has implications
+   * (sub-tags) that the user actually uses (not Fav_Copy since v10: one
+   * count per sub-series made that tab take minutes). Empty/undefined = no
+   * tooltip.
    * Entry counts come from `/counts/posts.json` via `attachSubTagBreakdowns`.
    */
   subTags?: SubTagBreakdownEntry[];
@@ -401,6 +409,16 @@ export interface PostRecord {
    * from before.
    */
   tf?: number[];
+
+  // Fields version 4.
+  /**
+   * The host of the post's `source` (`core/source-sites`' `sourceHostOf`):
+   * lower case, without a leading `www.`; `''` for no source, `'?'` for a
+   * source that is not an http(s) URL. Absent on rows from before.
+   */
+  src?: string;
+  /** `tag_string_artist` (space-separated). */
+  art?: string;
 }
 
 /**
@@ -636,6 +654,8 @@ export interface DanbooruPost {
   preview_file_url?: string;
   file_url?: string;
   large_file_url?: string;
+  /** Where the post came from, as the uploader gave it (`''` for none). */
+  source?: string;
 
   // Backfilled by this project AFTER fetching (not from the API)
   uploader_name?: string;
@@ -757,6 +777,28 @@ export interface WindowPoint {
   rating: string;
   copyrights?: string[];
   characters?: string[];
+  /** The source's host (`core/source-sites`' `sourceHostOf`), when asked. */
+  src?: string;
+}
+
+/** One site's share of a user's posts (`core/source-sites`' `tallySources`). */
+export interface SourceSiteCount {
+  site: string;
+  count: number;
+  /** The domain most of its posts' sources are on, to search them by. */
+  domain: string;
+}
+
+/** A user's posts by the site of their source. */
+export interface SourceTally {
+  /** Named sites, most posts first (ties by name). */
+  sites: SourceSiteCount[];
+  /** Posts whose source names no site the table knows, or is not a URL. */
+  other: number;
+  /** Posts without a source. */
+  none: number;
+  /** Every post counted. */
+  total: number;
 }
 
 /** A tag and how many of the user's uploads carry it. */
@@ -798,6 +840,13 @@ export interface ProfileSummaryInput {
   breadth?: {copyrights: number; characters: number} | null;
   /** Dashboard only: each year's uploads and top copyright, oldest first. */
   yearLeaders?: Array<{year: string; posts: number; top: TagShare | null}>;
+  /**
+   * The uploads by source site: all of them (`life`) and, on the dashboard,
+   * those of the last 12 months (`lately`). The dashboard counts them from
+   * the rows (fields version 4), the popover reads the cached Source pie;
+   * null or absent when neither has them.
+   */
+  sources?: {life: SourceTally; lately: SourceTally | null} | null;
 }
 
 /** `recent`: newest-window view (popover). `lifetime`: all synced uploads (dashboard). */

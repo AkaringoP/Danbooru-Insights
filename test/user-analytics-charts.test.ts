@@ -73,7 +73,7 @@ afterEach(() => {
 });
 
 describe('renderPieWidget - initial scaffolding', () => {
-  it('injects the 12-tab DOM structure into the container', () => {
+  it('injects the 13-tab DOM structure into the container', () => {
     const container = makeContainer();
     renderPieWidget(
       container,
@@ -85,7 +85,7 @@ describe('renderPieWidget - initial scaffolding', () => {
     );
 
     const tabs = container.querySelectorAll('.di-pie-tab');
-    expect(tabs.length).toBe(12);
+    expect(tabs.length).toBe(13);
 
     const modes = Array.from(tabs).map(t => t.getAttribute('data-mode'));
     expect(modes).toEqual([
@@ -97,6 +97,7 @@ describe('renderPieWidget - initial scaffolding', () => {
       'rating',
       'commentary',
       'translation',
+      'source',
       'gender',
       'breasts',
       'hair_length',
@@ -156,6 +157,25 @@ describe('renderPieWidget - empty/loading branches', () => {
     // for the gate); renderPieContent's data.length===0 branch fires.
     const pieContent = container.querySelector('.pie-content') as HTMLElement;
     expect(pieContent.textContent).toContain('No data available');
+  });
+
+  it('says the Source tab waits for the stored sources when it is empty', () => {
+    const container = makeContainer();
+    renderPieWidget(
+      container,
+      {copyright: [], source: []},
+      false,
+      makeStubDataManager(),
+      {targetUser: TARGET_USER},
+      null,
+    );
+    (
+      container.querySelector('.di-pie-tab[data-mode="source"]') as HTMLElement
+    ).click();
+    const pieContent = container.querySelector('.pie-content') as HTMLElement;
+    expect(pieContent.textContent).toContain(
+      'Shown once the stored uploads hold their sources',
+    );
   });
 
   it('keeps the placeholder "Loading..." message until loadTab resolves', async () => {
@@ -438,6 +458,7 @@ describe('renderPieWidget — lazy tab loading', () => {
     character: 'getCharacterDistribution',
     fav_copyright: 'getFavCopyrightDistribution',
     artist: 'getArtistDistribution',
+    source: 'getSourceDistribution',
     status: 'getStatusDistribution',
     rating: 'getRatingDistribution',
     breasts: 'getBreastsDistribution',
@@ -516,6 +537,42 @@ describe('pie legend — unknown slices (T-204)', () => {
     );
     expect(rows.map(r => r.textContent)).toEqual(['75.0%', '25.0%', '—']);
     expect(rows[2].title).toMatch(/^Unknown/);
+  });
+});
+
+describe('pie legend — Fav_Copy estimated slices (v10)', () => {
+  const DATA = [
+    {name: 'fate', tagName: 'fate', count: 300},
+    {name: 'touhou', tagName: 'touhou', count: 200, estimated: true},
+  ].map(d => ({...d, frequency: 0.2, thumb: null, isOther: false}));
+
+  it('marks the estimate with "≈" and explains it', () => {
+    const legendDiv = document.createElement('div');
+    renderPieLegend({
+      legendDiv,
+      processedData: processSlices(DATA, 'fav_copyright'),
+      currentPieTab: 'fav_copyright',
+      pctFor: label => (label === 'fate' ? '60.0%' : '40.0%'),
+      normalizedName: 'fixture_user',
+    });
+    const rows = Array.from(
+      legendDiv.querySelectorAll<HTMLElement>('.di-pie-legend-count'),
+    );
+    expect(rows.map(r => r.textContent)).toEqual(['60.0%', '≈40.0%']);
+    expect(rows[0].title).toBe('300');
+    expect(rows[1].title).toMatch(/^≈200\. Estimated from a sample/);
+  });
+
+  it('has no sub-series hover rows', () => {
+    const legendDiv = document.createElement('div');
+    renderPieLegend({
+      legendDiv,
+      processedData: processSlices(DATA, 'fav_copyright'),
+      currentPieTab: 'fav_copyright',
+      pctFor: () => '50.0%',
+      normalizedName: 'fixture_user',
+    });
+    expect(legendDiv.querySelector('[data-di-subtag-idx]')).toBeNull();
   });
 });
 
@@ -703,7 +760,15 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     const container = await renderChart();
     const overlay = container.querySelectorAll('.column-overlay')[1];
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-    expect(tooltip()!.textContent).not.toContain('G 1');
+    // With all four on, all four (the month is drawn cut by rating).
+    expect(tooltip()!.textContent).toBe(
+      'Feb 2024 — 5 postsG 1 · S 1 · Q 1 · E 2',
+    );
+    expect(
+      overlay
+        .closest('.month-column')!
+        .classList.contains('di-monthly-column--active'),
+    ).toBe(true);
 
     overlay.dispatchEvent(new MouseEvent('mouseout', {bubbles: true}));
     const buttons =
@@ -730,7 +795,9 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     const overlay = container.querySelector('.column-overlay')!;
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(shown()).toBe(true);
-    expect(tooltip()!.textContent).toBe('Jan 2024 — 3 posts');
+    expect(tooltip()!.textContent).toBe(
+      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0',
+    );
     overlay.dispatchEvent(
       new MouseEvent('mouseout', {bubbles: true, relatedTarget: container}),
     );
@@ -764,7 +831,9 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     overlay.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(open).not.toHaveBeenCalled();
     expect(shown()).toBe(true);
-    expect(tooltip()!.textContent).toBe('Jan 2024 — 3 posts');
+    expect(tooltip()!.textContent).toBe(
+      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0',
+    );
 
     tooltip()!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(open).toHaveBeenCalledWith(

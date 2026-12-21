@@ -107,6 +107,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       ['rating', 'RATINGS'],
       ['commentary', 'COMMENTARY'],
       ['translation', 'TRANSLATION'],
+      ['source', 'SOURCES'],
       ['gender', 'GENDER'],
       ['hair_length', 'HAIR LENGTH'],
       ['hair_color', 'HAIR COLOR'],
@@ -297,15 +298,16 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     ).toBe('rgb(255, 255, 255)');
     await expect(
       win.locator(':scope > .di-season-fall .di-season-lane'),
-    ).toHaveCount(26);
-    // Reduced motion: the pieces rest, scattered down the margins.
+    ).toHaveCount(52);
+    // 26 in the margins, 26 across the middle behind the widgets.
+    // Reduced motion: the pieces rest, scattered down the window.
     expect(
       await win
         .locator('.di-season-lane')
         .evaluateAll(list =>
           list.map(el => getComputedStyle(el).animationName),
         ),
-    ).toEqual(Array(26).fill('none'));
+    ).toEqual(Array(52).fill('none'));
     await shootTop(page, 'season-christmas.png');
     expectCleanRun(mock, errors);
   });

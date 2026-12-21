@@ -1,5 +1,5 @@
 /**
- * Sub-tag resolution for the Copy / Fav_Copy / Char pie chart tooltips
+ * Sub-tag resolution for the Copy / Char pie chart tooltips
  * (v9.6.0).
  *
  * Two responsibilities:

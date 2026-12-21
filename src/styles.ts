@@ -1594,6 +1594,17 @@ const GLOBAL_CSS = `
     .di-taste-column:hover .di-taste-seg {
         opacity: 0.85;
     }
+    /* A legend item marks its series: the rest dimmed. */
+    .di-taste-seg, .di-taste-share, .di-taste-legend li {
+        transition: opacity 0.15s;
+    }
+    .di-taste-svg--focus .di-taste-seg:not(.di-taste-on),
+    .di-taste-svg--focus .di-taste-share:not(.di-taste-on) {
+        opacity: 0.2;
+    }
+    .di-taste-legend--focus li:not(.di-taste-on) {
+        opacity: 0.5;
+    }
     .di-taste-share {
         fill: #fff;
         font-size: 11px;
@@ -1763,7 +1774,9 @@ const GLOBAL_CSS = `
     /* The month a tooltip is shown for: the hover's look, for a keyboard
        focus or a tap as well. */
     .di-monthly-column--active .column-overlay { fill: rgba(0, 123, 255, 0.05); }
-    .di-monthly-column--active .monthly-bar { fill: #216e39; }
+    /* With every rating on, the month shown is drawn cut by rating. */
+    .di-monthly-column--active .di-monthly-segs { display: inline; }
+    .di-monthly-column--active .monthly-bar { visibility: hidden; }
     .di-monthly-tooltip {
         position: absolute;
         z-index: 2147483647;
@@ -3508,9 +3521,12 @@ const GLOBAL_CSS = `
         min-height: 44px;
       }
 
-      /* Fix 2: TagAnalytics milestones grid - 2 columns on mobile */
+      /* Fix 2: TagAnalytics milestones grid - 2 columns on mobile. A
+         column may shrink below a card's longest line (an uploader's name,
+         cut with an ellipsis): a plain 1fr grew to it and pushed the right
+         column past the window's edge. */
       .milestones-grid {
-        grid-template-columns: repeat(2, 1fr) !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       }
 
       /* UserAnalytics milestones: 2 columns on mobile */

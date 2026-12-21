@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {
   buildProfileSummary,
+  danbooruPostToWindowPoint,
   deriveActivity,
   formatPct,
   formatYearMonth,
@@ -709,5 +710,125 @@ describe('lifetime habits (dashboard, v10)', () => {
   it('leaves the habits out of the popover', () => {
     const t = line2(input({uploadDays: weekendDays}));
     expect(t).not.toContain('weekends');
+  });
+});
+
+describe('sources (v10)', () => {
+  const life = (i: ProfileSummaryInput) =>
+    text(buildProfileSummary(i, NOW, 'lifetime'), 1);
+  const tally = (
+    sites: Array<[string, number, string]>,
+    other = 0,
+    none = 0,
+  ) => {
+    const named = sites.reduce((acc, [, n]) => acc + n, 0);
+    return {
+      sites: sites.map(([site, count, domain]) => ({site, count, domain})),
+      other,
+      none,
+      total: named + other + none,
+    };
+  };
+  const pixivTwitter = tally(
+    [
+      ['Pixiv', 620, 'pixiv.net'],
+      ['Twitter', 250, 'twimg.com'],
+    ],
+    100,
+    30,
+  );
+
+  it('names the leading sites on the dashboard, linked to their search', () => {
+    const s = buildProfileSummary(
+      input({sources: {life: pixivTwitter, lately: null}}),
+      NOW,
+      'lifetime',
+    );
+    expect(text(s, 1)).toContain(
+      'sourced mostly from Pixiv (62%), then Twitter (25%)',
+    );
+    const link = s.lines[1].find(p => p.text === 'Pixiv');
+    expect(link?.href).toBe(userSearchUrl('tester', 'source:*pixiv.net*'));
+    // Not a tag: no tag card.
+    expect(link?.tag).toBeUndefined();
+  });
+
+  it('adds the site that leads the last 12 months when it differs', () => {
+    const lately = tally([
+      ['Twitter', 58, 'twimg.com'],
+      ['Pixiv', 30, 'pixiv.net'],
+    ]);
+    lately.other = 12;
+    lately.total = 100;
+    expect(life(input({sources: {life: pixivTwitter, lately}}))).toContain(
+      'then Twitter (25%), lately Twitter (58% of the last 12 months)',
+    );
+    // Too few lately, or the same leader: nothing more.
+    const few = {...lately, total: 20};
+    expect(
+      life(input({sources: {life: pixivTwitter, lately: few}})),
+    ).not.toContain('lately');
+  });
+
+  it('says so when most uploads have no source, and nothing when unclear', () => {
+    expect(
+      life(
+        input({
+          sources: {
+            life: tally([['Pixiv', 20, 'pixiv.net']], 10, 70),
+            lately: null,
+          },
+        }),
+      ),
+    ).toContain('mostly posted without a source (70%)');
+    const spread = tally(
+      [
+        ['Pixiv', 20, 'pixiv.net'],
+        ['Twitter', 20, 'twimg.com'],
+      ],
+      60,
+    );
+    expect(life(input({sources: {life: spread, lately: null}}))).not.toContain(
+      'sourced',
+    );
+    expect(life(input({sources: null}))).not.toContain('sourced');
+  });
+
+  it("keeps a live post's source host on its window point", () => {
+    const post = {
+      id: 1,
+      created_at: '2026-01-01T00:00:00Z',
+      uploader_id: 2,
+      rating: 'g',
+    };
+    expect(
+      danbooruPostToWindowPoint({...post, source: 'https://www.pixiv.net/a'})
+        .src,
+    ).toBe('pixiv.net');
+    // A cached window from before `source` was asked: unknown, not "none".
+    expect(danbooruPostToWindowPoint(post).src).toBeUndefined();
+  });
+
+  it('compares the popover window with the usual sources', () => {
+    const fromX = win(i => ({src: i < 150 ? 'pbs.twimg.com' : 'pixiv.net'}));
+    expect(
+      line2(
+        input({window: fromX, sources: {life: pixivTwitter, lately: null}}),
+      ),
+    ).toContain(
+      'lately sourced from Twitter (75%) rather than Pixiv (usually 62%)',
+    );
+    const fromPixiv = win(() => ({src: 'i.pximg.net'}));
+    expect(
+      line2(
+        input({window: fromPixiv, sources: {life: pixivTwitter, lately: null}}),
+      ),
+    ).toContain('still sourced mostly from Pixiv (100%)');
+    // No usual sources (never counted): the window alone.
+    expect(line2(input({window: fromPixiv}))).toContain(
+      'sourced mostly from Pixiv (100%)',
+    );
+    // A cached window without sources says nothing.
+    expect(line2(input())).not.toContain('sourced');
   });
 });

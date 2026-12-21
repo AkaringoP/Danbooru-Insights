@@ -17,7 +17,7 @@
   "ui/popover-utils.ts": 23,
   "ui/post-hover-card.ts": 32,
   "ui/settings-popover.ts": 172,
-  "ui/subtag-breakdown-tooltip.ts": 6,
+  "ui/subtag-breakdown-tooltip.ts": 4,
   "ui/tag-cloud-widget.ts": 16,
   "ui/thumb-fallback.ts": 2
 }

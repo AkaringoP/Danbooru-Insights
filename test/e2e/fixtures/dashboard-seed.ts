@@ -55,6 +55,8 @@ export interface SeedPost {
   tag_string_character: string;
   tag_string_general: string;
   tag_string_meta: string;
+  /** Where the post came from (`''` for none). */
+  source: string;
   /** Whether the post has an artist commentary (`has:commentary`). */
   has_commentary: boolean;
 }
@@ -318,6 +320,37 @@ function metaTagsFor(rnd: () => number): string[] {
   return tags.sort();
 }
 
+/**
+ * The post's source: mostly pixiv until 2025, mostly X from then (At a
+ * glance's "lately"), with some Bluesky, Fanbox and Misskey, a few posts
+ * without one, a few on a site Danbooru does not know and a few that are
+ * not URLs. Drawn from its own generator, seeded by the id, so the other
+ * fields keep the values they had before sources were seeded.
+ */
+function sourceFor(id: number, created: number): string {
+  const r = seededRandom(id)();
+  const late = created >= Date.parse('2025-01-01T00:00:00Z');
+  const sites: ReadonlyArray<[number, (n: number) => string]> = [
+    [late ? 0.3 : 0.6, n => `https://www.pixiv.net/artworks/${n}`],
+    [
+      late ? 0.04 : 0.08,
+      n => `https://i.pximg.net/img-original/img/${n}_p0.png`,
+    ],
+    [late ? 0.45 : 0.15, n => `https://x.com/someone/status/${n}`],
+    [0.05, n => `https://bsky.app/profile/someone.bsky.social/post/${n}`],
+    [0.03, n => `https://someone.fanbox.cc/posts/${n}`],
+    [0.02, n => `https://misskey.io/notes/${n}`],
+    [0.02, n => `https://art.example.net/gallery/${n}`],
+    [0.01, () => 'self-made'],
+  ];
+  let acc = 0;
+  for (const [share, url] of sites) {
+    acc += share;
+    if (r < acc) return url(id * 31);
+  }
+  return '';
+}
+
 function buildPost(rnd: () => number, index: number, id: number): SeedPost {
   // Uploads grow denser over the years.
   const share = Math.pow((index + rnd()) / POST_COUNT, 0.7);
@@ -372,6 +405,7 @@ function buildPost(rnd: () => number, index: number, id: number): SeedPost {
     tag_string_character: characters.join(' '),
     tag_string_general: general.join(' '),
     tag_string_meta: meta.join(' '),
+    source: sourceFor(id, created),
     // Some commentaries carry neither tag: the Commentary pie's Untagged.
     has_commentary: meta.some(t => t.startsWith('commentary')) || rnd() < 0.1,
   };

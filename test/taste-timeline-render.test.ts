@@ -3,7 +3,7 @@
  * Taste Timeline's drawing: the columns' segments, the year buttons, the
  * Copyright / Character switch and the chosen year's detail.
  */
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {TasteTimeline} from '../src/core/taste-timeline';
 import {
   TASTE_COLORS,
@@ -124,6 +124,29 @@ describe('renderTasteTimeline', () => {
     );
   });
 
+  it('is never measured or laid out empty while it redraws', () => {
+    // A layout with the widget empty let Firefox's scroll anchoring move to
+    // the widget below and scroll the page by the widget's height.
+    const host = draw(timeline());
+    const childrenAtRead: number[] = [];
+    vi.spyOn(host, 'clientWidth', 'get').mockImplementation(() => {
+      childrenAtRead.push(host.childElementCount);
+      return 600;
+    });
+    const emptied = vi.fn();
+    new MutationObserver(records => {
+      for (const r of records) {
+        if (r.removedNodes.length > 0 && r.addedNodes.length === 0) emptied();
+      }
+    }).observe(host, {childList: true});
+
+    host.querySelector<HTMLButtonElement>('button.di-taste-year')!.click();
+
+    expect(childrenAtRead.length).toBeGreaterThan(0);
+    expect(childrenAtRead.every(n => n > 0)).toBe(true);
+    return Promise.resolve().then(() => expect(emptied).not.toHaveBeenCalled());
+  });
+
   it('links each year to its uploads and its tags, in the account zone', () => {
     const host = draw(timeline());
     const hrefs = [...host.querySelectorAll('.di-taste-detail a')].map(a =>
@@ -153,5 +176,137 @@ describe('renderTasteTimeline', () => {
       'button.di-pie-tab[aria-pressed="true"]',
     );
     expect(pressed?.textContent).toBe('Character');
+  });
+
+  it("moves the columns from the works' shares to the characters'", async () => {
+    const host = draw(timeline());
+    const tab = [...host.querySelectorAll('button.di-pie-tab')].find(
+      b => b.textContent === 'Character',
+    ) as HTMLButtonElement;
+    tab.click();
+
+    // 2025: the works filled 160 of 200 (16 of 20 uploads), cirno fills 10
+    // (1 of 20). cirno starts stretched to 160, Others above it from 40.
+    const rects = () =>
+      [
+        ...host.querySelectorAll<SVGRectElement>(
+          '[data-year="2025"] .di-taste-seg',
+        ),
+      ].map(r => [
+        Math.round(Number(r.getAttribute('y'))),
+        Math.round(Number(r.getAttribute('height'))),
+      ]);
+    expect(rects()).toEqual([
+      [48, 160],
+      [8, 40],
+    ]);
+    expect(
+      host
+        .querySelector('[data-year="2024"] .di-taste-share')
+        ?.getAttribute('opacity'),
+    ).toBe('0');
+
+    await new Promise(r => setTimeout(r, 1000));
+    expect(rects()).toEqual([
+      [198, 10],
+      [8, 190],
+    ]);
+  });
+
+  it('switches at once under reduced motion', () => {
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('reduce'),
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const host = draw(timeline());
+      (
+        [...host.querySelectorAll('button.di-pie-tab')].find(
+          b => b.textContent === 'Character',
+        ) as HTMLButtonElement
+      ).click();
+      const cirno = host.querySelector('[data-year="2025"] .di-taste-seg')!;
+      expect(Number(cirno.getAttribute('height'))).toBeCloseTo(10, 6);
+    } finally {
+      delete (window as {matchMedia?: unknown}).matchMedia;
+    }
+  });
+
+  describe('the legend marks its series', () => {
+    const marked = (host: HTMLElement) => ({
+      focus: host
+        .querySelector('svg')!
+        .classList.contains('di-taste-svg--focus'),
+      on: [
+        ...new Set(
+          [...host.querySelectorAll('svg .di-taste-on')].map(e =>
+            e.getAttribute('data-series'),
+          ),
+        ),
+      ],
+    });
+    const item = (host: HTMLElement, key: string) =>
+      host.querySelector<HTMLElement>(
+        `.di-taste-legend li[data-series="${key}"]`,
+      )!;
+
+    afterEach(() => {
+      delete (window as {matchMedia?: unknown}).matchMedia;
+    });
+
+    it('under a mouse', () => {
+      window.matchMedia = ((q: string) => ({
+        matches: false,
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      })) as unknown as typeof window.matchMedia;
+      const host = draw(timeline());
+      // blue_archive is series 1: one segment (2025), and its share.
+      item(host, '1').dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true}),
+      );
+      expect(marked(host)).toEqual({focus: true, on: ['1']});
+      expect(
+        host.querySelectorAll('svg .di-taste-seg.di-taste-on'),
+      ).toHaveLength(1);
+      item(host, 'others').dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true}),
+      );
+      expect(marked(host)).toEqual({focus: true, on: ['others']});
+      host
+        .querySelector('.di-taste-legend')!
+        .dispatchEvent(new MouseEvent('mouseleave'));
+      expect(marked(host)).toEqual({focus: false, on: []});
+    });
+
+    it('on a touch screen: a first tap marks, a second follows the link', () => {
+      window.matchMedia = ((q: string) => ({
+        matches: q.includes('hover: none'),
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      })) as unknown as typeof window.matchMedia;
+      const host = draw(timeline());
+      const link = item(host, '0').querySelector('a')!;
+      const first = new MouseEvent('click', {bubbles: true, cancelable: true});
+      link.dispatchEvent(first);
+      expect(first.defaultPrevented).toBe(true);
+      expect(marked(host)).toEqual({focus: true, on: ['0']});
+
+      const second = new MouseEvent('click', {bubbles: true, cancelable: true});
+      link.dispatchEvent(second);
+      expect(second.defaultPrevented).toBe(false);
+      expect(marked(host)).toEqual({focus: false, on: []});
+
+      // A tap elsewhere clears a mark.
+      link.dispatchEvent(
+        new MouseEvent('click', {bubbles: true, cancelable: true}),
+      );
+      document.body.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+      expect(marked(host)).toEqual({focus: false, on: []});
+    });
   });
 });

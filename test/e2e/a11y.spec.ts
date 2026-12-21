@@ -377,8 +377,17 @@ test.describe('accessibility of the user dashboard', () => {
     await expect(months.last()).toHaveAttribute('tabindex', '0');
     await months.last().focus();
     await expect(tooltip).toHaveCSS('opacity', '1');
-    const latest = (await months.last().getAttribute('aria-label')) ?? '';
-    await expect(tooltip).toHaveText(latest.replace(': ', ' — '));
+    // The month and its uploads, then its four ratings' counts.
+    const tipOf = (label: string | null) =>
+      new RegExp(
+        `^${(label ?? '').replace(': ', ' — ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}G [\\d,]+ · S [\\d,]+ · Q [\\d,]+ · E [\\d,]+$`,
+      );
+    await expect(tooltip).toHaveText(
+      tipOf(await months.last().getAttribute('aria-label')),
+    );
+    // With every rating on, the month shown is the one bar cut by rating.
+    await expect(months.last().locator('.di-monthly-segs')).toBeVisible();
+    await expect(months.nth(-2).locator('.di-monthly-segs')).toBeHidden();
 
     // The arrows move the stop and the tooltip with it; the chart scrolls.
     const box = page.locator('.di-monthly-scroll');
@@ -386,10 +395,7 @@ test.describe('accessibility of the user dashboard', () => {
     await page.keyboard.press('Home');
     await expect(months.first()).toBeFocused();
     await expect(tooltip).toHaveText(
-      ((await months.first().getAttribute('aria-label')) ?? '').replace(
-        ': ',
-        ' — ',
-      ),
+      tipOf(await months.first().getAttribute('aria-label')),
     );
     expect(await box.evaluate(el => el.scrollLeft)).toBeLessThan(scrolled);
     await page.keyboard.press('ArrowRight');

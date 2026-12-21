@@ -12,6 +12,11 @@ import {
 } from '../../core/taste-timeline';
 import type {DanbooruPost} from '../../types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
+import {motionMs} from '../../ui/motion';
+import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
+import type {TwoStepTapController} from '../../ui/two-step-tap';
+import type {D3Any} from '../../types';
+import * as d3 from 'd3';
 
 type Kind = 'copyright' | 'character';
 
@@ -156,8 +161,9 @@ function drawPlot(
       segments.reduce((n, s) => n + s.count, 0),
     );
     let top = PLOT_TOP + PLOT_HEIGHT;
-    for (const s of segments) {
+    for (const [j, s] of segments.entries()) {
       if (s.count <= 0 || fill <= 0) continue;
+      const key = seriesKey(s.tag === null ? null : j);
       const h = (PLOT_HEIGHT * s.count) / fill;
       top -= h;
       const rect = svgEl('rect', {
@@ -167,6 +173,8 @@ function drawPlot(
         width: bar,
         height: h,
         fill: s.color,
+        'data-series': key,
+        ...(s.tag ? {} : {'data-others': ''}),
       });
       const title = svgEl('title', {});
       title.textContent = `${s.tag ? tagLabel(s.tag) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${percent(s.count, data.posts[i])})`;
@@ -178,6 +186,7 @@ function drawPlot(
           x: x + bar / 2,
           y: top + h / 2 + 4,
           'text-anchor': 'middle',
+          'data-series': key,
         });
         text.textContent = percent(s.count, data.posts[i]);
         g.append(text);
@@ -186,6 +195,68 @@ function drawPlot(
     svg.append(g);
   });
   return svg;
+}
+
+/** How long the columns take to move to the other kind's shares. */
+const MORPH_MS = 450;
+/** Each column starts this much after the one before it. */
+const MORPH_STAGGER_MS = 40;
+
+/** The height the series of `kind` fill in year `i`'s column. */
+function seriesHeight(data: TasteTimeline, kind: TasteKind, i: number): number {
+  const sum = kind.series.reduce((n, s) => n + (s.counts[i] ?? 0), 0);
+  const fill = Math.max(data.posts[i], sum);
+  return fill > 0 ? (PLOT_HEIGHT * sum) / fill : 0;
+}
+
+/**
+ * Moves the columns just drawn for the other kind from where the previous
+ * kind's left them: in each column the series start squeezed (or
+ * stretched) into the height the previous kind's series filled, Others
+ * above them, and grow (or shrink) to their own while Others follows, the
+ * columns one after another; the shares written on them fade in after.
+ * Nothing moves under reduced motion.
+ */
+function morphColumns(
+  svg: SVGSVGElement,
+  data: TasteTimeline,
+  from: TasteKind,
+  to: TasteKind,
+): void {
+  const ms = motionMs(MORPH_MS);
+  if (ms <= 0) return;
+  const base = PLOT_TOP + PLOT_HEIGHT;
+  svg.querySelectorAll<SVGGElement>('.di-taste-column').forEach((g, i) => {
+    const was = seriesHeight(data, from, i);
+    const now = seriesHeight(data, to, i);
+    const scale = now > 0 ? was / now : 0;
+    const delay = i * MORPH_STAGGER_MS;
+    for (const rect of g.querySelectorAll<SVGRectElement>('.di-taste-seg')) {
+      const y = Number(rect.getAttribute('y'));
+      const h = Number(rect.getAttribute('height'));
+      // Others, above the series: from the top down to where they end.
+      const start = rect.hasAttribute('data-others')
+        ? {y: PLOT_TOP, h: PLOT_HEIGHT - was}
+        : {y: base - (base - y) * scale, h: h * scale};
+      rect.setAttribute('y', String(start.y));
+      rect.setAttribute('height', String(Math.max(0, start.h)));
+      (d3.select(rect) as D3Any)
+        .transition('morph')
+        .delay(delay)
+        .duration(ms)
+        .ease(d3.easeCubicOut)
+        .attr('y', y)
+        .attr('height', h);
+    }
+    for (const text of g.querySelectorAll<SVGTextElement>('.di-taste-share')) {
+      text.setAttribute('opacity', '0');
+      (d3.select(text) as D3Any)
+        .transition('morph')
+        .delay(delay + ms * 0.6)
+        .duration(ms * 0.4)
+        .attr('opacity', 1);
+    }
+  });
 }
 
 /** The years under the columns, as buttons that choose the detail. */
@@ -217,28 +288,34 @@ function drawYears(
   return row;
 }
 
+/** A segment's series, as its rect, its share and its legend item say it. */
+const seriesKey = (k: number | null) => (k === null ? 'others' : String(k));
+
 function drawLegend(kind: TasteKind, userName: string): HTMLElement {
   const list = document.createElement('ul');
   list.className = 'di-taste-legend';
   kind.series.forEach((s, k) => {
     list.append(
       legendItem(
+        seriesKey(k),
         tagLabel(s.tag),
         TASTE_COLORS[k % TASTE_COLORS.length],
         searchUrl(`user:${userName} ${s.tag}`),
       ),
     );
   });
-  list.append(legendItem('Others', OTHERS_COLOR, null));
+  list.append(legendItem(seriesKey(null), 'Others', OTHERS_COLOR, null));
   return list;
 }
 
 function legendItem(
+  key: string,
   label: string,
   color: string,
   href: string | null,
 ): HTMLElement {
   const li = document.createElement('li');
+  li.dataset.series = key;
   const swatch = document.createElement('span');
   swatch.className = 'di-taste-swatch';
   swatch.style.background = color;
@@ -253,6 +330,63 @@ function legendItem(
   }
   li.append(swatch, name);
   return li;
+}
+
+/**
+ * Marks one series in the plot, the others dimmed (`null` for none): its
+ * legend item under a mouse, a keyboard focus or a tap.
+ */
+function highlightSeries(
+  plot: SVGSVGElement,
+  legend: HTMLElement,
+  key: string | null,
+): void {
+  plot.classList.toggle('di-taste-svg--focus', key !== null);
+  legend.classList.toggle('di-taste-legend--focus', key !== null);
+  for (const el of plot.querySelectorAll('[data-series]')) {
+    el.classList.toggle('di-taste-on', el.getAttribute('data-series') === key);
+  }
+  for (const li of legend.querySelectorAll<HTMLElement>('li')) {
+    li.classList.toggle('di-taste-on', li.dataset.series === key);
+  }
+}
+
+/**
+ * The legend's items mark their series in the plot. A mouse: while it is
+ * on the item. A keyboard: while its link has the focus. A touch screen:
+ * the first tap marks it, a second follows the link (Others, no link,
+ * clears), a tap elsewhere clears. Returns the tap controller to end.
+ */
+function wireLegend(
+  plot: SVGSVGElement,
+  legend: HTMLElement,
+): TwoStepTapController<string> | null {
+  const mark = (key: string | null) => highlightSeries(plot, legend, key);
+  const keyOf = (t: EventTarget | null) =>
+    (t as Element | null)?.closest<HTMLElement>('li[data-series]')?.dataset
+      .series ?? null;
+  legend.addEventListener('focusin', e => {
+    if ((e.target as Element).matches(':focus-visible')) mark(keyOf(e.target));
+  });
+  legend.addEventListener('focusout', () => mark(null));
+  if (!isTouchDevice()) {
+    legend.addEventListener('mouseover', e => mark(keyOf(e.target)));
+    legend.addEventListener('mouseleave', () => mark(null));
+    return null;
+  }
+  const tap = createTwoStepTap<string>({
+    insideElements: () => [legend],
+    onFirstTap: mark,
+    onSecondTap: () => mark(null),
+    onReset: () => mark(null),
+  });
+  legend.addEventListener('click', e => {
+    const key = keyOf(e.target);
+    if (key === null) return;
+    // The first tap only marks: the link waits for the second.
+    if (!tap.tap(key)) e.preventDefault();
+  });
+  return tap;
 }
 
 /** One line of the detail: a heading over its tags, each a search. */
@@ -415,12 +549,18 @@ export function renderTasteTimeline(
   let kind: Kind = 'copyright';
   let selected = data.years.length - 1;
 
-  const draw = () => {
+  // The old content is measured and replaced in one step: a layout with
+  // the widget empty (a width read after emptying it) let Firefox's scroll
+  // anchoring move to the widget below and scroll the page by the widget's
+  // height when the new content came in.
+  let legendTap: TwoStepTapController<string> | null = null;
+  options.signal.addEventListener('abort', () => legendTap?.destroy());
+  const draw = (morphFrom?: Kind) => {
+    legendTap?.destroy();
     const keepScroll =
       host.querySelector<HTMLElement>('.di-taste-scroll')?.scrollLeft ?? null;
-    hidePostHoverCard();
-    host.replaceChildren();
     const avail = Math.max(0, host.clientWidth - FRAME_INSET - AXIS_WIDTH);
+    hidePostHoverCard();
     const column = Math.max(MIN_COLUMN, avail / data.years.length);
     const series = data[kind];
     const pick = (i: number) => {
@@ -431,12 +571,11 @@ export function renderTasteTimeline(
         [i]?.focus({preventScroll: true});
     };
 
-    host.append(
-      drawHeader(kind, k => {
-        kind = k;
-        draw();
-      }),
-    );
+    const header = drawHeader(kind, k => {
+      const from = kind;
+      kind = k;
+      draw(from === k ? undefined : from);
+    });
     const frame = document.createElement('div');
     frame.className = 'di-taste-frame';
     const sub = document.createElement('p');
@@ -444,26 +583,22 @@ export function renderTasteTimeline(
     sub.textContent = `Share of each year's uploads · a ${kind === 'copyright' ? 'work' : 'character'} is drawn when it was in some year's top ${TASTE_TOP_PER_YEAR}`;
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
-    scroll.append(
-      drawPlot(data, series, column, selected, pick),
-      drawYears(data, column, selected, pick),
-    );
-    frame.append(
-      sub,
-      scroll,
-      drawLegend(series, options.userName),
-      drawDetail(data, selected, options),
-    );
-    host.append(frame);
+    const plot = drawPlot(data, series, column, selected, pick);
+    const legend = drawLegend(series, options.userName);
+    legendTap = wireLegend(plot, legend);
+    scroll.append(plot, drawYears(data, column, selected, pick));
+    frame.append(sub, scroll, legend, drawDetail(data, selected, options));
+    host.replaceChildren(header, frame);
     // The latest years in view on a narrow screen, then where the viewer
     // left them.
     scroll.scrollLeft = keepScroll ?? scroll.scrollWidth;
+    if (morphFrom) morphColumns(plot, data, data[morphFrom], series);
   };
 
   draw();
   let pending = 0;
   options.listen(window, 'resize', () => {
     cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(draw);
+    pending = requestAnimationFrame(() => draw());
   });
 }
