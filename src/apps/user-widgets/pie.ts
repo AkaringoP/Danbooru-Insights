@@ -1,5 +1,5 @@
 /**
- * Distribution pie: eleven tabs (copyright first), each loaded when opened.
+ * Distribution pie: twelve tabs (copyright first), each loaded when opened.
  */
 import {renderPieWidget} from './pie-render';
 import type {UserWidgetDef} from './shared/context';
@@ -11,7 +11,7 @@ export const pieWidget: UserWidgetDef = {
   title: 'Distribution',
   icon: '🥧',
   description:
-    'Pie charts of the uploads by copyright, character, favourite copyright, status, rating, commentary, translation, gender and hair.',
+    'Pie charts of the uploads by copyright, character, artist, favourite copyright, status, rating, commentary, translation, gender and hair.',
   preview: {light: pieLight, dark: pieDark},
   width: 'half',
   needs: [

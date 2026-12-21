@@ -101,6 +101,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // slices when first opened and shows "Loading..." meanwhile.
     const tabs: Array<[mode: string, legendTitle: string]> = [
       ['character', 'CHARACTERS'],
+      ['artist', 'ARTISTS'],
       ['fav_copyright', 'FAVORITE COPYRIGHTS'],
       ['status', 'STATUS'],
       ['rating', 'RATINGS'],

@@ -104,6 +104,7 @@ const LEGEND_TITLES: Record<string, string> = {
   copyright: 'COPYRIGHTS',
   character: 'CHARACTERS',
   fav_copyright: 'FAVORITE COPYRIGHTS',
+  artist: 'ARTISTS',
   status: 'STATUS',
   rating: 'RATINGS',
   hair_length: 'HAIR LENGTH',
@@ -1407,6 +1408,9 @@ async function fetchDistributionForTab(
   if (tabName === 'fav_copyright') {
     return dataManager.getFavCopyrightDistribution(user);
   }
+  if (tabName === 'artist') {
+    return dataManager.getArtistDistribution(user);
+  }
   if (tabName === 'breasts') {
     return preprocessFrequencyTab(
       await dataManager.getBreastsDistribution(user),
@@ -1931,7 +1935,7 @@ export function renderPieWidget(
   // fetch fires DanbooruInsights:DataUpdated carrying the tab's fresh full
   // data. We replace that tab's slice data — proportions, counts AND thumbs —
   // so a background refresh lands on the open dashboard without a reopen
-  // (audit R2 follow-up). The 11 pie tabs are covered; the app dispatches for
+  // (audit R2 follow-up). The 12 pie tabs are covered; the app dispatches for
   // status/rating/gender/commentary/translation (no thumbnails, so
   // enrichThumbnails never fires for them) and the thumb-bearing tabs get a
   // (coalesced) event from both enrichThumbnails and the app.
@@ -1939,6 +1943,7 @@ export function renderPieWidget(
     character_dist: 'character',
     copyright_dist: 'copyright',
     fav_copyright_dist: 'fav_copyright',
+    artist_dist: 'artist',
     breasts_dist: 'breasts',
     hair_length_dist: 'hair_length',
     hair_color_dist: 'hair_color',
@@ -2133,13 +2138,14 @@ export function renderPieWidget(
                  <div class="di-pie-tabs-row">
                      <button class="di-pie-tab" data-mode="copyright" title="Copyright">Copy</button>
                      <button class="di-pie-tab" data-mode="character" title="Character">Char</button>
+                     <button class="di-pie-tab" data-mode="artist" title="Artist">Artist</button>
                      <button class="di-pie-tab" data-mode="fav_copyright" title="Favorite Copyright">Fav_Copy</button>
                      <button class="di-pie-tab" data-mode="status" title="Post Status">Status</button>
                      <button class="di-pie-tab" data-mode="rating" title="Content Rating">Rate</button>
                      <button class="di-pie-tab" data-mode="commentary" title="Commentary">Cmnt</button>
-                     <button class="di-pie-tab" data-mode="translation" title="Translation">Tran</button>
                  </div>
                  <div class="di-pie-tabs-row">
+                     <button class="di-pie-tab" data-mode="translation" title="Translation">Tran</button>
                      <button class="di-pie-tab" data-mode="gender" title="Gender Distribution">Gender</button>
                      <button class="di-pie-tab" data-mode="breasts" style="display:${isNsfwEnabled ? 'block' : 'none'};" title="Breast Size">Boobs</button>
                      <button class="di-pie-tab" data-mode="hair_length" title="Hair Length">Hair_L</button>

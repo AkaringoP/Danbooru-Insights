@@ -9,6 +9,7 @@ const FETCHERS = {
   copyright: 'getCopyrightDistribution',
   character: 'getCharacterDistribution',
   fav_copyright: 'getFavCopyrightDistribution',
+  artist: 'getArtistDistribution',
   breasts: 'getBreastsDistribution',
   hair_length: 'getHairLengthDistribution',
   hair_color: 'getHairColorDistribution',

@@ -27,6 +27,7 @@ import {
 } from '../core/monthly-report';
 import {bulkPutSafe, evictOldestNonCurrentUser} from '../core/quota-manager';
 import {RateLimitedFetch} from '../core/rate-limiter';
+import {NOT_AN_ARTIST} from '../core/related-tag-rerank';
 import {fitsViewerTagLimit, isAnonymousViewer} from '../core/search-terms';
 import {getTopLevelFlags, pruneImplicationCache} from '../core/top-level-tags';
 import type {Database} from '../core/database';
@@ -593,15 +594,6 @@ export function buildDistributionApprox(
 
 /** How many artists Top Artists lists. */
 const TOP_ARTISTS_N = 10;
-
-/**
- * Artist-category tags that name no artist: Top Artists leaves them out.
- */
-const NOT_AN_ARTIST = new Set([
-  'banned_artist',
-  'unknown_artist',
-  'anonymous_artist',
-]);
 
 /**
  * A tag's most frequent artists from a `/related_tag.json` answer
