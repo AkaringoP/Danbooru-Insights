@@ -2,13 +2,17 @@
  * The layout editor's widget card: what a widget shows, in a sentence or
  * two, and an example picture of it.
  *
- * A mouse resting on a row for HOVER_DELAY_MS opens the row's card; once a
- * card is open, another row's opens at once, and leaving the list closes it
- * after LEAVE_DELAY_MS (so crossing the gap between rows does not flicker).
- * A keyboard focus on a row's controls opens it at once. On a touch screen,
- * where nothing hovers, each row has an ⓘ button that opens and closes it:
- * the widget's name is the label of its switch, so a tap there switches the
- * widget.
+ * Each row has an ⓘ button before its arrows, the card's only way in, so
+ * a mouse on its way to a switch or an arrow opens nothing. A click (a tap)
+ * on an ⓘ opens its card and keeps it open, a second closes it, another
+ * row's ⓘ moves the card to that row, and a click anywhere else in the
+ * editor closes it. With a mouse, resting on an ⓘ for HOVER_DELAY_MS opens
+ * the card too; once one is open, another ⓘ's opens at once, and leaving
+ * the ⓘ closes it after LEAVE_DELAY_MS unless a click opened it. A keyboard
+ * focus on an ⓘ opens it at once. On a touch screen, where nothing hovers,
+ * a tap on a row (its switch, name or arrows) while a card is open only
+ * closes the card: the widget's name is the label of its switch, so a tap
+ * meant to dismiss the card would otherwise switch the widget.
  *
  * The card lives inside the editor (removed with it, themed with it, and
  * inside its outside-click check), placed beside the editor where the
@@ -114,6 +118,9 @@ export function attachWidgetPreviews(
   editor.append(card);
 
   let shownFor: HTMLElement | null = null;
+  /** The card was opened by a click on its ⓘ: it stays when the mouse or
+   * the focus leaves the ⓘ. */
+  let pinned = false;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   const clearTimers = () => {
@@ -192,6 +199,7 @@ export function attachWidgetPreviews(
   };
   const hide = () => {
     clearTimers();
+    pinned = false;
     if (!shownFor) return;
     shownFor
       .querySelector('.di-layout-editor-info')
@@ -215,29 +223,53 @@ export function attachWidgetPreviews(
     cleanups.push(() => target.removeEventListener(type, handler));
   };
 
-  if (isTouchDevice()) {
-    for (const row of list.querySelectorAll<HTMLElement>('li[data-id]')) {
-      const content = contentOf(row.dataset.id!);
-      const info = el('button', 'di-layout-editor-info', 'ⓘ');
-      info.type = 'button';
-      info.setAttribute('aria-label', `About ${content.title}`);
-      info.setAttribute('aria-expanded', 'false');
-      info.setAttribute('aria-controls', CARD_ID);
-      row.querySelector('.di-layout-editor-moves')?.before(info);
+  const infoOf = (target: EventTarget | null): HTMLElement | null =>
+    target instanceof Element
+      ? target.closest<HTMLElement>('.di-layout-editor-info')
+      : null;
+
+  for (const row of list.querySelectorAll<HTMLElement>('li[data-id]')) {
+    const content = contentOf(row.dataset.id!);
+    const info = el('button', 'di-layout-editor-info', 'ⓘ');
+    info.type = 'button';
+    info.setAttribute('aria-label', `About ${content.title}`);
+    info.setAttribute('aria-expanded', 'false');
+    info.setAttribute('aria-controls', CARD_ID);
+    row.querySelector('.di-layout-editor-moves')?.before(info);
+  }
+  // A click on an ⓘ opens its card and keeps it, or closes it if it is
+  // already open; any other click in the editor closes it.
+  on(editor, 'click', e => {
+    const row = rowOf(infoOf(e.target));
+    if (row && row !== shownFor) {
+      show(row);
+      pinned = true;
+    } else if (row && !pinned) {
+      // Opened by the mouse resting on it: the click keeps it.
+      pinned = true;
+    } else {
+      hide();
     }
-    // Any tap in the editor but on an ⓘ closes the card; an ⓘ toggles it.
-    on(editor, 'click', e => {
-      const info =
-        e.target instanceof Element
-          ? e.target.closest('.di-layout-editor-info')
-          : null;
-      const row = rowOf(info);
-      if (row && row !== shownFor) show(row);
-      else hide();
-    });
+  });
+
+  if (isTouchDevice()) {
+    // While a card is open, a tap on a row but on an ⓘ only closes it: the
+    // switch is not switched (the default action, a label's included, is
+    // cancelled) and the arrows do not move (the tap stops here, before
+    // their handlers). Taken in the capture phase, ahead of them.
+    const dismiss = (e: MouseEvent) => {
+      if (!shownFor || !(e.target instanceof Element)) return;
+      if (e.target.closest('.di-layout-editor-info')) return;
+      if (!rowOf(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      hide();
+    };
+    editor.addEventListener('click', dismiss, true);
+    cleanups.push(() => editor.removeEventListener('click', dismiss, true));
   } else {
     on(list, 'mouseover', e => {
-      const row = rowOf(e.target);
+      const row = rowOf(infoOf(e.target));
       if (!row) return;
       clearTimeout(hideTimer);
       if (row === shownFor) return;
@@ -248,23 +280,25 @@ export function attachWidgetPreviews(
       clearTimeout(showTimer);
       showTimer = setTimeout(() => show(row), HOVER_DELAY_MS);
     });
-    on(list, 'mouseleave', () => {
+    on(list, 'mouseout', e => {
+      const info = infoOf(e.target);
+      if (!info || info.contains(e.relatedTarget as Node | null)) return;
       clearTimeout(showTimer);
-      hideTimer = setTimeout(hide, LEAVE_DELAY_MS);
+      if (!pinned) hideTimer = setTimeout(hide, LEAVE_DELAY_MS);
     });
   }
-  // A keyboard focus on a row's switch or arrows shows its card at once.
+  // A keyboard focus on an ⓘ shows its card at once.
   on(list, 'focusin', e => {
     const target = e.target as HTMLElement;
-    const row = rowOf(target);
+    const row = rowOf(infoOf(target));
     if (row && target.matches(':focus-visible')) show(row);
   });
-  // Only a focus that moves somewhere else closes it: a tap on the card or
-  // the editor's text drops the focus (no new target), and that tap is
-  // the click handler's to judge.
+  // Only a focus that moves somewhere else closes it, and not one a click
+  // opened: a tap on the card or the editor's text drops the focus (no new
+  // target), and that tap is the click handler's to judge.
   on(list, 'focusout', e => {
-    const next = e.relatedTarget as Node | null;
-    if (next && !list.contains(next)) hide();
+    if (!infoOf(e.target) || pinned) return;
+    if (e.relatedTarget) hide();
   });
   // The card is `fixed`: it would stay put while the page and the editor
   // scroll away.

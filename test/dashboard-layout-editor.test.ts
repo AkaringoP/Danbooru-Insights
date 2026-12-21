@@ -52,6 +52,13 @@ function open(over: Partial<LayoutEditorOptions> = {}) {
 beforeEach(() => {
   closeLayoutEditor();
   document.body.innerHTML = '';
+  // A mouse screen. jsdom has no matchMedia, so the editor would take it
+  // for a touch screen, and it counts the opening focus as :focus-visible,
+  // which opens the first row's card; a tap on a row then only closes it.
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({matches: false})),
+  );
 });
 
 describe('layout editor — rows', () => {

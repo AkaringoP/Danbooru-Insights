@@ -128,55 +128,105 @@ describe('attachWidgetPreviews', () => {
     vi.unstubAllGlobals();
   });
 
+  const info = (id: string) =>
+    row(id).querySelector<HTMLButtonElement>('button.di-layout-editor-info')!;
+  const over = (target: Element) =>
+    target.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+  const out = (target: Element, to: Element | null = list) =>
+    target.dispatchEvent(
+      new MouseEvent('mouseout', {bubbles: true, relatedTarget: to}),
+    );
+
   describe('with a mouse', () => {
     beforeEach(() => {
       stubHover(false);
       build();
     });
 
-    it('opens after the mouse rests on a row, not before', () => {
-      row('glance').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    it('gives each row an ⓘ before its arrows', () => {
+      expect(info('glance').getAttribute('aria-label')).toBe(
+        'About At a glance',
+      );
+      expect(info('glance').nextElementSibling?.className).toBe(
+        'di-layout-editor-moves',
+      );
+    });
+
+    it('opens after the mouse rests on an ⓘ, not before', () => {
+      over(info('glance'));
       vi.advanceTimersByTime(HOVER_DELAY_MS - 1);
       expect(card().hidden).toBe(true);
       vi.advanceTimersByTime(1);
       expect(card().hidden).toBe(false);
       expect(card().textContent).toContain('About glance');
       expect(card().querySelector('img')?.getAttribute('alt')).toBe('');
+      expect(info('glance').getAttribute('aria-expanded')).toBe('true');
       expect(
         row('glance').querySelector('input')!.getAttribute('aria-describedby'),
       ).toBe('di-layout-preview');
     });
 
-    it('does not open for a mouse passing over', () => {
-      row('glance').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-      vi.advanceTimersByTime(100);
-      list.dispatchEvent(new MouseEvent('mouseleave'));
+    it('opens nothing for a mouse on the rest of a row', () => {
+      over(row('glance').querySelector('input')!);
+      over(row('glance'));
       vi.advanceTimersByTime(1000);
       expect(card().hidden).toBe(true);
     });
 
-    it('moves to another row at once, and closes after leaving the list', () => {
-      row('glance').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    it('does not open for a mouse passing over an ⓘ', () => {
+      over(info('glance'));
+      vi.advanceTimersByTime(100);
+      out(info('glance'));
+      vi.advanceTimersByTime(1000);
+      expect(card().hidden).toBe(true);
+    });
+
+    it('moves to another ⓘ at once, and closes after leaving it', () => {
+      over(info('glance'));
       vi.advanceTimersByTime(HOVER_DELAY_MS);
-      row('pie').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      out(info('glance'), info('pie'));
+      over(info('pie'));
       expect(card().textContent).toContain('About pie');
       expect(card().textContent).toContain('🔒 Locked for now.');
       expect(
         row('glance').querySelector('input')!.hasAttribute('aria-describedby'),
       ).toBe(false);
-      list.dispatchEvent(new MouseEvent('mouseleave'));
+      out(info('pie'));
       vi.advanceTimersByTime(149);
       expect(card().hidden).toBe(false);
       vi.advanceTimersByTime(1);
       expect(card().hidden).toBe(true);
     });
 
-    it('adds no ⓘ buttons', () => {
-      expect(list.querySelector('.di-layout-editor-info')).toBeNull();
+    it('keeps a card a click opened when the mouse leaves', () => {
+      info('pie').click();
+      expect(card().hidden).toBe(false);
+      out(info('pie'));
+      vi.advanceTimersByTime(1000);
+      expect(card().hidden).toBe(false);
+      info('pie').click();
+      expect(card().hidden).toBe(true);
+    });
+
+    it('keeps a card the mouse opened when its ⓘ is clicked', () => {
+      over(info('pie'));
+      vi.advanceTimersByTime(HOVER_DELAY_MS);
+      info('pie').click();
+      out(info('pie'));
+      vi.advanceTimersByTime(1000);
+      expect(card().hidden).toBe(false);
+    });
+
+    it('closes on a click elsewhere, which still acts', () => {
+      info('pie').click();
+      const input = row('glance').querySelector('input')!;
+      input.click();
+      expect(card().hidden).toBe(true);
+      expect(input.checked).toBe(true);
     });
 
     it('closes on a scroll, and the teardown removes the card', () => {
-      row('glance').dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      over(info('glance'));
       vi.advanceTimersByTime(HOVER_DELAY_MS);
       window.dispatchEvent(new Event('scroll'));
       expect(card().hidden).toBe(true);
@@ -192,38 +242,43 @@ describe('attachWidgetPreviews', () => {
       build();
     });
 
-    it('opens at once on a keyboard focus and closes when the focus leaves', () => {
-      const input = row('pie').querySelector('input')!;
-      const matches = vi
-        .spyOn(input, 'matches')
+    const focusVisible = (target: HTMLElement) =>
+      vi
+        .spyOn(target, 'matches')
         .mockImplementation(q => q === ':focus-visible');
-      input.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+
+    it('opens at once on a keyboard focus and closes when the focus leaves', () => {
+      const button = info('pie');
+      focusVisible(button);
+      button.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
       expect(card().hidden).toBe(false);
       expect(card().textContent).toContain('About pie');
-      const elsewhere = document.createElement('button');
-      editor.append(elsewhere);
-      input.dispatchEvent(
-        new FocusEvent('focusout', {bubbles: true, relatedTarget: elsewhere}),
+      const next = row('pie').querySelector('input')!;
+      button.dispatchEvent(
+        new FocusEvent('focusout', {bubbles: true, relatedTarget: next}),
       );
       expect(card().hidden).toBe(true);
-      matches.mockRestore();
+    });
+
+    it("does not open on a switch's focus", () => {
+      const input = row('pie').querySelector('input')!;
+      focusVisible(input);
+      input.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+      expect(card().hidden).toBe(true);
     });
 
     it('stays open when the focus is only dropped (a tap on the card)', () => {
-      const input = row('pie').querySelector('input')!;
-      vi.spyOn(input, 'matches').mockImplementation(
-        q => q === ':focus-visible',
-      );
-      input.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
-      input.dispatchEvent(
+      const button = info('pie');
+      focusVisible(button);
+      button.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+      button.dispatchEvent(
         new FocusEvent('focusout', {bubbles: true, relatedTarget: null}),
       );
       expect(card().hidden).toBe(false);
     });
 
     it('does not open on a mouse press focus', () => {
-      const input = row('pie').querySelector('input')!;
-      input.dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
+      info('pie').dispatchEvent(new FocusEvent('focusin', {bubbles: true}));
       expect(card().hidden).toBe(true);
     });
   });
@@ -255,11 +310,59 @@ describe('attachWidgetPreviews', () => {
       expect(editor.isConnected).toBe(true);
     });
 
-    it('closes on any other tap in the editor', () => {
-      row('pie').querySelector<HTMLButtonElement>('button')!.click();
-      expect(card().hidden).toBe(false);
-      row('glance').querySelector('input')!.click();
+    it('closes on a tap on a row, without switching or moving it', () => {
+      const arrow = document.createElement('button');
+      const moved = vi.fn();
+      arrow.addEventListener('click', moved);
+      row('glance').querySelector('.di-layout-editor-moves')!.append(arrow);
+      const open = () =>
+        row('pie')
+          .querySelector<HTMLButtonElement>('button.di-layout-editor-info')!
+          .click();
+
+      open();
+      const input = row('glance').querySelector('input')!;
+      input.click();
       expect(card().hidden).toBe(true);
+      expect(input.checked).toBe(false);
+
+      open();
+      arrow.click();
+      expect(card().hidden).toBe(true);
+      expect(moved).not.toHaveBeenCalled();
+
+      open();
+      row('glance').click();
+      expect(card().hidden).toBe(true);
+
+      // With no card open, the row's controls act as usual.
+      input.click();
+      expect(input.checked).toBe(true);
+      arrow.click();
+      expect(moved).toHaveBeenCalledOnce();
+    });
+
+    it("moves to another row's card on its ⓘ", () => {
+      const info = (id: string) =>
+        row(id).querySelector<HTMLButtonElement>(
+          'button.di-layout-editor-info',
+        )!;
+      info('pie').click();
+      info('glance').click();
+      expect(card().hidden).toBe(false);
+      expect(info('glance').getAttribute('aria-expanded')).toBe('true');
+      expect(info('pie').getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('closes on a tap elsewhere in the editor, which still acts', () => {
+      const done = document.createElement('button');
+      const clicked = vi.fn();
+      done.addEventListener('click', clicked);
+      editor.append(done);
+      row('pie').querySelector<HTMLButtonElement>('button')!.click();
+      done.click();
+      expect(card().hidden).toBe(true);
+      expect(clicked).toHaveBeenCalledOnce();
     });
 
     it('ignores the mouse events a tap leaves behind', () => {
