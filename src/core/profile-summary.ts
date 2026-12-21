@@ -20,6 +20,7 @@ import type {
   TagShare,
   WindowPoint,
 } from '../types';
+import {approxCount, seasonLean, tasteShift, weekLean} from './glance-habits';
 import {
   ABANDONED_GAP_MS,
   MINTAG_MAX,
@@ -865,12 +866,47 @@ function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
   return parts;
 }
 
-/** "Uploading since YYYY-MM" (+ the lifetime focus on the dashboard). */
+/** Fewer series than this say nothing about breadth. */
+const BREADTH_MIN_SERIES = 3;
+
+/**
+ * "across about 400 series and 1,900 characters": the tags counted as
+ * Danbooru has them, so a series and its sub-series each count; the title
+ * says so.
+ */
+function breadthParts(input: ProfileSummaryInput): SummaryPart[] {
+  const b = input.breadth;
+  if (!b || b.copyrights < BREADTH_MIN_SERIES) return [];
+  // "about" only where a number was rounded, once: "about 400 series and
+  // 1,900 characters", "24 series and about 250 characters".
+  const fmt = (count: number) => approxCount(count).toLocaleString('en-US');
+  const about = (count: number) => (count >= 100 ? 'about ' : '');
+  const series = `${about(b.copyrights)}${fmt(b.copyrights)} series`;
+  const chars =
+    b.characters > 0
+      ? ` and ${b.copyrights >= 100 ? '' : about(b.characters)}${fmt(b.characters)} characters`
+      : '';
+  return [
+    {
+      text: `across ${series}${chars}`,
+      title:
+        'Counted by tag: a series and its sub-series each count, as do a character and its variants.',
+    },
+  ];
+}
+
+/** "Uploading since YYYY-MM" (+ the lifetime focus and breadth). */
 function anchorParts(
   input: ProfileSummaryInput,
   scope: SummaryScope,
 ): SummaryPart[] {
-  const focus = scope === 'lifetime' ? lifetimeFocusParts(input) : [];
+  const lifetime = scope === 'lifetime';
+  const focusOnly = lifetime ? lifetimeFocusParts(input) : [];
+  const breadth = lifetime ? breadthParts(input) : [];
+  const focus =
+    focusOnly.length && breadth.length
+      ? [...focusOnly, {text: ', '}, ...breadth]
+      : [...focusOnly, ...breadth];
   if (!input.firstUploadDate) {
     return focus.length ? [...capitalize(focus), {text: '.'}] : [];
   }
@@ -893,6 +929,65 @@ function peakClause(a: ActivityMetrics): SummaryPart | null {
   return {
     text: `busiest in ${year} (${count.toLocaleString('en-US')} uploads); the last 12 months reached ${formatPct(a.count365 / count)} of that`,
   };
+}
+
+/** "their top series went from touhou (2016–2020) to blue archive (since 2023)". */
+function tasteClause(input: ProfileSummaryInput): SummaryPart[] | null {
+  const shift = tasteShift(input.yearLeaders ?? []);
+  if (!shift) return null;
+  const {before, after} = shift;
+  const span = (from: string, to: string) =>
+    from === to ? from : `${from}–${to}`;
+  return [
+    {text: 'their top series went from '},
+    focusLink(input.userName, before.tag),
+    {text: ` (${span(before.from, before.to)}) to `},
+    focusLink(input.userName, after.tag),
+    {
+      text: shift.current
+        ? ` (since ${after.from})`
+        : ` (${span(after.from, after.to)})`,
+    },
+  ];
+}
+
+const WEEKDAYS = [
+  'Sundays',
+  'Mondays',
+  'Tuesdays',
+  'Wednesdays',
+  'Thursdays',
+  'Fridays',
+  'Saturdays',
+];
+const SEASON_MONTHS = {
+  winter: 'Dec–Feb',
+  spring: 'Mar–May',
+  summer: 'Jun–Aug',
+  autumn: 'Sep–Nov',
+};
+
+/** "41% on weekends, most active in summer (Jun–Aug, 36%)", when clear. */
+function habitClause(input: ProfileSummaryInput): SummaryPart | null {
+  const days = input.uploadDays ?? [];
+  const parts: string[] = [];
+  const week = weekLean(days);
+  if (week?.kind === 'weekend') {
+    parts.push(`${formatPct(week.share)} on weekends`);
+  } else if (week?.kind === 'weekday') {
+    parts.push(`mostly on weekdays (${formatPct(week.share)} on weekends)`);
+  } else if (week?.kind === 'day') {
+    parts.push(
+      `most often on ${WEEKDAYS[week.day]} (${formatPct(week.share)})`,
+    );
+  }
+  const season = seasonLean(days);
+  if (season) {
+    parts.push(
+      `most active in ${season.season} (${SEASON_MONTHS[season.season]}, ${formatPct(season.share)})`,
+    );
+  }
+  return parts.length ? {text: parts.join(', ')} : null;
 }
 
 function focusLink(
@@ -1015,6 +1110,10 @@ function trendParts(
   if (scope === 'lifetime') {
     const peak = peakClause(a);
     if (peak) clauses.push([peak]);
+    const taste = tasteClause(input);
+    if (taste) clauses.push(taste);
+    const habit = habitClause(input);
+    if (habit) clauses.push([habit]);
   } else {
     const focus = focusClause(t, input);
     if (focus) clauses.push(focus);

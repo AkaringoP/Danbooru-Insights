@@ -493,6 +493,53 @@ function tasteTimelineResource(
   };
 }
 
+/**
+ * The dashboard's "At a glance" card judges every synced upload — no live
+ * window request on the dashboard path (that lives in the popover) — and
+ * adds the lifetime habits: the taste shift, the weekday and season lean
+ * and the breadth (v10).
+ */
+function glanceResource(
+  o: UserResourceOptions,
+): ResourceDefs<UserResources>['glance'] {
+  const {dataManager: dm, user} = o;
+  return {
+    label: 'at a glance',
+    load: async rc => {
+      const [summary, total, status, copyright, character, scatterData] =
+        await Promise.all([
+          rc.need('summaryStats'),
+          rc.need('total'),
+          rc.need('status'),
+          rc.need('copyright'),
+          rc.need('character'),
+          rc.need('scatter'),
+        ]);
+      const [taste, habits] = await Promise.all([
+        rc.need('tasteTimeline'),
+        dm.getGlanceHabits(user),
+      ]);
+      const input = await assembleProfileSummaryInput({
+        dataManager: dm,
+        user,
+        firstUploadDate: summary.firstUploadDate,
+        total,
+        status: status.data,
+        copyright: copyright.data,
+        character: character.data,
+        scatterData,
+        recentWindow: [],
+      });
+      return {
+        ...input,
+        uploadDays: habits.days,
+        breadth: habits.breadth,
+        yearLeaders: yearLeadersOf(taste),
+      };
+    },
+  };
+}
+
 /** The definitions of {@link UserResources} for one open. */
 function userDashboardResources(
   o: UserResourceOptions,
@@ -686,34 +733,23 @@ function userDashboardResources(
         timed('needsBackfill', () => dm.needsPostMetadataBackfill(user)),
     },
     tasteTimeline: tasteTimelineResource(o),
-    // The dashboard's "At a glance" card judges every synced upload — no
-    // live window request on the dashboard path (that lives in the popover).
-    glance: {
-      label: 'at a glance',
-      load: async rc => {
-        const [summary, total, status, copyright, character, scatterData] =
-          await Promise.all([
-            rc.need('summaryStats'),
-            rc.need('total'),
-            rc.need('status'),
-            rc.need('copyright'),
-            rc.need('character'),
-            rc.need('scatter'),
-          ]);
-        return assembleProfileSummaryInput({
-          dataManager: dm,
-          user,
-          firstUploadDate: summary.firstUploadDate,
-          total,
-          status: status.data,
-          copyright: copyright.data,
-          character: character.data,
-          scatterData,
-          recentWindow: [],
-        });
-      },
-    },
+    glance: glanceResource(o),
   };
+}
+
+/** Each year's uploads and top copyright, from the taste timeline. */
+function yearLeadersOf(
+  taste: TasteTimeline | null,
+): ProfileSummaryInput['yearLeaders'] {
+  if (!taste) return [];
+  return taste.years.map((year, i) => {
+    const top = taste.copyright.top[i]?.[0];
+    return {
+      year,
+      posts: taste.posts[i],
+      top: top ? {tag: top.tag, count: top.count} : null,
+    };
+  });
 }
 
 /** What a dashboard open is given by {@link UserAnalyticsDataService.open}. */
