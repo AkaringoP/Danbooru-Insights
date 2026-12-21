@@ -1574,12 +1574,9 @@ export class UserAnalyticsApp {
   private profileCardHeader(): ProfileCardHeader {
     const user = this.context.targetUser;
     const total = this.totalPostCount;
-    const joined = /^\d{4}-\d{2}-\d{2}/.exec(user.created_at)?.[0] ?? null;
     return {
       name: user.name.replace(/_/g, ' '),
       searchName: user.name.replace(/ /g, '_'),
-      level: user.level_string,
-      joined,
       total,
       nextMilestone:
         total === null

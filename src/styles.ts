@@ -4217,6 +4217,13 @@ const GLOBAL_CSS = `
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .di-pcard-line--tags {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
+    }
     a.di-pcard-link, a.di-pcard-link:visited, a.di-pcard-link:hover, a.di-pcard-link:active {
       color: #ffffff;
       font-weight: 700;

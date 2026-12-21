@@ -12,8 +12,6 @@ import {createSparkline, sparklinePoints} from '../src/ui/sparkline';
 const HEADER: ProfileCardHeader = {
   name: 'some user',
   searchName: 'some_user',
-  level: 'Gold',
-  joined: '2020-01-02',
   total: 9_600,
   nextMilestone: 10_000,
 };
@@ -92,7 +90,9 @@ describe('createProfileCard', () => {
     expect(card.el.dataset.state).toBe('loading');
     expect(card.el.getAttribute('aria-label')).toBe("some user's profile card");
     const text = card.el.textContent ?? '';
-    expect(text).toContain('Gold · joined 2020-01-02 · 9,600 uploads');
+    // The level, join date and uploads are on the profile page beside it.
+    expect(text).not.toContain('Gold');
+    expect(text).not.toContain('joined');
     expect(text).toContain('400 to the 10,000th upload');
     expect(text).toContain('Loading…');
   });
@@ -143,6 +143,6 @@ describe('createProfileCard', () => {
     card.fail();
     expect(card.el.dataset.state).toBe('failed');
     expect(card.el.textContent).not.toContain('Loading…');
-    expect(card.el.textContent).toContain('9,600 uploads');
+    expect(card.el.textContent).toContain('400 to the 10,000th upload');
   });
 });

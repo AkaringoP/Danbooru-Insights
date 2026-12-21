@@ -1,6 +1,7 @@
 /**
  * The profile card's DOM (v10 stage 4): drawn at once from what the page
- * already says (name, level, join date, uploads, next milestone), then
+ * already says (the name and the next milestone; the level, join date and
+ * uploads are left to the profile page beside it), then
  * filled when {@link ProfileCardData} arrives — the picture, the top
  * character and copyright, the ratings and deleted share, the monthly line.
  * DOM nodes only, no HTML strings. White text over a dark veil on the
@@ -27,9 +28,6 @@ export interface ProfileCardHeader {
   name: string;
   /** The name as searched (`user:<searchName>`). */
   searchName: string;
-  level: string | null;
-  /** `YYYY-MM-DD`, or null when the profile did not say. */
-  joined: string | null;
   total: number | null;
   nextMilestone: number | null;
 }
@@ -47,12 +45,6 @@ function div(cls: string, text?: string): HTMLDivElement {
   el.className = cls;
   if (text !== undefined) el.textContent = text;
   return el;
-}
-
-function bold(text: string): HTMLElement {
-  const b = document.createElement('b');
-  b.textContent = text;
-  return b;
 }
 
 function searchLink(tags: string, text: string): HTMLAnchorElement {
@@ -87,23 +79,6 @@ export function percentText(part: number, whole: number): string {
   return pct > 0 && pct < 10 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`;
 }
 
-function factsLine(header: ProfileCardHeader): HTMLElement {
-  const line = div('di-pcard-line');
-  const parts: Array<string | HTMLElement> = [];
-  if (header.level) parts.push(header.level);
-  if (header.joined) parts.push(`joined ${header.joined}`);
-  if (header.total !== null) {
-    const span = document.createElement('span');
-    span.append(bold(header.total.toLocaleString('en-US')), ' uploads');
-    parts.push(span);
-  }
-  parts.forEach((p, i) => {
-    if (i) line.append(' · ');
-    line.append(p);
-  });
-  return line;
-}
-
 function milestoneLine(header: ProfileCardHeader): HTMLElement | null {
   const {total, nextMilestone} = header;
   if (total === null || nextMilestone === null || nextMilestone <= total) {
@@ -118,7 +93,8 @@ function milestoneLine(header: ProfileCardHeader): HTMLElement | null {
 function tagsLine(data: ProfileCardData, user: string): HTMLElement | null {
   const tags = [data.character, data.copyright].filter((t): t is string => !!t);
   if (!tags.length) return null;
-  const line = div('di-pcard-line', 'Most uploaded: ');
+  // Two lines at most: a series' name with its qualifier runs long.
+  const line = div('di-pcard-line di-pcard-line--tags', 'Most uploaded: ');
   tags.forEach((tag, i) => {
     if (i) line.append(' · ');
     const link = searchLink(`user:${user} ${tag}`, tagText(tag));
@@ -253,7 +229,7 @@ export function createProfileCard(header: ProfileCardHeader): ProfileCardView {
   veil.setAttribute('aria-hidden', 'true');
   const top = div('di-pcard-top');
   const who = div('di-pcard-who');
-  who.append(div('di-pcard-name', header.name), factsLine(header));
+  who.append(div('di-pcard-name', header.name));
   const milestone = milestoneLine(header);
   if (milestone) who.appendChild(milestone);
   top.appendChild(who);
