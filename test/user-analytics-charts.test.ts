@@ -73,7 +73,7 @@ afterEach(() => {
 });
 
 describe('renderPieWidget - initial scaffolding', () => {
-  it('injects the 12-tab DOM structure into the container', () => {
+  it('injects the 13-tab DOM structure into the container', () => {
     const container = makeContainer();
     renderPieWidget(
       container,
@@ -85,7 +85,7 @@ describe('renderPieWidget - initial scaffolding', () => {
     );
 
     const tabs = container.querySelectorAll('.di-pie-tab');
-    expect(tabs.length).toBe(12);
+    expect(tabs.length).toBe(13);
 
     const modes = Array.from(tabs).map(t => t.getAttribute('data-mode'));
     expect(modes).toEqual([
@@ -97,6 +97,7 @@ describe('renderPieWidget - initial scaffolding', () => {
       'rating',
       'commentary',
       'translation',
+      'source',
       'gender',
       'breasts',
       'hair_length',
@@ -156,6 +157,25 @@ describe('renderPieWidget - empty/loading branches', () => {
     // for the gate); renderPieContent's data.length===0 branch fires.
     const pieContent = container.querySelector('.pie-content') as HTMLElement;
     expect(pieContent.textContent).toContain('No data available');
+  });
+
+  it('says the Source tab waits for the stored sources when it is empty', () => {
+    const container = makeContainer();
+    renderPieWidget(
+      container,
+      {copyright: [], source: []},
+      false,
+      makeStubDataManager(),
+      {targetUser: TARGET_USER},
+      null,
+    );
+    (
+      container.querySelector('.di-pie-tab[data-mode="source"]') as HTMLElement
+    ).click();
+    const pieContent = container.querySelector('.pie-content') as HTMLElement;
+    expect(pieContent.textContent).toContain(
+      'Shown once the stored uploads hold their sources',
+    );
   });
 
   it('keeps the placeholder "Loading..." message until loadTab resolves', async () => {
@@ -438,6 +458,7 @@ describe('renderPieWidget — lazy tab loading', () => {
     character: 'getCharacterDistribution',
     fav_copyright: 'getFavCopyrightDistribution',
     artist: 'getArtistDistribution',
+    source: 'getSourceDistribution',
     status: 'getStatusDistribution',
     rating: 'getRatingDistribution',
     breasts: 'getBreastsDistribution',

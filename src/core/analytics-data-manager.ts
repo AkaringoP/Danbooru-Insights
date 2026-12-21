@@ -12,10 +12,12 @@ import {
 import {
   LOCAL_PIES_FIELDS_VERSION,
   POST_FIELDS_VERSION,
+  SOURCE_FIELDS_VERSION,
   SYNC_POST_FIELDS,
   TAG_FLAGS_FIELDS_VERSION,
   toPostRecord,
 } from './post-record';
+import {tallySources} from './source-sites';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
@@ -90,6 +92,8 @@ const TOTAL_COUNT_MEMO_MS = 30_000;
 
 /** The Artist pie's smallest candidate pool (`getArtistDistribution`). */
 const ARTIST_MIN_POOL = 15;
+/** Sites the Source pie names; the rest join Others. */
+const SOURCE_PIE_SITES = 10;
 
 /**
  * Identity used to match a distribution row across refreshes. Which field
@@ -132,6 +136,7 @@ import type {
   ActivityType,
   ActivitySegment,
   ActivityDistribution,
+  SourceTally,
   SyncOutcome,
   WindowPoint,
 } from '../types';
@@ -426,6 +431,11 @@ interface RowSnapshot {
   years: YearTagCounts;
   /** The profile card's picture candidates; used only when they qualify. */
   candidates: BackgroundCandidates;
+  /**
+   * Posts per stored source host among those of the last 365 days (at the
+   * scan), At a glance's "lately"; used only when the sources qualify.
+   */
+  recentSourceHosts: Map<string, number>;
 }
 
 /**
@@ -2248,6 +2258,33 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
+   * The local counts when they can serve the Source pie and the Artist pie
+   * too: {@link getLocalDistributions}' conditions, and every row holding
+   * the source's host and the artist tags (`sync_meta.fieldsVersion` at
+   * {@link SOURCE_FIELDS_VERSION}, no row without them). Otherwise the
+   * Source pie waits for the fields backfill and the Artist pie counts
+   * remotely.
+   */
+  async getLocalSourceCounts(
+    uploaderId: number,
+  ): Promise<LocalDistributions | null> {
+    const local = await this.getLocalDistributions(uploaderId);
+    if (!local) return null;
+    const meta = await readSyncMeta(this.db, uploaderId);
+    if (
+      (meta?.fieldsVersion ?? 0) < SOURCE_FIELDS_VERSION ||
+      local.sourcedRows !== local.rows
+    ) {
+      log.debug('Source and artist pies not local', {
+        uploaderId,
+        reason: 'sources not on every row (fields version below 4)',
+      });
+      return null;
+    }
+    return local;
+  }
+
+  /**
    * Sets every slice's count from the local tag counts (T-703) when the rows
    * can stand for them; true when it did, and the caller then sends none of
    * its counts. Shapes, cache keys and thumbnails stay as on the counted path.
@@ -2698,8 +2735,9 @@ export class AnalyticsDataManager extends DataManager {
 
   /**
    * Fetches the Artist distribution: the artists of the user's uploads.
-   * The rows hold no artist tags (`SYNC_POST_FIELDS`), so this is always the
-   * remote path: one `/related_tag.json` (category 1, `user:<name>`) for the
+   * Counted from the local rows when they hold the artist tags
+   * ({@link getLocalSourceCounts}, fields version 4); otherwise the remote
+   * path: one `/related_tag.json` (category 1, `user:<name>`) for the
    * candidates, then one `user:<name> <artist>` count each (2 terms, fine for
    * a logged-out viewer), reranked by count. Lazy: the pie loads it when its
    * tab is first opened. No top-level filter and no sub-tag breakdown: an
@@ -2725,6 +2763,11 @@ export class AnalyticsDataManager extends DataManager {
       getCountCacheTtlMs(),
     );
     if (cached) return cached;
+
+    const local = await this.getLocalSourceCounts(uploaderId);
+    if (local) {
+      return this.localArtistDistribution(userInfo, local, reportSubStatus);
+    }
 
     const normalizedName = userInfo.name.replace(/ /g, '_');
     // limit=1000: see comment in getCharacterDistribution.
@@ -2809,6 +2852,129 @@ export class AnalyticsDataManager extends DataManager {
       log.warn('Failed to fetch artist distribution', {error: e});
       return [];
     }
+  }
+
+  /**
+   * The Artist pie from the local rows (fields version 4): artists ranked
+   * by their exact count, the remote path's left-out names skipped
+   * (`NOT_AN_ARTIST`), the top ten, Others = the uploads − their sum
+   * (clamped at 0: a co-credited post counts in two slices). No request but
+   * the slices' thumbnails.
+   */
+  private async localArtistDistribution(
+    userInfo: TargetUser,
+    local: LocalDistributions,
+    reportSubStatus: ((msg: string) => void) | null,
+  ): Promise<DistributionItem[]> {
+    const uploaderId = parseInt(userInfo.id || '0');
+    const cacheKey = 'artist_dist';
+    const items: DistributionItem[] = [...local.artists]
+      .filter(([tag]) => !NOT_AN_ARTIST.has(tag))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 10)
+      .map(([tag, count]) => ({
+        name: tag.replace(/_/g, ' '),
+        tagName: tag,
+        count,
+        frequency: count / local.rows,
+        thumb: null,
+        isOther: false,
+      }));
+    const sum = items.reduce((acc, item) => acc + item.count, 0);
+    const others = Math.max(0, local.rows - sum);
+    if (others > 0) {
+      items.push({
+        name: 'Others',
+        tagName: '',
+        count: others,
+        frequency: 0,
+        thumb: '',
+        isOther: true,
+      });
+    }
+    await this.carryOverThumbs(cacheKey, uploaderId, items);
+    const shown = await this.cacheUnlessPartial(
+      cacheKey,
+      uploaderId,
+      items,
+      false,
+    );
+    await this.enrichThumbnails(
+      cacheKey,
+      uploaderId,
+      shown,
+      userInfo,
+      reportSubStatus,
+      true,
+    );
+    return shown;
+  }
+
+  /**
+   * The Source pie: the user's uploads by the site of their source
+   * (`core/source-sites`), from the local rows only — the ten sites with
+   * the most posts, then Others (an unknown site, a shared CDN, a source
+   * that is not a URL, and the sites past the ten) and No source. Empty,
+   * and not cached, while the rows do not hold the sources
+   * ({@link getLocalSourceCounts}): the pie then says it waits for them.
+   * A slice searches `user:<name> source:*<domain>*` by the domain most of
+   * its posts' sources are on (a site with several domains shows the
+   * largest part); No source searches `source:none`. No thumbnails.
+   */
+  async getSourceDistribution(
+    userInfo: TargetUser,
+    forceRefresh: boolean = false,
+    // The heavy distributions' signature; nothing here is slow to report.
+    _reportSubStatus: ((msg: string) => void) | null = null,
+  ): Promise<DistributionItem[]> {
+    const uploaderId = parseInt(userInfo.id || '0');
+    if (!uploaderId) return [];
+    const cacheKey = 'source_dist';
+    const cached = await this.tryGetCachedStats<DistributionItem[]>(
+      cacheKey,
+      uploaderId,
+      forceRefresh,
+      getCountCacheTtlMs(),
+    );
+    if (cached) return cached;
+    const local = await this.getLocalSourceCounts(uploaderId);
+    if (!local) return [];
+    const tally = tallySources(local.sourceHosts);
+    const shown = tally.sites.slice(0, SOURCE_PIE_SITES);
+    const rest = tally.sites
+      .slice(SOURCE_PIE_SITES)
+      .reduce((acc, site) => acc + site.count, tally.other);
+    const items: DistributionItem[] = shown.map(site => ({
+      name: site.site,
+      tagName: '',
+      originalTag: `source:*${site.domain}*`,
+      count: site.count,
+      frequency: site.count / tally.total,
+      thumb: '',
+      isOther: false,
+    }));
+    if (rest > 0) {
+      items.push({
+        name: 'Others',
+        tagName: '',
+        count: rest,
+        frequency: rest / tally.total,
+        thumb: '',
+        isOther: true,
+      });
+    }
+    if (tally.none > 0) {
+      items.push({
+        name: 'No source',
+        tagName: '',
+        originalTag: 'source:none',
+        count: tally.none,
+        frequency: tally.none / tally.total,
+        thumb: '',
+        isOther: false,
+      });
+    }
+    return this.cacheUnlessPartial(cacheKey, uploaderId, items, false);
   }
 
   /**
@@ -3427,12 +3593,14 @@ export class AnalyticsDataManager extends DataManager {
   async getGlanceHabits(userInfo: TargetUser): Promise<{
     days: string[];
     breadth: {copyrights: number; characters: number} | null;
+    sources: {life: SourceTally; lately: SourceTally} | null;
   }> {
     const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return {days: [], breadth: null};
-    const [{days}, local] = await Promise.all([
+    if (!uploaderId) return {days: [], breadth: null, sources: null};
+    const [{days, recentSourceHosts}, local, sourced] = await Promise.all([
       this.getRowSnapshot(uploaderId),
       this.getLocalDistributions(uploaderId),
+      this.getLocalSourceCounts(uploaderId),
     ]);
     return {
       days,
@@ -3440,6 +3608,12 @@ export class AnalyticsDataManager extends DataManager {
         ? {
             copyrights: local.copyrights.size,
             characters: local.characters.size,
+          }
+        : null,
+      sources: sourced
+        ? {
+            life: tallySources(sourced.sourceHosts),
+            lately: tallySources(recentSourceHosts),
           }
         : null,
     };
@@ -3514,6 +3688,8 @@ export class AnalyticsDataManager extends DataManager {
     const counter = createLocalDistributionCounter();
     const years = createYearTagCounter();
     const picker = createBackgroundPicker();
+    const recentSourceHosts = new Map<string, number>();
+    const yearAgo = Date.now() - 365 * 86_400_000;
     await this.db.posts
       .where('uploader_id')
       .equals(uploaderId)
@@ -3534,6 +3710,13 @@ export class AnalyticsDataManager extends DataManager {
           ban: row.is_banned,
         });
         days.push(row.created_at.split('T')[0]);
+        const at = points[points.length - 1].d;
+        if (typeof row.src === 'string' && at >= yearAgo) {
+          recentSourceHosts.set(
+            row.src,
+            (recentSourceHosts.get(row.src) ?? 0) + 1,
+          );
+        }
       });
     return {
       points,
@@ -3541,6 +3724,7 @@ export class AnalyticsDataManager extends DataManager {
       local: counter.result(),
       years: years.result(),
       candidates: picker.result(),
+      recentSourceHosts,
     };
   }
 

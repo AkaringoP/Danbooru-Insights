@@ -2,6 +2,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {
   assembleProfileSummaryInput,
   buildRecentSummaryInput,
+  sourceTallyOfPie,
 } from '../src/apps/user-analytics-data';
 import type {
   DistributionItem,
@@ -153,6 +154,54 @@ describe('buildRecentSummaryInput (popover)', () => {
     expect(input.characterTop).toEqual([]);
     expect(input.firstUploadDate?.getTime()).toBe(1_000);
     expect(dm.getScatterData).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the usual sources from the cached Source pie', async () => {
+    const pie: DistributionItem[] = [
+      {
+        name: 'Pixiv',
+        tagName: '',
+        originalTag: 'source:*pixiv.net*',
+        count: 60,
+        frequency: 0.6,
+        thumb: '',
+        isOther: false,
+      },
+      {
+        name: 'Others',
+        tagName: '',
+        count: 30,
+        frequency: 0.3,
+        thumb: '',
+        isOther: true,
+      },
+      {
+        name: 'No source',
+        tagName: '',
+        originalTag: 'source:none',
+        count: 10,
+        frequency: 0.1,
+        thumb: '',
+        isOther: false,
+      },
+    ];
+    expect(sourceTallyOfPie(pie)).toEqual({
+      sites: [{site: 'Pixiv', count: 60, domain: 'pixiv.net'}],
+      other: 30,
+      none: 10,
+      total: 100,
+    });
+    expect(sourceTallyOfPie([])).toBeNull();
+    const dm = {
+      getRecentUploadWindow: vi.fn(async () => []),
+      getScatterData: vi.fn(async () => []),
+      getStats: vi.fn(async (key: string) =>
+        key === 'source_dist' ? pie : null,
+      ),
+    };
+    const input = await buildRecentSummaryInput(dm as never, user, 0);
+    expect(input.sources?.life.sites[0].site).toBe('Pixiv');
+    expect(input.sources?.lately).toBeNull();
   });
 
   it('works for a never-synced user', async () => {

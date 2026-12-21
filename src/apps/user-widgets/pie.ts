@@ -11,7 +11,7 @@ export const pieWidget: UserWidgetDef = {
   title: 'Distribution',
   icon: '🥧',
   description:
-    'Pie charts of the uploads by copyright, character, artist, favourite copyright, status, rating, commentary, translation, gender and hair.',
+    'Pie charts of the uploads by copyright, character, artist, favourite copyright, source site, status, rating, commentary, translation, gender and hair.',
   preview: {light: pieLight, dark: pieDark},
   width: 'half',
   needs: [

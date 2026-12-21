@@ -12,6 +12,8 @@ import type {
   ProfileSummary,
   ProfileSummaryInput,
   ScatterDataPoint,
+  SourceSiteCount,
+  SourceTally,
   SummaryFlag,
   SummaryPart,
   SummaryScope,
@@ -27,6 +29,7 @@ import {
   SUSPICIOUS_SCORE_MAX,
 } from './dashboard-preview';
 import {numericExtent} from '../utils';
+import {sourceHostOf, tallySources} from './source-sites';
 
 const DAY = 86_400_000;
 
@@ -124,7 +127,7 @@ export function userSearchUrl(userName: string, query: string): string {
 /** Fields the live recent-uploads fetch asks for. */
 const RECENT_WINDOW_FIELDS =
   'id,created_at,score,tag_count_general,rating,is_pending,is_flagged,' +
-  'is_deleted,is_banned,tag_string_copyright,tag_string_character';
+  'is_deleted,is_banned,tag_string_copyright,tag_string_character,source';
 
 /**
  * The live window request. No `status:` metatag — Danbooru's default post
@@ -156,6 +159,7 @@ export function danbooruPostToWindowPoint(p: DanbooruPost): WindowPoint {
     rating: p.rating ?? '',
     copyrights: splitTags(p.tag_string_copyright),
     characters: splitTags(p.tag_string_character),
+    src: p.source === undefined ? undefined : sourceHostOf(p.source),
   };
 }
 
@@ -990,6 +994,119 @@ function habitClause(input: ProfileSummaryInput): SummaryPart | null {
   return parts.length ? {text: parts.join(', ')} : null;
 }
 
+// --- Sources ------------------------------------------------------------------
+/** Fewer uploads than this say nothing about where they come from. */
+const SOURCE_MIN_POSTS = 30;
+/** A site with this share of the uploads is where they "mostly" come from. */
+const SOURCE_MOSTLY = 0.5;
+/** A leading site below this share says nothing. */
+const SOURCE_LEAD_MIN = 0.25;
+/** A second site below this share is not named. */
+const SOURCE_NEXT_MIN = 0.1;
+/** Another site leads lately when it holds at least this share. */
+const SOURCE_SHIFT_MIN = 0.4;
+
+/** A site's name, linked to the user's uploads from it. */
+function siteLink(name: string, site: SourceSiteCount): SummaryPart {
+  return {
+    text: site.site,
+    href: userSearchUrl(name, `source:*${site.domain}*`),
+    title: `Sources on ${site.domain}`,
+  };
+}
+
+/** "sourced mostly from Pixiv (62%), then Twitter (25%)", or null. */
+function sourceLeadParts(
+  name: string,
+  life: SourceTally,
+): SummaryPart[] | null {
+  const share = (n: number) => formatPct(n / life.total);
+  if (life.none / life.total >= SOURCE_MOSTLY) {
+    return [{text: `mostly posted without a source (${share(life.none)})`}];
+  }
+  const [a, b] = life.sites;
+  if (!a || a.count / life.total < SOURCE_LEAD_MIN) return null;
+  const mostly = a.count / life.total >= SOURCE_MOSTLY;
+  const parts: SummaryPart[] = [
+    {text: mostly ? 'sourced mostly from ' : 'sourced most often from '},
+    siteLink(name, a),
+    {text: ` (${share(a.count)})`},
+  ];
+  if (b && b.count / life.total >= SOURCE_NEXT_MIN) {
+    parts.push({text: ', then '}, siteLink(name, b), {
+      text: ` (${share(b.count)})`,
+    });
+  }
+  return parts;
+}
+
+/**
+ * Dashboard: {@link sourceLeadParts}, and ", lately X (58% of the last 12
+ * months)" when another site leads them.
+ */
+function lifetimeSourceClause(
+  input: ProfileSummaryInput,
+): SummaryPart[] | null {
+  const life = input.sources?.life;
+  if (!life || life.total < SOURCE_MIN_POSTS) return null;
+  const parts = sourceLeadParts(input.userName, life);
+  if (!parts) return null;
+  const lately = input.sources?.lately;
+  const l = lately?.sites[0];
+  if (
+    !lately ||
+    !l ||
+    lately.total < SOURCE_MIN_POSTS ||
+    l.site === life.sites[0]?.site ||
+    l.count / lately.total < SOURCE_SHIFT_MIN
+  ) {
+    return parts;
+  }
+  return [
+    ...parts,
+    {text: ', lately '},
+    siteLink(input.userName, l),
+    {text: ` (${formatPct(l.count / lately.total)} of the last 12 months)`},
+  ];
+}
+
+/**
+ * Popover: the window's leading site against the usual one (the cached
+ * Source pie): "lately sourced from X (70%) rather than Y (usually 60%)",
+ * "still sourced mostly from Y (80%)", or without a usual one "sourced
+ * mostly from Y (80%)".
+ */
+function recentSourceClause(input: ProfileSummaryInput): SummaryPart[] | null {
+  const hosts = new Map<string, number>();
+  for (const p of input.window) {
+    if (p.src !== undefined) hosts.set(p.src, (hosts.get(p.src) ?? 0) + 1);
+  }
+  const w = tallySources(hosts);
+  const top = w.sites[0];
+  if (w.total < SOURCE_MIN_POSTS || !top) return null;
+  const name = input.userName;
+  const share = top.count / w.total;
+  const life = input.sources?.life;
+  const usual =
+    life && life.total >= SOURCE_MIN_POSTS ? life.sites[0] : undefined;
+  if (life && usual && usual.site !== top.site) {
+    if (share < SOURCE_SHIFT_MIN) return null;
+    return [
+      {text: 'lately sourced from '},
+      siteLink(name, top),
+      {text: ` (${formatPct(share)}) rather than `},
+      siteLink(name, usual),
+      {text: ` (usually ${formatPct(usual.count / life.total)})`},
+    ];
+  }
+  if (share < SOURCE_MOSTLY) return null;
+  return [
+    {text: usual ? 'still sourced mostly from ' : 'sourced mostly from '},
+    siteLink(name, top),
+    {text: ` (${formatPct(share)})`},
+  ];
+}
+
 function focusLink(
   name: string,
   tag: string,
@@ -1119,9 +1236,13 @@ function trendParts(
     if (taste) clauses.push(taste);
     const habit = habitClause(input);
     if (habit) clauses.push([habit]);
+    const source = lifetimeSourceClause(input);
+    if (source) clauses.push(source);
   } else {
     const focus = focusClause(t, input);
     if (focus) clauses.push(focus);
+    const source = recentSourceClause(input);
+    if (source) clauses.push(source);
   }
   const reaction = reactionClause(t, scope);
   if (reaction) clauses.push([reaction]);

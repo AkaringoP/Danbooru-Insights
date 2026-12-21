@@ -2822,7 +2822,7 @@ describe('getRecentUploadWindow — live window for the At a glance pane', () =>
     const url = rl.fetch.mock.calls[0][0] as string;
     expect(url).toContain(`tags=${encodeURIComponent('user:a_b')}&`);
     expect(url).toContain('limit=200');
-    expect(url).toContain('tag_string_copyright,tag_string_character');
+    expect(url).toContain('tag_string_copyright,tag_string_character,source');
     expect(url).not.toContain('status');
   });
 
@@ -4587,6 +4587,70 @@ describe('pies from the local rows (T-406)', () => {
       await adm.getBreastsDistribution(user, true);
 
       expect(counted()).toHaveLength(6);
+    });
+  });
+
+  describe('the source and artist fields (version 4)', () => {
+    const sourced = () => [
+      v2({src: 'i.pximg.net', art: 'foo'}),
+      v2({src: 'pixiv.net', art: 'foo bar'}),
+      v2({src: 'x.com', art: 'bar'}),
+      v2({src: 'pbs.twimg.com', art: 'foo banned_artist'}),
+      v2({src: 'pixiv.net', art: ''}),
+      v2({src: 'd1.cloudfront.net', art: 'baz'}),
+      v2({src: '?', art: 'baz'}),
+      v2({src: '', art: 'baz'}),
+    ];
+    const v4 = {fieldsVersion: 4};
+    const byName = (items: Array<{name: string; count: number}>) =>
+      Object.fromEntries(items.map(i => [i.name, i.count]));
+
+    it('counts the Source pie by site, with no request', async () => {
+      const {adm, user, asked} = setUp(v4, sourced());
+
+      const source = await adm.getSourceDistribution(user, true);
+
+      expect(byName(source)).toEqual({
+        Pixiv: 3,
+        Twitter: 2,
+        Others: 2,
+        'No source': 1,
+      });
+      expect(source.map(s => s.originalTag)).toEqual([
+        'source:*pixiv.net*',
+        'source:*twimg.com*',
+        undefined,
+        'source:none',
+      ]);
+      expect(source[2].isOther).toBe(true);
+      expect(asked).toEqual([]);
+    });
+
+    it('leaves the Source pie empty and uncached below version 4', async () => {
+      const {adm, user} = setUp({fieldsVersion: 3}, sourced());
+      const save = vi.spyOn(adm, 'saveStats');
+
+      expect(await adm.getSourceDistribution(user, true)).toEqual([]);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('counts the Artist pie from the rows, without its search', async () => {
+      const {adm, user, asked, counted} = setUp(v4, sourced());
+
+      const artist = await adm.getArtistDistribution(user, true);
+
+      // banned_artist is left out, as on the remote path; Others = 8 − 8 = 0.
+      expect(byName(artist)).toEqual({foo: 3, baz: 3, bar: 2});
+      expect(counted()).toEqual([]);
+      expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(false);
+    });
+
+    it('counts the Artist pie remotely while a row lacks its source', async () => {
+      const {adm, user, asked} = setUp(v4, [...sourced(), v2({})]);
+
+      await adm.getArtistDistribution(user, true);
+
+      expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(true);
     });
   });
 });

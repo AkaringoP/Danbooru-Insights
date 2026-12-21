@@ -105,6 +105,7 @@ const LEGEND_TITLES: Record<string, string> = {
   character: 'CHARACTERS',
   fav_copyright: 'FAVORITE COPYRIGHTS',
   artist: 'ARTISTS',
+  source: 'SOURCES',
   status: 'STATUS',
   rating: 'RATINGS',
   hair_length: 'HAIR LENGTH',
@@ -114,6 +115,13 @@ const LEGEND_TITLES: Record<string, string> = {
   commentary: 'COMMENTARY',
   translation: 'TRANSLATION',
 };
+/**
+ * The Source tab while the stored posts lack their sources: counted from
+ * them only, it waits for a sync or the fields backfill to add them.
+ */
+const SOURCE_WAITING_MESSAGE =
+  'Shown once the stored uploads hold their sources: the update of stored ' +
+  'posts adds them.';
 /** Legend tooltip of a slice whose count could not be had (`unknown`). */
 const UNKNOWN_COUNT_TITLE =
   'Unknown: Danbooru did not return this count. The search may be over ' +
@@ -1411,6 +1419,9 @@ async function fetchDistributionForTab(
   if (tabName === 'artist') {
     return dataManager.getArtistDistribution(user);
   }
+  if (tabName === 'source') {
+    return dataManager.getSourceDistribution(user);
+  }
   if (tabName === 'breasts') {
     return preprocessFrequencyTab(
       await dataManager.getBreastsDistribution(user),
@@ -1563,7 +1574,9 @@ function renderPieFrame(args: {
 
   if (data.length === 0) {
     pieContent.innerHTML =
-      '<div class="di-pie-message">No data available</div>';
+      currentPieTab === 'source'
+        ? `<div class="di-pie-message">${SOURCE_WAITING_MESSAGE}</div>`
+        : '<div class="di-pie-message">No data available</div>';
     return;
   }
 
@@ -1944,6 +1957,7 @@ export function renderPieWidget(
     copyright_dist: 'copyright',
     fav_copyright_dist: 'fav_copyright',
     artist_dist: 'artist',
+    source_dist: 'source',
     breasts_dist: 'breasts',
     hair_length_dist: 'hair_length',
     hair_color_dist: 'hair_color',
@@ -2146,6 +2160,7 @@ export function renderPieWidget(
                  </div>
                  <div class="di-pie-tabs-row">
                      <button class="di-pie-tab" data-mode="translation" title="Translation">Tran</button>
+                     <button class="di-pie-tab" data-mode="source" title="Source site">Source</button>
                      <button class="di-pie-tab" data-mode="gender" title="Gender Distribution">Gender</button>
                      <button class="di-pie-tab" data-mode="breasts" style="display:${isNsfwEnabled ? 'block' : 'none'};" title="Breast Size">Boobs</button>
                      <button class="di-pie-tab" data-mode="hair_length" title="Hair Length">Hair_L</button>

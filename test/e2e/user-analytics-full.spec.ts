@@ -107,6 +107,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       ['rating', 'RATINGS'],
       ['commentary', 'COMMENTARY'],
       ['translation', 'TRANSLATION'],
+      ['source', 'SOURCES'],
       ['gender', 'GENDER'],
       ['hair_length', 'HAIR LENGTH'],
       ['hair_color', 'HAIR COLOR'],

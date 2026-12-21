@@ -14,6 +14,7 @@ import type {
   DistributionItem,
   ProfileSummaryInput,
   ScatterDataPoint,
+  SourceTally,
   TagCloudItem,
   TagShare,
   TargetUser,
@@ -121,6 +122,7 @@ type HeavyDistKey =
   | 'copyright'
   | 'fav_copyright'
   | 'artist'
+  | 'source'
   | 'breasts'
   | 'hair_length'
   | 'hair_color'
@@ -155,6 +157,7 @@ interface HeavyDistDef {
     | 'getCopyrightDistribution'
     | 'getFavCopyrightDistribution'
     | 'getArtistDistribution'
+    | 'getSourceDistribution'
     | 'getBreastsDistribution'
     | 'getHairLengthDistribution'
     | 'getHairColorDistribution'
@@ -187,6 +190,12 @@ const HEAVY_DISTS: readonly HeavyDistDef[] = [
     cacheKey: 'artist_dist',
     label: 'artist',
     method: 'getArtistDistribution',
+  },
+  {
+    key: 'source',
+    cacheKey: 'source_dist',
+    label: 'source',
+    method: 'getSourceDistribution',
   },
   {
     key: 'breasts',
@@ -543,6 +552,7 @@ function glanceResource(
         uploadDays: habits.days,
         breadth: habits.breadth,
         yearLeaders: yearLeadersOf(taste),
+        sources: habits.sources,
       };
     },
   };
@@ -900,19 +910,20 @@ export async function buildRecentSummaryInput(
       ? (((await dataManager.getStats(key, uploaderId)) as T | null) ??
         fallback)
       : fallback;
-  const [recentWindow, scatterData, status, copyright, character] =
+  const [recentWindow, scatterData, status, copyright, character, source] =
     await Promise.all([
       dataManager.getRecentUploadWindow(user, WINDOW_SIZE),
       dataManager.getScatterData(user),
       cached<Array<{name: string; count: number}>>('status_dist', []),
       cached<DistributionItem[]>('copyright_dist', []),
       cached<DistributionItem[]>('character_dist', []),
+      cached<DistributionItem[]>('source_dist', []),
     ]);
   // One entry per synced upload — no spread into Math.min (see numericExtent).
   const firstTs = scatterData.length
     ? numericExtent(scatterData.map(p => p.d)).min
     : null;
-  return assembleProfileSummaryInput({
+  const input = await assembleProfileSummaryInput({
     dataManager,
     user,
     firstUploadDate: firstTs === null ? null : new Date(firstTs),
@@ -923,6 +934,29 @@ export async function buildRecentSummaryInput(
     scatterData,
     recentWindow,
   });
+  const life = sourceTallyOfPie(source);
+  return {...input, sources: life ? {life, lately: null} : null};
+}
+
+/**
+ * The cached Source pie as a tally, the popover's usual sources: its named
+ * sites (the domain read back from the slice's search), Others and No
+ * source. Null when it was never counted.
+ */
+export function sourceTallyOfPie(
+  items: DistributionItem[],
+): SourceTally | null {
+  if (!items.length) return null;
+  const tally: SourceTally = {sites: [], other: 0, none: 0, total: 0};
+  for (const item of items) {
+    tally.total += item.count;
+    const domain = /^source:\*(.+)\*$/.exec(item.originalTag ?? '')?.[1];
+    if (item.isOther) tally.other += item.count;
+    else if (domain) {
+      tally.sites.push({site: item.name, count: item.count, domain});
+    } else tally.none += item.count;
+  }
+  return tally;
 }
 
 /** Tag + count of a pie distribution's real slices, largest first. */
