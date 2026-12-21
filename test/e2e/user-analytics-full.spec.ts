@@ -702,6 +702,24 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
     await expect(card).toBeHidden();
     await expect(editor).toBeVisible();
     await expect(info).toHaveAttribute('aria-expanded', 'false');
+
+    // While the card is open, a tap on a row's name or arrows only closes
+    // it: the widget stays on and in its place.
+    const row = editor.locator('li[data-id="scatter"]');
+    const order = () =>
+      editor
+        .locator('li[data-id]')
+        .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.id));
+    const before = await order();
+    await info.click();
+    await expect(card).toBeVisible();
+    await row.locator('.di-layout-editor-name').click();
+    await expect(card).toBeHidden();
+    await expect(row.getByRole('switch')).toBeChecked();
+    await info.click();
+    await row.getByRole('button', {name: 'Move Score Distribution up'}).click();
+    await expect(card).toBeHidden();
+    expect(await order()).toEqual(before);
     expectCleanRun(mock, errors);
   });
 });

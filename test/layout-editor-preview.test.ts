@@ -255,11 +255,59 @@ describe('attachWidgetPreviews', () => {
       expect(editor.isConnected).toBe(true);
     });
 
-    it('closes on any other tap in the editor', () => {
-      row('pie').querySelector<HTMLButtonElement>('button')!.click();
-      expect(card().hidden).toBe(false);
-      row('glance').querySelector('input')!.click();
+    it('closes on a tap on a row, without switching or moving it', () => {
+      const arrow = document.createElement('button');
+      const moved = vi.fn();
+      arrow.addEventListener('click', moved);
+      row('glance').querySelector('.di-layout-editor-moves')!.append(arrow);
+      const open = () =>
+        row('pie')
+          .querySelector<HTMLButtonElement>('button.di-layout-editor-info')!
+          .click();
+
+      open();
+      const input = row('glance').querySelector('input')!;
+      input.click();
       expect(card().hidden).toBe(true);
+      expect(input.checked).toBe(false);
+
+      open();
+      arrow.click();
+      expect(card().hidden).toBe(true);
+      expect(moved).not.toHaveBeenCalled();
+
+      open();
+      row('glance').click();
+      expect(card().hidden).toBe(true);
+
+      // With no card open, the row's controls act as usual.
+      input.click();
+      expect(input.checked).toBe(true);
+      arrow.click();
+      expect(moved).toHaveBeenCalledOnce();
+    });
+
+    it("moves to another row's card on its ⓘ", () => {
+      const info = (id: string) =>
+        row(id).querySelector<HTMLButtonElement>(
+          'button.di-layout-editor-info',
+        )!;
+      info('pie').click();
+      info('glance').click();
+      expect(card().hidden).toBe(false);
+      expect(info('glance').getAttribute('aria-expanded')).toBe('true');
+      expect(info('pie').getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('closes on a tap elsewhere in the editor, which still acts', () => {
+      const done = document.createElement('button');
+      const clicked = vi.fn();
+      done.addEventListener('click', clicked);
+      editor.append(done);
+      row('pie').querySelector<HTMLButtonElement>('button')!.click();
+      done.click();
+      expect(card().hidden).toBe(true);
+      expect(clicked).toHaveBeenCalledOnce();
     });
 
     it('ignores the mouse events a tap leaves behind', () => {

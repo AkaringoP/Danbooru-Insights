@@ -8,7 +8,9 @@
  * A keyboard focus on a row's controls opens it at once. On a touch screen,
  * where nothing hovers, each row has an ⓘ button that opens and closes it:
  * the widget's name is the label of its switch, so a tap there switches the
- * widget.
+ * widget. While a card is open, a tap on a row (its switch, name or
+ * arrows) only closes the card, so a tap meant to dismiss it never switches
+ * or moves a widget; another row's ⓘ opens that row's card.
  *
  * The card lives inside the editor (removed with it, themed with it, and
  * inside its outside-click check), placed beside the editor where the
@@ -225,7 +227,21 @@ export function attachWidgetPreviews(
       info.setAttribute('aria-controls', CARD_ID);
       row.querySelector('.di-layout-editor-moves')?.before(info);
     }
-    // Any tap in the editor but on an ⓘ closes the card; an ⓘ toggles it.
+    // While a card is open, a tap on a row but on an ⓘ only closes it: the
+    // switch is not switched (the default action, a label's included, is
+    // cancelled) and the arrows do not move (the tap stops here, before
+    // their handlers). Taken in the capture phase, ahead of them.
+    const dismiss = (e: MouseEvent) => {
+      if (!shownFor || !(e.target instanceof Element)) return;
+      if (e.target.closest('.di-layout-editor-info')) return;
+      if (!rowOf(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      hide();
+    };
+    editor.addEventListener('click', dismiss, true);
+    cleanups.push(() => editor.removeEventListener('click', dismiss, true));
+    // Any other tap in the editor closes the card; an ⓘ toggles it.
     on(editor, 'click', e => {
       const info =
         e.target instanceof Element
