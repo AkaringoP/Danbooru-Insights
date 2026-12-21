@@ -540,6 +540,42 @@ describe('pie legend — unknown slices (T-204)', () => {
   });
 });
 
+describe('pie legend — Fav_Copy estimated slices (v10)', () => {
+  const DATA = [
+    {name: 'fate', tagName: 'fate', count: 300},
+    {name: 'touhou', tagName: 'touhou', count: 200, estimated: true},
+  ].map(d => ({...d, frequency: 0.2, thumb: null, isOther: false}));
+
+  it('marks the estimate with "≈" and explains it', () => {
+    const legendDiv = document.createElement('div');
+    renderPieLegend({
+      legendDiv,
+      processedData: processSlices(DATA, 'fav_copyright'),
+      currentPieTab: 'fav_copyright',
+      pctFor: label => (label === 'fate' ? '60.0%' : '40.0%'),
+      normalizedName: 'fixture_user',
+    });
+    const rows = Array.from(
+      legendDiv.querySelectorAll<HTMLElement>('.di-pie-legend-count'),
+    );
+    expect(rows.map(r => r.textContent)).toEqual(['60.0%', '≈40.0%']);
+    expect(rows[0].title).toBe('300');
+    expect(rows[1].title).toMatch(/^≈200\. Estimated from a sample/);
+  });
+
+  it('has no sub-series hover rows', () => {
+    const legendDiv = document.createElement('div');
+    renderPieLegend({
+      legendDiv,
+      processedData: processSlices(DATA, 'fav_copyright'),
+      currentPieTab: 'fav_copyright',
+      pctFor: () => '50.0%',
+      normalizedName: 'fixture_user',
+    });
+    expect(legendDiv.querySelector('[data-di-subtag-idx]')).toBeNull();
+  });
+});
+
 describe('renderHistoryChart - month column click (CSP-safe)', () => {
   // Danbooru's CSP (2026-11-11) blocks inline `onclick` attributes, so the
   // month → search link must come from a real listener.

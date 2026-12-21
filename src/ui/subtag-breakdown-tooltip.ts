@@ -1,5 +1,5 @@
 /**
- * Sub-tag breakdown tooltip for the Copy / Fav_Copy / Char pie chart
+ * Sub-tag breakdown tooltip for the Copy / Char pie chart
  * legend (v9.6.0+).
  *
  * Single-instance, body-attached tooltip. Two interaction modes:

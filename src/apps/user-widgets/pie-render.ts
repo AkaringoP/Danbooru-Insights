@@ -126,6 +126,10 @@ const SOURCE_WAITING_MESSAGE =
 const UNKNOWN_COUNT_TITLE =
   'Unknown: Danbooru did not return this count. The search may be over ' +
   "your account's tag limit.";
+/** Legend tooltip of a Fav_Copy slice estimated from the sample (`estimated`). */
+const ESTIMATED_COUNT_TITLE =
+  'Estimated from a sample of the favorites: Danbooru did not return the ' +
+  'exact count. It is counted again on the next open.';
 /** Legend tooltip of a slice not counted for the viewer's tag limit (T-408). */
 const LOCKED_COUNT_TITLE =
   'Locked: this count needs more search tags than your account allows ' +
@@ -194,6 +198,7 @@ export function processSlices(
       count: number;
       unknown?: boolean;
       locked?: boolean;
+      estimated?: boolean;
     };
 
     const tagDetails = (): PieDetails => ({
@@ -204,11 +209,12 @@ export function processSlices(
       count: item.count,
       unknown: item.unknown,
       locked: item.locked,
+      estimated: item.estimated,
       thumb: item.thumb,
       color: item.color,
       frequency: item.frequency,
       name: item.name,
-      // Carry sub-tag breakdown when present (Copy / Fav_Copy / Char tabs).
+      // Carry sub-tag breakdown when present (Copy / Char tabs).
       // PieTabItem is a union — DistributionItem carries subTags, plain
       // tab item does not. Cast through DistributionItem since both
       // optional fields resolve to the same type at runtime.
@@ -302,7 +308,7 @@ function setShadowVisibility(chartWrapper: HTMLElement, visible: boolean) {
 
 /**
  * Build the slice list for the "sub-chart" view that replaces the pie
- * temporarily when a Copy/Fav_Copy/Char legend row is hovered. Pulls the
+ * temporarily when a Copy/Char legend row is hovered. Pulls the
  * parent's pre-computed `subTags` (see attachSubTagBreakdowns) and
  * merges two Others sources into one row:
  *   1. applySubTagBreakdown's 95%-bucket Others (sub-sum tail)
@@ -430,6 +436,29 @@ export function subSlicesToTooltipItems(
 }
 
 /**
+ * A legend row's share and its count's tooltip: "🔒" for a locked slice,
+ * "—" for an unknown one, "≈" before an estimated one's (Fav_Copy).
+ */
+function legendCount(
+  details: PieDetails,
+  share: string,
+): {pct: string; countTitle: string} {
+  const tag = details.kind === 'tag' ? details : null;
+  if (tag?.unknown && tag.locked) {
+    return {pct: '🔒', countTitle: LOCKED_COUNT_TITLE};
+  }
+  if (tag?.unknown) return {pct: '—', countTitle: UNKNOWN_COUNT_TITLE};
+  const count = details.count ? details.count.toLocaleString() : '';
+  if (tag?.estimated) {
+    return {
+      pct: `≈${share}`,
+      countTitle: `≈${count}. ${ESTIMATED_COUNT_TITLE}`,
+    };
+  }
+  return {pct: share, countTitle: escapeHtml(count)};
+}
+
+/**
  * Build the tooltip body HTML for a single pie slice (thumb + label +
  * count/freq lines). Shared by the desktop mouseover handler and the
  * mobile touch handler so they stay in sync byte-for-byte.
@@ -452,6 +481,7 @@ function buildSliceTooltipHtml(args: {
   const sliceColor = safeColor(color);
   const safeLabel = escapeHtml(label);
   const isOtherSlice = details.kind === 'tag' && !!details.isOther;
+  const approx = details.kind === 'tag' && details.estimated ? '≈' : '';
 
   if (currentPieTab === 'rating') {
     return `
@@ -470,8 +500,8 @@ function buildSliceTooltipHtml(args: {
             ${thumbHtml}
             <div class="di-pie-tip-text--narrow">
               <div class="di-pie-tip-label di-pie-tip-label--wrap" style="color: ${sliceColor};">${safeLabel}</div>
-              <div class="di-pie-tip-line">Freq: <strong class="di-pie-tip-value">${percentage}</strong></div>
-              ${!isOtherSlice ? `<div class="di-pie-tip-line">Posts: <strong class="di-pie-tip-value">${details.count ? details.count.toLocaleString() : '?'}</strong></div>` : ''}
+              <div class="di-pie-tip-line">Freq: <strong class="di-pie-tip-value">${approx}${percentage}</strong></div>
+              ${!isOtherSlice ? `<div class="di-pie-tip-line">Posts: <strong class="di-pie-tip-value">${details.count ? approx + details.count.toLocaleString() : '?'}</strong></div>` : ''}
             </div>
           </div>
         `;
@@ -973,7 +1003,7 @@ export function renderPieLegend(args: {
   currentPieTab: string;
   pctFor: (label: string) => string;
   normalizedName: string;
-  /** Optional hooks for sub-chart mode (Copy/Fav_Copy/Char). v9.6+. */
+  /** Optional hooks for sub-chart mode (Copy/Char). v9.6+. */
   chartModeControl?: ChartModeControl;
 }): void {
   const {
@@ -987,23 +1017,16 @@ export function renderPieLegend(args: {
   const legendTitle = LEGEND_TITLES[currentPieTab] ?? 'DIST.';
   const styleTag = legendDiv.querySelector('style')?.outerHTML ?? '';
 
-  // Tabs that get the sub-tag breakdown tooltip (v9.6.0+). Other tabs
-  // render legend without hover-tooltip wiring.
+  // Tabs that get the sub-tag breakdown tooltip (v9.6.0+; Fav_Copy left
+  // out in v10, its pie has no sub-series). Other tabs render legend
+  // without hover-tooltip wiring.
   const subtagTooltipEnabled =
-    currentPieTab === 'copyright' ||
-    currentPieTab === 'fav_copyright' ||
-    currentPieTab === 'character';
-  const queryPrefix =
-    currentPieTab === 'fav_copyright'
-      ? `ordfav:${normalizedName}`
-      : `user:${normalizedName}`;
+    currentPieTab === 'copyright' || currentPieTab === 'character';
+  const queryPrefix = `user:${normalizedName}`;
 
   const listHtml = processedData
     .map((d, idx) => {
-      const isUnknown = d.details.kind === 'tag' && !!d.details.unknown;
-      const isLocked =
-        isUnknown && d.details.kind === 'tag' && !!d.details.locked;
-      const pct = isLocked ? '🔒' : isUnknown ? '—' : pctFor(d.label);
+      const {pct, countTitle} = legendCount(d.details, pctFor(d.label));
       const isOtherSlice = d.details.kind === 'tag' && !!d.details.isOther;
       let targetUrl = '#';
 
@@ -1022,14 +1045,7 @@ export function renderPieLegend(args: {
       const swatchColor = safeColor(d.color);
       const safeLabel = escapeHtml(d.label);
       const safeUrl = escapeHtml(targetUrl);
-      const countTitle = isLocked
-        ? LOCKED_COUNT_TITLE
-        : isUnknown
-          ? UNKNOWN_COUNT_TITLE
-          : d.details.count
-            ? escapeHtml(d.details.count.toLocaleString())
-            : '';
-      // Mark every Copy/Fav_Copy/Char legend row for the post-render
+      // Mark every Copy/Char legend row for the post-render
       // wire-up — including Others, which needs its own mouseenter
       // handler to revert the sub-chart back to the main pie (v9.6.2+).
       // Rows with subTags get the full tooltip + chart-mode treatment;
@@ -1751,7 +1767,7 @@ function renderPieFrame(args: {
     }, FADE_HALF_MS);
   };
 
-  // Sub-chart mode (v9.6+): legend hover on Copy/Fav_Copy/Char swaps the
+  // Sub-chart mode (v9.6+): legend hover on Copy/Char swaps the
   // pie with the parent's sub-tag breakdown for as long as the subtag
   // tooltip is open. Re-entered with a different parent simply re-applies
   // — d3 join handles the diff. Returns slice mapping so T-51 (row hover
@@ -1854,7 +1870,7 @@ function renderPieFrame(args: {
 
 /**
  * Hooks the legend wire-up uses to drive the v9.6 sub-chart mode + row
- * hover highlight. Only the Copy / Fav_Copy / Char tabs supply this; the
+ * hover highlight. Only the Copy / Char tabs supply this; the
  * other tabs pass undefined and `wireSubtagTooltipHandlers` is never
  * called for them.
  */

@@ -262,9 +262,17 @@ export interface DistributionItem {
    */
   locked?: boolean;
   /**
+   * Fav_Copy (v10): Danbooru did not return this slice's exact count, so
+   * `count` is the `/related_tag.json` estimate (`frequency × the
+   * favourites`). The legend marks it with "≈"; the next open counts it again.
+   */
+  estimated?: boolean;
+  /**
    * Sub-tag breakdown for legend hover/tap (v9.6.0+). Populated for Copy /
-   * Fav_Copy / Char distributions when the top-level tag has implications
-   * (sub-tags) that the user actually uses. Empty/undefined = no tooltip.
+   * Char distributions when the top-level tag has implications
+   * (sub-tags) that the user actually uses (not Fav_Copy since v10: one
+   * count per sub-series made that tab take minutes). Empty/undefined = no
+   * tooltip.
    * Entry counts come from `/counts/posts.json` via `attachSubTagBreakdowns`.
    */
   subTags?: SubTagBreakdownEntry[];

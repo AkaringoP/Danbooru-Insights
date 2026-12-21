@@ -61,6 +61,11 @@ import {
   selectTopKByCount,
 } from './related-tag-rerank';
 import {
+  buildFavCopyItems,
+  favCopyPoolIncomplete,
+  type FavCopyPool,
+} from './fav-copyright';
+import {
   buildMintagVersionsUrl,
   buildPostVersionsUrl,
   buildPreviewPostUrls,
@@ -94,6 +99,9 @@ const TOTAL_COUNT_MEMO_MS = 30_000;
 const ARTIST_MIN_POOL = 15;
 /** Sites the Source pie names; the rest join Others. */
 const SOURCE_PIE_SITES = 10;
+/** piestats keys of the Fav_Copy pie and the pool it was built from. */
+const FAV_COPY_KEY = 'fav_copyright_dist';
+const FAV_COPY_POOL_KEY = 'fav_copyright_pool';
 
 /**
  * Identity used to match a distribution row across refreshes. Which field
@@ -2405,11 +2413,11 @@ export class AnalyticsDataManager extends DataManager {
    * tooltip (v9.6.0+).
    *
    * Designed to be invoked concurrently with the per-tag count-fetch
-   * loop in each distribution method (Copy / Fav_Copy / Char). Sub-tag
+   * loop in each distribution method (Copy / Char). Sub-tag
    * candidate fetch is batched and 180d-cached.
    *
    * Per-sub counts are fetched via `/counts/posts.json` with the caller's
-   * `countQueryPrefix` (`user:NAME` for Copy/Char, `fav:NAME` for Fav_Copy
+   * `countQueryPrefix` (`user:NAME`
    * — the same prefix `getXDistribution` uses for the parent count). The
    * accurate count avoids the rounding drift that the previous
    * `frequency * resp.post_count` estimate produced (sub-tag totals could
@@ -2483,11 +2491,20 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * Fetches Favorite Copyright distribution.
-   * Uses ordfav:{user} to find favorites.
-   * @param {Object} userInfo The user's info object.
-   * @param {boolean} [forceRefresh=false] Whether to bypass cache.
-   * @return {Promise<Array>}
+   * The Fav_Copy pie: the copyrights of the user's favourites (v10 rework).
+   *
+   * One `/related_tag.json` (`ordfav:X`, category 3) proposes the
+   * candidates, the top-level check keeps the series, and one `fav:X <tag>`
+   * count per candidate plus one `fav:X` total rank them
+   * ({@link buildFavCopyItems}). No sub-series breakdown: its one count per
+   * sub-series the favourites hold took minutes at the counts lane's 1 req/s.
+   *
+   * What the run learnt is kept beside the pie (`fav_copyright_pool`). A
+   * count Danbooru did not return leaves its slice estimated from the
+   * sample, and the pie is cached all the same; an open within the count
+   * TTL then counts only the missing ones ({@link countFavCopyPool}) instead
+   * of the whole pool. Only a run that got neither the total nor any count
+   * is not cached (the previous pie is shown).
    */
   async getFavCopyrightDistribution(
     userInfo: TargetUser,
@@ -2496,18 +2513,25 @@ export class AnalyticsDataManager extends DataManager {
   ): Promise<DistributionItem[]> {
     if (!userInfo.name) return [];
     const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = 'fav_copyright_dist';
-    const counts = this.countBatch();
+    const normalizedName = userInfo.name.replace(/ /g, '_');
 
     const cached = await this.tryGetCachedStats<DistributionItem[]>(
-      cacheKey,
+      FAV_COPY_KEY,
       uploaderId,
       forceRefresh,
       getCountCacheTtlMs(),
     );
-    if (cached) return cached;
+    if (cached) {
+      const pool = await this.tryGetCachedStats<FavCopyPool>(
+        FAV_COPY_POOL_KEY,
+        uploaderId,
+        false,
+        getCountCacheTtlMs(),
+      );
+      if (!pool || !favCopyPoolIncomplete(pool)) return cached;
+      return this.finishFavCopy(pool, userInfo, reportSubStatus);
+    }
 
-    const normalizedName = userInfo.name.replace(/ /g, '_');
     // limit=1000: see comment in getCharacterDistribution.
     const url = `/related_tag.json?commit=Search&search[category]=3&search[order]=Frequency&search[query]=ordfav:${encodeURIComponent(normalizedName)}&limit=1000`;
 
@@ -2525,103 +2549,95 @@ export class AnalyticsDataManager extends DataManager {
       const N = await this.getTotalPostCount(userInfo);
       const {filtered: filteredCap, raw: rawCap} = copyPoolSize(N);
 
-      const rawCandidates: DanbooruRelatedTag[] = tags.slice(0, rawCap);
-
       // Implication data is a property of the tag name alone, so the fav tab
       // shares the same cached lookup as the user-scoped tabs.
       const filteredCandidates = (
-        await this.filterTopLevelCandidates(rawCandidates, userInfo)
+        await this.filterTopLevelCandidates(tags.slice(0, rawCap), userInfo)
       ).slice(0, filteredCap);
 
-      // _item is a transient prop, deleted before the array is returned.
-      const preItems: Array<
-        DistributionItem & {_item?: DanbooruRelatedTag; tagName: string}
-      > = filteredCandidates.map(item => ({
-        name: item.tag.name.replace(/_/g, ' '),
-        tagName: item.tag.name,
-        count: 0,
-        frequency: item.frequency,
-        thumb: null,
-        isOther: false,
-        _item: item,
-      }));
-
-      // Use fav: for counting (more standard), ordfav: for sorting/linking.
-      // No post_count fallback here — fav-scoped count failures stay 0
-      // and `selectTopKByCount` naturally ranks them last.
-      await this.mapConcurrent(preItems, 6, async obj => {
-        if (reportSubStatus) reportSubStatus(`Fetching Count: ${obj.name}`);
-        try {
-          obj.count = await counts.lookup(
-            `fav:${normalizedName} ${obj.tagName}`,
-          );
-        } catch (e: unknown) {
-          log.warn('Count fetch failed for fav copyright tag', {
-            tagName: obj.tagName,
-            error: e,
-          });
-        }
-      });
-
-      const top10 = selectTopKByCount(preItems, 10);
-      for (const obj of top10) delete obj._item;
-
-      await this.attachSubTagBreakdowns(
-        top10,
-        tags,
-        `fav:${normalizedName}`,
-        counts,
-      );
-
-      // Others base = total favourite count (the fav set's size, not the
-      // owner's upload count). One extra /counts/posts.json — negligible
-      // next to the candidate-pool fetches. Multi-tag overlap clamp same
-      // as character/copyright.
-      let totalFavCount = 0;
-      try {
-        totalFavCount = await counts.lookup(`fav:${normalizedName}`);
-      } catch (e: unknown) {
-        log.debug('Failed to fetch total fav count', {error: e});
-      }
-      const sumCount = top10.reduce(
-        (acc: number, curr: {count: number}) => acc + curr.count,
-        0,
-      );
-      const othersCount = Math.max(0, totalFavCount - sumCount);
-
-      if (othersCount > 0) {
-        top10.push({
-          name: 'Others',
-          tagName: '',
-          count: othersCount,
-          frequency: 0,
-          thumb: '',
-          isOther: true,
-        });
-      }
-
-      // Reuse unchanged thumbs before this write replaces the cache (L-2).
-      await this.carryOverThumbs(cacheKey, uploaderId, top10);
-      const shown = await this.cacheUnlessPartial(
-        cacheKey,
-        uploaderId,
-        top10,
-        counts.failed,
-      );
-
-      await this.enrichThumbnails(
-        cacheKey,
-        uploaderId,
-        shown,
-        userInfo,
-        reportSubStatus,
-        !counts.failed,
-      );
-
-      return shown;
+      const pool: FavCopyPool = {
+        total: null,
+        candidates: filteredCandidates.map(item => ({
+          tagName: item.tag.name,
+          frequency: item.frequency,
+          count: null,
+        })),
+      };
+      return await this.finishFavCopy(pool, userInfo, reportSubStatus);
     } catch (e: unknown) {
       log.warn('Failed to fetch fav copyright distribution', {error: e});
       return [];
+    }
+  }
+
+  /**
+   * Counts what `pool` still lacks, builds the pie, caches pie and pool
+   * (unless nothing at all came back) and adds the thumbnails.
+   */
+  private async finishFavCopy(
+    pool: FavCopyPool,
+    userInfo: TargetUser,
+    reportSubStatus: ((msg: string) => void) | null,
+  ): Promise<DistributionItem[]> {
+    const uploaderId = parseInt(userInfo.id || '0');
+    await this.countFavCopyPool(pool, userInfo, reportSubStatus);
+    const items = buildFavCopyItems(pool);
+    const learntNothing =
+      pool.total === null && pool.candidates.every(c => c.count === null);
+
+    // Reuse unchanged thumbs before this write replaces the cache (L-2).
+    await this.carryOverThumbs(FAV_COPY_KEY, uploaderId, items);
+    if (uploaderId && !learntNothing) {
+      await this.saveStats(FAV_COPY_POOL_KEY, uploaderId, pool);
+    }
+    const shown = await this.cacheUnlessPartial(
+      FAV_COPY_KEY,
+      uploaderId,
+      items,
+      learntNothing,
+    );
+    await this.enrichThumbnails(
+      FAV_COPY_KEY,
+      uploaderId,
+      shown,
+      userInfo,
+      reportSubStatus,
+      !learntNothing,
+    );
+    return shown;
+  }
+
+  /**
+   * One `fav:X <tag>` count per candidate whose count is missing, and the
+   * `fav:X` total when it is; a count that does not come back (after the
+   * count batch's one retry) stays `null`.
+   */
+  private async countFavCopyPool(
+    pool: FavCopyPool,
+    userInfo: TargetUser,
+    reportSubStatus: ((msg: string) => void) | null,
+  ): Promise<void> {
+    const prefix = `fav:${(userInfo.name ?? '').replace(/ /g, '_')}`;
+    const counts = this.countBatch();
+    const missing = pool.candidates.filter(c => c.count === null);
+    await this.mapConcurrent(missing, 6, async c => {
+      if (reportSubStatus) {
+        reportSubStatus(`Fetching Count: ${c.tagName.replace(/_/g, ' ')}`);
+      }
+      try {
+        c.count = await counts.lookup(`${prefix} ${c.tagName}`);
+      } catch (e: unknown) {
+        log.warn('Count fetch failed for fav copyright tag', {
+          tagName: c.tagName,
+          error: e,
+        });
+      }
+    });
+    if (pool.total !== null) return;
+    try {
+      pool.total = await counts.lookup(prefix);
+    } catch (e: unknown) {
+      log.debug('Failed to fetch total fav count', {error: e});
     }
   }
 

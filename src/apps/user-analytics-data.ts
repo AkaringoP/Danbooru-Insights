@@ -378,8 +378,10 @@ export type PieDetails =
       unknown?: boolean;
       /** Not asked, over the viewer's tag limit: legend "🔒" (T-408). */
       locked?: boolean;
+      /** Fav_Copy's sample estimate: legend "≈" (`DistributionItem.estimated`). */
+      estimated?: boolean;
       /**
-       * Sub-tag breakdown for legend hover/tap (Copy / Fav_Copy / Char,
+       * Sub-tag breakdown for legend hover/tap (Copy / Char,
        * v9.6.0+). Source: `DistributionItem.subTags` from the resolver.
        */
       subTags?: import('../types').SubTagBreakdownEntry[];
