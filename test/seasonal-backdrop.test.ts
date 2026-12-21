@@ -39,8 +39,10 @@ describe('applySeasonalBackdrop', () => {
       expect(win(id).style.getPropertyValue('--di-season-art')).toMatch(
         /^url\("data:image\/svg\+xml,/,
       );
-      expect(lanes(id)).toHaveLength(26);
     }
+    // The user dashboard's also fall across the middle (below).
+    expect(lanes('danbooru-grass-modal-window')).toHaveLength(52);
+    expect(lanes('tag-analytics-window')).toHaveLength(26);
     applySeasonalBackdrop(season('christmas'), 'light');
     expect(
       win('tag-analytics-window').style.getPropertyValue('--di-season-bg'),
@@ -55,7 +57,7 @@ describe('applySeasonalBackdrop', () => {
     expect(w.firstElementChild?.classList.contains('di-season-fall')).toBe(
       true,
     );
-    expect(lanes('danbooru-grass-modal-window')).toHaveLength(18);
+    expect(lanes('danbooru-grass-modal-window')).toHaveLength(36);
   });
 
   it('has no falling layer for a season that has no pieces in the theme', () => {
@@ -74,6 +76,23 @@ describe('applySeasonalBackdrop', () => {
       expect(win(id).getAttribute('style') ?? '').toBe('');
     }
     expect(document.querySelector('.di-season-fall')).toBeNull();
+  });
+
+  it("lets the user dashboard's pieces fall across the middle too", () => {
+    applySeasonalBackdrop(season('christmas'), 'dark');
+    const user = [...lanes('danbooru-grass-modal-window')] as HTMLElement[];
+    const tag = [...lanes('tag-analytics-window')] as HTMLElement[];
+    // 26 in the margins on both; 26 more across the user dashboard.
+    expect(tag).toHaveLength(26);
+    expect(user).toHaveLength(52);
+    const middle = user.slice(26).map(l => l.style.left);
+    expect(middle.every(left => left.startsWith('calc('))).toBe(true);
+    expect(tag.every(l => !l.style.left.startsWith('calc('))).toBe(true);
+    // Spread over the width: slots in order, none at the same place.
+    const slots = middle.map(left => Number(/\+ ([\d.]+) \*/.exec(left)![1]));
+    expect(slots).toEqual([...slots].sort((x, y) => x - y));
+    expect(slots[0]).toBeGreaterThanOrEqual(0);
+    expect(slots[slots.length - 1]).toBeLessThanOrEqual(1);
   });
 
   it('places the pieces the same way on every open', () => {

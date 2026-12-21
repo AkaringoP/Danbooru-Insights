@@ -15,13 +15,35 @@ import type {Season, SeasonId} from '../core/seasons';
 type Mode = 'light' | 'dark';
 
 /** The windows the backdrop goes on, each with its content box. */
-const WINDOWS: ReadonlyArray<{window: string; content: string}> = [
+/**
+ * The dashboard windows. `middle`: pieces fall across the middle too,
+ * behind the content, so they show in the header and between the widgets
+ * (the user dashboard's widgets are opaque cards). The tag dashboard's
+ * sections sit on the window itself, so its pieces keep to the margins.
+ */
+const WINDOWS: ReadonlyArray<{
+  window: string;
+  content: string;
+  middle: boolean;
+}> = [
   {
     window: 'danbooru-grass-modal-window',
     content: 'danbooru-grass-modal-content',
+    middle: true,
   },
-  {window: 'tag-analytics-window', content: 'tag-analytics-content'},
+  {
+    window: 'tag-analytics-window',
+    content: 'tag-analytics-content',
+    middle: false,
+  },
 ];
+
+/** Lanes across the middle, for every one in the margins: most fall
+ * hidden behind the widgets. */
+const MIDDLE_SHARE = 1;
+
+/** A lane's width (`.di-season-lane`), kept off the window's right edge. */
+const LANE_WIDTH = 12;
 
 const FALL_CLASS = 'di-season-fall';
 
@@ -310,19 +332,33 @@ export function seasonBandUrl(id: SeasonId, mode: Mode): string {
 /**
  * The falling layer: each piece rides a lane as tall as the window that
  * slides from above it to its bottom, inside a side margin of `gutter`
- * px. Delays are negative so the pieces start spread over the height.
+ * px, and with `middle` also across the width between the margins.
+ * Delays are negative so the pieces start spread over the height.
  */
-function buildFall(pieces: Pieces, gutter: number): HTMLElement {
+function buildFall(
+  pieces: Pieces,
+  gutter: number,
+  middle: boolean,
+): HTMLElement {
   const layer = document.createElement('div');
   layer.className = FALL_CLASS;
   layer.setAttribute('aria-hidden', 'true');
   const next = sequence(pieces.count * 31 + gutter);
   const room = Math.max(gutter - 14, 2);
-  for (let i = 0; i < pieces.count; i++) {
+  const inMargins = pieces.count;
+  const total =
+    inMargins + (middle ? Math.round(pieces.count * MIDDLE_SHARE) : 0);
+  for (let i = 0; i < total; i++) {
     const lane = document.createElement('div');
     lane.className = 'di-season-lane';
-    const offset = `${Math.round(3 + next() * room)}px`;
-    lane.style.setProperty(i % 2 ? 'right' : 'left', offset);
+    if (i < inMargins) {
+      const offset = `${Math.round(3 + next() * room)}px`;
+      lane.style.setProperty(i % 2 ? 'right' : 'left', offset);
+    } else {
+      // Anywhere between the margins, spread evenly with a jitter.
+      const slot = (i - inMargins + next()) / (total - inMargins);
+      lane.style.left = `calc(${gutter}px + ${slot.toFixed(3)} * (100% - ${2 * gutter + LANE_WIDTH}px))`;
+    }
     const fall = 9 + next() * 8;
     lane.style.animationDuration = `${fixed(fall)}s`;
     lane.style.animationDelay = `${fixed(-next() * fall)}s`;
@@ -344,6 +380,7 @@ function buildFall(pieces: Pieces, gutter: number): HTMLElement {
 function applyToWindow(
   win: HTMLElement,
   content: HTMLElement | null,
+  middle: boolean,
   season: Season | null,
   mode: Mode,
 ): void {
@@ -362,7 +399,7 @@ function applyToWindow(
   const gutter = content
     ? parseFloat(getComputedStyle(content).paddingLeft) || 20
     : 20;
-  win.prepend(buildFall(pieces, gutter));
+  win.prepend(buildFall(pieces, gutter, middle));
 }
 
 /**
@@ -374,6 +411,12 @@ export function applySeasonalBackdrop(season: Season | null, mode: Mode): void {
   for (const ids of WINDOWS) {
     const win = document.getElementById(ids.window);
     if (!win) continue;
-    applyToWindow(win, document.getElementById(ids.content), season, mode);
+    applyToWindow(
+      win,
+      document.getElementById(ids.content),
+      ids.middle,
+      season,
+      mode,
+    );
   }
 }
