@@ -783,6 +783,19 @@ export interface ProfileSummaryInput {
   lifetimePoints: WindowPoint[];
   /** The most recent uploads (live fetch, or local newest-200 fallback). */
   window: WindowPoint[];
+  /**
+   * Dashboard only (v10): each upload's day (`YYYY-MM-DD`, the account's
+   * time zone), for the weekday and season lean.
+   */
+  uploadDays?: string[];
+  /**
+   * Dashboard only: how many copyright and character tags the uploads
+   * carry, a series and its sub-series each counted; null when the rows
+   * cannot stand for the pies.
+   */
+  breadth?: {copyrights: number; characters: number} | null;
+  /** Dashboard only: each year's uploads and top copyright, oldest first. */
+  yearLeaders?: Array<{year: string; posts: number; top: TagShare | null}>;
 }
 
 /** `recent`: newest-window view (popover). `lifetime`: all synced uploads (dashboard). */

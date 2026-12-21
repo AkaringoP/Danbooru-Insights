@@ -77,7 +77,7 @@ If the choice is not obvious, note the reason briefly. This keeps the pipeline r
 - `npm run build` — `vitest run && tsc && vite build` → outputs `dist/danbooruinsights.user.js`
 - `npm run compile` — `tsc` alone (type check only, no bundle)
 - `npm run lint` / `npm run fix` — GTS lint / auto-fix
-- `npm run test` — Vitest unit tests (currently 1716 cases)
+- `npm run test` — Vitest unit tests (currently 1733 cases)
 - `npm run check:dead` — knip dead-code detection (Phase 6 gate)
 - `npm run test:e2e` — Playwright e2e tests (`test/e2e/`, 34 tests, 29 screenshot baselines: 25 of them the populated user dashboard, see Gate 8; 10 of the tests are the accessibility checks)
 - `npm run test:e2e:update` — update the e2e snapshot baselines (only for an intended visual change)
@@ -94,7 +94,7 @@ The bench tools in `scripts/` are run directly, not through npm scripts: `node s
 | Full Sync | Standard pagination + retries for large users |
 | Delta Sync | Incremental tag-analytics update — fetch the first 100 posts and re-aggregate when the diff is ≥ 50 |
 | Piestats | Cached aggregate statistics for the pie charts (24h expiry) |
-| At a glance | Two-line user summary. Dashboard = all uploads (`lifetime`), popover = the latest 200 (`recent`) |
+| At a glance | Two-line user summary. Dashboard = all uploads (`lifetime`, with the lifetime habits since v10), popover = the latest 200 (`recent`) |
 | untagged / under-tagged | At a glance, by the **current state**: ≤3 / <10 general tags 15 minutes after upload. A different notion from the popover grid's **mintag / abandoned** (by the number of tags the uploader put in v1) — do not mix them |
 
 ## Architecture
@@ -114,7 +114,7 @@ Dependency direction: `core/ → ui/ → apps/`. A lower layer must not import a
 
 | Layer | Role | Examples |
 |---|---|---|
-| `src/core/` | Data layer — API, DB, rate limiting, settings, quota, domain utilities | `data-manager.ts`, `analytics-data-manager.ts`, `database.ts`, `rate-limiter.ts`, `rate-lane.ts`, `fetch-retry.ts`, `search-terms.ts`, `grass-load-gate.ts`, `monthly-report.ts`, `post-record.ts`, `post-tag-flags.ts`, `sync-meta.ts`, `local-distributions.ts`, `change-catch-up.ts`, `profile-context.ts`, `settings.ts`, `tab-coordinator.ts`, `quota-manager.ts`, `global-tag-stats.ts`, `sub-tag-resolver.ts`, `threshold-tuner.ts`, `scroll-lock.ts`, `logger.ts`, `perf-logger.ts`, `dashboard-preview.ts`, `grass-month-stats.ts`, `grass-prev-month.ts`, `related-tag-rerank.ts`, `top-level-tags.ts`, `profile-summary.ts`, `dashboard-layout.ts`, `taste-timeline.ts` |
+| `src/core/` | Data layer — API, DB, rate limiting, settings, quota, domain utilities | `data-manager.ts`, `analytics-data-manager.ts`, `database.ts`, `rate-limiter.ts`, `rate-lane.ts`, `fetch-retry.ts`, `search-terms.ts`, `grass-load-gate.ts`, `monthly-report.ts`, `post-record.ts`, `post-tag-flags.ts`, `sync-meta.ts`, `local-distributions.ts`, `change-catch-up.ts`, `profile-context.ts`, `settings.ts`, `tab-coordinator.ts`, `quota-manager.ts`, `global-tag-stats.ts`, `sub-tag-resolver.ts`, `threshold-tuner.ts`, `scroll-lock.ts`, `logger.ts`, `perf-logger.ts`, `dashboard-preview.ts`, `grass-month-stats.ts`, `grass-prev-month.ts`, `related-tag-rerank.ts`, `top-level-tags.ts`, `profile-summary.ts`, `glance-habits.ts`, `dashboard-layout.ts`, `taste-timeline.ts` |
 | `src/ui/` | Reusable UI primitives — no app orchestration | `graph-renderer.ts`, `settings-popover.ts`, `approval-detail-popover.ts`, `post-hover-card.ts`, `dashboard-footer.ts`, `modal.ts`, `popover-utils.ts`, `theme-palette.ts`, `tag-cloud-widget.ts`, `subtag-breakdown-tooltip.ts`, `dashboard-layout-editor.ts`, `backfill-status.ts`, `threshold-preview-modal.ts`, `toast.ts`, `keyboard-button.ts`, `two-step-tap.ts`, `dashboard-preview-popover.ts`, `grass-month-popover.ts`, `profile-summary-view.ts`, `layout-editor-preview.ts`, `layout-editor-map.ts`, `motion.ts` |
 | `src/apps/` | App orchestration — combines core + ui | `grass-app.ts`, `user-analytics-app.ts`, `user-analytics-data.ts`, `dashboard-resources.ts`, `dashboard-widget.ts`, `user-widgets/` (below), `tag-analytics-app.ts`, `tag-analytics-data.ts`, `tag-analytics-charts.ts`, `tag-history-chart.ts`, `progress-tracker.ts`, `widget-gates.ts` |
 | `src/dev/` | Developer diagnostics — isolated, dev-only modules | `diagnostic.ts`, `log-capture.ts` |

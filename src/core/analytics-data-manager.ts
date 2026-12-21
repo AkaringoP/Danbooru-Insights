@@ -3181,6 +3181,33 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
+   * At a glance's lifetime habits (v10), from the open's one scan of the
+   * rows: each upload's day as stored (the weekday and season lean), and
+   * how many copyright and character tags the rows carry — null when the
+   * rows cannot stand for the pies (the local pies' conditions).
+   */
+  async getGlanceHabits(userInfo: TargetUser): Promise<{
+    days: string[];
+    breadth: {copyrights: number; characters: number} | null;
+  }> {
+    const uploaderId = parseInt(userInfo.id ?? '0');
+    if (!uploaderId) return {days: [], breadth: null};
+    const [{days}, local] = await Promise.all([
+      this.getRowSnapshot(uploaderId),
+      this.getLocalDistributions(uploaderId),
+    ]);
+    return {
+      days,
+      breadth: local
+        ? {
+            copyrights: local.copyrights.size,
+            characters: local.characters.size,
+          }
+        : null,
+    };
+  }
+
+  /**
    * The taste timeline: each year's uploads, its top copyrights and
    * characters, and its highest-scored upload, from the open's one scan of
    * the rows. The tags are checked as the local pies check theirs (a tag

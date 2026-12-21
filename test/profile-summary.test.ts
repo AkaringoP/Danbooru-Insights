@@ -636,3 +636,78 @@ describe('very large accounts (DA-05)', () => {
     ).not.toThrow();
   });
 });
+
+describe('lifetime habits (dashboard, v10)', () => {
+  const life = (i: ProfileSummaryInput, line: number) =>
+    text(buildProfileSummary(i, NOW, 'lifetime'), line);
+  const weekendDays = Array.from({length: 400}, (_, i) =>
+    // 2024-01-06 is a Saturday: every other upload on a Saturday.
+    i % 2
+      ? new Date(Date.UTC(2024, 0, 6 + 7 * (i % 40))).toISOString().slice(0, 10)
+      : new Date(Date.UTC(2024, 0, 8 + 7 * (i % 40)))
+          .toISOString()
+          .slice(0, 10),
+  );
+
+  it('adds the breadth to the focus on line 1', () => {
+    const s = buildProfileSummary(
+      input({
+        lifetimeFocus: {
+          copyright: [{tag: 'blue_archive', count: 600}],
+          character: [],
+        },
+        breadth: {copyrights: 404, characters: 1912},
+      }),
+      NOW,
+      'lifetime',
+    );
+    const t = text(s, 0);
+    expect(t).toContain(
+      'mainly blue archive (60%), across about 400 series and 1,900 characters.',
+    );
+    const part = s.lines[0].find(p => p.text.startsWith('across'));
+    expect(part?.title).toMatch(/sub-series/);
+  });
+
+  it('leaves breadth out of the popover and when the rows cannot tell', () => {
+    const b = {copyrights: 404, characters: 1912};
+    expect(line1(input({breadth: b}))).not.toContain('across about');
+    expect(life(input({breadth: null}), 0)).not.toContain('across about');
+    // A small number is exact: no "about".
+    expect(
+      life(input({breadth: {copyrights: 24, characters: 250}}), 0),
+    ).toContain('across 24 series and about 250 characters');
+    expect(
+      life(input({breadth: {copyrights: 2, characters: 5}}), 0),
+    ).not.toContain('across about');
+  });
+
+  it('adds the taste shift and the weekly lean to line 2', () => {
+    const y = (year: number, tag: string) => ({
+      year: String(year),
+      posts: 100,
+      top: {tag, count: 60},
+    });
+    const t = life(
+      input({
+        yearLeaders: [
+          y(2021, 'touhou'),
+          y(2022, 'touhou'),
+          y(2023, 'blue_archive'),
+          y(2024, 'blue_archive'),
+        ],
+        uploadDays: weekendDays,
+      }),
+      1,
+    );
+    expect(t).toContain(
+      'their top series went from touhou (2021–2022) to blue archive (since 2023)',
+    );
+    expect(t).toContain('50% on weekends');
+  });
+
+  it('leaves the habits out of the popover', () => {
+    const t = line2(input({uploadDays: weekendDays}));
+    expect(t).not.toContain('weekends');
+  });
+});
