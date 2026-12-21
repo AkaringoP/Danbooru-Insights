@@ -2372,6 +2372,16 @@ const GLOBAL_CSS = `
         align-items: center;
         gap: 5px;
     }
+    .di-scatter-band-swatch {
+        display: inline-block;
+        width: 14px;
+        height: 8px;
+        border-radius: 2px;
+        background: color-mix(in srgb, currentColor 30%, transparent);
+        border-top: 2px solid currentColor;
+        border-bottom: none;
+        box-sizing: border-box;
+    }
     .di-scatter-toggle-help {
         cursor: help;
         font-size: var(--text-xs, 11px);
