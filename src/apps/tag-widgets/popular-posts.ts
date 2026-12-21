@@ -1,6 +1,6 @@
 /**
  * Popular Posts (tag dashboard, v10): one post of the tag at a time, the
- * best scored of all, the best scored of the last month, or a random one,
+ * best scored of the last month (shown first), of all, or a random one,
  * picked from a menu, SFW or (with NSFW on) NSFW. The dashboard's
  * Trending(3d) already shows the last three days. One request per choice,
  * kept by the app for the open; 🔄 asks for another random post.

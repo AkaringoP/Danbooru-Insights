@@ -135,7 +135,7 @@ export class TagAnalyticsApp {
     null;
   /** Popular Posts' menu and SFW / NSFW choice, kept across redraws. */
   private readonly _popularState: PopularPostsState = {
-    mode: 'all',
+    mode: 'month',
     nsfw: false,
   };
   /** Popular Posts' answers for this open, by `mode:nsfw`. */

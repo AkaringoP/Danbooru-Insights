@@ -329,6 +329,17 @@ describe('the tag dashboard row', () => {
     expect(widgets()).toEqual(['popularPosts']);
   });
 
+  it('opens Popular Posts on the last month', async () => {
+    const {app} = makeApp();
+    const fetch = vi
+      .spyOn(app.dataService, 'fetchPopularPost')
+      .mockResolvedValue(post(1));
+    mount(app, {category: 1, post_count: 5} as TagAnalyticsMeta);
+    await tick();
+    expect(document.querySelector('select')?.value).toBe('month');
+    expect(fetch.mock.calls.map(c => c.slice(1))).toEqual([['month', false]]);
+  });
+
   it('reuses a popular post for the open, and asks again when fresh or empty', async () => {
     const {app} = makeApp();
     const fetch = vi
