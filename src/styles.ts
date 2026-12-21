@@ -1062,6 +1062,87 @@ const GLOBAL_CSS = `
         display: inline-flex;
         gap: 2px;
     }
+    .di-layout-editor-moves[hidden] {
+        display: none;
+    }
+    /* The list, and beside it a map of the dashboard (layout-editor-map.ts),
+       left out on a narrow window. */
+    .di-layout-editor-body {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+    }
+    .di-layout-editor-main {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .di-layout-editor-map {
+        flex: 0 0 176px;
+    }
+    .di-layout-editor-map[hidden] {
+        display: none;
+    }
+    /* "Shown · 8", "Hidden · 2" and the map's title. */
+    .di-layout-editor-group {
+        margin: 8px 0 4px;
+        font-size: var(--text-xxs, 9px);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-layout-editor-group[hidden] {
+        display: none;
+    }
+    .di-layout-map {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    .di-layout-map-row {
+        display: flex;
+        gap: 3px;
+    }
+    .di-layout-map-block {
+        position: relative;
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        overflow: hidden;
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 3px;
+        background: var(--di-bg-secondary, #f6f8fa);
+    }
+    .di-layout-map-block--active {
+        border-color: var(--di-accent, #4a90e2);
+        box-shadow: 0 0 0 1px var(--di-accent, #4a90e2);
+    }
+    .di-layout-map-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: left top;
+        opacity: 0.85;
+    }
+    .di-layout-map-block--active .di-layout-map-img {
+        opacity: 1;
+    }
+    .di-layout-map-icon {
+        position: relative;
+        padding: 1px 3px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.8);
+        font-size: var(--text-xs, 11px);
+        line-height: 1;
+    }
+    [data-di-theme="dark"] .di-layout-map-icon {
+        background: rgba(20, 21, 32, 0.75);
+    }
     #di-layout-editor button.di-layout-editor-move {
         font-family: inherit;
         width: 24px;
