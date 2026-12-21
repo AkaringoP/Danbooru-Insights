@@ -8,7 +8,6 @@
  * dashboard, on a time axis the bars above it did not share.
  */
 import * as d3 from 'd3';
-import {accountTimeZone} from '../core/account-time-zone';
 import {
   accountDayOf,
   accountMonthStartOf,
@@ -61,20 +60,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** "Monthly Posts", the account's time zone and the key to the two marks. */
+/**
+ * "Monthly Posts" and the key to the two marks. The months are the viewer's
+ * account's; the dashboard's footer says so.
+ */
 function buildTitle(): HTMLElement {
   const title = el('div', 'di-history-title', 'Monthly Posts');
-  // The bars are calendar months of the viewer's Danbooru account time
-  // zone, as Danbooru counts them, which can differ from the browser's
-  // own month near its edges.
-  const zone = accountTimeZone();
-  const zoneNote = el('span', 'di-history-zone', zone);
-  zoneNote.title =
-    'Months are calendar months in the time zone of your Danbooru ' +
-    `account (${zone}), as Danbooru counts them. Clicking a month ` +
-    'opens the posts of that month.';
-  title.appendChild(zoneNote);
-
   const key = el('span', 'di-history-key');
   key.append(
     el('span', 'di-history-key-bar'),

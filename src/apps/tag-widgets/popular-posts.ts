@@ -1,6 +1,7 @@
 /**
  * Popular Posts (tag dashboard, v10): one post of the tag at a time, the
- * best scored of all, the best scored of the last month, or a random one,
+ * best scored of the last month (shown first; a tag without any then gives
+ * way to the best of all), of all, or a random one,
  * picked from a menu, SFW or (with NSFW on) NSFW. The dashboard's
  * Trending(3d) already shows the last three days. One request per choice,
  * kept by the app for the open; 🔄 asks for another random post.
@@ -14,6 +15,8 @@ import type {DanbooruPost} from '../../types';
 export interface PopularPostsState {
   mode: PopularPostMode;
   nsfw: boolean;
+  /** The viewer picked the mode, so an empty answer stands. */
+  picked?: boolean;
 }
 
 export interface PopularPostsOptions {
@@ -181,6 +184,12 @@ export function mountPopularPosts(
     }
     const post = await opts.fetch(state.mode, state.nsfw, fresh);
     if (mine !== generation) return;
+    if (!post && state.mode === 'month' && !state.picked) {
+      state.mode = select.value = 'all';
+      sync(nsfwOn);
+      void show(false);
+      return;
+    }
     content.classList.remove('di-tag-popular-content--loading');
     drawPost(content, post);
   };
@@ -188,6 +197,7 @@ export function mountPopularPosts(
   let nsfwOn = opts.nsfwEnabled;
   select.addEventListener('change', () => {
     state.mode = select.value as PopularPostMode;
+    state.picked = true;
     sync(nsfwOn);
     void show(false);
   });

@@ -3207,12 +3207,6 @@ const GLOBAL_CSS = `
         font-weight: bold;
         text-align: left;
     }
-    .di-history-zone {
-        margin-left: 6px;
-        color: var(--di-text-muted, #888);
-        font-size: var(--text-xs, 11px);
-        font-weight: normal;
-    }
     .di-history-key {
         margin-left: auto;
         color: var(--di-text-secondary, #666);
@@ -3231,7 +3225,7 @@ const GLOBAL_CSS = `
         width: 10px;
         height: 10px;
         border-radius: 1px;
-        background: #69b3a2;
+        background: var(--di-chart-bar, #009be6);
     }
     .di-history-key-line {
         width: 18px;
