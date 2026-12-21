@@ -3510,9 +3510,12 @@ const GLOBAL_CSS = `
         min-height: 44px;
       }
 
-      /* Fix 2: TagAnalytics milestones grid - 2 columns on mobile */
+      /* Fix 2: TagAnalytics milestones grid - 2 columns on mobile. A
+         column may shrink below a card's longest line (an uploader's name,
+         cut with an ellipsis): a plain 1fr grew to it and pushed the right
+         column past the window's edge. */
       .milestones-grid {
-        grid-template-columns: repeat(2, 1fr) !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       }
 
       /* UserAnalytics milestones: 2 columns on mobile */
