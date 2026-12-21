@@ -12,6 +12,9 @@ import {
 } from '../../core/taste-timeline';
 import type {DanbooruPost} from '../../types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
+import {motionMs} from '../../ui/motion';
+import type {D3Any} from '../../types';
+import * as d3 from 'd3';
 
 type Kind = 'copyright' | 'character';
 
@@ -167,6 +170,7 @@ function drawPlot(
         width: bar,
         height: h,
         fill: s.color,
+        ...(s.tag ? {} : {'data-others': ''}),
       });
       const title = svgEl('title', {});
       title.textContent = `${s.tag ? tagLabel(s.tag) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${percent(s.count, data.posts[i])})`;
@@ -186,6 +190,68 @@ function drawPlot(
     svg.append(g);
   });
   return svg;
+}
+
+/** How long the columns take to move to the other kind's shares. */
+const MORPH_MS = 450;
+/** Each column starts this much after the one before it. */
+const MORPH_STAGGER_MS = 40;
+
+/** The height the series of `kind` fill in year `i`'s column. */
+function seriesHeight(data: TasteTimeline, kind: TasteKind, i: number): number {
+  const sum = kind.series.reduce((n, s) => n + (s.counts[i] ?? 0), 0);
+  const fill = Math.max(data.posts[i], sum);
+  return fill > 0 ? (PLOT_HEIGHT * sum) / fill : 0;
+}
+
+/**
+ * Moves the columns just drawn for the other kind from where the previous
+ * kind's left them: in each column the series start squeezed (or
+ * stretched) into the height the previous kind's series filled, Others
+ * above them, and grow (or shrink) to their own while Others follows, the
+ * columns one after another; the shares written on them fade in after.
+ * Nothing moves under reduced motion.
+ */
+function morphColumns(
+  svg: SVGSVGElement,
+  data: TasteTimeline,
+  from: TasteKind,
+  to: TasteKind,
+): void {
+  const ms = motionMs(MORPH_MS);
+  if (ms <= 0) return;
+  const base = PLOT_TOP + PLOT_HEIGHT;
+  svg.querySelectorAll<SVGGElement>('.di-taste-column').forEach((g, i) => {
+    const was = seriesHeight(data, from, i);
+    const now = seriesHeight(data, to, i);
+    const scale = now > 0 ? was / now : 0;
+    const delay = i * MORPH_STAGGER_MS;
+    for (const rect of g.querySelectorAll<SVGRectElement>('.di-taste-seg')) {
+      const y = Number(rect.getAttribute('y'));
+      const h = Number(rect.getAttribute('height'));
+      // Others, above the series: from the top down to where they end.
+      const start = rect.hasAttribute('data-others')
+        ? {y: PLOT_TOP, h: PLOT_HEIGHT - was}
+        : {y: base - (base - y) * scale, h: h * scale};
+      rect.setAttribute('y', String(start.y));
+      rect.setAttribute('height', String(Math.max(0, start.h)));
+      (d3.select(rect) as D3Any)
+        .transition('morph')
+        .delay(delay)
+        .duration(ms)
+        .ease(d3.easeCubicOut)
+        .attr('y', y)
+        .attr('height', h);
+    }
+    for (const text of g.querySelectorAll<SVGTextElement>('.di-taste-share')) {
+      text.setAttribute('opacity', '0');
+      (d3.select(text) as D3Any)
+        .transition('morph')
+        .delay(delay + ms * 0.6)
+        .duration(ms * 0.4)
+        .attr('opacity', 1);
+    }
+  });
 }
 
 /** The years under the columns, as buttons that choose the detail. */
@@ -419,7 +485,7 @@ export function renderTasteTimeline(
   // the widget empty (a width read after emptying it) let Firefox's scroll
   // anchoring move to the widget below and scroll the page by the widget's
   // height when the new content came in.
-  const draw = () => {
+  const draw = (morphFrom?: Kind) => {
     const keepScroll =
       host.querySelector<HTMLElement>('.di-taste-scroll')?.scrollLeft ?? null;
     const avail = Math.max(0, host.clientWidth - FRAME_INSET - AXIS_WIDTH);
@@ -435,8 +501,9 @@ export function renderTasteTimeline(
     };
 
     const header = drawHeader(kind, k => {
+      const from = kind;
       kind = k;
-      draw();
+      draw(from === k ? undefined : from);
     });
     const frame = document.createElement('div');
     frame.className = 'di-taste-frame';
@@ -445,10 +512,8 @@ export function renderTasteTimeline(
     sub.textContent = `Share of each year's uploads · a ${kind === 'copyright' ? 'work' : 'character'} is drawn when it was in some year's top ${TASTE_TOP_PER_YEAR}`;
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
-    scroll.append(
-      drawPlot(data, series, column, selected, pick),
-      drawYears(data, column, selected, pick),
-    );
+    const plot = drawPlot(data, series, column, selected, pick);
+    scroll.append(plot, drawYears(data, column, selected, pick));
     frame.append(
       sub,
       scroll,
@@ -459,12 +524,13 @@ export function renderTasteTimeline(
     // The latest years in view on a narrow screen, then where the viewer
     // left them.
     scroll.scrollLeft = keepScroll ?? scroll.scrollWidth;
+    if (morphFrom) morphColumns(plot, data, data[morphFrom], series);
   };
 
   draw();
   let pending = 0;
   options.listen(window, 'resize', () => {
     cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(draw);
+    pending = requestAnimationFrame(() => draw());
   });
 }

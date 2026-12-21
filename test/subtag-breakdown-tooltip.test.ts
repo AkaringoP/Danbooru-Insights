@@ -64,6 +64,50 @@ afterEach(() => {
 });
 
 describe('showSubtagTooltip', () => {
+  it('follows its row when the dashboard scrolls inside its own window', () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(twoStepTap, 'isTouchDevice').mockReturnValue(true);
+      const box = document.createElement('div');
+      document.body.append(box);
+      const anchor = makeAnchor();
+      box.append(anchor);
+      let rowBottom = 300;
+      vi.spyOn(anchor, 'getBoundingClientRect').mockImplementation(
+        () => ({bottom: rowBottom, top: rowBottom - 20}) as DOMRect,
+      );
+      showSubtagTooltip({
+        parentDisplayName: 'idolmaster',
+        items: items(),
+        anchor,
+      });
+      const tooltip =
+        document.querySelector<HTMLElement>('.di-subtag-tooltip')!;
+      expect(tooltip.style.top).toBe('308px');
+
+      // The window scrolls by 200: the row moves up, the tooltip with it.
+      rowBottom = 100;
+      box.dispatchEvent(new Event('scroll'));
+      vi.runAllTimers();
+      expect(tooltip.style.top).toBe('108px');
+
+      // Its own list's scroll moves nothing; once hidden, no scroll does.
+      rowBottom = 50;
+      tooltip
+        .querySelector('.di-subtag-tooltip-list')!
+        .dispatchEvent(new Event('scroll'));
+      vi.runAllTimers();
+      expect(tooltip.style.top).toBe('108px');
+      hideSubtagTooltip();
+      box.dispatchEvent(new Event('scroll'));
+      vi.runAllTimers();
+      expect(tooltip.style.top).toBe('108px');
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('renders heading + items into a body-attached tooltip', () => {
     const anchor = makeAnchor();
     showSubtagTooltip({

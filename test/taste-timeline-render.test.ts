@@ -177,4 +177,60 @@ describe('renderTasteTimeline', () => {
     );
     expect(pressed?.textContent).toBe('Character');
   });
+
+  it("moves the columns from the works' shares to the characters'", async () => {
+    const host = draw(timeline());
+    const tab = [...host.querySelectorAll('button.di-pie-tab')].find(
+      b => b.textContent === 'Character',
+    ) as HTMLButtonElement;
+    tab.click();
+
+    // 2025: the works filled 160 of 200 (16 of 20 uploads), cirno fills 10
+    // (1 of 20). cirno starts stretched to 160, Others above it from 40.
+    const rects = () =>
+      [
+        ...host.querySelectorAll<SVGRectElement>(
+          '[data-year="2025"] .di-taste-seg',
+        ),
+      ].map(r => [
+        Math.round(Number(r.getAttribute('y'))),
+        Math.round(Number(r.getAttribute('height'))),
+      ]);
+    expect(rects()).toEqual([
+      [48, 160],
+      [8, 40],
+    ]);
+    expect(
+      host
+        .querySelector('[data-year="2024"] .di-taste-share')
+        ?.getAttribute('opacity'),
+    ).toBe('0');
+
+    await new Promise(r => setTimeout(r, 1000));
+    expect(rects()).toEqual([
+      [198, 10],
+      [8, 190],
+    ]);
+  });
+
+  it('switches at once under reduced motion', () => {
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('reduce'),
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const host = draw(timeline());
+      (
+        [...host.querySelectorAll('button.di-pie-tab')].find(
+          b => b.textContent === 'Character',
+        ) as HTMLButtonElement
+      ).click();
+      const cirno = host.querySelector('[data-year="2025"] .di-taste-seg')!;
+      expect(Number(cirno.getAttribute('height'))).toBeCloseTo(10, 6);
+    } finally {
+      delete (window as {matchMedia?: unknown}).matchMedia;
+    }
+  });
 });
