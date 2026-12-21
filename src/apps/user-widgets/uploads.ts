@@ -5,6 +5,8 @@
 import type {UserResources} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';
 import {daysSince} from './shared/dates';
+import uploadsDark from './shared/previews/uploads-dark.webp?inline';
+import uploadsLight from './shared/previews/uploads-light.webp?inline';
 
 /** What the card shows: the local count and the summary of the rows. */
 interface UploadsInput {
@@ -157,6 +159,9 @@ export const uploadsWidget: UserWidgetDef = {
   id: 'uploads',
   title: 'Uploads',
   icon: '🖼️',
+  description:
+    "The upload count with its daily average and busiest day, the last year's count and upload habits, taking turns every few seconds.",
+  preview: {light: uploadsLight, dark: uploadsDark},
   width: 'half',
   needs: ['syncStats', 'summaryStats'],
   mount(host, ctx) {

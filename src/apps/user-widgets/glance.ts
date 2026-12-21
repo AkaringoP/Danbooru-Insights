@@ -10,6 +10,8 @@ import {
 import type {ProfileSummaryInput} from '../../types';
 import {deletedCount, statusTriple} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';
+import glanceDark from './shared/previews/glance-dark.webp?inline';
+import glanceLight from './shared/previews/glance-light.webp?inline';
 
 const log = createLogger('UserAnalytics');
 
@@ -59,6 +61,9 @@ export const glanceWidget: UserWidgetDef = {
   id: 'glance',
   title: 'At a glance',
   icon: '🔎',
+  description:
+    "A short summary of all of this user's uploads: the main copyrights and characters, how many were deleted, banned or are pending, tagging, pace and streaks.",
+  preview: {light: glanceLight, dark: glanceDark},
   width: 'full',
   needs: ['glance'],
   mount(host, ctx) {

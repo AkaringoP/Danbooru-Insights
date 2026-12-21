@@ -9,6 +9,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:update": "playwright test --update-snapshots",
+    "previews:update": "DI_UPDATE_PREVIEWS=1 playwright test widget-previews",
     "lint": "gts lint",
     "clean": "gts clean",
     "compile": "tsc",

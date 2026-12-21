@@ -3,11 +3,16 @@
  */
 import {renderPieWidget} from './pie-render';
 import type {UserWidgetDef} from './shared/context';
+import pieDark from './shared/previews/pie-dark.webp?inline';
+import pieLight from './shared/previews/pie-light.webp?inline';
 
 export const pieWidget: UserWidgetDef = {
   id: 'pie',
   title: 'Distribution',
   icon: '🥧',
+  description:
+    'Pie charts of the uploads by copyright, character, favourite copyright, status, rating, commentary, translation, gender and hair.',
+  preview: {light: pieLight, dark: pieDark},
   width: 'half',
   needs: [
     'status',

@@ -252,7 +252,10 @@ export function mountWidgets<
   const newEntry = (def: D): WidgetEntry<D> => {
     const life = createWidgetLifetime();
     lifetime.signal.addEventListener('abort', () => life.end(), {once: true});
-    return {def, host: document.createElement('div'), life, removed: false};
+    const host = document.createElement('div');
+    // Names the widget in the DOM, for tests and the editor's previews.
+    host.dataset.widget = def.id;
+    return {def, host, life, removed: false};
   };
   const drawn = (list: readonly D[]) =>
     list.filter(def => !isWidgetLocked(def, ctx.totalUploads));

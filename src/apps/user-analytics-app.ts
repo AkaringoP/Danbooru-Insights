@@ -1655,12 +1655,16 @@ export class UserAnalyticsApp {
         seen: ids,
       });
     save(layout);
+    const dark =
+      resolveEffectiveDashboardTheme(this.settings.getDarkMode()) === 'dark';
     toggleLayoutEditor({
       anchor,
       items: USER_WIDGETS.map(w => ({
         id: w.id,
         title: w.title,
         icon: w.icon,
+        description: w.description,
+        picture: dark ? w.preview.dark : w.preview.light,
         lockedMessage:
           total !== null && isWidgetLocked(w, total)
             ? w.lock?.message
@@ -1668,8 +1672,7 @@ export class UserAnalyticsApp {
       })),
       state: layout,
       fresh: layout.fresh,
-      dark:
-        resolveEffectiveDashboardTheme(this.settings.getDarkMode()) === 'dark',
+      dark,
       onChange: save,
     });
   }

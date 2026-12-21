@@ -396,3 +396,71 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     expectCleanRun(mock, errors);
   });
 });
+
+test.describe('UserAnalyticsApp layout editor widget cards', () => {
+  test('desktop: a resting mouse opens a row card with its picture', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 900});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    const card = page.locator('#di-layout-preview');
+
+    await editor.locator('li[data-id="pie"]').hover();
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('Pie charts of the uploads');
+    const picture = card.locator('img');
+    await expect(picture).toHaveJSProperty('complete', true);
+    expect(
+      await picture.evaluate(img => (img as HTMLImageElement).naturalWidth),
+    ).toBe(400);
+    // Beside the editor, inside the window.
+    const at = (await card.boundingBox())!;
+    const box = (await editor.boundingBox())!;
+    expect(at.x).toBeGreaterThanOrEqual(box.x + box.width);
+    expect(at.x + at.width).toBeLessThanOrEqual(1280);
+    expect(at.y + at.height).toBeLessThanOrEqual(900);
+
+    // Another row's card follows at once; leaving the list closes it.
+    await editor.locator('li[data-id="scatter"]').hover();
+    await expect(card).toContainText('Every upload as a dot');
+    await page.mouse.move(5, 5);
+    await expect(card).toBeHidden();
+    await expect(editor).toBeVisible();
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
+  const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
+  test.use({...phone});
+
+  test('an ⓘ opens the card, a tap on it closes it, the editor fits', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    const box = (await editor.boundingBox())!;
+    const width = await page.evaluate(
+      () => document.documentElement.clientWidth,
+    );
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+
+    const info = editor.getByRole('button', {name: 'About Score Distribution'});
+    await info.click();
+    const card = page.locator('#di-layout-preview');
+    await expect(card).toBeVisible();
+    await expect(info).toHaveAttribute('aria-expanded', 'true');
+    const at = (await card.boundingBox())!;
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(width);
+
+    await card.click();
+    await expect(card).toBeHidden();
+    await expect(editor).toBeVisible();
+    await expect(info).toHaveAttribute('aria-expanded', 'false');
+    expectCleanRun(mock, errors);
+  });
+});

@@ -4,11 +4,16 @@
  */
 import {renderTopPostsWidget} from './popular-render';
 import type {UserWidgetDef} from './shared/context';
+import popularDark from './shared/previews/popular-dark.webp?inline';
+import popularLight from './shared/previews/popular-light.webp?inline';
 
 export const popularWidget: UserWidgetDef = {
   id: 'popular',
   title: 'Popular Posts',
   icon: '🏆',
+  description:
+    'One post at a time: the most popular recent upload, the most popular of all, or a random one.',
+  preview: {light: popularLight, dark: popularDark},
   width: 'half',
   needs: ['topPosts', 'recentPopular', 'randomPosts'],
   mount(host, ctx) {

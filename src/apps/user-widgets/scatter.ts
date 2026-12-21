@@ -4,11 +4,16 @@
 import {renderScatterPlot} from './scatter-render';
 import {SCATTER_MIN_UPLOADS} from '../widget-gates';
 import type {UserWidgetDef} from './shared/context';
+import scatterDark from './shared/previews/scatter-dark.webp?inline';
+import scatterLight from './shared/previews/scatter-light.webp?inline';
 
 export const scatterWidget: UserWidgetDef = {
   id: 'scatter',
   title: 'Score Distribution',
   icon: '📊',
+  description:
+    'Every upload as a dot by date and score (or general tag count), coloured by rating, with rating and downvote filters.',
+  preview: {light: scatterLight, dark: scatterDark},
   width: 'full',
   lock: {
     minUploads: SCATTER_MIN_UPLOADS,

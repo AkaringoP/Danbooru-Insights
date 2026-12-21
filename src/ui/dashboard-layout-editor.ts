@@ -17,6 +17,7 @@ import {
   calcPopoverPositionBelow,
   createClickOutsideHandler,
 } from './popover-utils';
+import {attachWidgetPreviews} from './layout-editor-preview';
 
 /** One widget as the editor shows it, in the code's default order. */
 export interface LayoutEditorItem {
@@ -25,6 +26,10 @@ export interface LayoutEditorItem {
   readonly icon: string;
   /** Set when the widget is locked for this account: why, in a sentence. */
   readonly lockedMessage?: string;
+  /** What it shows, for the row's card. */
+  readonly description?: string;
+  /** The card's example picture, in the editor's theme. */
+  readonly picture?: string;
 }
 
 /** The layout the editor changes. */
@@ -200,7 +205,9 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
         toggle.checked = !hidden.has(id);
         row.classList.toggle('di-layout-editor-row--off', hidden.has(id));
       }
-      for (const btn of row.querySelectorAll<HTMLButtonElement>('button')) {
+      for (const btn of row.querySelectorAll<HTMLButtonElement>(
+        'button[data-dir]',
+      )) {
         const to = index + (btn.dataset.dir === 'up' ? -1 : 1);
         btn.disabled = to < 0 || to >= order.length;
       }
@@ -216,11 +223,18 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   });
 
   document.body.appendChild(popover);
+  // The width set is the content's; the padding and border come on top,
+  // and the clamp to the window must count them (a phone otherwise gets
+  // the editor's right edge past the screen).
+  const frame = Math.max(0, popover.offsetWidth - EDITOR_WIDTH);
   const place = () => {
-    const {top, left, width} = calcPopoverPositionBelow(anchor, EDITOR_WIDTH);
+    const {top, left, width} = calcPopoverPositionBelow(
+      anchor,
+      EDITOR_WIDTH + frame,
+    );
     popover.style.top = `${top}px`;
     popover.style.left = `${left}px`;
-    popover.style.width = `${width}px`;
+    popover.style.width = `${width - frame}px`;
   };
   place();
 
@@ -234,7 +248,18 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
       close(true);
     }
   };
+  const detachPreviews = attachWidgetPreviews(popover, list, id => {
+    const item = byId.get(id)!;
+    return {
+      title: item.title,
+      icon: item.icon,
+      description: item.description ?? '',
+      picture: item.picture,
+      lockedMessage: item.lockedMessage,
+    };
+  });
   const close = (returnFocus: boolean) => {
+    detachPreviews();
     popover.remove();
     anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('click', outside);
