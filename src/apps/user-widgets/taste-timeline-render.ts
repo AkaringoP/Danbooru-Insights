@@ -415,12 +415,15 @@ export function renderTasteTimeline(
   let kind: Kind = 'copyright';
   let selected = data.years.length - 1;
 
+  // The old content is measured and replaced in one step: a layout with
+  // the widget empty (a width read after emptying it) let Firefox's scroll
+  // anchoring move to the widget below and scroll the page by the widget's
+  // height when the new content came in.
   const draw = () => {
     const keepScroll =
       host.querySelector<HTMLElement>('.di-taste-scroll')?.scrollLeft ?? null;
-    hidePostHoverCard();
-    host.replaceChildren();
     const avail = Math.max(0, host.clientWidth - FRAME_INSET - AXIS_WIDTH);
+    hidePostHoverCard();
     const column = Math.max(MIN_COLUMN, avail / data.years.length);
     const series = data[kind];
     const pick = (i: number) => {
@@ -431,12 +434,10 @@ export function renderTasteTimeline(
         [i]?.focus({preventScroll: true});
     };
 
-    host.append(
-      drawHeader(kind, k => {
-        kind = k;
-        draw();
-      }),
-    );
+    const header = drawHeader(kind, k => {
+      kind = k;
+      draw();
+    });
     const frame = document.createElement('div');
     frame.className = 'di-taste-frame';
     const sub = document.createElement('p');
@@ -454,7 +455,7 @@ export function renderTasteTimeline(
       drawLegend(series, options.userName),
       drawDetail(data, selected, options),
     );
-    host.append(frame);
+    host.replaceChildren(header, frame);
     // The latest years in view on a narrow screen, then where the viewer
     // left them.
     scroll.scrollLeft = keepScroll ?? scroll.scrollWidth;

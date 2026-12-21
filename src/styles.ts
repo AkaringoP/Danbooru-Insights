@@ -1763,7 +1763,9 @@ const GLOBAL_CSS = `
     /* The month a tooltip is shown for: the hover's look, for a keyboard
        focus or a tap as well. */
     .di-monthly-column--active .column-overlay { fill: rgba(0, 123, 255, 0.05); }
-    .di-monthly-column--active .monthly-bar { fill: #216e39; }
+    /* With every rating on, the month shown is drawn cut by rating. */
+    .di-monthly-column--active .di-monthly-segs { display: inline; }
+    .di-monthly-column--active .monthly-bar { visibility: hidden; }
     .di-monthly-tooltip {
         position: absolute;
         z-index: 2147483647;

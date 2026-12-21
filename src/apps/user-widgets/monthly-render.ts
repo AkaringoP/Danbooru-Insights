@@ -41,7 +41,8 @@ function ratingLine(counts: string, sel: RatingSelection): string {
 
 /**
  * A month's bar cut by rating, one rect a rating with uploads (its full
- * height in `data-h`), shown only while some ratings are off. `restack`
+ * height in `data-h`), shown while some ratings are off, and with all four
+ * on for the month whose tooltip is shown (hover, tap, keyboard). `restack`
  * places them, General at the bottom, on the chart's own scale.
  */
 function ratingSegments(
@@ -123,7 +124,7 @@ function restack(
 
 /**
  * The title and the G / S / Q / E switches. With all four on the bars are
- * the month's total; a click keeps one rating alone, the next ones add or
+ * the month's total (the month shown in the tooltip cut by rating); a click keeps one rating alone, the next ones add or
  * drop others (`nextRatingSelection`), and the bars then show those
  * ratings stacked, General at the bottom, on the same scale. The choice is
  * kept on `chartDiv` (`data-ratings-on`) for the tooltip.
@@ -477,21 +478,20 @@ function wireMonthColumns(
       strong,
       ` — ${column.getAttribute('data-posts') ?? ''}`,
     );
-    const chart = chartWrapper.closest<HTMLElement>(
-      '.di-monthly-chart--rating',
+    // The ratings shown (all four while every switch is on, when the month
+    // shown is the one bar drawn cut by rating).
+    const on =
+      chartWrapper.closest<HTMLElement>('.di-monthly-chart')?.dataset
+        .ratingsOn ?? RATING_KEYS.join('');
+    const sel = Object.fromEntries(
+      RATING_KEYS.map(k => [k, on.includes(k)]),
+    ) as RatingSelection;
+    const split = document.createElement('div');
+    split.textContent = ratingLine(
+      column.getAttribute('data-ratings') ?? '',
+      sel,
     );
-    if (chart) {
-      const on = chart.dataset.ratingsOn ?? '';
-      const sel = Object.fromEntries(
-        RATING_KEYS.map(k => [k, on.includes(k)]),
-      ) as RatingSelection;
-      const split = document.createElement('div');
-      split.textContent = ratingLine(
-        column.getAttribute('data-ratings') ?? '',
-        sel,
-      );
-      tooltip.appendChild(split);
-    }
+    tooltip.appendChild(split);
     tooltip.classList.add('di-monthly-tooltip--shown');
     place(column);
   };

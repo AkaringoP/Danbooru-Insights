@@ -703,7 +703,15 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     const container = await renderChart();
     const overlay = container.querySelectorAll('.column-overlay')[1];
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-    expect(tooltip()!.textContent).not.toContain('G 1');
+    // With all four on, all four (the month is drawn cut by rating).
+    expect(tooltip()!.textContent).toBe(
+      'Feb 2024 — 5 postsG 1 · S 1 · Q 1 · E 2',
+    );
+    expect(
+      overlay
+        .closest('.month-column')!
+        .classList.contains('di-monthly-column--active'),
+    ).toBe(true);
 
     overlay.dispatchEvent(new MouseEvent('mouseout', {bubbles: true}));
     const buttons =
@@ -730,7 +738,9 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     const overlay = container.querySelector('.column-overlay')!;
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(shown()).toBe(true);
-    expect(tooltip()!.textContent).toBe('Jan 2024 — 3 posts');
+    expect(tooltip()!.textContent).toBe(
+      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0',
+    );
     overlay.dispatchEvent(
       new MouseEvent('mouseout', {bubbles: true, relatedTarget: container}),
     );
@@ -764,7 +774,9 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     overlay.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(open).not.toHaveBeenCalled();
     expect(shown()).toBe(true);
-    expect(tooltip()!.textContent).toBe('Jan 2024 — 3 posts');
+    expect(tooltip()!.textContent).toBe(
+      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0',
+    );
 
     tooltip()!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(open).toHaveBeenCalledWith(

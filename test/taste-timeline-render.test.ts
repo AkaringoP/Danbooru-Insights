@@ -124,6 +124,29 @@ describe('renderTasteTimeline', () => {
     );
   });
 
+  it('is never measured or laid out empty while it redraws', () => {
+    // A layout with the widget empty let Firefox's scroll anchoring move to
+    // the widget below and scroll the page by the widget's height.
+    const host = draw(timeline());
+    const childrenAtRead: number[] = [];
+    vi.spyOn(host, 'clientWidth', 'get').mockImplementation(() => {
+      childrenAtRead.push(host.childElementCount);
+      return 600;
+    });
+    const emptied = vi.fn();
+    new MutationObserver(records => {
+      for (const r of records) {
+        if (r.removedNodes.length > 0 && r.addedNodes.length === 0) emptied();
+      }
+    }).observe(host, {childList: true});
+
+    host.querySelector<HTMLButtonElement>('button.di-taste-year')!.click();
+
+    expect(childrenAtRead.length).toBeGreaterThan(0);
+    expect(childrenAtRead.every(n => n > 0)).toBe(true);
+    return Promise.resolve().then(() => expect(emptied).not.toHaveBeenCalled());
+  });
+
   it('links each year to its uploads and its tags, in the account zone', () => {
     const host = draw(timeline());
     const hrefs = [...host.querySelectorAll('.di-taste-detail a')].map(a =>
