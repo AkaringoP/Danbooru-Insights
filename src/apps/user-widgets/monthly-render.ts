@@ -8,10 +8,100 @@ import type {MilestoneEntry} from '../../types';
 import {calcTooltipPositionAbove} from '../../ui/popover-utils';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {ChartContext} from './shared/chart-context';
+import {RATING_COLORS, RATING_KEYS, RATING_LABELS} from './shared/ratings';
 
 // ============================================================
 // MONTHLY HISTORY CHART
 // ============================================================
+
+/** "G 80 · S 25 · Q 10 · E 5": a month's uploads by rating. */
+function ratingLine(m: MonthlyStatEntry): string {
+  return RATING_KEYS.map(
+    k => `${k.toUpperCase()} ${m.ratings[k].toLocaleString()}`,
+  ).join(' · ');
+}
+
+/**
+ * A month's bar cut by rating, General at the bottom, drawn over the
+ * whole bar and shown only while the chart shows ratings.
+ */
+function ratingSegments(
+  m: MonthlyStatEntry,
+  x: number,
+  width: number,
+  base: number,
+  perPost: number,
+): string {
+  let top = base;
+  const rects = RATING_KEYS.map(k => {
+    const h = m.ratings[k] * perPost;
+    if (h <= 0) return '';
+    top -= h;
+    return `<rect x="${x}" y="${top}" width="${width}" height="${h}" fill="${RATING_COLORS[k]}" />`;
+  }).join('');
+  return `<g class="di-monthly-segs">${rects}</g>`;
+}
+
+/**
+ * The title, the rating key (shown under By rating only) and the Total /
+ * By rating switch, which toggles a class on `chartDiv`: the bars are
+ * drawn both ways once, and a switch draws nothing again.
+ */
+function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
+  const head = document.createElement('div');
+  head.className = 'di-monthly-head';
+  const title = document.createElement('h3');
+  title.className = 'di-monthly-title';
+  title.textContent = '📅 Monthly Activity';
+
+  const key = document.createElement('ul');
+  key.className = 'di-monthly-legend';
+  for (const k of RATING_KEYS) {
+    const item = document.createElement('li');
+    const swatch = document.createElement('span');
+    swatch.className = 'di-monthly-swatch';
+    swatch.style.backgroundColor = RATING_COLORS[k];
+    item.append(swatch, RATING_LABELS[k]);
+    key.append(item);
+  }
+
+  const tabs = document.createElement('div');
+  tabs.className = 'di-monthly-tabs';
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Bars');
+  const buttons = (
+    [
+      ['total', 'Total'],
+      ['rating', 'By rating'],
+    ] as const
+  ).map(([mode, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'di-pie-tab';
+    b.textContent = label;
+    b.dataset.bars = mode;
+    return b;
+  });
+  const select = (mode: string) => {
+    chartDiv.classList.toggle('di-monthly-chart--rating', mode === 'rating');
+    for (const b of buttons) {
+      const on = b.dataset.bars === mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+  };
+  for (const b of buttons) {
+    b.addEventListener('click', () => select(b.dataset.bars ?? 'total'));
+  }
+  select('total');
+  tabs.append(...buttons);
+
+  const controls = document.createElement('div');
+  controls.className = 'di-monthly-controls';
+  controls.append(key, tabs);
+  head.append(title, controls);
+  return head;
+}
 
 /**
  * Renders the monthly history chart (SVG bar chart with level change overlays).
@@ -46,7 +136,6 @@ export async function renderHistoryChart(
 
   const chartDiv = document.createElement('div');
   chartDiv.className = 'di-monthly-chart';
-  const chartHtml = '<h3 class="di-monthly-title">📅 Monthly Activity</h3>';
 
   const minBarWidth = 25;
   const padLeftScroll = 10;
@@ -135,9 +224,10 @@ export async function renderHistoryChart(
     const posts = `${m.count.toLocaleString()} posts`;
     const isLast = idx === monthly.length - 1;
     svg += `
-      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
+      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" data-ratings="${ratingLine(m)}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
         <rect class="column-overlay" x="${colX}" y="0" width="${colWidth}" height="${vHeight - padBottom}" fill="transparent" />
         <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" fill="#40c463" rx="2" />
+        ${ratingSegments(m, x, barWidth, vHeight - padBottom, (vHeight - padBottom - padTop) / tickMax)}
       </g>
     `;
 
@@ -229,7 +319,7 @@ export async function renderHistoryChart(
 
   svg += '</svg>';
 
-  chartDiv.innerHTML = chartHtml;
+  chartDiv.appendChild(buildMonthlyHead(chartDiv));
   chartWrapper.innerHTML = svg;
   // Month click → that month's post search; hover, keyboard and touch
   // show the month's count (wireMonthColumns).
@@ -301,6 +391,11 @@ function wireMonthColumns(
       strong,
       ` — ${column.getAttribute('data-posts') ?? ''}`,
     );
+    if (chartWrapper.closest('.di-monthly-chart--rating')) {
+      const split = document.createElement('div');
+      split.textContent = column.getAttribute('data-ratings') ?? '';
+      tooltip.appendChild(split);
+    }
     tooltip.classList.add('di-monthly-tooltip--shown');
     place(column);
   };

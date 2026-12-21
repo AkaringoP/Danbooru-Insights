@@ -1594,11 +1594,66 @@ const GLOBAL_CSS = `
     .di-monthly-chart {
         margin-top: 24px;
     }
-    .di-monthly-title {
+    /* The title and the Total / By rating switch (v10). */
+    .di-monthly-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 10px;
         color: var(--di-chart-axis, #333);
         border-bottom: 1px solid var(--di-border-light, #eee);
         padding-bottom: 10px;
         margin-bottom: 15px;
+    }
+    .di-monthly-title {
+        margin: 0;
+    }
+    .di-monthly-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 14px;
+    }
+    .di-monthly-tabs {
+        display: flex;
+        gap: 6px;
+    }
+    .di-monthly-legend {
+        display: flex;
+        gap: 10px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text-secondary, #666);
+    }
+    /* Only under By rating: under Total the switch keeps its place beside
+       the title on a phone too. */
+    .di-monthly-chart:not(.di-monthly-chart--rating) .di-monthly-legend {
+        display: none;
+    }
+    .di-monthly-swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 4px;
+        border-radius: 2px;
+        vertical-align: -1px;
+        forced-color-adjust: none;
+    }
+    .di-monthly-segs {
+        display: none;
+        pointer-events: none;
+    }
+    .di-monthly-chart--rating .di-monthly-segs {
+        display: inline;
+    }
+    .di-monthly-chart--rating .di-monthly-column .monthly-bar {
+        fill: transparent;
+    }
+    .di-monthly-chart--rating .di-monthly-column--active .di-monthly-segs {
+        opacity: 0.75;
     }
     .di-monthly-frame {
         display: flex;

@@ -29,6 +29,7 @@ import {
 } from '../../ui/two-step-tap';
 import type {PieDetails, PieSlice} from '../user-analytics-data';
 import type {ChartContext} from './shared/chart-context';
+import {RATING_COLORS, RATING_LABELS} from './shared/ratings';
 
 /**
  * Union type for pie chart tab data. The `status` and `rating` tabs return
@@ -68,20 +69,6 @@ const PIE_RADIUS = 70;
 // PIE WIDGET — MODULE-LEVEL CONSTANTS
 // ============================================================
 
-/** Slice colors for the rating tab. */
-const RATING_COLORS: Record<string, string> = {
-  g: '#28a745',
-  s: '#fd7e14',
-  q: '#6f42c1',
-  e: '#dc3545',
-};
-/** Human-readable labels for the rating tab. */
-const RATING_LABELS: Record<string, string> = {
-  g: 'General',
-  s: 'Sensitive',
-  q: 'Questionable',
-  e: 'Explicit',
-};
 /** Default 16-color palette used when the source data does not provide a
  *  custom color (hair_color does; status uses STATUS_COLORS instead). */
 const PIE_PALETTE = [

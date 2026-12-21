@@ -175,6 +175,12 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       clip: await blockAround(page, '.dashboard-widget'),
     });
 
+    await page.getByRole('button', {name: 'By rating', exact: true}).click();
+    await expect.soft(page).toHaveScreenshot('dashboard-monthly-rating.png', {
+      ...EXACT,
+      clip: await blockAround(page, '.di-monthly-chart'),
+    });
+
     expectCleanRun(mock, errors);
   });
 
