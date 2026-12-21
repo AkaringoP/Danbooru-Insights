@@ -9,6 +9,12 @@ import {createLogger} from '../../core/logger';
 import {replaceArrayContents} from '../../utils';
 import {actAsButton} from '../../ui/keyboard-button';
 import {nextRatingSelection} from './shared/ratings';
+import {
+  bandPeriodFor,
+  buildQuantileBuckets,
+  consecutiveRuns,
+  type QuantileBucket,
+} from './scatter-bands';
 
 const log = createLogger('Scatter');
 
@@ -89,6 +95,8 @@ interface ScatterState {
    * `y10Highlight` — when both could apply, threshold wins.
    */
   activeYThreshold: number | null;
+  /** Whether the median / quartile band is drawn over the points. */
+  showBand: boolean;
 
   // Backfill UI status (mirrored from options.needsBackfill on init)
   backfillInProgress: boolean;
@@ -192,6 +200,8 @@ interface ScatterDom {
   // Top-bar controls
   toggleContainer: HTMLElement;
   toggleButtons: HTMLButtonElement[];
+  /** Shows or hides the median / quartile band. */
+  bandButton: HTMLButtonElement;
   downvoteContainer: HTMLElement;
   downvoteButtons: HTMLButtonElement[];
   filterContainer: HTMLElement;
@@ -234,6 +244,7 @@ function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
     activeRatingFilters: {g: true, s: true, q: true, e: true},
     y10Highlight: false,
     activeYThreshold: null,
+    showBand: true,
 
     backfillInProgress: options.needsBackfill === true,
     backfillFailed: false,
@@ -264,6 +275,18 @@ function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
 // T-26 baseline: 263 LOC. Pure DOM scaffolding for header + filters +
 // canvas wrapper. Decomposition would split per-section but adds noise
 // for a fundamentally flat structure.
+
+/**
+ * Marks a top-bar switch on or off: `aria-pressed` and its colours (a
+ * button's background stays inline, see the CSS notes).
+ */
+function paintScatterToggle(btn: HTMLButtonElement, on: boolean): void {
+  btn.setAttribute('aria-pressed', String(on));
+  btn.style.background = on ? 'var(--di-link, #007bff)' : 'var(--di-bg, #fff)';
+  btn.style.color = on
+    ? 'var(--di-btn-active-text, #fff)'
+    : 'var(--di-text, #333)';
+}
 
 function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // Wrapper for Header + Widget
@@ -300,15 +323,8 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   toggleSpecs.forEach((spec, i) => {
     const btn = document.createElement('button');
     btn.className = 'di-scatter-toggle-btn';
-    const isActive = i === 0;
-    btn.style.background = isActive
-      ? 'var(--di-link, #007bff)'
-      : 'var(--di-bg, #fff)';
-    btn.style.color = isActive
-      ? 'var(--di-btn-active-text, #fff)'
-      : 'var(--di-text, #333)';
     btn.dataset.mode = spec.id;
-    btn.setAttribute('aria-pressed', String(isActive));
+    paintScatterToggle(btn, i === 0);
 
     const span = document.createElement('span');
     span.textContent = spec.label;
@@ -325,6 +341,21 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
     toggleContainer.appendChild(btn);
     toggleButtons.push(btn);
   });
+
+  // The quantile band's switch, after the two modes: it applies to both.
+  const bandButton = document.createElement('button');
+  bandButton.className = 'di-scatter-toggle-btn di-scatter-band-btn';
+  bandButton.title =
+    'The median of each month (each quarter over five years) and its ' +
+    'middle half, Q1 to Q3. Months with fewer than 10 posts are left out.';
+  const bandSwatch = document.createElement('span');
+  bandSwatch.className = 'di-scatter-band-swatch';
+  bandSwatch.setAttribute('aria-hidden', 'true');
+  const bandLabel = document.createElement('span');
+  bandLabel.textContent = 'Median';
+  bandButton.append(bandSwatch, bandLabel);
+  paintScatterToggle(bandButton, true);
+  toggleContainer.appendChild(bandButton);
 
   scatterDiv.appendChild(toggleContainer);
 
@@ -497,6 +528,7 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
     overlayDiv,
     toggleContainer,
     toggleButtons,
+    bandButton,
     downvoteContainer,
     downvoteButtons,
     filterContainer,
@@ -936,6 +968,70 @@ function drawScatterPoints(
   }
 }
 
+/**
+ * Draws the quantile band over the points: per period, Q1 to Q3 shaded and
+ * the median as a line, joined across consecutive periods at their middles
+ * (a lone period is a flat segment across it). A period with fewer than
+ * `BAND_MIN_POINTS` points breaks the band.
+ */
+function drawQuantileBand(
+  ctx: CanvasRenderingContext2D,
+  points: ScatterDataPoint[],
+  state: ScatterState,
+  scale: ScatterScale,
+  canvas: HTMLCanvasElement,
+): void {
+  const buckets = buildQuantileBuckets(
+    points,
+    p => (state.mode === 'tags' ? p.t || 0 : p.s),
+    bandPeriodFor(scale.minDate, scale.maxDate),
+  );
+  if (buckets.length === 0) return;
+  const xOf = (t: number) =>
+    scale.padL +
+    ((Math.min(scale.maxDate, Math.max(scale.minDate, t)) - scale.minDate) /
+      scale.timeRange) *
+      scale.drawW;
+  const yOf = (v: number) =>
+    scale.padT + scale.drawH - (v / scale.maxVal) * scale.drawH;
+  const color = getPalette(canvas).link;
+
+  ctx.save();
+  for (const run of consecutiveRuns(buckets)) {
+    // x positions with their bucket: a lone bucket spans its period.
+    const xs: Array<[number, QuantileBucket]> =
+      run.length === 1
+        ? [
+            [xOf(run[0].start), run[0]],
+            [xOf(run[0].end), run[0]],
+          ]
+        : run.map(b => [xOf((b.start + b.end) / 2), b]);
+
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    xs.forEach(([x, b], i) =>
+      i === 0 ? ctx.moveTo(x, yOf(b.q3)) : ctx.lineTo(x, yOf(b.q3)),
+    );
+    for (let i = xs.length - 1; i >= 0; i--) {
+      ctx.lineTo(xs[i][0], yOf(xs[i][1].q1));
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    xs.forEach(([x, b], i) =>
+      i === 0 ? ctx.moveTo(x, yOf(b.median)) : ctx.lineTo(x, yOf(b.median)),
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawScatterOverlays(
   overlayDiv: HTMLElement,
   scale: ScatterScale,
@@ -1183,6 +1279,11 @@ function renderScatterCanvas(
   // Draw points (with optional Y=10 or Y-threshold highlight pass)
   drawScatterPoints(ctx, visiblePoints, state, state.scale);
 
+  // The median / quartile band of what is shown, over the points.
+  if (state.showBand) {
+    drawQuantileBand(ctx, visiblePoints, state, state.scale, canvas);
+  }
+
   // Draw overlay lines (join date, level changes, score era marker)
   drawScatterOverlays(overlayDiv, state.scale, context, levelChanges);
 }
@@ -1236,18 +1337,9 @@ function wireModeToggle(
       const id = btn.dataset.mode as ScatterMode;
       if (state.mode === id) return;
       state.mode = id;
-      Array.from(dom.toggleContainer.children).forEach(b => {
-        const bEl = b as HTMLElement;
-        bEl.setAttribute('aria-pressed', String(bEl.dataset.mode === id));
-        bEl.style.background =
-          bEl.dataset.mode === id
-            ? 'var(--di-link, #007bff)'
-            : 'var(--di-bg, #fff)';
-        bEl.style.color =
-          bEl.dataset.mode === id
-            ? 'var(--di-btn-active-text, #fff)'
-            : 'var(--di-text, #333)';
-      });
+      dom.toggleButtons.forEach(b =>
+        paintScatterToggle(b, b.dataset.mode === id),
+      );
       // Reset downvote filter when leaving Score mode
       if (id !== 'score' && state.activeDownvoteFilter !== null) {
         state.activeDownvoteFilter = null;
@@ -1259,6 +1351,18 @@ function wireModeToggle(
       rerender();
     };
   });
+}
+
+function wireBandToggle(
+  state: ScatterState,
+  dom: ScatterDom,
+  rerender: () => void,
+): void {
+  dom.bandButton.onclick = () => {
+    state.showBand = !state.showBand;
+    paintScatterToggle(dom.bandButton, state.showBand);
+    rerender();
+  };
 }
 
 function wireDownvoteFilter(
@@ -1987,6 +2091,7 @@ export function renderScatterPlot(
 
   // Wire control panels (top-bar buttons + filters + reset)
   wireModeToggle(state, dom, rerender, clearYThreshold);
+  wireBandToggle(state, dom, rerender);
   wireDownvoteFilter(state, dom, rerender);
   wireRatingFilter(state, dom, rerender);
   wireYearReset(state, dom, rerender, clearYThreshold);
