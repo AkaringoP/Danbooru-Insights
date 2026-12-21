@@ -66,6 +66,8 @@ const GLOBAL_CSS = `
       --di-chart-axis: #cccccc;
       --di-chart-axis-secondary: #999999;
       --di-history-total: #f06292;
+      /* A month's bar on hover or focus: lighter than the bar on dark. */
+      --di-chart-bar-active: #4bb4ff;
       /* Artist names (Top Artists): Danbooru's artist tag colour, red-3 on
          dark (red-6 on light, the fallback at the use site). */
       --di-artist: #ff8a8b;
@@ -1794,7 +1796,10 @@ const GLOBAL_CSS = `
     .di-monthly-column {
         cursor: pointer;
     }
+    /* A month's total: Danbooru's azure-4, apart from the four rating
+       colours its cut and the switches use (General's green above all). */
     .di-monthly-column .monthly-bar {
+        fill: var(--di-chart-bar, #009be6);
         pointer-events: none;
     }
     /* The month a tooltip is shown for: the hover's look, for a keyboard
@@ -3268,11 +3273,11 @@ const GLOBAL_CSS = `
         fill: rgba(0, 123, 255, 0.05);
     }
     .di-history-bar {
-        fill: #69b3a2;
+        fill: var(--di-chart-bar, #009be6);
         pointer-events: none;
     }
     .di-history-bar--active {
-        fill: #2e7d32;
+        fill: var(--di-chart-bar-active, #0081c0);
     }
     .di-history-line {
         fill: none;
@@ -3598,7 +3603,7 @@ const GLOBAL_CSS = `
       .di-hover-underline:hover { text-decoration: underline !important; }
       .di-hover-text-primary:hover { color: var(--di-link, #007bff) !important; }
       .month-column:hover .column-overlay { fill: rgba(0, 123, 255, 0.05); }
-      .month-column:hover .monthly-bar { fill: #216e39; }
+      .month-column:hover .monthly-bar { fill: var(--di-chart-bar-active, #0081c0); }
     }
 
     @media (pointer: coarse) {

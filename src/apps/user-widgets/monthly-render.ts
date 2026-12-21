@@ -313,7 +313,7 @@ export async function renderHistoryChart(
     svg += `
       <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" data-ratings="${ratingCounts(m)}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
         <rect class="column-overlay" x="${colX}" y="0" width="${colWidth}" height="${vHeight - padBottom}" fill="transparent" />
-        <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" fill="#40c463" rx="2" />
+        <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" rx="2" />
         ${ratingSegments(m, x, barWidth, vHeight - padBottom, (vHeight - padBottom - padTop) / tickMax)}
       </g>
     `;
