@@ -54,6 +54,7 @@ function makeStubDataManager(): AnalyticsDataManager {
     getGenderDistribution: noop,
     getCommentaryDistribution: noop,
     getTranslationDistribution: noop,
+    enrichDeferredThumbnails: vi.fn(async () => {}),
   } as unknown as AnalyticsDataManager;
 }
 
@@ -259,6 +260,86 @@ describe('renderPieWidget - empty/loading branches', () => {
         expect(content.textContent).toContain('No data available'),
       );
     }
+  });
+
+  it('draws the Artist estimates at once and counts on in the badge', async () => {
+    const container = makeContainer();
+    const dm = makeStubDataManager();
+    let finish: (v: unknown[]) => void = () => {};
+    let report: (done: number, total: number) => void = () => {};
+    let estimate: (items: unknown[]) => void = () => {};
+    // Zero counts stay on the pre-d3 path ("No data available").
+    const row = (name: string) => ({
+      name,
+      tagName: name,
+      count: 0,
+      frequency: 0,
+      thumb: null,
+      isOther: false,
+    });
+    dm.getArtistDistribution = vi.fn(
+      (_u, _f, _s, onProgress, onEstimate) =>
+        new Promise(resolve => {
+          report = onProgress as typeof report;
+          estimate = onEstimate as typeof estimate;
+          finish = resolve as typeof finish;
+        }),
+    ) as unknown as typeof dm.getArtistDistribution;
+    renderPieWidget(
+      container,
+      {copyright: []},
+      false,
+      dm,
+      {targetUser: TARGET_USER},
+      null,
+    );
+    const tab = (mode: string) =>
+      container.querySelector(
+        `.di-pie-tab[data-mode="${mode}"]`,
+      ) as HTMLElement;
+    const badge = container.querySelector('.di-pie-updating-badge');
+    const active = () => badge?.classList.contains('is-active');
+    tab('artist').click();
+    await vi.waitFor(() => expect(dm.getArtistDistribution).toHaveBeenCalled());
+
+    estimate([row('a')]);
+    expect(container.querySelector('.di-pie-loading')).toBeNull();
+    report(4, 10);
+    expect(active()).toBe(true);
+    expect(badge?.textContent).toContain('Counting · 40%');
+    // The badge is the Artist tab's alone.
+    tab('copyright').click();
+    expect(active()).toBe(false);
+    tab('artist').click();
+    expect(active()).toBe(true);
+
+    finish([row('a')]);
+    await vi.waitFor(() => expect(active()).toBe(false));
+    expect(badge?.textContent).toContain('Updating…');
+  });
+
+  it("asks for the prepared Artist pie's thumbnails when its tab opens", async () => {
+    const container = makeContainer();
+    const dm = makeStubDataManager();
+    renderPieWidget(
+      container,
+      {copyright: [], artist: []},
+      false,
+      dm,
+      {targetUser: TARGET_USER},
+      null,
+    );
+    expect(dm.enrichDeferredThumbnails).not.toHaveBeenCalled();
+    (
+      container.querySelector('.di-pie-tab[data-mode="artist"]') as HTMLElement
+    ).click();
+    await vi.waitFor(() =>
+      expect(dm.enrichDeferredThumbnails).toHaveBeenCalledWith(
+        'artist_dist',
+        TARGET_USER,
+      ),
+    );
+    expect(dm.getArtistDistribution).not.toHaveBeenCalled();
   });
 
   it('keeps the placeholder "Loading..." message until loadTab resolves', async () => {

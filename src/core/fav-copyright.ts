@@ -10,6 +10,9 @@
  * slice is then estimated from the sample (`frequency × total`) and marked
  * `estimated`, and the next open counts only the `null`s again
  * (`countFavCopyPool` in `AnalyticsDataManager`) instead of the whole pool.
+ *
+ * The remote Artist pie is built the same way (candidates, frequencies,
+ * counts, the uploads as the total), its pool not kept.
  */
 
 import type {DistributionItem} from '../types';

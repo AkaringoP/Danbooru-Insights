@@ -670,15 +670,25 @@ function userDashboardResources(
     },
     pieTabs: {
       label: 'cached pie tabs',
-      load: rc =>
-        fetchHeavyDistributionsSwr(
+      load: async rc => {
+        // Artist and Source from this open's scan of the rows, when they
+        // hold them: cached just now, so there is nothing to revalidate.
+        const prepared = await dm.prepareLocalPieTabs(user);
+        const tabs = await fetchHeavyDistributionsSwr(
           dm,
           user,
           uploaderId,
           rc.sub,
           o.forceDistRevalidate,
-          HEAVY_DISTS.map(d => d.key).filter(k => !EAGER_HEAVY_DISTS.has(k)),
-        ),
+          HEAVY_DISTS.map(d => d.key).filter(
+            k =>
+              !EAGER_HEAVY_DISTS.has(k) &&
+              !(prepared && (k === 'artist' || k === 'source')),
+          ),
+        );
+        Object.assign(tabs.distributions, prepared);
+        return tabs;
+      },
     },
     // SWR with the count-cache TTL: without it, `refreshCriticalStats`
     // freshens these on sync and then the post-paint revalidate re-fetches

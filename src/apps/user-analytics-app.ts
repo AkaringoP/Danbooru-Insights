@@ -278,15 +278,21 @@ function scheduleChangeCatchUp(
             () => dataManager.getCopyrightDistribution(user, true),
           ],
         ];
-        for (const [key, contentType, run] of recount) {
-          if (resources.peek(key) === undefined) continue;
-          const data = await run();
+        const patch = (contentType: string, data: unknown) =>
           window.dispatchEvent(
             new CustomEvent('DanbooruInsights:DataUpdated', {
               detail: {contentType, data},
             }),
           );
+        for (const [key, contentType, run] of recount) {
+          if (resources.peek(key) === undefined) continue;
+          patch(contentType, await run());
         }
+        if (resources.peek('pieTabs') === undefined) return;
+        const tabs = await dataManager.prepareLocalPieTabs(user);
+        if (!tabs) return;
+        patch('artist_dist', tabs.artist);
+        patch('source_dist', tabs.source);
       } catch (e: unknown) {
         log.warn('Change catch-up failed', {error: e});
       }
