@@ -23,7 +23,10 @@ import {
   mountTopArtists,
   type ArtistCounts,
 } from '../src/apps/tag-widgets/top-artists';
-import {mountPopularPosts} from '../src/apps/tag-widgets/popular-posts';
+import {
+  mountPopularPosts,
+  type PopularPostsState,
+} from '../src/apps/tag-widgets/popular-posts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -228,6 +231,32 @@ describe('mountPopularPosts', () => {
     expect(decodeURIComponent(more.href)).toContain(
       'touhou order:random is:sfw',
     );
+  });
+
+  it('moves on to the best of all when the last month has none, unless picked', async () => {
+    const host = document.createElement('div');
+    const state: PopularPostsState = {mode: 'month', nsfw: false};
+    const fetch = vi.fn(async (mode: string) =>
+      mode === 'month' ? null : post(7),
+    );
+    mountPopularPosts(host, {
+      tagName: 'touhou',
+      state,
+      nsfwEnabled: false,
+      fetch,
+    });
+    await tick();
+    await tick();
+    const select = host.querySelector('select') as HTMLSelectElement;
+    expect(fetch.mock.calls.map(c => c[0])).toEqual(['month', 'all']);
+    expect(select.value).toBe('all');
+    expect(host.textContent).toContain('Post #7');
+
+    select.value = 'month';
+    select.dispatchEvent(new Event('change'));
+    await tick();
+    expect(select.value).toBe('month');
+    expect(host.textContent).toContain('No posts found.');
   });
 
   it('offers NSFW only while it is on, and falls back to SFW', async () => {

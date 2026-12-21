@@ -117,13 +117,12 @@ describe('monthly chart axis and title', () => {
     });
   });
 
-  it("names the account's time zone by the title", () => {
+  it('titles the chart without the time zone, which the footer names', () => {
     document.body.dataset.currentUserTimeZone = 'Seoul';
     const chart = render(history(months));
-    expect(chart.textContent).toContain('Monthly Posts');
-    const note = chart.querySelector<HTMLElement>('.di-history-zone');
-    expect(note?.textContent).toBe('Seoul');
-    expect(note?.title).toContain('time zone of your Danbooru account (Seoul)');
+    expect(chart.querySelector('.di-history-title')?.textContent).toBe(
+      'Monthly PostsMonthly postsCumulative',
+    );
   });
 });
 
