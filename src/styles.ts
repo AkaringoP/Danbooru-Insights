@@ -1594,6 +1594,17 @@ const GLOBAL_CSS = `
     .di-taste-column:hover .di-taste-seg {
         opacity: 0.85;
     }
+    /* A legend item marks its series: the rest dimmed. */
+    .di-taste-seg, .di-taste-share, .di-taste-legend li {
+        transition: opacity 0.15s;
+    }
+    .di-taste-svg--focus .di-taste-seg:not(.di-taste-on),
+    .di-taste-svg--focus .di-taste-share:not(.di-taste-on) {
+        opacity: 0.2;
+    }
+    .di-taste-legend--focus li:not(.di-taste-on) {
+        opacity: 0.5;
+    }
     .di-taste-share {
         fill: #fff;
         font-size: 11px;

@@ -13,6 +13,8 @@ import {
 import type {DanbooruPost} from '../../types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
 import {motionMs} from '../../ui/motion';
+import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
+import type {TwoStepTapController} from '../../ui/two-step-tap';
 import type {D3Any} from '../../types';
 import * as d3 from 'd3';
 
@@ -159,8 +161,9 @@ function drawPlot(
       segments.reduce((n, s) => n + s.count, 0),
     );
     let top = PLOT_TOP + PLOT_HEIGHT;
-    for (const s of segments) {
+    for (const [j, s] of segments.entries()) {
       if (s.count <= 0 || fill <= 0) continue;
+      const key = seriesKey(s.tag === null ? null : j);
       const h = (PLOT_HEIGHT * s.count) / fill;
       top -= h;
       const rect = svgEl('rect', {
@@ -170,6 +173,7 @@ function drawPlot(
         width: bar,
         height: h,
         fill: s.color,
+        'data-series': key,
         ...(s.tag ? {} : {'data-others': ''}),
       });
       const title = svgEl('title', {});
@@ -182,6 +186,7 @@ function drawPlot(
           x: x + bar / 2,
           y: top + h / 2 + 4,
           'text-anchor': 'middle',
+          'data-series': key,
         });
         text.textContent = percent(s.count, data.posts[i]);
         g.append(text);
@@ -283,28 +288,34 @@ function drawYears(
   return row;
 }
 
+/** A segment's series, as its rect, its share and its legend item say it. */
+const seriesKey = (k: number | null) => (k === null ? 'others' : String(k));
+
 function drawLegend(kind: TasteKind, userName: string): HTMLElement {
   const list = document.createElement('ul');
   list.className = 'di-taste-legend';
   kind.series.forEach((s, k) => {
     list.append(
       legendItem(
+        seriesKey(k),
         tagLabel(s.tag),
         TASTE_COLORS[k % TASTE_COLORS.length],
         searchUrl(`user:${userName} ${s.tag}`),
       ),
     );
   });
-  list.append(legendItem('Others', OTHERS_COLOR, null));
+  list.append(legendItem(seriesKey(null), 'Others', OTHERS_COLOR, null));
   return list;
 }
 
 function legendItem(
+  key: string,
   label: string,
   color: string,
   href: string | null,
 ): HTMLElement {
   const li = document.createElement('li');
+  li.dataset.series = key;
   const swatch = document.createElement('span');
   swatch.className = 'di-taste-swatch';
   swatch.style.background = color;
@@ -319,6 +330,63 @@ function legendItem(
   }
   li.append(swatch, name);
   return li;
+}
+
+/**
+ * Marks one series in the plot, the others dimmed (`null` for none): its
+ * legend item under a mouse, a keyboard focus or a tap.
+ */
+function highlightSeries(
+  plot: SVGSVGElement,
+  legend: HTMLElement,
+  key: string | null,
+): void {
+  plot.classList.toggle('di-taste-svg--focus', key !== null);
+  legend.classList.toggle('di-taste-legend--focus', key !== null);
+  for (const el of plot.querySelectorAll('[data-series]')) {
+    el.classList.toggle('di-taste-on', el.getAttribute('data-series') === key);
+  }
+  for (const li of legend.querySelectorAll<HTMLElement>('li')) {
+    li.classList.toggle('di-taste-on', li.dataset.series === key);
+  }
+}
+
+/**
+ * The legend's items mark their series in the plot. A mouse: while it is
+ * on the item. A keyboard: while its link has the focus. A touch screen:
+ * the first tap marks it, a second follows the link (Others, no link,
+ * clears), a tap elsewhere clears. Returns the tap controller to end.
+ */
+function wireLegend(
+  plot: SVGSVGElement,
+  legend: HTMLElement,
+): TwoStepTapController<string> | null {
+  const mark = (key: string | null) => highlightSeries(plot, legend, key);
+  const keyOf = (t: EventTarget | null) =>
+    (t as Element | null)?.closest<HTMLElement>('li[data-series]')?.dataset
+      .series ?? null;
+  legend.addEventListener('focusin', e => {
+    if ((e.target as Element).matches(':focus-visible')) mark(keyOf(e.target));
+  });
+  legend.addEventListener('focusout', () => mark(null));
+  if (!isTouchDevice()) {
+    legend.addEventListener('mouseover', e => mark(keyOf(e.target)));
+    legend.addEventListener('mouseleave', () => mark(null));
+    return null;
+  }
+  const tap = createTwoStepTap<string>({
+    insideElements: () => [legend],
+    onFirstTap: mark,
+    onSecondTap: () => mark(null),
+    onReset: () => mark(null),
+  });
+  legend.addEventListener('click', e => {
+    const key = keyOf(e.target);
+    if (key === null) return;
+    // The first tap only marks: the link waits for the second.
+    if (!tap.tap(key)) e.preventDefault();
+  });
+  return tap;
 }
 
 /** One line of the detail: a heading over its tags, each a search. */
@@ -485,7 +553,10 @@ export function renderTasteTimeline(
   // the widget empty (a width read after emptying it) let Firefox's scroll
   // anchoring move to the widget below and scroll the page by the widget's
   // height when the new content came in.
+  let legendTap: TwoStepTapController<string> | null = null;
+  options.signal.addEventListener('abort', () => legendTap?.destroy());
   const draw = (morphFrom?: Kind) => {
+    legendTap?.destroy();
     const keepScroll =
       host.querySelector<HTMLElement>('.di-taste-scroll')?.scrollLeft ?? null;
     const avail = Math.max(0, host.clientWidth - FRAME_INSET - AXIS_WIDTH);
@@ -513,13 +584,10 @@ export function renderTasteTimeline(
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
     const plot = drawPlot(data, series, column, selected, pick);
+    const legend = drawLegend(series, options.userName);
+    legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));
-    frame.append(
-      sub,
-      scroll,
-      drawLegend(series, options.userName),
-      drawDetail(data, selected, options),
-    );
+    frame.append(sub, scroll, legend, drawDetail(data, selected, options));
     host.replaceChildren(header, frame);
     // The latest years in view on a narrow screen, then where the viewer
     // left them.

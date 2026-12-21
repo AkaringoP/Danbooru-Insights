@@ -3,7 +3,7 @@
  * Taste Timeline's drawing: the columns' segments, the year buttons, the
  * Copyright / Character switch and the chosen year's detail.
  */
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {TasteTimeline} from '../src/core/taste-timeline';
 import {
   TASTE_COLORS,
@@ -232,5 +232,81 @@ describe('renderTasteTimeline', () => {
     } finally {
       delete (window as {matchMedia?: unknown}).matchMedia;
     }
+  });
+
+  describe('the legend marks its series', () => {
+    const marked = (host: HTMLElement) => ({
+      focus: host
+        .querySelector('svg')!
+        .classList.contains('di-taste-svg--focus'),
+      on: [
+        ...new Set(
+          [...host.querySelectorAll('svg .di-taste-on')].map(e =>
+            e.getAttribute('data-series'),
+          ),
+        ),
+      ],
+    });
+    const item = (host: HTMLElement, key: string) =>
+      host.querySelector<HTMLElement>(
+        `.di-taste-legend li[data-series="${key}"]`,
+      )!;
+
+    afterEach(() => {
+      delete (window as {matchMedia?: unknown}).matchMedia;
+    });
+
+    it('under a mouse', () => {
+      window.matchMedia = ((q: string) => ({
+        matches: false,
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      })) as unknown as typeof window.matchMedia;
+      const host = draw(timeline());
+      // blue_archive is series 1: one segment (2025), and its share.
+      item(host, '1').dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true}),
+      );
+      expect(marked(host)).toEqual({focus: true, on: ['1']});
+      expect(
+        host.querySelectorAll('svg .di-taste-seg.di-taste-on'),
+      ).toHaveLength(1);
+      item(host, 'others').dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true}),
+      );
+      expect(marked(host)).toEqual({focus: true, on: ['others']});
+      host
+        .querySelector('.di-taste-legend')!
+        .dispatchEvent(new MouseEvent('mouseleave'));
+      expect(marked(host)).toEqual({focus: false, on: []});
+    });
+
+    it('on a touch screen: a first tap marks, a second follows the link', () => {
+      window.matchMedia = ((q: string) => ({
+        matches: q.includes('hover: none'),
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      })) as unknown as typeof window.matchMedia;
+      const host = draw(timeline());
+      const link = item(host, '0').querySelector('a')!;
+      const first = new MouseEvent('click', {bubbles: true, cancelable: true});
+      link.dispatchEvent(first);
+      expect(first.defaultPrevented).toBe(true);
+      expect(marked(host)).toEqual({focus: true, on: ['0']});
+
+      const second = new MouseEvent('click', {bubbles: true, cancelable: true});
+      link.dispatchEvent(second);
+      expect(second.defaultPrevented).toBe(false);
+      expect(marked(host)).toEqual({focus: false, on: []});
+
+      // A tap elsewhere clears a mark.
+      link.dispatchEvent(
+        new MouseEvent('click', {bubbles: true, cancelable: true}),
+      );
+      document.body.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+      expect(marked(host)).toEqual({focus: false, on: []});
+    });
   });
 });
