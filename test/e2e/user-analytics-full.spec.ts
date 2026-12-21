@@ -638,7 +638,7 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
 });
 
 test.describe('UserAnalyticsApp layout editor widget cards', () => {
-  test('desktop: a resting mouse opens a row card with its picture', async ({
+  test('desktop: a mouse resting on an ⓘ opens its card with its picture', async ({
     page,
   }) => {
     await page.setViewportSize({width: 1280, height: 900});
@@ -647,7 +647,12 @@ test.describe('UserAnalyticsApp layout editor widget cards', () => {
     const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
     const card = page.locator('#di-layout-preview');
 
-    await editor.locator('li[data-id="pie"]').hover();
+    // The rest of the row opens nothing.
+    await editor.locator('li[data-id="pie"] .di-layout-editor-name').hover();
+    await page.waitForTimeout(500);
+    await expect(card).toBeHidden();
+
+    await editor.getByRole('button', {name: 'About Distribution'}).hover();
     await expect(card).toBeVisible();
     await expect(card).toContainText('Pie charts of the uploads');
     const picture = card.locator('img');
@@ -663,11 +668,31 @@ test.describe('UserAnalyticsApp layout editor widget cards', () => {
     expect(at.x + at.width).toBeLessThanOrEqual(1280);
     expect(at.y + at.height).toBeLessThanOrEqual(900);
 
-    // Another row's card follows at once; leaving the list closes it.
-    await editor.locator('li[data-id="scatter"]').hover();
+    // Another ⓘ's card follows at once; leaving the ⓘ closes it.
+    const scatter = editor.getByRole('button', {
+      name: 'About Score Distribution',
+    });
+    await scatter.hover();
     await expect(card).toContainText('Every upload as a dot');
-    await page.mouse.move(5, 5);
+    await editor
+      .locator('li[data-id="scatter"] .di-layout-editor-name')
+      .hover();
     await expect(card).toBeHidden();
+
+    // A click keeps it while the mouse goes on to the arrows, which act;
+    // the click there closes it.
+    await scatter.click();
+    await expect(card).toBeVisible();
+    await editor
+      .getByRole('button', {name: 'Move Score Distribution up'})
+      .click();
+    await expect(card).toBeHidden();
+    expect(
+      await editor
+        .locator('li[data-id]')
+        .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.id))
+        .then(ids => ids.indexOf('scatter')),
+    ).toBe(9);
     await expect(editor).toBeVisible();
     expectCleanRun(mock, errors);
   });

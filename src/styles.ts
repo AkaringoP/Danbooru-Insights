@@ -1245,7 +1245,7 @@ const GLOBAL_CSS = `
         opacity: 0.35;
         cursor: default;
     }
-    /* The ⓘ that opens a row's card on a touch screen (no hover there). */
+    /* The ⓘ that opens a row's card (a click, a tap, or a mouse resting). */
     #di-layout-editor button.di-layout-editor-info {
         font-family: inherit;
         width: 24px;
@@ -1257,6 +1257,10 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666666);
         font-size: var(--text-sm, 12px);
         cursor: pointer;
+    }
+    #di-layout-editor button.di-layout-editor-info[aria-expanded="true"] {
+        border-color: var(--di-link, #007bff);
+        color: var(--di-link, #007bff);
     }
     /* The widget card (ui/layout-editor-preview.ts): inside the editor,
        fixed to the window beside it. The picture is 400px wide. */
