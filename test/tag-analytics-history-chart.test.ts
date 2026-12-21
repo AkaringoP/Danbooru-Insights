@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 /**
- * The tag page's monthly chart (T-305). The bars count calendar months of
+ * The tag page's Post History chart (T-305; since v10 the running total
+ * is a line over the monthly bars, not a chart of its own). The bars count calendar months of
  * the viewer's Danbooru account time zone, as Danbooru's reports do; the
  * month a click opens, the year ticks and the milestone stars must follow
  * the same months whatever the browser's time zone. Most tests set the
  * account to UTC and move the browser elsewhere.
  */
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {TagAnalyticsChartRenderer} from '../src/apps/tag-analytics-charts';
+import {
+  milestoneStarY,
+  renderTagHistoryChart,
+} from '../src/apps/tag-history-chart';
 import type {HistoryEntry, MilestoneEntry} from '../src/types';
+import * as twoStepTap from '../src/ui/two-step-tap';
 
 const ORIGINAL_TZ = process.env.TZ;
 
@@ -35,18 +40,15 @@ const history = (dates: string[]): HistoryEntry[] => {
 
 function render(data: HistoryEntry[], milestones?: MilestoneEntry[]) {
   document.body.innerHTML = '<div id="chart"></div>';
-  new TagAnalyticsChartRenderer().renderBarChart(
-    data,
-    '#chart',
-    'Monthly Posts',
-    'fate/grand_order',
-    milestones,
-  );
-  return document.getElementById('chart')!;
+  const chart = document.getElementById('chart')!;
+  renderTagHistoryChart(chart, data, 'fate/grand_order', milestones);
+  return chart;
 }
 
 beforeEach(() => {
   vi.useFakeTimers({toFake: ['setTimeout']});
+  // jsdom's window carries `ontouchstart`: the mouse paths are the default.
+  vi.spyOn(twoStepTap, 'isTouchDevice').mockReturnValue(false);
   document.body.dataset.currentUserTimeZone = 'UTC';
 });
 
@@ -172,5 +174,133 @@ describe('milestone stars', () => {
     document.body.dataset.currentUserTimeZone = 'Seoul';
     const chart = render(history(months), [star('2024-03-31T23:30:00Z')]);
     expect(chart.querySelectorAll('.di-milestone-stars text')).toHaveLength(0);
+  });
+});
+
+describe('running total over the bars', () => {
+  const data: HistoryEntry[] = [
+    {date: '2023-12-01', count: 40, cumulative: 40},
+    {date: '2024-01-01', count: 10, cumulative: 50},
+    {date: '2024-02-01', count: 50, cumulative: 100},
+  ];
+
+  it('draws one line through every month and an axis of its own', () => {
+    const chart = render(data);
+    const d = chart.querySelector('.di-history-line')?.getAttribute('d') ?? '';
+    // One point a month: a move and two lines.
+    expect(d.match(/[ML]/g)).toHaveLength(3);
+    const axis = chart.querySelector('.di-history-axis--total');
+    expect(axis?.textContent).toContain('100');
+    // The bars keep theirs, on the other side.
+    expect(chart.querySelector('.y-axis-container')?.textContent).toContain(
+      '50',
+    );
+    expect(chart.querySelectorAll('.di-history-axis--total')).toHaveLength(1);
+  });
+
+  it("shows a month's count and running total under the mouse", () => {
+    const chart = render(data);
+    const hits = chart.querySelectorAll('.monthly-overlays rect');
+    hits[1].dispatchEvent(new MouseEvent('mouseenter'));
+    const tooltip = document.querySelector('.di-history-tooltip')!;
+    expect(tooltip.classList.contains('di-history-tooltip--shown')).toBe(true);
+    expect([...tooltip.children].map(c => c.textContent)).toEqual([
+      '2024-01',
+      'Posts: 10',
+      'Cumulative: 50',
+    ]);
+    expect(
+      chart
+        .querySelector('.di-history-dot')
+        ?.classList.contains('di-history-mark--shown'),
+    ).toBe(true);
+    expect(chart.querySelectorAll('.di-history-bar--active')).toHaveLength(1);
+
+    hits[1].dispatchEvent(new MouseEvent('mouseleave'));
+    expect(tooltip.classList.contains('di-history-tooltip--shown')).toBe(false);
+    expect(chart.querySelectorAll('.di-history-bar--active')).toHaveLength(0);
+  });
+
+  it('takes its tooltip down with the chart', () => {
+    document.body.innerHTML = '<div id="chart"></div>';
+    const handle = renderTagHistoryChart(
+      document.getElementById('chart')!,
+      data,
+      'touhou',
+    );
+    expect(document.querySelectorAll('.di-history-tooltip')).toHaveLength(1);
+    handle.destroy();
+    expect(document.querySelectorAll('.di-history-tooltip')).toHaveLength(0);
+  });
+
+  it('puts a milestone star on the line at its month', () => {
+    const chart = render(data, [
+      {
+        milestone: 1,
+        post: {
+          id: 7,
+          created_at: '2023-12-05T00:00:00Z',
+          uploader_id: 1,
+          rating: 'g',
+        },
+      },
+    ]);
+    const star = chart.querySelector('.di-milestone-stars text')!;
+    const first = /M([\d.]+),([\d.]+)/.exec(
+      chart.querySelector('.di-history-line')!.getAttribute('d')!,
+    )!;
+    expect(Number(star.getAttribute('x'))).toBeCloseTo(Number(first[1]), 3);
+    expect(Number(star.getAttribute('y'))).toBeCloseTo(
+      milestoneStarY(Number(first[2]), 0, 1),
+      3,
+    );
+  });
+});
+
+describe('milestoneStarY', () => {
+  it("stacks a month's stars upwards from the line", () => {
+    expect(milestoneStarY(100, 0, 2)).toBeLessThan(100);
+    expect(milestoneStarY(100, 1, 2)).toBeLessThan(milestoneStarY(100, 0, 2));
+  });
+
+  it('goes under the line when the stack would leave the top', () => {
+    expect(milestoneStarY(5, 0, 2)).toBeGreaterThan(5);
+    expect(milestoneStarY(5, 1, 2)).toBeGreaterThan(milestoneStarY(5, 0, 2));
+  });
+});
+
+describe('on a touch screen', () => {
+  const data = history(months);
+
+  it('shows the month on a tap and opens it from the tooltip', () => {
+    vi.mocked(twoStepTap.isTouchDevice).mockReturnValue(true);
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const chart = render(data);
+    const hits = chart.querySelectorAll('.monthly-overlays rect');
+    const tooltip = document.querySelector<HTMLElement>('.di-history-tooltip')!;
+
+    hits[3].dispatchEvent(new MouseEvent('click'));
+    expect(open).not.toHaveBeenCalled();
+    expect(tooltip.classList.contains('di-history-tooltip--shown')).toBe(true);
+    expect(tooltip.textContent).toContain('2024-03');
+
+    tooltip.click();
+    expect(decodeURIComponent(String(open.mock.calls[0][0]))).toContain(
+      'date:2024-03-01...2024-04-01',
+    );
+    expect(tooltip.classList.contains('di-history-tooltip--shown')).toBe(false);
+  });
+
+  it('hides the month again on a second tap', () => {
+    vi.mocked(twoStepTap.isTouchDevice).mockReturnValue(true);
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const chart = render(data);
+    const hit = chart.querySelectorAll('.monthly-overlays rect')[2];
+    const tooltip = document.querySelector('.di-history-tooltip')!;
+
+    hit.dispatchEvent(new MouseEvent('click'));
+    hit.dispatchEvent(new MouseEvent('click'));
+    expect(tooltip.classList.contains('di-history-tooltip--shown')).toBe(false);
+    expect(open).not.toHaveBeenCalled();
   });
 });

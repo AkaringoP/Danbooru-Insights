@@ -1,11 +1,5 @@
 import * as d3 from 'd3';
-import {accountTimeZone} from '../core/account-time-zone';
 import {createLogger} from '../core/logger';
-import {
-  accountDayOf,
-  accountMonthStartOf,
-  monthPostsQuery,
-} from '../core/monthly-report';
 import {isAnonymousViewer} from '../core/search-terms';
 import {createBodyTooltip} from '../ui/popover-utils';
 import {motionMs} from '../ui/motion';
@@ -17,6 +11,8 @@ import {
   lockedCountKeys,
   translationCountQueries,
 } from './tag-analytics-data';
+
+import {renderTagHistoryChart, type TagHistoryChart} from './tag-history-chart';
 
 const log = createLogger('TagAnalyticsCharts');
 import type {
@@ -203,25 +199,30 @@ function emptyPieMessage(type: string, slices: PieSlice[]): string {
  * Handles D3 chart rendering, milestone gallery, and ranking tables.
  */
 export class TagAnalyticsChartRenderer {
-  currentData: D3Any;
-  currentMilestones: D3Any;
+  currentData: HistoryEntry[] | null;
+  currentMilestones: MilestoneEntry[] | undefined;
+  historyChart: TagHistoryChart | null;
   resizeObserver: ResizeObserver | null;
   resizeTimeout: ReturnType<typeof setTimeout> | null;
   isMilestoneExpanded: boolean;
 
   constructor() {
     this.currentData = null;
-    this.currentMilestones = null;
+    this.currentMilestones = undefined;
+    this.historyChart = null;
     this.resizeObserver = null;
     this.resizeTimeout = null;
     this.isMilestoneExpanded = false;
   }
 
   /**
-   * Disconnects resize observer and clears timeout.
+   * Disconnects resize observer, clears timeout and takes the history
+   * chart's tooltip and listeners down.
    * Called when the modal is closed.
    */
   cleanup(): void {
+    this.historyChart?.destroy();
+    this.historyChart = null;
     if (this.resizeTimeout) {
       clearTimeout(this.resizeTimeout);
       this.resizeTimeout = null;
@@ -683,7 +684,9 @@ export class TagAnalyticsChartRenderer {
   }
 
   /**
-   * Renders both the monthly bar chart and cumulative area chart.
+   * Draws the Post History chart: the monthly bars with the running total
+   * over them (`tag-history-chart.ts`), redrawn when the dashboard's width
+   * changes.
    * @param {!Array<{date: string, count: number, cumulative: number}>} data The history data.
    * @param {string} tagName The tag name used for search URL construction.
    * @param {!Array<Object>=} milestones Optional pre-calculated milestones for display.
@@ -699,28 +702,19 @@ export class TagAnalyticsChartRenderer {
     }
 
     this.currentMilestones = milestones;
-
-    // Sanitize Data: Ensure all dates are strings YYYY-MM-DD
-    // (HistoryEntry.date is always a string; spread preserves all fields)
-    const chartData = data.map(d => ({...d}));
-
-    this.currentData = chartData;
-
-    // 1. Monthly Bar Chart (Scrollable)
-    this.renderBarChart(
-      chartData,
-      '#history-chart-monthly',
-      'Monthly Posts',
-      tagName,
-      milestones,
-    );
-
-    // 2. Cumulative Line/Area Chart (Fit to width, usually readable as line)
-    this.renderAreaChart(
-      chartData,
-      '#history-chart-cumulative',
-      'Cumulative Posts',
-    );
+    this.currentData = data.map(d => ({...d}));
+    const draw = () => {
+      const host = document.getElementById('history-chart-monthly');
+      if (!host || !this.currentData) return;
+      this.historyChart?.destroy();
+      this.historyChart = renderTagHistoryChart(
+        host,
+        this.currentData,
+        tagName,
+        this.currentMilestones,
+      );
+    };
+    draw();
 
     // Responsive Resize Handling
     if (!this.resizeObserver) {
@@ -730,549 +724,11 @@ export class TagAnalyticsChartRenderer {
       if (modalContent) {
         this.resizeObserver = new ResizeObserver(() => {
           if (this.resizeTimeout) clearTimeout(this.resizeTimeout);
-          this.resizeTimeout = setTimeout(() => {
-            if (
-              this.currentData &&
-              document.getElementById('history-chart-monthly')
-            ) {
-              // Re-render using stored sanitized data
-              this.renderBarChart(
-                this.currentData,
-                '#history-chart-monthly',
-                'Monthly Posts',
-                tagName,
-                this.currentMilestones,
-              );
-              this.renderAreaChart(
-                this.currentData,
-                '#history-chart-cumulative',
-                'Cumulative Posts',
-              );
-            }
-          }, 100);
+          this.resizeTimeout = setTimeout(draw, 100);
         });
         this.resizeObserver.observe(modalContent);
       }
     }
-  }
-
-  /**
-   * Renders a bar chart using D3.js.
-   * @param {!Array<{date: string, count: number}>} data The data to render.
-   * @param {string} selector The CSS selector for the container.
-   * @param {string} title The title of the chart.
-   * @param {string} tagName The tag name used for search URL construction.
-   * @param {!Array<Object>=} milestones Optional milestones to overlay.
-   */
-  // T-26 baseline: 227 LOC. D3 axis + bar + tooltip + milestone overlay in
-  // one method. Decomposition candidate; not in Phase 5c scope.
-  // eslint-disable-next-line max-lines-per-function
-  renderBarChart(
-    data: HistoryEntry[],
-    selector: string,
-    title: string,
-    tagName: string,
-    milestones?: MilestoneEntry[],
-  ): void {
-    const container = document.querySelector(selector) as HTMLElement;
-    if (!container) return;
-    container.innerHTML = ''; // Clear
-
-    // Structure:
-    // Container (Flex Column)
-    //  -> Title (Static)
-    //  -> ScrollWrapper (Overflow Auto)
-    //      -> SVG
-
-    container.style.display = 'flex';
-    container.style.flexDirection = 'column';
-    container.style.height = '100%';
-
-    // 1. Static Title
-    const titleEl = document.createElement('div');
-    titleEl.textContent = title;
-    titleEl.style.fontSize = '14px';
-    titleEl.style.fontWeight = 'bold';
-    titleEl.style.color = 'var(--di-text-heading, #444)';
-    titleEl.style.marginBottom = '5px';
-    titleEl.style.textAlign = 'left'; // Left aligned
-    titleEl.style.borderLeft = '4px solid var(--di-link, #007bff)';
-    titleEl.style.paddingLeft = '10px';
-    // The bars are calendar months of the viewer's Danbooru account time
-    // zone, as Danbooru counts them, which can differ from the browser's
-    // own month near its edges.
-    const zone = accountTimeZone();
-    const zoneNote = document.createElement('span');
-    zoneNote.className = 'di-history-zone';
-    zoneNote.textContent = zone;
-    zoneNote.title =
-      'Months are calendar months in the time zone of your Danbooru ' +
-      `account (${zone}), as Danbooru counts them. Clicking a month ` +
-      'opens the posts of that month.';
-    zoneNote.style.marginLeft = '6px';
-    zoneNote.style.fontSize = '11px';
-    zoneNote.style.fontWeight = 'normal';
-    zoneNote.style.color = 'var(--di-text-muted, #888)';
-    titleEl.appendChild(zoneNote);
-    container.appendChild(titleEl);
-
-    // 2. Main Wrapper (Flexbox to separate Fixed Y and Scrollable Content)
-    const mainWrapper = document.createElement('div');
-    mainWrapper.className = 'chart-flex-wrapper';
-    mainWrapper.style.display = 'flex';
-    mainWrapper.style.width = '100%';
-    mainWrapper.style.position = 'relative';
-    container.appendChild(mainWrapper);
-
-    // Dedicated space for fixed Y-Axis
-    const yAxisContainer = document.createElement('div');
-    yAxisContainer.className = 'y-axis-container';
-    yAxisContainer.style.width = '45px'; // Fixed width
-    yAxisContainer.style.flexShrink = '0';
-    yAxisContainer.style.background = 'var(--di-chart-bg, #fff)';
-    yAxisContainer.style.zIndex = '5';
-    mainWrapper.appendChild(yAxisContainer);
-
-    // Scrollable Content
-    const scrollWrapper = document.createElement('div');
-    scrollWrapper.className = 'scroll-wrapper';
-    scrollWrapper.style.flex = '1';
-    scrollWrapper.style.overflowX = 'auto'; // Horizontal scroll
-    scrollWrapper.style.overflowY = 'hidden';
-    mainWrapper.appendChild(scrollWrapper);
-
-    // Calculate flexible width
-    const barWidth = 20; // px
-    const margin = {top: 20, right: 30, bottom: 40, left: 10}; // Small left margin for scrollable part
-    const yAxisMargin = {top: 20, right: 0, bottom: 40, left: 40};
-
-    // visible container width
-    const containerWidth = mainWrapper.clientWidth - 45;
-    // required width for all bars
-    const calculatedWidth = data.length * barWidth;
-
-    // Final SVG width
-    const width = Math.max(
-      containerWidth,
-      calculatedWidth + margin.left + margin.right,
-    );
-    const height = 300;
-
-    // Render Y-Axis SVG (Fixed)
-    const yAxisSvg = d3
-      .select(yAxisContainer)
-      .append('svg')
-      .attr('width', 45)
-      .attr('height', height)
-      .append('g')
-      .attr('transform', `translate(${yAxisMargin.left},${yAxisMargin.top})`);
-
-    // Render Content SVG (Scrollable)
-    const svg = d3
-      .select(scrollWrapper)
-      .append('svg')
-      .attr('width', width)
-      .attr('height', height)
-      .append('g')
-      .attr('transform', `translate(${margin.left},${margin.top})`);
-
-    const x = d3
-      .scaleBand()
-      .domain(data.map(d => d.date)) // HistoryEntry.date is always YYYY-MM-DD string
-      .range([0, width - margin.left - margin.right])
-      .padding(0.2);
-
-    const y = d3
-      .scaleLinear()
-      .domain([0, d3.max(data, d => d.count) ?? 0])
-      .nice()
-      .range([height - margin.top - margin.bottom, 0]);
-
-    // Render Y Axis into Fixed SVG
-    yAxisSvg.call(d3.axisLeft(y).ticks(8));
-
-    // 3. Grid Lines (Horizontal) - Render in scrollable area for context
-    svg
-      .append('g')
-      .attr('class', 'grid')
-      .attr('stroke-opacity', 0.05)
-      .call(
-        d3
-          .axisLeft(y)
-          .ticks(8)
-          .tickSize(-(width - margin.left - margin.right))
-          .tickFormat(() => ''),
-      )
-      .call(g => g.select('.domain').remove());
-
-    // 4. Clickable Monthly Overlays (Full height clickable area)
-    const overlayGroups = svg.append('g').attr('class', 'monthly-overlays');
-    data.forEach(d => {
-      // HistoryEntry.date is always a YYYY-MM-01 string: a month of the
-      // account's time zone. The click opens exactly that month (T-305):
-      // Danbooru reads the search's bare dates in the same zone.
-      const dateStr = d.date;
-      const searchUrl = `/posts?tags=${encodeURIComponent(monthPostsQuery(tagName, dateStr))}`;
-
-      const colWidth = x.step();
-      // Use the string date key for x-scale lookup
-      const colX = (x(dateStr) ?? 0) - (x.step() - x.bandwidth()) / 2;
-
-      overlayGroups
-        .append('rect')
-        .attr('x', colX)
-        .attr('y', 0)
-        .attr('width', colWidth)
-        .attr('height', height - margin.top - margin.bottom)
-        .attr('fill', 'transparent')
-        .style('cursor', 'pointer')
-        .style('pointer-events', 'all') // Ensure it captures events
-        .on('mouseover', function () {
-          d3.select(this).attr('fill', 'rgba(0, 123, 255, 0.05)');
-          // Highlight Bar
-          const bar = svg.select(`.monthly-bar-${dateStr}`); // Use string date for class
-          if (bar.node()) bar.attr('fill', '#2e7d32'); // Darker/Vivid Green (Matches screenshot)
-        })
-        .on('mouseout', function () {
-          d3.select(this).attr('fill', 'transparent');
-          // Reset Bar
-          const bar = svg.select(`.monthly-bar-${dateStr}`); // Use string date for class
-          if (bar.node()) bar.attr('fill', '#69b3a2'); // Original Green
-        })
-        .on('click', () => {
-          window.open(searchUrl, '_blank');
-        })
-        .append('title')
-        .text(`${dateStr.slice(0, 7)}\nCount: ${d.count.toLocaleString()}`);
-    });
-
-    // 4. Bars
-    svg
-      .selectAll('rect.monthly-bar')
-      .data(data)
-      .enter()
-      .append('rect')
-      // d.date might be Date or String. Use safe conversion.
-      .attr(
-        'class',
-        (d: D3Any) =>
-          `monthly-bar monthly-bar-${d.date instanceof Date ? d.date.toLocaleDateString('en-CA') : d.date}`,
-      )
-      .attr(
-        'x',
-        (d: D3Any) =>
-          x(
-            d.date instanceof Date
-              ? d.date.toLocaleDateString('en-CA')
-              : d.date,
-          ) ?? 0,
-      )
-      .attr('y', (d: D3Any) => y(d.count))
-      .attr('width', x.bandwidth())
-      .attr(
-        'height',
-        (d: D3Any) => height - margin.top - margin.bottom - y(d.count),
-      )
-      .attr('fill', '#69b3a2')
-      .style('pointer-events', 'none') // Let clicks pass through to overlays
-      .append('title')
-      .text(
-        (d: D3Any) =>
-          `${d.date instanceof Date ? d.date.toLocaleDateString('en-CA') : d.date}: ${d.count} posts`,
-      );
-
-    // 5. Render Stars (Milestones) - Render AFTER bars and overlays
-    if (milestones && milestones.length > 0) {
-      // Group milestones by month for stacking
-      const milestonesByMonth: Record<string, MilestoneEntry[]> = {};
-      milestones.forEach((m: MilestoneEntry) => {
-        // Filter milestones: show only #1 and multiples of 1000
-        if (!m.post) return;
-        if (m.milestone !== 1 && m.milestone % 1000 !== 0) return;
-
-        // The account's month, like the bars. The browser's month put a
-        // post from the first or last hours of a month on the next bar.
-        const mKey = accountMonthStartOf(m.post.created_at);
-        if (!mKey) return;
-        if (!milestonesByMonth[mKey]) milestonesByMonth[mKey] = [];
-        milestonesByMonth[mKey].push(m);
-      });
-
-      const starGroups = svg.append('g').attr('class', 'di-milestone-stars');
-
-      data.forEach(d => {
-        // HistoryEntry.date is always a YYYY-MM-DD string
-        const mKey = d.date;
-        const monthMilestones = milestonesByMonth[mKey];
-
-        if (monthMilestones) {
-          const bx = (x(d.date) ?? 0) + x.bandwidth() / 2;
-
-          monthMilestones.forEach((m: MilestoneEntry, si: number) => {
-            // Position stars inside the plot area, stacking downwards
-            const starY = 12 + si * 14;
-
-            let fill = '#ffd700';
-            let stroke = '#b8860b';
-            let animClass = '';
-            let fontSize = '12px';
-
-            // m.milestone is the target number (1, 1000, 2000...)
-            if (m.milestone === 1) {
-              fill = '#00e676'; // Green for #1
-              stroke = '#00a050';
-            } else if (m.milestone % 10000 === 0) {
-              fill = '#ffb300'; // Deep Gold
-              animClass = 'star-shiny';
-              fontSize = '15px';
-            }
-
-            const star = starGroups
-              .append('a')
-              .attr('href', `${window.location.origin}/posts/${m.post.id}`)
-              .attr('target', '_blank')
-              .style('text-decoration', 'none')
-              .append('text')
-              .attr('class', animClass)
-              .attr('x', bx)
-              .attr('y', starY)
-              .attr('text-anchor', 'middle')
-              .attr('dominant-baseline', 'central')
-              .attr('font-size', fontSize)
-              .attr('fill', fill)
-              .attr('stroke', stroke)
-              .attr('stroke-width', '0.5')
-              .style('cursor', 'pointer')
-              .style('pointer-events', 'all')
-              .text('★');
-            // The 10,000th star's shadow and glow come from .star-shiny.
-            if (!animClass) {
-              star.style('filter', 'drop-shadow(0px 1px 1px rgba(0,0,0,0.3))');
-            }
-
-            // The account's date, like the star's bar and the milestone
-            // card; the browser's date could show the next or previous day.
-            star
-              .append('title')
-              .text(
-                `Milestone #${m.milestone} (${accountDayOf(m.post.created_at) ?? ''})`,
-              );
-          });
-        }
-      });
-    }
-
-    // X Axis
-    // Year ticks on January, read from the `YYYY-MM-01` keys themselves:
-    // parsing them as dates put the ticks on February west of UTC.
-    const xAxis = d3
-      .axisBottom(x)
-      .tickValues(x.domain().filter((d: string) => d.slice(5, 7) === '01'))
-      .tickFormat((d: string) => d.slice(0, 4));
-
-    svg
-      .append('g')
-      .attr('transform', `translate(0,${height - margin.top - margin.bottom})`)
-      .call(xAxis);
-
-    // Scroll to end (Present) logic - do after render
-    setTimeout(() => {
-      if (scrollWrapper) scrollWrapper.scrollLeft = scrollWrapper.scrollWidth;
-    }, 50);
-  }
-
-  /**
-   * Renders a cumulative area chart using D3.js.
-   * @param {!Array<{date: string, count: number, cumulative: number}>} data The data to render.
-   * @param {string} selector The CSS selector for the container.
-   * @param {string} title The title of the chart.
-   */
-  renderAreaChart(data: HistoryEntry[], selector: string, title: string) {
-    const container = document.querySelector(selector) as HTMLElement | null;
-    if (!container) return;
-    container.innerHTML = '';
-
-    // Ensure container is positioned for absolute tooltip logic if used relative
-    // But we will use body for tooltip to avoid clipping
-    container.style.position = 'relative';
-
-    // 1. Static Title
-    const titleEl = document.createElement('div');
-    titleEl.textContent = title;
-    titleEl.style.fontSize = '14px';
-    titleEl.style.fontWeight = 'bold';
-    titleEl.style.color = 'var(--di-text-heading, #444)';
-    titleEl.style.marginBottom = '5px';
-    titleEl.style.textAlign = 'left'; // Left aligned
-    titleEl.style.borderLeft = '4px solid var(--di-link, #007bff)';
-    titleEl.style.paddingLeft = '10px';
-    container.appendChild(titleEl);
-
-    const width = container.getBoundingClientRect().width;
-    const margin = {top: 30, right: 30, bottom: 40, left: 50};
-
-    if (width <= margin.left + margin.right) {
-      log.warn('Container too narrow for chart, skipping render');
-      return;
-    }
-
-    const height = 300;
-
-    const svg = d3
-      .select(selector)
-      .append('svg')
-      .attr('width', width)
-      .attr('height', height)
-      .append('g')
-      .attr('transform', `translate(${margin.left},${margin.top})`);
-
-    const x = d3
-      .scaleTime()
-      .domain(d3.extent(data, (d: D3Any) => new Date(d.date)) as [Date, Date])
-      .range([0, width - margin.left - margin.right]);
-
-    const y = d3
-      .scaleLinear()
-      .domain([0, d3.max(data, (d: D3Any) => d.cumulative) ?? 0])
-      .nice()
-      .range([height - margin.top - margin.bottom, 0]);
-
-    // Area
-    svg
-      .append('path')
-      .datum(data)
-      .attr('fill', '#cce5df')
-      .attr('stroke', '#69b3a2')
-      .attr('stroke-width', 1.5)
-      .attr(
-        'd',
-        (d3.area() as D3Any)
-          .x((d: D3Any) => x(new Date(d.date)))
-          .y0(y(0))
-          .y1((d: D3Any) => y(d.cumulative)),
-      );
-
-    // X Axis
-    const tickCount = width < 400 ? 3 : width < 600 ? 5 : undefined;
-    svg
-      .append('g')
-      .attr('transform', `translate(0,${height - margin.top - margin.bottom})`)
-      .call(
-        d3
-          .axisBottom(x)
-          .ticks(tickCount)
-          .tickFormat(d => {
-            // D3 time scale uses Date objects for ticks.
-            // We want YYYY-MM-DD local string if possible, or just YYYY if not enough space?
-            // Actually user asked for YYYY-MM-DD.
-            // But for Axis labels, YYYY is usually better for long history.
-            // Let's stick to YYYY for Axis as per original code, but Tooltip MUST be YYYY-MM-DD.
-            return d3.timeFormat('%Y')(d as Date);
-          }),
-      );
-
-    // Y Axis
-    svg.append('g').call(d3.axisLeft(y));
-
-    // Title - MOVED TO HTML ABOVE
-
-    // --- Interactive Tooltip ---
-
-    // Focus indicator (Circle + Line)
-    const focus = svg
-      .append('g')
-      .attr('class', 'focus')
-      .style('display', 'none');
-
-    focus
-      .append('circle')
-      .attr('r', 5)
-      .attr('fill', '#69b3a2')
-      .attr('stroke', '#fff')
-      .attr('stroke-width', 2);
-
-    // Detailed Tooltip - Append to BODY to avoid clipping.
-    const tooltip = d3
-      .select(createBodyTooltip('tag-analytics-tooltip'))
-      .style('z-index', '11000') // Lower than the default (above modal but not max).
-      .style('background', 'rgba(0, 0, 0, 0.8)')
-      .style('color', '#fff')
-      .style('padding', '8px')
-      .style('border-radius', '4px')
-      .style('font-size', '12px')
-      .style('transition', 'opacity 0.2s');
-
-    // Overlay recto to capture events
-    svg
-      .append('rect')
-      .attr('class', 'overlay')
-      .attr('width', width - margin.left - margin.right)
-      .attr('height', height - margin.top - margin.bottom)
-      .style('fill', 'none')
-      .style('pointer-events', 'all')
-      .on('mouseover', () => {
-        focus.style('display', null);
-        tooltip.style('opacity', 1);
-      })
-      .on('mouseout', () => {
-        focus.style('display', 'none');
-        tooltip.style('opacity', 0);
-      })
-      .on('mousemove', event => {
-        try {
-          const bisectDate = d3.bisector((d: D3Any) => new Date(d.date)).left;
-          // Use pointer relative to SVG g element (which has margins)
-          // But event is relative to page or viewport?
-          // d3.pointer(event) returns [x, y] relative to current element
-          const [mx] = d3.pointer(event);
-          const x0 = x.invert(mx);
-
-          const i = bisectDate(data, x0, 1);
-          const d0 = data[i - 1];
-          const d1 = data[i];
-
-          let d = d0;
-          if (d1 && d0) {
-            const date0 = new Date(d0.date);
-            const date1 = new Date(d1.date);
-            d =
-              (x0 as D3Any) - date0.getTime() > date1.getTime() - (x0 as D3Any)
-                ? d1
-                : d0;
-          } else if (d1) {
-            d = d1;
-          }
-
-          if (!d) return;
-
-          const dateObj = new Date(d.date);
-          // The month key as is: a local date showed the previous month's
-          // last day west of UTC.
-          const dateStr = d.date;
-
-          focus.attr(
-            'transform',
-            `translate(${x(dateObj)},${y(d.cumulative)})`,
-          );
-
-          // Smart layout for tooltip
-          let left = event.pageX + 15;
-          const top = event.pageY - 28;
-
-          if (left + 150 > document.documentElement.clientWidth) {
-            left = event.pageX - 160;
-          }
-
-          tooltip
-            .html(
-              `<strong>${dateStr}</strong><br>Cumulative: ${d.cumulative.toLocaleString()}`,
-            )
-            .style('left', left + 'px')
-            .style('top', top + 'px');
-        } catch {
-          // Suppress tooltip positioning errors silently
-        }
-      });
   }
 
   renderRankingColumn(

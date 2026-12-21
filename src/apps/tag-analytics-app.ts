@@ -1,4 +1,3 @@
-import * as d3 from 'd3';
 import {CONFIG} from '../config';
 import {
   applyDashboardTheme,
@@ -1766,8 +1765,6 @@ export class TagAnalyticsApp {
       `,
       onBeforeClose: () => {
         this.chartRenderer.cleanup();
-        // Remove any lingering area chart tooltips appended to body.
-        d3.select('body').selectAll('.tag-analytics-tooltip').remove();
       },
     });
 
@@ -2061,7 +2058,6 @@ export class TagAnalyticsApp {
           <h2>Post History</h2>
           <div id="chart-loading">Loading History Data...</div>
           <div id="history-chart-monthly"></div>
-          <div id="history-chart-cumulative"></div>
       </div>
     `;
   }
