@@ -520,8 +520,18 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
   // Danbooru's CSP (2026-11-11) blocks inline `onclick` attributes, so the
   // month → search link must come from a real listener.
   const MONTHLY = [
-    {date: '2024-01', count: 3, label: 'Jan 2024'},
-    {date: '2024-02', count: 5, label: 'Feb 2024'},
+    {
+      date: '2024-01',
+      count: 3,
+      label: 'Jan 2024',
+      ratings: {g: 2, s: 1, q: 0, e: 0},
+    },
+    {
+      date: '2024-02',
+      count: 5,
+      label: 'Feb 2024',
+      ratings: {g: 1, s: 1, q: 1, e: 2},
+    },
   ];
   const STAR: MilestoneEntry = {
     milestone: 1,
@@ -535,9 +545,13 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
 
   let lifetime: AbortController;
   // isTouchDevice() asks `(hover: none)`; jsdom has no matchMedia.
+  // Reduced motion too: d3 is mocked out here, so the rating segments must
+  // move at once, as they do for a viewer who asked for less motion.
   function setTouch(touch: boolean) {
     window.matchMedia = ((query: string) => ({
-      matches: touch && query === '(hover: none)',
+      matches:
+        (touch && query === '(hover: none)') ||
+        query === '(prefers-reduced-motion: reduce)',
     })) as unknown as typeof window.matchMedia;
   }
 
@@ -611,6 +625,90 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     star!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
 
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('shows the total with every rating on, and picks ratings by click', async () => {
+    const container = await renderChart();
+    const chart = container.querySelector<HTMLElement>('.di-monthly-chart')!;
+    const buttons = Array.from(
+      container.querySelectorAll<HTMLElement>('.di-monthly-rating'),
+    );
+    const pressed = () =>
+      buttons.map(b => b.getAttribute('aria-pressed')).join(',');
+    expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([
+      'G: General',
+      'S: Sensitive',
+      'Q: Questionable',
+      'E: Explicit',
+    ]);
+    expect(pressed()).toBe('true,true,true,true');
+    expect(chart.classList.contains('di-monthly-chart--rating')).toBe(false);
+
+    // With all on, a click keeps that rating alone.
+    buttons[3].click();
+    expect(pressed()).toBe('false,false,false,true');
+    expect(chart.classList.contains('di-monthly-chart--rating')).toBe(true);
+    // The next clicks add others…
+    buttons[0].click();
+    expect(pressed()).toBe('true,false,false,true');
+    // …or drop them; dropping the last turns all four back on.
+    buttons[0].click();
+    buttons[3].click();
+    expect(pressed()).toBe('true,true,true,true');
+    expect(chart.classList.contains('di-monthly-chart--rating')).toBe(false);
+  });
+
+  it('stacks the ratings shown, General at the bottom, on the same scale', async () => {
+    const container = await renderChart();
+    const [jan, feb] = Array.from(container.querySelectorAll('.month-column'));
+    const febSegs = Array.from(
+      feb.querySelectorAll<SVGRectElement>('.di-monthly-segs rect'),
+    );
+    expect(febSegs.map(r => r.getAttribute('fill'))).toEqual([
+      '#28a745',
+      '#fd7e14',
+      '#6f42c1',
+      '#dc3545',
+    ]);
+    // A rating with no uploads draws nothing.
+    expect(jan.querySelectorAll('.di-monthly-segs rect')).toHaveLength(2);
+
+    const bar = feb.querySelector('.monthly-bar')!;
+    const base =
+      Number(bar.getAttribute('y')) + Number(bar.getAttribute('height'));
+    const h = (r: Element) => Number(r.getAttribute('height'));
+    const y = (r: Element) => Number(r.getAttribute('y'));
+    // Feb: G 1, S 1, Q 1, E 2 of 5 — E is two fifths of the bar.
+    expect(h(febSegs[3])).toBeCloseTo(
+      (Number(bar.getAttribute('height')) * 2) / 5,
+      6,
+    );
+
+    const buttons =
+      container.querySelectorAll<HTMLElement>('.di-monthly-rating');
+    buttons[3].click(); // E alone: from the base.
+    expect(y(febSegs[3])).toBeCloseTo(base - h(febSegs[3]), 6);
+    // The ratings turned off lie flat where they would sit.
+    expect(febSegs.map(h)).toEqual([0, 0, 0, h(febSegs[3])]);
+    expect(h(febSegs[3])).toBeGreaterThan(0);
+    buttons[0].click(); // G and E: G at the bottom, E on it.
+    expect(y(febSegs[0])).toBeCloseTo(base - h(febSegs[0]), 6);
+    expect(y(febSegs[3])).toBeCloseTo(y(febSegs[0]) - h(febSegs[3]), 6);
+  });
+
+  it("adds the shown ratings' counts to the tooltip", async () => {
+    const container = await renderChart();
+    const overlay = container.querySelectorAll('.column-overlay')[1];
+    overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    expect(tooltip()!.textContent).not.toContain('G 1');
+
+    overlay.dispatchEvent(new MouseEvent('mouseout', {bubbles: true}));
+    const buttons =
+      container.querySelectorAll<HTMLElement>('.di-monthly-rating');
+    buttons[0].click();
+    buttons[3].click();
+    overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    expect(tooltip()!.textContent).toBe('Feb 2024 — 5 postsG 1 · E 2');
   });
 
   it('names every month and makes the latest the Tab stop', async () => {

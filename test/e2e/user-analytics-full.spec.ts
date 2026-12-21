@@ -175,6 +175,15 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       clip: await blockAround(page, '.dashboard-widget'),
     });
 
+    // The monthly chart by rating: S alone, then Q and E added on it.
+    for (const name of ['S: Sensitive', 'Q: Questionable', 'E: Explicit']) {
+      await page.getByRole('button', {name, exact: true}).click();
+    }
+    await expect.soft(page).toHaveScreenshot('dashboard-monthly-rating.png', {
+      ...EXACT,
+      clip: await blockAround(page, '.di-monthly-chart'),
+    });
+
     expectCleanRun(mock, errors);
   });
 

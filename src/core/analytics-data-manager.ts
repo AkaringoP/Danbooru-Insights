@@ -162,6 +162,8 @@ export interface MonthlyStatEntry {
   date: string;
   count: number;
   label: string;
+  /** The month's uploads by rating (a row of another rating is in none). */
+  ratings: {g: number; s: number; q: number; e: number};
 }
 
 /** A user promotion event parsed from feedbacks. */
@@ -1206,14 +1208,20 @@ export class AnalyticsDataManager extends DataManager {
     if (!uploaderId) return [];
 
     const counts: Record<string, number> = {}; // "2023-01": 5
+    const ratings = new Map<string, MonthlyStatEntry['ratings']>();
 
     // From the open's one scan of the rows (T-501): a day key's first seven
-    // characters are `created_at`'s ("YYYY-MM").
-    const {days} = await this.getRowSnapshot(uploaderId);
-    for (const day of days) {
+    // characters are `created_at`'s ("YYYY-MM"); `days[i]` is `points[i]`'s.
+    const {days, points} = await this.getRowSnapshot(uploaderId);
+    days.forEach((day, i) => {
       const month = day.substring(0, 7);
       counts[month] = (counts[month] || 0) + 1;
-    }
+      const r = points[i]?.r;
+      if (r !== 'g' && r !== 's' && r !== 'q' && r !== 'e') return;
+      const split = ratings.get(month) ?? {g: 0, s: 0, q: 0, e: 0};
+      split[r]++;
+      ratings.set(month, split);
+    });
 
     // Convert to array and Fill Gaps for Linear timeline
     let results: MonthlyStatEntry[] = [];
@@ -1241,6 +1249,7 @@ export class AnalyticsDataManager extends DataManager {
           date: k,
           count: counts[k] || 0,
           label: k,
+          ratings: ratings.get(k) ?? {g: 0, s: 0, q: 0, e: 0},
         });
 
         m++;

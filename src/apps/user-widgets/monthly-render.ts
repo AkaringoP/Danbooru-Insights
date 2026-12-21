@@ -8,10 +8,186 @@ import type {MilestoneEntry} from '../../types';
 import {calcTooltipPositionAbove} from '../../ui/popover-utils';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {ChartContext} from './shared/chart-context';
+import * as d3 from 'd3';
+import {actAsButton} from '../../ui/keyboard-button';
+import {motionMs} from '../../ui/motion';
+import type {D3Any} from '../../types';
+import {
+  allRatings,
+  isAllRatings,
+  nextRatingSelection,
+  RATING_COLORS,
+  RATING_KEYS,
+  RATING_LABELS,
+} from './shared/ratings';
+import type {RatingKey, RatingSelection} from './shared/ratings';
 
 // ============================================================
 // MONTHLY HISTORY CHART
 // ============================================================
+
+/** "80,25,10,5": a month's uploads by rating, in `RATING_KEYS` order. */
+function ratingCounts(m: MonthlyStatEntry): string {
+  return RATING_KEYS.map(k => m.ratings[k]).join(',');
+}
+
+/** "G 80 · E 5": a month's uploads of the ratings shown. */
+function ratingLine(counts: string, sel: RatingSelection): string {
+  const n = counts.split(',').map(Number);
+  return RATING_KEYS.flatMap((k, i) =>
+    sel[k] ? [`${k.toUpperCase()} ${(n[i] ?? 0).toLocaleString()}`] : [],
+  ).join(' · ');
+}
+
+/**
+ * A month's bar cut by rating, one rect a rating with uploads (its full
+ * height in `data-h`), shown only while some ratings are off. `restack`
+ * places them, General at the bottom, on the chart's own scale.
+ */
+function ratingSegments(
+  m: MonthlyStatEntry,
+  x: number,
+  width: number,
+  base: number,
+  perPost: number,
+): string {
+  let top = base;
+  const rects = RATING_KEYS.map(k => {
+    const h = m.ratings[k] * perPost;
+    if (h <= 0) return '';
+    top -= h;
+    return `<rect data-r="${k}" data-h="${h}" x="${x}" y="${top}" width="${width}" height="${h}" fill="${RATING_COLORS[k]}" />`;
+  }).join('');
+  return `<g class="di-monthly-segs" data-base="${base}">${rects}</g>`;
+}
+
+/** How long a segment takes to grow, shrink or slide. */
+const RESTACK_MS = 300;
+
+/**
+ * Moves each month's segments to their places for `sel`: the ratings
+ * shown stacked from the base, General at the bottom; a rating not shown
+ * flat (height 0) where it would sit, so it grows from there when turned
+ * on and the ones above it slide. Over `ms` (none under reduced motion);
+ * `done` runs when the move ends and not when another move cuts it off.
+ */
+function restack(
+  chartDiv: HTMLElement,
+  sel: RatingSelection,
+  ms: number,
+  done?: () => void,
+): void {
+  const rects: SVGRectElement[] = [];
+  const places: Array<{y: number; h: number}> = [];
+  for (const g of chartDiv.querySelectorAll('.di-monthly-segs')) {
+    let top = Number(g.getAttribute('data-base'));
+    for (const rect of g.querySelectorAll('rect')) {
+      const on = sel[rect.getAttribute('data-r') as RatingKey];
+      const h = on ? Number(rect.getAttribute('data-h')) : 0;
+      top -= h;
+      rects.push(rect);
+      places.push({y: top, h});
+    }
+  }
+  if (ms <= 0) {
+    // A move under way would go on over these places: stop it first.
+    if (chartDiv.dataset.restacking) {
+      (d3.selectAll(rects) as D3Any).interrupt('restack');
+      delete chartDiv.dataset.restacking;
+    }
+    rects.forEach((rect, i) => {
+      rect.setAttribute('y', String(places[i].y));
+      rect.setAttribute('height', String(places[i].h));
+    });
+    done?.();
+    return;
+  }
+  chartDiv.dataset.restacking = '1';
+  (d3.selectAll(rects) as D3Any)
+    .data(places)
+    .transition('restack')
+    .duration(ms)
+    .ease(d3.easeCubicOut)
+    .attr('y', (p: {y: number}) => p.y)
+    .attr('height', (p: {h: number}) => p.h)
+    .end()
+    .then(
+      () => {
+        delete chartDiv.dataset.restacking;
+        done?.();
+      },
+      // Cut off by the next move, which runs its own `done`.
+      () => {},
+    );
+}
+
+/**
+ * The title and the G / S / Q / E switches. With all four on the bars are
+ * the month's total; a click keeps one rating alone, the next ones add or
+ * drop others (`nextRatingSelection`), and the bars then show those
+ * ratings stacked, General at the bottom, on the same scale. The choice is
+ * kept on `chartDiv` (`data-ratings-on`) for the tooltip.
+ */
+function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
+  const head = document.createElement('div');
+  head.className = 'di-monthly-head';
+  const title = document.createElement('h3');
+  title.className = 'di-monthly-title';
+  title.textContent = '📅 Monthly Activity';
+
+  const bar = document.createElement('div');
+  bar.className = 'di-monthly-ratings';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Ratings');
+  let sel = allRatings();
+  const buttons = RATING_KEYS.map(k => {
+    const b = document.createElement('div');
+    b.className = 'di-monthly-rating';
+    b.dataset.rating = k;
+    const label = document.createElement('span');
+    label.textContent = k.toUpperCase();
+    const dot = document.createElement('span');
+    dot.className = 'di-monthly-rating-dot';
+    dot.style.setProperty('--di-rating-color', RATING_COLORS[k]);
+    b.append(label, dot);
+    b.title = RATING_LABELS[k];
+    actAsButton(b, `${k.toUpperCase()}: ${RATING_LABELS[k]}`);
+    return b;
+  });
+  // All four on is the plain bar. Leaving it, the segments start as the
+  // whole bar, stacked, and the ratings turned off shrink away; going back,
+  // they grow to the whole bar first and the plain bar returns at the end.
+  const apply = (ms: number) => {
+    chartDiv.dataset.ratingsOn = RATING_KEYS.filter(k => sel[k]).join('');
+    for (const b of buttons) {
+      b.setAttribute(
+        'aria-pressed',
+        String(sel[b.dataset.rating as RatingKey]),
+      );
+    }
+    const split = 'di-monthly-chart--rating';
+    if (isAllRatings(sel)) {
+      if (!chartDiv.classList.contains(split)) return;
+      restack(chartDiv, sel, ms, () => chartDiv.classList.remove(split));
+      return;
+    }
+    if (!chartDiv.classList.contains(split)) {
+      restack(chartDiv, allRatings(), 0);
+      chartDiv.classList.add(split);
+    }
+    restack(chartDiv, sel, ms);
+  };
+  for (const b of buttons) {
+    b.addEventListener('click', () => {
+      sel = nextRatingSelection(sel, b.dataset.rating as RatingKey);
+      apply(motionMs(RESTACK_MS));
+    });
+  }
+  apply(0);
+  bar.append(...buttons);
+  head.append(title, bar);
+  return head;
+}
 
 /**
  * Renders the monthly history chart (SVG bar chart with level change overlays).
@@ -46,7 +222,6 @@ export async function renderHistoryChart(
 
   const chartDiv = document.createElement('div');
   chartDiv.className = 'di-monthly-chart';
-  const chartHtml = '<h3 class="di-monthly-title">📅 Monthly Activity</h3>';
 
   const minBarWidth = 25;
   const padLeftScroll = 10;
@@ -135,9 +310,10 @@ export async function renderHistoryChart(
     const posts = `${m.count.toLocaleString()} posts`;
     const isLast = idx === monthly.length - 1;
     svg += `
-      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
+      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" data-ratings="${ratingCounts(m)}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
         <rect class="column-overlay" x="${colX}" y="0" width="${colWidth}" height="${vHeight - padBottom}" fill="transparent" />
         <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" fill="#40c463" rx="2" />
+        ${ratingSegments(m, x, barWidth, vHeight - padBottom, (vHeight - padBottom - padTop) / tickMax)}
       </g>
     `;
 
@@ -229,7 +405,7 @@ export async function renderHistoryChart(
 
   svg += '</svg>';
 
-  chartDiv.innerHTML = chartHtml;
+  chartDiv.appendChild(buildMonthlyHead(chartDiv));
   chartWrapper.innerHTML = svg;
   // Month click → that month's post search; hover, keyboard and touch
   // show the month's count (wireMonthColumns).
@@ -301,6 +477,21 @@ function wireMonthColumns(
       strong,
       ` — ${column.getAttribute('data-posts') ?? ''}`,
     );
+    const chart = chartWrapper.closest<HTMLElement>(
+      '.di-monthly-chart--rating',
+    );
+    if (chart) {
+      const on = chart.dataset.ratingsOn ?? '';
+      const sel = Object.fromEntries(
+        RATING_KEYS.map(k => [k, on.includes(k)]),
+      ) as RatingSelection;
+      const split = document.createElement('div');
+      split.textContent = ratingLine(
+        column.getAttribute('data-ratings') ?? '',
+        sel,
+      );
+      tooltip.appendChild(split);
+    }
     tooltip.classList.add('di-monthly-tooltip--shown');
     place(column);
   };

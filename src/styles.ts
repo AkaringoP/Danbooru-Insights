@@ -1594,11 +1594,60 @@ const GLOBAL_CSS = `
     .di-monthly-chart {
         margin-top: 24px;
     }
-    .di-monthly-title {
+    /* The title and the G / S / Q / E switches (v10). */
+    .di-monthly-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 10px;
         color: var(--di-chart-axis, #333);
         border-bottom: 1px solid var(--di-border-light, #eee);
         padding-bottom: 10px;
         margin-bottom: 15px;
+    }
+    .di-monthly-title {
+        margin: 0;
+    }
+    .di-monthly-ratings {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text, #333);
+    }
+    .di-monthly-rating {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        user-select: none;
+    }
+    .di-monthly-rating-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--di-rating-color);
+        box-shadow: 0 1px 3px var(--di-shadow, rgba(0,0,0,0.2));
+        transition: background 0.3s, opacity 0.3s;
+        forced-color-adjust: none;
+    }
+    .di-monthly-rating[aria-pressed="false"] .di-monthly-rating-dot {
+        background: var(--di-rating-off, #e0e0e0);
+        opacity: 0.7;
+    }
+    .di-monthly-segs {
+        display: none;
+        pointer-events: none;
+    }
+    .di-monthly-chart--rating .di-monthly-segs {
+        display: inline;
+    }
+    .di-monthly-chart--rating .di-monthly-column .monthly-bar {
+        fill: transparent;
+    }
+    .di-monthly-chart--rating .di-monthly-column--active .di-monthly-segs {
+        opacity: 0.75;
     }
     .di-monthly-frame {
         display: flex;

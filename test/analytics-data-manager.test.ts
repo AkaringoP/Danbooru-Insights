@@ -4837,14 +4837,30 @@ describe('one row scan per dashboard open (T-501)', () => {
 
     const m = await adm.getMonthlyStats(user, new Date(2020, 0, 15));
 
+    const none = {g: 0, s: 0, q: 0, e: 0};
     expect(m.slice(0, 5)).toEqual([
-      {date: '2020-01', count: 0, label: '2020-01'},
-      {date: '2020-02', count: 0, label: '2020-02'},
-      {date: '2020-03', count: 4, label: '2020-03'},
-      {date: '2020-04', count: 0, label: '2020-04'},
-      {date: '2020-05', count: 1, label: '2020-05'},
+      {date: '2020-01', count: 0, label: '2020-01', ratings: none},
+      {date: '2020-02', count: 0, label: '2020-02', ratings: none},
+      {
+        date: '2020-03',
+        count: 4,
+        label: '2020-03',
+        ratings: {g: 1, s: 1, q: 1, e: 1},
+      },
+      {date: '2020-04', count: 0, label: '2020-04', ratings: none},
+      {
+        date: '2020-05',
+        count: 1,
+        label: '2020-05',
+        ratings: {g: 1, s: 0, q: 0, e: 0},
+      },
     ]);
     expect(m.reduce((n, e) => n + e.count, 0)).toBe(8);
+    // Each month's ratings add up to its count.
+    for (const e of m) {
+      const {g, s, q, e: x} = e.ratings;
+      expect(g + s + q + x).toBe(e.count);
+    }
     expect(m[m.length - 1].date).toBe(recent2.slice(0, 7));
   });
 
