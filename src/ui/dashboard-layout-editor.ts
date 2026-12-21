@@ -216,11 +216,18 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   });
 
   document.body.appendChild(popover);
+  // The width set is the content's; the padding and border come on top,
+  // and the clamp to the window must count them (a phone otherwise gets
+  // the editor's right edge past the screen).
+  const frame = Math.max(0, popover.offsetWidth - EDITOR_WIDTH);
   const place = () => {
-    const {top, left, width} = calcPopoverPositionBelow(anchor, EDITOR_WIDTH);
+    const {top, left, width} = calcPopoverPositionBelow(
+      anchor,
+      EDITOR_WIDTH + frame,
+    );
     popover.style.top = `${top}px`;
     popover.style.left = `${left}px`;
-    popover.style.width = `${width}px`;
+    popover.style.width = `${width - frame}px`;
   };
   place();
 
