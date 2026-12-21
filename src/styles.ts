@@ -3716,6 +3716,33 @@ const GLOBAL_CSS = `
       padding: 4px 0;
     }
 
+    /* -- Forced colours (v10 stage 3) --
+       In a high-contrast mode (Windows contrast themes) the browser paints
+       our colours over with the system's few. A colour that is the
+       meaning, a key matched against a chart that keeps its colours, keeps
+       its own; a selected tab, whose only sign was its background, is
+       drawn in the system's highlight (!important: the tab's colours are
+       inline; forced-color-adjust: none, or the text's backplate, in the
+       Canvas colour, hides the HighlightText on it). */
+    @media (forced-colors: active) {
+        .di-pie-legend-swatch, .di-scatter-rating-dot, .di-scatter-pop-dot,
+        .di-tt-modal-swatch, .di-preview-legend-swatch, .di-activity-swatch,
+        .di-activity-seg, .di-status-layout-dot {
+            forced-color-adjust: none;
+        }
+        button.di-pie-tab {
+            border: 1px solid ButtonText;
+        }
+        button:is(.di-pie-tab, .di-scatter-toggle-btn,
+            .di-scatter-downvote-btn):is(.active, [aria-pressed="true"],
+            [aria-current="page"]) {
+            forced-color-adjust: none;
+            background: Highlight !important;
+            color: HighlightText !important;
+            border-color: Highlight !important;
+        }
+    }
+
     /* -- Reduced motion (v10 stage 3) --
        For a viewer whose system asks for less motion, every transition and
        animation in our markup (MOTION_SCOPE) ends at once.

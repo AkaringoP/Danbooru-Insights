@@ -2124,6 +2124,7 @@ export function renderPieWidget(
     btns.forEach(btn => {
       const el = btn as HTMLElement;
       const mode = el.getAttribute('data-mode');
+      el.setAttribute('aria-pressed', String(mode === currentPieTab));
       if (mode === currentPieTab) {
         el.style.background = 'var(--di-text-secondary, #666)';
         el.style.color = 'var(--di-bg, #fff)';

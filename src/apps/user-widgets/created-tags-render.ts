@@ -138,7 +138,7 @@ export function renderCreatedTagsWidget(
       html += '<div class="di-created-tags-pager">';
       for (let i = 0; i < totalPages; i++) {
         const active = i === currentPage;
-        html += `<button class="di-pie-tab di-created-tags-page-btn${active ? ' active' : ''}" data-page="${i}">${i + 1}</button>`;
+        html += `<button class="di-pie-tab di-created-tags-page-btn${active ? ' active' : ''}" data-page="${i}"${active ? ' aria-current="page"' : ''}>${i + 1}</button>`;
       }
       html += '</div>';
     }

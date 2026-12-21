@@ -307,6 +307,7 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
       ? 'var(--di-btn-active-text, #fff)'
       : 'var(--di-text, #333)';
     btn.dataset.mode = spec.id;
+    btn.setAttribute('aria-pressed', String(isActive));
 
     const span = document.createElement('span');
     span.textContent = spec.label;
@@ -1198,6 +1199,7 @@ function updateDownvoteButtonStyles(
     const isActive = state.activeDownvoteFilter === t;
     const isDisabled = state.backfillInProgress || state.backfillFailed;
     btn.disabled = isDisabled;
+    btn.setAttribute('aria-pressed', String(isActive));
     btn.style.opacity = isDisabled ? '0.5' : '1';
     btn.style.cursor = isDisabled ? 'not-allowed' : 'pointer';
     btn.style.background = isActive ? '#d73a49' : 'var(--di-bg, #fff)';
@@ -1235,6 +1237,7 @@ function wireModeToggle(
       state.mode = id;
       Array.from(dom.toggleContainer.children).forEach(b => {
         const bEl = b as HTMLElement;
+        bEl.setAttribute('aria-pressed', String(bEl.dataset.mode === id));
         bEl.style.background =
           bEl.dataset.mode === id
             ? 'var(--di-link, #007bff)'
