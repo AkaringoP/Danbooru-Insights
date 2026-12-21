@@ -995,7 +995,12 @@ function focusLink(
   tag: string,
   category: SummaryTagCategory = 'copyright',
 ): SummaryPart {
-  return {text: displayTag(tag), href: userSearchUrl(name, tag), category};
+  return {
+    text: displayTag(tag),
+    href: userSearchUrl(name, tag),
+    category,
+    tag,
+  };
 }
 
 function focusHead(

@@ -33,6 +33,8 @@ import type {
   ProfileSummary,
 } from '../types';
 import {renderSummaryText} from './profile-summary-view';
+import {attachTagRankCards} from './tag-rank-card';
+import type {TagRankCardData} from '../core/tag-uploader-rank';
 import {
   ACTIVITY_COLORS,
   ACTIVITY_TYPES,
@@ -900,6 +902,11 @@ export interface DashboardPreviewPopoverOptions {
    * Omit to skip the section.
    */
   fetchSummary?: () => Promise<ProfileSummary>;
+  /**
+   * Optional: a summary tag's card (its uploader ranking, v10), shown on
+   * a hover, a keyboard focus or a first tap of the tag's link.
+   */
+  loadTagRank?: (tag: string) => Promise<TagRankCardData>;
 }
 
 export interface DashboardPreviewPopover {
@@ -1057,6 +1064,24 @@ function createResizeWatcher(onResize: () => void): {
   };
 }
 
+/**
+ * The summary's tag cards, wired while the popover is shown: the card goes
+ * inside the popover, so the pointer on it keeps the popover open.
+ */
+function createRankCardSlot(load?: (tag: string) => Promise<TagRankCardData>) {
+  let handle: {destroy(): void} | null = null;
+  return {
+    open(refs: PopoverRefs): void {
+      if (!load || !refs.summary || handle) return;
+      handle = attachTagRankCards(refs.summary, {load, cardHost: refs.el});
+    },
+    close(): void {
+      handle?.destroy();
+      handle = null;
+    },
+  };
+}
+
 export function createDashboardPreviewPopover(
   options: DashboardPreviewPopoverOptions,
 ): DashboardPreviewPopover {
@@ -1064,6 +1089,7 @@ export function createDashboardPreviewPopover(
     options;
 
   let refs: PopoverRefs | null = null;
+  const rankCards = createRankCardSlot(options.loadTagRank);
   let pinned = false;
   let visible = false;
   let generation = 0;
@@ -1100,6 +1126,7 @@ export function createDashboardPreviewPopover(
     visible = false;
     pinned = false;
     generation++; // void any pending render
+    rankCards.close();
     if (refs) {
       refs.el.style.display = 'none';
       refs.el.classList.remove('di-preview-popover--fading'); // reset for re-show
@@ -1264,6 +1291,7 @@ export function createDashboardPreviewPopover(
     reposition();
     viewport.start();
     setupDismiss();
+    rankCards.open(refs);
     if (summaryFetcher && refs.summary) {
       loadSummary(
         summaryFetcher,

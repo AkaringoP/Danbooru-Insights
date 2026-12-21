@@ -814,6 +814,8 @@ export interface SummaryPart {
   severity?: SummarySeverity;
   title?: string;
   category?: SummaryTagCategory;
+  /** The raw tag name of a tag link: it gets a tag card (v10). */
+  tag?: string;
 }
 
 /** One upload-health finding about the recent window. */

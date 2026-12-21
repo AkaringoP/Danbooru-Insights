@@ -489,7 +489,13 @@ function tagReports(): object[] {
   });
 }
 
-function tagRecords(params: URLSearchParams): object[] {
+function tagRecords(posts: SeedPost[], params: URLSearchParams): object[] {
+  const exact = params.get('search[name]');
+  if (exact !== null) {
+    // At a glance's tag card: the tag's post count, site-wide.
+    const mine = posts.filter(parseSearch(exact, []).matches).length;
+    return [{name: exact, post_count: mine * 9 + 1234}];
+  }
   const names = (params.get('search[name_comma]') ?? '').split(',');
   return names.flatMap(name => {
     const created = CREATED_TAGS.find(t => t.name === name);
@@ -570,6 +576,36 @@ function randomPost(
     : {success: false, error: 'ActiveRecord::RecordNotFound'};
 }
 
+/**
+ * `/reports/posts.json` grouped by uploader (At a glance's tag card): the
+ * seed user among made-up uploaders whose counts fall by 3% a rank from
+ * twice the user's, so the user lands near rank 24. At most `group_limit`
+ * rows, most first, names as `User#pretty_name` writes them.
+ */
+function uploaderReport(
+  posts: SeedPost[],
+  params: URLSearchParams,
+  unhandled: string[],
+): object {
+  if (
+    params.get('search[group]') !== 'uploader' ||
+    params.get('search[period]')
+  ) {
+    unhandled.push(`report ${params.toString()}`);
+    return [];
+  }
+  const tags = (params.get('search[tags]') ?? '').replace(' status:any', '');
+  const mine = posts.filter(parseSearch(tags, unhandled).matches).length;
+  const limit = Number(params.get('search[group_limit]') ?? 10);
+  const rows = Array.from({length: 400}, (_, i) => ({
+    uploader: `uploader ${i + 1}`,
+    posts: Math.max(1, Math.round(mine * 2 * 0.97 ** i)),
+  }));
+  rows.push({uploader: SEED_USER.name.replace(/_/g, ' '), posts: mine});
+  rows.sort((a, b) => b.posts - a.posts);
+  return rows.slice(0, limit);
+}
+
 /** The endpoints the mock answers, by path. */
 const ENDPOINTS: Record<string, Endpoint> = {
   '/counts/posts.json': countPosts,
@@ -584,7 +620,8 @@ const ENDPOINTS: Record<string, Endpoint> = {
     (params.get('search[body_matches]') ?? '').includes(SEED_USER.name)
       ? tagReports()
       : [],
-  '/tags.json': (_posts, params) => tagRecords(params),
+  '/tags.json': (posts, params) => tagRecords(posts, params),
+  '/reports/posts.json': uploaderReport,
   '/tag_aliases.json': (_posts, params) => tagAliases(params),
   '/user_feedbacks.json': (_posts, params) => {
     const word = (params.get('search[body_matches]') ?? '').split(' ')[0];
@@ -623,6 +660,13 @@ const FULL_BUCKETS: Record<string, string> = {
   '/counts/posts.json': JSON.stringify({
     action: 'counts:posts',
     rate: 1,
+    burst: 15,
+    cost: 1,
+    limits: {[`users/${SEED_VIEWER.id}`]: 14},
+  }),
+  '/reports/posts.json': JSON.stringify({
+    action: 'reports:show',
+    rate: 1 / 3,
     burst: 15,
     cost: 1,
     limits: {[`users/${SEED_VIEWER.id}`]: 14},

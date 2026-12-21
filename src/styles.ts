@@ -110,7 +110,8 @@ const GLOBAL_CSS = `
     :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
         #scatter-popover-ui, #danbooru-grass-sync-settings,
         #tag-analytics-settings-popover, #di-post-hover-card,
-        #di-layout-editor, .di-preview-popover):not([data-di-theme="dark"]) {
+        #di-layout-editor, .di-preview-popover,
+        #di-tag-rank-card):not([data-di-theme="dark"]) {
       --di-link: #005ac3;
       --di-accent: #005ac3;
       --di-text-muted: #757575;
@@ -620,6 +621,83 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .di-ps-tone--bad { color: #ff9c95; }
     .di-ps-link:hover,
     .di-ps-flag:hover { text-decoration: underline; }
+    /* At a glance's tag card (v10, ui/tag-rank-card.ts): the tag's
+       uploader ranking, at viewport coordinates over the summary. */
+    .di-trc-card {
+        position: fixed;
+        z-index: 2147483647;
+        width: 300px;
+        max-width: calc(100vw - 16px);
+        box-sizing: border-box;
+        padding: 10px 12px;
+        background: var(--di-bg, #fff);
+        color: var(--di-text, #333);
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 8px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+        font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+        font-size: var(--text-xs, 11px);
+        line-height: 1.4;
+        text-align: left;
+    }
+    .di-trc-card-title {
+        font-size: var(--text-sm, 12px);
+        font-weight: 600;
+        color: var(--di-text-heading, #24292e);
+        margin-bottom: 2px;
+    }
+    .di-trc-card-share { margin-bottom: 8px; }
+    .di-trc-card-head {
+        color: var(--di-text-muted, #666);
+        margin-bottom: 4px;
+    }
+    .di-trc-card-note { color: var(--di-text-muted, #666); }
+    .di-trc-rows {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) 72px auto;
+        column-gap: 6px;
+        row-gap: 2px;
+        align-items: center;
+    }
+    .di-trc-row { display: contents; }
+    .di-trc-row--me > * {
+        font-weight: 600;
+        color: var(--di-link, #007bff);
+    }
+    .di-trc-pos {
+        text-align: right;
+        color: var(--di-text-muted, #666);
+        font-variant-numeric: tabular-nums;
+    }
+    .di-trc-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .di-trc-bar {
+        height: 8px;
+        border-radius: 2px;
+        background: var(--di-bg-tertiary, #eef1f4);
+        overflow: hidden;
+    }
+    .di-trc-bar-fill {
+        display: block;
+        height: 100%;
+        min-width: 2px;
+        background: var(--di-text-faint, #999);
+        forced-color-adjust: none;
+    }
+    .di-trc-row--me .di-trc-bar-fill { background: var(--di-link, #007bff); }
+    .di-trc-posts {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    .di-trc-gap {
+        grid-column: 1 / -1;
+        text-align: center;
+        color: var(--di-text-muted, #666);
+        line-height: 1;
+    }
     .di-play-pause-btn {
         position: absolute;
         top: 10px;

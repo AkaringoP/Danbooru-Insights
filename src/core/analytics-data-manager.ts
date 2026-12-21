@@ -16,7 +16,9 @@ import {
   TAG_FLAGS_FIELDS_VERSION,
   toPostRecord,
 } from './post-record';
-import {fitsViewerTagLimit} from './search-terms';
+import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
+import {defaultReportTo} from './monthly-report';
+import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
 import {
   patchSyncMeta,
   readSyncMeta,
@@ -2575,6 +2577,42 @@ export class AnalyticsDataManager extends DataManager {
       log.warn('Failed to fetch fav copyright distribution', {error: e});
       return [];
     }
+  }
+
+  /**
+   * The At a glance tag card of `tag` (v10): the tag's uploader ranking
+   * (one report, `group_limit=200`; none for a logged-out viewer) and its
+   * post count (`/tags.json`), cached for the page within the count TTL.
+   * The user's own posts of the tag come from the report, else from
+   * `knownUserPosts` (the local rows), else from one `user:<name> <tag>`
+   * count (2 terms).
+   */
+  getTagRankCard(
+    userName: string,
+    tag: string,
+    knownUserPosts: number | null = null,
+  ): Promise<TagRankCardData> {
+    return loadTagRankCard(
+      tag,
+      userName,
+      {
+        fetchJson: async url => {
+          const resp = await this.rateLimiter.fetch(url, {
+            headers: {Accept: 'application/json'},
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return resp.json();
+        },
+        countUserPosts: () =>
+          this.fetchRemoteCount(`user:${userName.replace(/ /g, '_')} ${tag}`),
+      },
+      {
+        anonymous: isAnonymousViewer(),
+        knownUserPosts,
+        to: defaultReportTo(),
+        ttlMs: getCountCacheTtlMs(),
+      },
+    );
   }
 
   /**
