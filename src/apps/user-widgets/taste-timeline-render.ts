@@ -49,6 +49,8 @@ const PLOT_TOP = 8;
 const PLOT_BOTTOM = 6;
 /** A share is written on its segment from this share up. */
 const LABEL_MIN_SHARE = 0.08;
+/** A bar from this width up has room for a share's decimal ("26.4%"). */
+const DECIMAL_MIN_BAR = 38;
 
 export interface TasteTimelineOptions {
   /** The account's name as a search term (`user:<name>`). */
@@ -93,8 +95,27 @@ export function yearSegments(
 /** `fate_(series)` → `fate (series)`. */
 const tagLabel = (tag: string) => tag.replace(/_/g, ' ');
 
-const percent = (count: number, of: number) =>
-  of > 0 ? `${Math.round((count / of) * 100)}%` : '0%';
+/**
+ * A tag's share of a year's uploads, to one decimal. A whole number is
+ * exact: "100%" is every upload of the year and "0%" none, so a share that
+ * would only round to them reads 99.9% or <0.1%.
+ */
+export function sharePercent(count: number, of: number): string {
+  if (of <= 0 || count <= 0) return '0%';
+  if ((count * 100) % of === 0) return `${(count * 100) / of}%`;
+  const share = (count / of) * 100;
+  if (share < 0.1) return '<0.1%';
+  return `${Math.min(share, 99.9).toFixed(1)}%`;
+}
+
+/**
+ * The share written on a segment: {@link sharePercent}, or a whole percent
+ * on a bar too narrow for the decimal (never 100 for less than all).
+ */
+export function segmentLabel(count: number, of: number, bar: number): string {
+  if (bar >= DECIMAL_MIN_BAR || count >= of) return sharePercent(count, of);
+  return `${Math.min(99, Math.round((count / of) * 100))}%`;
+}
 
 function searchUrl(terms: string): string {
   return `/posts?tags=${encodeURIComponent(terms)}`;
@@ -177,7 +198,7 @@ function drawPlot(
         ...(s.tag ? {} : {'data-others': ''}),
       });
       const title = svgEl('title', {});
-      title.textContent = `${s.tag ? tagLabel(s.tag) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${percent(s.count, data.posts[i])})`;
+      title.textContent = `${s.tag ? tagLabel(s.tag) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${sharePercent(s.count, data.posts[i])})`;
       rect.append(title);
       g.append(rect);
       if (s.tag && s.count / fill >= LABEL_MIN_SHARE && bar >= 26) {
@@ -188,7 +209,7 @@ function drawPlot(
           'text-anchor': 'middle',
           'data-series': key,
         });
-        text.textContent = percent(s.count, data.posts[i]);
+        text.textContent = segmentLabel(s.count, data.posts[i], bar);
         g.append(text);
       }
     }
@@ -414,7 +435,7 @@ function detailTags(
     a.href = searchUrl(`user:${userName} ${tag} ${yearTerm(year)}`);
     a.target = '_blank';
     a.textContent = tagLabel(tag);
-    box.append(a, ` ${percent(count, posts)}`);
+    box.append(a, ` ${sharePercent(count, posts)}`);
   });
   return box;
 }
