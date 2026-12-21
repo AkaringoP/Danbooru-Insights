@@ -545,9 +545,13 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
 
   let lifetime: AbortController;
   // isTouchDevice() asks `(hover: none)`; jsdom has no matchMedia.
+  // Reduced motion too: d3 is mocked out here, so the rating segments must
+  // move at once, as they do for a viewer who asked for less motion.
   function setTouch(touch: boolean) {
     window.matchMedia = ((query: string) => ({
-      matches: touch && query === '(hover: none)',
+      matches:
+        (touch && query === '(hover: none)') ||
+        query === '(prefers-reduced-motion: reduce)',
     })) as unknown as typeof window.matchMedia;
   }
 
@@ -684,9 +688,9 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
       container.querySelectorAll<HTMLElement>('.di-monthly-rating');
     buttons[3].click(); // E alone: from the base.
     expect(y(febSegs[3])).toBeCloseTo(base - h(febSegs[3]), 6);
-    expect(
-      febSegs.map(r => r.classList.contains('di-monthly-seg--off')),
-    ).toEqual([true, true, true, false]);
+    // The ratings turned off lie flat where they would sit.
+    expect(febSegs.map(h)).toEqual([0, 0, 0, h(febSegs[3])]);
+    expect(h(febSegs[3])).toBeGreaterThan(0);
     buttons[0].click(); // G and E: G at the bottom, E on it.
     expect(y(febSegs[0])).toBeCloseTo(base - h(febSegs[0]), 6);
     expect(y(febSegs[3])).toBeCloseTo(y(febSegs[0]) - h(febSegs[3]), 6);

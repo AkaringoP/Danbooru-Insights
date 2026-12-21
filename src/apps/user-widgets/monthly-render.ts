@@ -8,7 +8,10 @@ import type {MilestoneEntry} from '../../types';
 import {calcTooltipPositionAbove} from '../../ui/popover-utils';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {ChartContext} from './shared/chart-context';
+import * as d3 from 'd3';
 import {actAsButton} from '../../ui/keyboard-button';
+import {motionMs} from '../../ui/motion';
+import type {D3Any} from '../../types';
 import {
   allRatings,
   isAllRatings,
@@ -37,9 +40,9 @@ function ratingLine(counts: string, sel: RatingSelection): string {
 }
 
 /**
- * A month's bar cut by rating, one rect a rating with uploads, shown only
- * while some ratings are off. `restack` places the ones shown, General at
- * the bottom, on the chart's own scale.
+ * A month's bar cut by rating, one rect a rating with uploads (its full
+ * height in `data-h`), shown only while some ratings are off. `restack`
+ * places them, General at the bottom, on the chart's own scale.
  */
 function ratingSegments(
   m: MonthlyStatEntry,
@@ -48,26 +51,74 @@ function ratingSegments(
   base: number,
   perPost: number,
 ): string {
+  let top = base;
   const rects = RATING_KEYS.map(k => {
     const h = m.ratings[k] * perPost;
     if (h <= 0) return '';
-    return `<rect data-r="${k}" x="${x}" y="${base - h}" width="${width}" height="${h}" fill="${RATING_COLORS[k]}" />`;
+    top -= h;
+    return `<rect data-r="${k}" data-h="${h}" x="${x}" y="${top}" width="${width}" height="${h}" fill="${RATING_COLORS[k]}" />`;
   }).join('');
   return `<g class="di-monthly-segs" data-base="${base}">${rects}</g>`;
 }
 
-/** Stacks each month's segments of the ratings in `sel`, from the base. */
-function restack(chartDiv: HTMLElement, sel: RatingSelection): void {
+/** How long a segment takes to grow, shrink or slide. */
+const RESTACK_MS = 300;
+
+/**
+ * Moves each month's segments to their places for `sel`: the ratings
+ * shown stacked from the base, General at the bottom; a rating not shown
+ * flat (height 0) where it would sit, so it grows from there when turned
+ * on and the ones above it slide. Over `ms` (none under reduced motion);
+ * `done` runs when the move ends and not when another move cuts it off.
+ */
+function restack(
+  chartDiv: HTMLElement,
+  sel: RatingSelection,
+  ms: number,
+  done?: () => void,
+): void {
+  const rects: SVGRectElement[] = [];
+  const places: Array<{y: number; h: number}> = [];
   for (const g of chartDiv.querySelectorAll('.di-monthly-segs')) {
     let top = Number(g.getAttribute('data-base'));
     for (const rect of g.querySelectorAll('rect')) {
       const on = sel[rect.getAttribute('data-r') as RatingKey];
-      rect.classList.toggle('di-monthly-seg--off', !on);
-      if (!on) continue;
-      top -= Number(rect.getAttribute('height'));
-      rect.setAttribute('y', String(top));
+      const h = on ? Number(rect.getAttribute('data-h')) : 0;
+      top -= h;
+      rects.push(rect);
+      places.push({y: top, h});
     }
   }
+  if (ms <= 0) {
+    // A move under way would go on over these places: stop it first.
+    if (chartDiv.dataset.restacking) {
+      (d3.selectAll(rects) as D3Any).interrupt('restack');
+      delete chartDiv.dataset.restacking;
+    }
+    rects.forEach((rect, i) => {
+      rect.setAttribute('y', String(places[i].y));
+      rect.setAttribute('height', String(places[i].h));
+    });
+    done?.();
+    return;
+  }
+  chartDiv.dataset.restacking = '1';
+  (d3.selectAll(rects) as D3Any)
+    .data(places)
+    .transition('restack')
+    .duration(ms)
+    .ease(d3.easeCubicOut)
+    .attr('y', (p: {y: number}) => p.y)
+    .attr('height', (p: {h: number}) => p.h)
+    .end()
+    .then(
+      () => {
+        delete chartDiv.dataset.restacking;
+        done?.();
+      },
+      // Cut off by the next move, which runs its own `done`.
+      () => {},
+    );
 }
 
 /**
@@ -103,9 +154,10 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
     actAsButton(b, `${k.toUpperCase()}: ${RATING_LABELS[k]}`);
     return b;
   });
-  const apply = () => {
-    const all = isAllRatings(sel);
-    chartDiv.classList.toggle('di-monthly-chart--rating', !all);
+  // All four on is the plain bar. Leaving it, the segments start as the
+  // whole bar, stacked, and the ratings turned off shrink away; going back,
+  // they grow to the whole bar first and the plain bar returns at the end.
+  const apply = (ms: number) => {
     chartDiv.dataset.ratingsOn = RATING_KEYS.filter(k => sel[k]).join('');
     for (const b of buttons) {
       b.setAttribute(
@@ -113,15 +165,25 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
         String(sel[b.dataset.rating as RatingKey]),
       );
     }
-    if (!all) restack(chartDiv, sel);
+    const split = 'di-monthly-chart--rating';
+    if (isAllRatings(sel)) {
+      if (!chartDiv.classList.contains(split)) return;
+      restack(chartDiv, sel, ms, () => chartDiv.classList.remove(split));
+      return;
+    }
+    if (!chartDiv.classList.contains(split)) {
+      restack(chartDiv, allRatings(), 0);
+      chartDiv.classList.add(split);
+    }
+    restack(chartDiv, sel, ms);
   };
   for (const b of buttons) {
     b.addEventListener('click', () => {
       sel = nextRatingSelection(sel, b.dataset.rating as RatingKey);
-      apply();
+      apply(motionMs(RESTACK_MS));
     });
   }
-  apply();
+  apply(0);
   bar.append(...buttons);
   head.append(title, bar);
   return head;

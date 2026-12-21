@@ -1643,9 +1643,6 @@ const GLOBAL_CSS = `
     .di-monthly-chart--rating .di-monthly-segs {
         display: inline;
     }
-    .di-monthly-seg--off {
-        display: none;
-    }
     .di-monthly-chart--rating .di-monthly-column .monthly-bar {
         fill: transparent;
     }
