@@ -12,7 +12,7 @@ export const scatterWidget: UserWidgetDef = {
   title: 'Score Distribution',
   icon: '📊',
   description:
-    'Every upload as a dot by date and score (or general tag count), coloured by rating, with rating and downvote filters.',
+    "Every upload as a dot by date and score (or general tag count), coloured by rating, with each month's median and middle half as a band, and rating and downvote filters.",
   preview: {light: scatterLight, dark: scatterDark},
   width: 'full',
   lock: {

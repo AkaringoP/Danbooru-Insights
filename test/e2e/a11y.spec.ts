@@ -483,7 +483,7 @@ test.describe('accessibility of the user dashboard', () => {
     for (const group of [
       '.di-pie-tabs .di-pie-tab',
       '.di-tag-cloud-tabs .di-pie-tab',
-      '.di-scatter-toggle-btn',
+      '.di-scatter-toggle-btn[data-mode]',
     ]) {
       const tabs = page.locator(group);
       await expect(page.locator(`${group}[aria-pressed="true"]`)).toHaveCount(
@@ -496,6 +496,17 @@ test.describe('accessibility of the user dashboard', () => {
         group,
       ).toBe(true);
     }
+
+    // The median band's switch, on at first, is filled like a pressed tab
+    // and loses it when turned off.
+    const band = page.getByRole('button', {name: 'Median'});
+    await expect(band).toHaveAttribute('aria-pressed', 'true');
+    const [bandOn] = await background('button.di-scatter-band-btn');
+    await band.click();
+    await expect(band).toHaveAttribute('aria-pressed', 'false');
+    await expect
+      .poll(async () => (await background('button.di-scatter-band-btn'))[0])
+      .not.toBe(bandOn);
 
     // A downvote filter is pressed once picked, and filled like a tab.
     const downvote = page.locator('button.di-scatter-downvote-btn');
