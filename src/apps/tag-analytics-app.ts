@@ -1946,14 +1946,14 @@ export class TagAnalyticsApp {
       : '';
 
     const topRowPieTabsHtml = `
-      ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" title="Copyright">Copy</button>' : ''}
-      ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" title="Character">Char</button>' : ''}
-      <button class="di-pie-tab active" data-type="status">Status</button>
-      <button class="di-pie-tab" data-type="rating">Rating</button>
+      ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" title="Copyright" aria-pressed="false">Copy</button>' : ''}
+      ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" title="Character" aria-pressed="false">Char</button>' : ''}
+      <button class="di-pie-tab active" data-type="status" aria-pressed="true">Status</button>
+      <button class="di-pie-tab" data-type="rating" aria-pressed="false">Rating</button>
     `;
     const bottomRowPieTabsHtml = `
-      <button class="di-pie-tab" data-type="commentary">Commentary</button>
-      <button class="di-pie-tab" data-type="translation">Translation</button>
+      <button class="di-pie-tab" data-type="commentary" aria-pressed="false">Commentary</button>
+      <button class="di-pie-tab" data-type="translation" aria-pressed="false">Translation</button>
     `;
 
     return `
@@ -2224,10 +2224,12 @@ export class TagAnalyticsApp {
         const newType = tab.getAttribute('data-type');
         tabs.forEach(t => {
           t.classList.remove('active');
+          t.setAttribute('aria-pressed', 'false');
           (t as HTMLElement).style.background = '';
           (t as HTMLElement).style.color = '';
         });
         tab.classList.add('active');
+        tab.setAttribute('aria-pressed', 'true');
         this.chartRenderer.renderPieChart(newType ?? 'status', tagData);
         if (newType === 'copyright' || newType === 'character') {
           void this._refineRelatedCountsOnce(tagData, newType);

@@ -2,6 +2,7 @@ import * as d3 from 'd3';
 import {createLogger} from '../../core/logger';
 import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import {createBodyTooltip} from '../../ui/popover-utils';
+import {motionMs} from '../../ui/motion';
 import {
   cancelSubtagTooltipHide,
   hideSubtagTooltip,
@@ -657,7 +658,7 @@ function bindDesktopPieInteractions(args: {
         if (isTouch) return;
         d3.select(this)
           .transition()
-          .duration(200)
+          .duration(motionMs(200))
           .attr(
             'd',
             (td: unknown) => arcHover(td as d3.PieArcDatum<PieSlice>) ?? '',
@@ -695,7 +696,7 @@ function bindDesktopPieInteractions(args: {
       if (isTouch) return;
       d3.select(this)
         .transition()
-        .duration(200)
+        .duration(motionMs(200))
         .attr('d', (td: unknown) => arc(td as d3.PieArcDatum<PieSlice>) ?? '')
         .style('opacity', '0.9')
         .style('filter', 'none');
@@ -745,7 +746,7 @@ function bindTouchPieInteractions(args: {
     svg
       .selectAll('path.danbooru-grass-pie-path')
       .transition()
-      .duration(200)
+      .duration(motionMs(200))
       .attr('d', (td: unknown) => arc(td as d3.PieArcDatum<PieSlice>) ?? '')
       .style('opacity', '0.9')
       .style('filter', 'none');
@@ -811,7 +812,7 @@ function bindTouchPieInteractions(args: {
 
     d3.select(target)
       .transition()
-      .duration(200)
+      .duration(motionMs(200))
       .attr(
         'd',
         (td: unknown) => arcHover(td as d3.PieArcDatum<PieSlice>) ?? '',
@@ -1291,7 +1292,7 @@ function wireSubtagTooltipHandlers(
         svg
           .selectAll('path.danbooru-grass-pie-path')
           .transition()
-          .duration(150)
+          .duration(motionMs(150))
           .attr('d', (td: unknown) => arc(td as d3.PieArcDatum<PieSlice>) ?? '')
           .style('opacity', '0.9');
         highlightedTag = null;
@@ -1307,12 +1308,12 @@ function wireSubtagTooltipHandlers(
         svg
           .selectAll('path.danbooru-grass-pie-path')
           .transition()
-          .duration(150)
+          .duration(motionMs(150))
           .attr('d', (td: unknown) => arc(td as d3.PieArcDatum<PieSlice>) ?? '')
           .style('opacity', '0.35');
         d3.select(target)
           .transition()
-          .duration(150)
+          .duration(motionMs(150))
           .attr(
             'd',
             (td: unknown) => arcHover(td as d3.PieArcDatum<PieSlice>) ?? '',
@@ -1711,7 +1712,7 @@ function renderPieFrame(args: {
   // fade, and restore the baseline on completion so a subsequent hover-tilt
   // isn't slowed by a lingering opacity ease.
   const SUB_CHART_TRANSITION_MS = 350;
-  const FADE_HALF_MS = SUB_CHART_TRANSITION_MS / 2;
+  const FADE_HALF_MS = motionMs(SUB_CHART_TRANSITION_MS / 2);
   const baselineChartTransition = (chartWrapper as HTMLElement).style
     .transition;
   // Generation token: only the most-recent fade's cleanup restores the
@@ -2123,6 +2124,7 @@ export function renderPieWidget(
     btns.forEach(btn => {
       const el = btn as HTMLElement;
       const mode = el.getAttribute('data-mode');
+      el.setAttribute('aria-pressed', String(mode === currentPieTab));
       if (mode === currentPieTab) {
         el.style.background = 'var(--di-text-secondary, #666)';
         el.style.color = 'var(--di-bg, #fff)';

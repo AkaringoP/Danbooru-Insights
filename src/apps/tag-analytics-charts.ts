@@ -8,6 +8,7 @@ import {
 } from '../core/monthly-report';
 import {isAnonymousViewer} from '../core/search-terms';
 import {createBodyTooltip} from '../ui/popover-utils';
+import {motionMs} from '../ui/motion';
 import {escapeHtml, getLevelClass, getBestThumbnailUrl} from '../utils';
 import {THUMB_FALLBACK_CLASS, installThumbFallback} from '../ui/thumb-fallback';
 
@@ -357,7 +358,7 @@ export class TagAnalyticsChartRenderer {
     path
       .exit()
       .transition()
-      .duration(500)
+      .duration(motionMs(500))
       .attrTween('d', (d: D3Any) => {
         const start = d.startAngle;
         const end = d.endAngle;
@@ -372,7 +373,7 @@ export class TagAnalyticsChartRenderer {
     // UPDATE
     path
       .transition()
-      .duration(500)
+      .duration(motionMs(500))
       .attrTween('d', function (this: D3Any, d: D3Any) {
         const prev = this._current || {startAngle: 0, endAngle: 0, padAngle: 0};
         const i = d3.interpolate(prev, d);
@@ -394,7 +395,7 @@ export class TagAnalyticsChartRenderer {
       .style('opacity', 0.8)
       .style('cursor', 'pointer')
       .transition()
-      .duration(500)
+      .duration(motionMs(500))
       .attrTween('d', function (this: D3Any, d: D3Any) {
         const i = d3.interpolate({startAngle: 0, endAngle: 0, padAngle: 0}, d);
         return (t: number) => {
@@ -409,11 +410,11 @@ export class TagAnalyticsChartRenderer {
       .on('mouseover', function (this: D3Any, event: D3Any, d: D3Any) {
         d3.select(this)
           .transition()
-          .duration(200)
+          .duration(motionMs(200))
           .attr('d', arcHover)
           .style('opacity', 1);
         const percent = Math.round((d.data.count / totalValue) * 100);
-        tooltip.transition().duration(200).style('opacity', 1);
+        tooltip.transition().duration(motionMs(200)).style('opacity', 1);
         tooltip
           .html(
             `<strong>${escapeHtml(d.data.name)}</strong>: ${d.data.count.toLocaleString()} (${percent}%)`,
@@ -429,10 +430,10 @@ export class TagAnalyticsChartRenderer {
       .on('mouseout', function (this: D3Any) {
         d3.select(this)
           .transition()
-          .duration(200)
+          .duration(motionMs(200))
           .attr('d', arc)
           .style('opacity', 0.8);
-        tooltip.transition().duration(200).style('opacity', 0);
+        tooltip.transition().duration(motionMs(200)).style('opacity', 0);
       })
       .on('click', (_event: D3Any, d: D3Any) => {
         if (d.data.key === 'others') return;

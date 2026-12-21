@@ -158,6 +158,7 @@ export function renderTagCloudWidget(
     btn.dataset.catId = String(cat.id);
     btn.textContent = cat.label;
     if (cat.id === currentTab) btn.classList.add('active');
+    btn.setAttribute('aria-pressed', String(cat.id === currentTab));
     tabsDiv.appendChild(btn);
   }
 
@@ -534,10 +535,12 @@ export function renderTagCloudWidget(
     // Reset mobile tooltip state on tab switch
     if (tapController) tapController.reset();
 
-    tabsDiv
-      .querySelectorAll('.di-pie-tab')
-      .forEach(t => t.classList.remove('active'));
+    tabsDiv.querySelectorAll('.di-pie-tab').forEach(t => {
+      t.classList.remove('active');
+      t.setAttribute('aria-pressed', 'false');
+    });
     btn.classList.add('active');
+    btn.setAttribute('aria-pressed', 'true');
 
     void loadTab(catId, true);
   });

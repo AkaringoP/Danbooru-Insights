@@ -2,6 +2,27 @@
  * Centralized CSS styles for Danbooru Insights to prevent duplicate injection
  * and improve performance by utilizing CSS classes and pseudo-classes.
  */
+/**
+ * Everything we draw, as selectors: the ids and classes of our elements
+ * (the dashboards and their popovers, Grass, the hover card, the layout
+ * editor, the toasts). The reduced-motion rule reaches them and their
+ * descendants, pseudo-elements included.
+ */
+const MOTION_SCOPE = `:where([id^="danbooru-"], [id^="tag-analytics"], [id^="di-"],
+    [id^="scatter-"], [class^="di-"], [class*=" di-"],
+    [class^="danbooru-grass"], [class*=" danbooru-grass"],
+    .tag-pie-tooltip, .tag-analytics-tooltip)`;
+const MOTION_SCOPE_RULE = [
+  '',
+  '::before',
+  '::after',
+  ' *',
+  ' *::before',
+  ' *::after',
+]
+  .map(tail => MOTION_SCOPE + tail)
+  .join(',\n');
+
 const GLOBAL_CSS = `
     /* -- Dark Mode: CSS Variables --
        Light values are provided as var() fallbacks in each rule.
@@ -519,6 +540,9 @@ const GLOBAL_CSS = `
         animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
         animation-iteration-count: infinite;
     }
+    .di-upload-card-pane--a { animation-name: di-slide-in-out-a; }
+    .di-upload-card-pane--b { animation-name: di-slide-in-out-b; }
+    .di-upload-card-pane--c { animation-name: di-slide-in-out-c; }
     #danbooru-insights-upload-card.paused .di-upload-card-pane {
         animation-play-state: paused;
     }
@@ -3690,6 +3714,87 @@ const GLOBAL_CSS = `
       color: var(--di-text-muted, #888);
       font-size: 11px;
       padding: 4px 0;
+    }
+
+    /* -- Forced colours (v10 stage 3) --
+       In a high-contrast mode (Windows contrast themes) the browser paints
+       our colours over with the system's few. A colour that is the
+       meaning, a key matched against a chart that keeps its colours, keeps
+       its own; a selected tab, whose only sign was its background, is
+       drawn in the system's highlight (!important: the tab's colours are
+       inline; forced-color-adjust: none, or the text's backplate, in the
+       Canvas colour, hides the HighlightText on it). */
+    @media (forced-colors: active) {
+        .di-pie-legend-swatch, .di-scatter-rating-dot, .di-scatter-pop-dot,
+        .di-tt-modal-swatch, .di-preview-legend-swatch, .di-activity-swatch,
+        .di-activity-seg, .di-status-layout-dot {
+            forced-color-adjust: none;
+        }
+        button.di-pie-tab {
+            border: 1px solid ButtonText;
+        }
+        button:is(.di-pie-tab, .di-scatter-toggle-btn,
+            .di-scatter-downvote-btn):is(.active, [aria-pressed="true"],
+            [aria-current="page"]) {
+            forced-color-adjust: none;
+            background: Highlight !important;
+            color: HighlightText !important;
+            border-color: Highlight !important;
+        }
+    }
+
+    /* -- Reduced motion (v10 stage 3) --
+       For a viewer whose system asks for less motion, every transition and
+       animation in our markup (MOTION_SCOPE) ends at once.
+       0.01ms, not 0 or none: code that waits for transitionend or
+       animationend still gets it. :where() keeps the selector at zero
+       specificity, so the exceptions after it win. d3 transitions, which
+       no stylesheet reaches, ask ui/motion.ts. */
+    @media (prefers-reduced-motion: reduce) {
+        ${MOTION_SCOPE_RULE} {
+            transition-duration: 0.01ms !important;
+            transition-delay: 0s !important;
+            animation-duration: 0.01ms !important;
+            animation-delay: 0s !important;
+            animation-iteration-count: 1 !important;
+        }
+        /* Spinners say "still loading": they keep turning. */
+        .di-spinner {
+            animation-duration: 1s !important;
+            animation-iteration-count: infinite !important;
+        }
+        .di-pie-updating-badge .di-pie-updating-spin {
+            animation-duration: 0.9s !important;
+            animation-iteration-count: infinite !important;
+        }
+        .di-preview-loading::after {
+            animation-duration: 0.7s !important;
+            animation-iteration-count: infinite !important;
+        }
+        /* The upload card still turns its panes (and pauses), without the
+           slide: each pane appears where the slide's midpoint was. */
+        .di-upload-card-pane {
+            animation-duration: 15s !important;
+            animation-iteration-count: infinite !important;
+        }
+        .di-upload-card-pane--a { animation-name: di-swap-a; }
+        .di-upload-card-pane--b { animation-name: di-swap-b; }
+        .di-upload-card-pane--c { animation-name: di-swap-c; }
+    }
+    @keyframes di-swap-a {
+        0%, 30.4% { opacity: 1; }
+        30.5%, 97.4% { opacity: 0; }
+        97.5%, 100% { opacity: 1; }
+    }
+    @keyframes di-swap-b {
+        0%, 30.4% { opacity: 0; }
+        30.5%, 63.4% { opacity: 1; }
+        63.5%, 100% { opacity: 0; }
+    }
+    @keyframes di-swap-c {
+        0%, 63.4% { opacity: 0; }
+        63.5%, 97.4% { opacity: 1; }
+        97.5%, 100% { opacity: 0; }
     }
   `;
 

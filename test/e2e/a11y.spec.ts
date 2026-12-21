@@ -7,6 +7,8 @@ import {
   dashboardDrawn,
   expectCleanRun,
   openDashboard,
+  pinUploadCard,
+  UPLOAD_CARD_PANE_MS,
 } from './helpers/user-dashboard';
 
 /**
@@ -376,6 +378,141 @@ test.describe('accessibility of the user dashboard', () => {
     // Tab leaves the chart; the tooltip goes with the focus.
     await page.keyboard.press('Tab');
     await expect(tooltip).toHaveCSS('opacity', '0');
+    expectCleanRun(mock, errors);
+  });
+
+  test('reduced motion: everything ends at once but the spinners and the card', async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+
+    // No transition or animation inside the dashboard lasts longer than
+    // 0.01ms, except the upload card's panes, which still take turns, and
+    // the spinners, which still turn.
+    const slow = await page.evaluate(root => {
+      const seconds = (value: string): number =>
+        Math.max(
+          ...value
+            .split(',')
+            .map(v =>
+              v.trim().endsWith('ms') ? parseFloat(v) / 1000 : parseFloat(v),
+            ),
+        );
+      const found: string[] = [];
+      for (const el of document.querySelectorAll(`${root}, ${root} *`)) {
+        if (el.matches('.di-upload-card-pane, .di-pie-updating-spin')) {
+          continue;
+        }
+        for (const pseudo of [null, '::before', '::after']) {
+          const style = getComputedStyle(el, pseudo);
+          const t = seconds(style.transitionDuration);
+          const a =
+            style.animationName === 'none'
+              ? 0
+              : seconds(style.animationDuration);
+          if (t > 0.00001 || a > 0.00001) {
+            found.push(`${el.tagName}.${el.className}${pseudo ?? ''}`);
+          }
+        }
+      }
+      return found;
+    }, OVERLAY);
+    expect(slow).toEqual([]);
+
+    // The panes swap without sliding: one shown at a time, never moved.
+    const panes = page.locator('.di-upload-card-pane');
+    const state = (): Promise<string[]> =>
+      panes.evaluateAll(list =>
+        list.map(el => {
+          const style = getComputedStyle(el);
+          return `${style.animationName} ${style.opacity} ${style.transform}`;
+        }),
+      );
+    expect(await state()).toEqual([
+      'di-swap-a 1 none',
+      'di-swap-b 0 none',
+      'di-swap-c 0 none',
+    ]);
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS['last-year']);
+    expect(await state()).toEqual([
+      'di-swap-a 0 none',
+      'di-swap-b 1 none',
+      'di-swap-c 0 none',
+    ]);
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS.habits);
+    expect(await state()).toEqual([
+      'di-swap-a 0 none',
+      'di-swap-b 0 none',
+      'di-swap-c 1 none',
+    ]);
+
+    // The loading spinner keeps turning.
+    const spinner = await page.evaluate(() => {
+      const el = document.createElement('div');
+      el.className = 'di-spinner';
+      document.querySelector('#danbooru-grass-modal-overlay')?.appendChild(el);
+      const style = getComputedStyle(el);
+      const out = `${style.animationDuration} ${style.animationIterationCount}`;
+      el.remove();
+      return out;
+    });
+    expect(spinner).toBe('1s infinite');
+    expectCleanRun(mock, errors);
+  });
+
+  test('forced colours: selected tabs and colour keys still show', async ({
+    page,
+  }) => {
+    await page.emulateMedia({forcedColors: 'active'});
+    await page.setViewportSize({width: 1280, height: 2500});
+    const {mock, errors} = await openDashboard(page);
+    const background = (selector: string) =>
+      page
+        .locator(selector)
+        .evaluateAll(list =>
+          list.map(el => getComputedStyle(el).backgroundColor),
+        );
+
+    // One tab of each group is pressed, and it alone is filled.
+    for (const group of [
+      '.di-pie-tabs .di-pie-tab',
+      '.di-tag-cloud-tabs .di-pie-tab',
+      '.di-scatter-toggle-btn',
+    ]) {
+      const tabs = page.locator(group);
+      await expect(page.locator(`${group}[aria-pressed="true"]`)).toHaveCount(
+        1,
+      );
+      await expect(tabs.first()).toHaveAttribute('aria-pressed', 'true');
+      const [pressed, ...rest] = await background(`${group}:visible`);
+      expect(
+        rest.every(c => c !== pressed),
+        group,
+      ).toBe(true);
+    }
+
+    // A downvote filter is pressed once picked, and filled like a tab.
+    const downvote = page.locator('button.di-scatter-downvote-btn');
+    await downvote.nth(1).click();
+    await expect(downvote.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(downvote.first()).toHaveAttribute('aria-pressed', 'false');
+    // (Polled: the button's background has a transition.)
+    await expect
+      .poll(async () => {
+        const [off, on] = await background('button.di-scatter-downvote-btn');
+        return on !== off;
+      })
+      .toBe(true);
+
+    // The colour keys keep their colours, as the chart beside them does:
+    // painted over, they would all be the one system background.
+    const keys = await background(
+      '.di-pie-legend-swatch, .di-scatter-rating-dot',
+    );
+    expect(keys.length).toBeGreaterThan(4);
+    expect(new Set(keys).size).toBeGreaterThan(4);
     expectCleanRun(mock, errors);
   });
 });
