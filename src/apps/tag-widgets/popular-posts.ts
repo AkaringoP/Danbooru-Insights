@@ -29,8 +29,8 @@ export interface PopularPostsOptions {
 }
 
 const MODES: Array<{value: PopularPostMode; label: string}> = [
-  {value: 'all', label: '🏆 Most popular'},
   {value: 'month', label: '📅 Popular this month'},
+  {value: 'all', label: '🏆 Most popular'},
   {value: 'random', label: '🎲 Random'},
 ];
 

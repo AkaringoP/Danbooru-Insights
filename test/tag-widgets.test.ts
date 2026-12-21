@@ -207,6 +207,13 @@ describe('mountPopularPosts', () => {
     await tick();
     expect(fetch).toHaveBeenLastCalledWith('all', false, false);
     expect(host.textContent).toContain('Post #1');
+    // The month's best first in the menu, the best of all chosen.
+    expect([...select.options].map(o => o.value)).toEqual([
+      'month',
+      'all',
+      'random',
+    ]);
+    expect(select.value).toBe('all');
     expect(refresh.hidden).toBe(true);
 
     select.value = 'random';
