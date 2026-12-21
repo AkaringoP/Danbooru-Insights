@@ -223,10 +223,10 @@ export function applyPopoverChrome(
  * scoped to a specific popover id) so it works as a standalone snippet
  * inside any popover's innerHTML.
  *
- * Callers read/write `#dark-mode-select` directly — the select is part of
- * the deferred Save/Cancel commit batch in both popovers, so a shared
- * "bind change → setDarkMode" helper would be wrong: changes must only
- * apply when the user clicks Save.
+ * Callers read/write `#dark-mode-select` and `#seasonal-backdrop-toggle`
+ * directly — both are part of the deferred Save/Cancel commit batch in
+ * both popovers, so a shared "bind change → setDarkMode" helper would be
+ * wrong: changes must only apply when the user clicks Save.
  */
 export const DASHBOARD_THEME_SELECT_HTML = `
   <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--di-border-light, #eee);">
@@ -236,6 +236,11 @@ export const DASHBOARD_THEME_SELECT_HTML = `
       <option value="light">Light</option>
       <option value="dark">Dark</option>
     </select>
+    <label class="di-season-toggle">
+      <input type="checkbox" id="seasonal-backdrop-toggle">
+      Seasonal backdrop
+    </label>
+    <div class="di-season-toggle-hint">Cherry blossoms, summer fireworks, Halloween and Christmas, two weeks each</div>
   </div>
 `;
 

@@ -309,8 +309,8 @@ const GLOBAL_CSS = `
         position: absolute;
         top: -45px;
         right: 0px;
-        background: #ffeb3b;
-        color: var(--di-text, #333333);
+        background: #c00004;
+        color: #ffffff;
         padding: 8px 12px;
         border-radius: 6px;
         font-size: var(--text-sm, 12px);
@@ -326,7 +326,7 @@ const GLOBAL_CSS = `
         height: 0;
         border-left: 6px solid transparent;
         border-right: 6px solid transparent;
-        border-top: 6px solid #ffeb3b;
+        border-top: 6px solid #c00004;
     }
     .di-dash-empty {
         text-align: center;
@@ -4455,6 +4455,131 @@ const GLOBAL_CSS = `
         }
     }
 
+    /* -- Seasonal backdrop (v10, ui/seasonal-backdrop.ts) --
+       While a season runs (core/seasons.ts) the dashboard window shows a
+       drawing beside the header (--di-season-art, a background of the
+       content box that scrolls with it) and pieces falling in the side
+       margins behind the content; the user dashboard's window also takes
+       the season's colour (--di-season-bg) behind its widgets. The widgets
+       keep the theme: nothing here sets the colours they read. The tag
+       dashboard keeps its colour, since its sections sit on the window
+       itself. */
+    #danbooru-grass-modal-window[data-di-season],
+    #tag-analytics-window[data-di-season] {
+        /* The falling layer (z-index -1) stays above the window's
+           background and under the content. */
+        isolation: isolate;
+    }
+    #danbooru-grass-modal-window[data-di-season] {
+        background: var(--di-season-bg);
+    }
+    /* The light theme's muted grey (#757575) is 4.6:1 on white but not on a
+       tinted backdrop; #6b6b6b is 4.7:1 or more on every season's. */
+    #danbooru-grass-modal-overlay:not([data-di-theme="dark"]) > [data-di-season] {
+        --di-text-muted: #6b6b6b;
+        --di-text-faint: #6b6b6b;
+    }
+    [data-di-season] > #danbooru-grass-modal-content,
+    [data-di-season] > #tag-analytics-content {
+        background-image: var(--di-season-art);
+        background-repeat: no-repeat;
+        background-attachment: local;
+    }
+    [data-di-season] > #danbooru-grass-modal-content {
+        background-size: 320px 118px;
+        background-position: right 200px top 0;
+    }
+    /* Smaller, to stay within the tag header, left of its NSFW switch. */
+    [data-di-season] > #tag-analytics-content {
+        background-size: 190px 70px;
+        background-position: right 120px top 8px;
+    }
+    .di-season-fall {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        overflow: hidden;
+        border-radius: inherit;
+        pointer-events: none;
+    }
+    /* A lane is as tall as the window; sliding it from -100% to 0 carries
+       the piece at its foot from above the window to its bottom. */
+    .di-season-lane {
+        position: absolute;
+        top: 0;
+        height: 100%;
+        width: 12px;
+        animation-name: di-season-fall;
+        animation-timing-function: linear;
+        animation-iteration-count: infinite;
+    }
+    .di-season-piece {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        animation-name: di-season-sway;
+        animation-timing-function: ease-in-out;
+        animation-iteration-count: infinite;
+        animation-direction: alternate;
+        forced-color-adjust: none;
+    }
+    .di-season-piece--petal {
+        width: 11px;
+        height: 8px;
+        border-radius: 100% 0 100% 0;
+        opacity: 0.8;
+    }
+    .di-season-piece--leaf {
+        width: 10px;
+        height: 10px;
+        border-radius: 0 60% 0 60%;
+        opacity: 0.7;
+    }
+    .di-season-piece--snow {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        opacity: 0.85;
+    }
+    .di-season-piece--spark {
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        box-shadow: 0 0 6px 2px currentColor;
+        opacity: 0.8;
+    }
+    @keyframes di-season-fall {
+        from { transform: translateY(-100%); }
+        to { transform: translateY(0); }
+    }
+    @keyframes di-season-sway {
+        from { transform: translateX(-4px) rotate(-25deg); }
+        to { transform: translateX(4px) rotate(35deg); }
+    }
+    /* A narrow window has no room beside the title for the drawing. */
+    @media (max-width: 600px) {
+        [data-di-season] > #danbooru-grass-modal-content,
+        [data-di-season] > #tag-analytics-content {
+            background-image: none;
+        }
+    }
+    /* The theme popovers' switch for it. */
+    .di-season-toggle {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 8px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+    .di-season-toggle input {
+        margin: 0;
+    }
+    .di-season-toggle-hint {
+        margin-top: 2px;
+        color: var(--di-text-muted, #757575);
+    }
+
     /* -- Reduced motion (v10 stage 3) --
        For a viewer whose system asks for less motion, every transition and
        animation in our markup (MOTION_SCOPE) ends at once.
@@ -4492,6 +4617,15 @@ const GLOBAL_CSS = `
         .di-upload-card-pane--a { animation-name: di-swap-a; }
         .di-upload-card-pane--b { animation-name: di-swap-b; }
         .di-upload-card-pane--c { animation-name: di-swap-c; }
+        /* The seasonal pieces stay where they are, scattered down the
+           margins (each lane's --di-rest). */
+        .di-season-lane,
+        .di-season-piece {
+            animation: none !important;
+        }
+        .di-season-lane {
+            transform: translateY(var(--di-rest, -50%));
+        }
     }
     @keyframes di-swap-a {
         0%, 30.4% { opacity: 1; }

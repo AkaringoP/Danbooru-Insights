@@ -261,6 +261,116 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   });
 });
 
+test.describe('UserAnalyticsApp seasonal backdrop', () => {
+  const WINDOW = '#danbooru-grass-modal-window';
+
+  /** The window's top: the header with its drawing and the first widgets. */
+  async function shootTop(page: Page, name: string): Promise<void> {
+    const box = await page.locator(WINDOW).boundingBox();
+    if (!box) throw new Error('no dashboard window');
+    // The pieces stand still under reduced motion, so the picture holds.
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
+    await expect.soft(page).toHaveScreenshot(name, {
+      ...EXACT,
+      clip: {x: box.x, y: box.y, width: box.width, height: 560},
+    });
+  }
+
+  test('Christmas, light: the window takes its colour, the widgets keep theirs', async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      time: '2026-12-20T12:00:00Z',
+    });
+    const win = page.locator(WINDOW);
+    await expect(win).toHaveAttribute('data-di-season', 'christmas');
+    expect(await win.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(
+      'rgb(241, 246, 242)',
+    );
+    // A widget's card is as white as without a season.
+    expect(
+      await page
+        .locator(`${CONTENT} .di-ps-card`)
+        .evaluate(el => getComputedStyle(el).backgroundColor),
+    ).toBe('rgb(255, 255, 255)');
+    await expect(
+      win.locator(':scope > .di-season-fall .di-season-lane'),
+    ).toHaveCount(26);
+    // Reduced motion: the pieces rest, scattered down the margins.
+    expect(
+      await win
+        .locator('.di-season-lane')
+        .evaluateAll(list =>
+          list.map(el => getComputedStyle(el).animationName),
+        ),
+    ).toEqual(Array(26).fill('none'));
+    await shootTop(page, 'season-christmas.png');
+    expectCleanRun(mock, errors);
+  });
+
+  test('cherry blossoms, dark', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      theme: 'dark',
+      time: '2027-03-30T12:00:00Z',
+    });
+    await expect(page.locator(WINDOW)).toHaveAttribute(
+      'data-di-season',
+      'sakura',
+    );
+    await shootTop(page, 'season-sakura-dark.png');
+    expectCleanRun(mock, errors);
+  });
+
+  test('the ⚙ switch takes the backdrop off and on; the pieces fall', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      profile: true,
+      time: '2026-10-25T12:00:00Z',
+    });
+    const win = page.locator(WINDOW);
+    await expect(win).toHaveAttribute('data-di-season', 'halloween');
+
+    const settings = page.locator('#danbooru-grass-sync-settings');
+    const toggle = settings.locator('#seasonal-backdrop-toggle');
+    const save = settings.getByRole('button', {name: 'Save'});
+    const setSwitch = async (on: boolean) => {
+      await page.locator('span[title="Configure Sync Threshold"]').click();
+      await expect(toggle).toBeChecked({checked: !on});
+      await expect(save).toBeDisabled();
+      await toggle.setChecked(on);
+      await save.click();
+      await expect(settings).toHaveCount(0);
+    };
+    await setSwitch(false);
+    await expect(win).not.toHaveAttribute('data-di-season');
+    await expect(win.locator('.di-season-fall')).toHaveCount(0);
+    await setSwitch(true);
+    await expect(win).toHaveAttribute('data-di-season', 'halloween');
+
+    // Open, the pieces fall down the margins.
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await dashboardDrawn(page);
+    const piece = win.locator('.di-season-piece').first();
+    const y = () => piece.evaluate(el => el.getBoundingClientRect().y);
+    const before = await y();
+    await page.waitForTimeout(300);
+    expect(await y()).not.toBe(before);
+    expectCleanRun(mock, errors);
+  });
+});
+
 test.describe('UserAnalyticsApp dashboard layout editor', () => {
   test('desktop, light: the editor from the status line, and the dashboard it sets', async ({
     page,

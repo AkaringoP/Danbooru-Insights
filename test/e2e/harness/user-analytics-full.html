@@ -50,6 +50,8 @@
         const profile = query.has('profile');
         // Rows a version behind: the dashboard runs the fields backfill.
         const backfill = query.has('backfill');
+        // The test moved the clock (a season): synced an hour before it.
+        const moved = query.has('moved');
         history.replaceState({}, '', `/users/${SEED_USER.id}`);
 
         const {UserAnalyticsApp} = await import(
@@ -72,7 +74,7 @@
         const db = new Database();
         const posts = buildSeedPosts();
         await db.posts.bulkPut(posts.map((p, i) => toPostRecord(p, i + 1)));
-        const syncedAt = Date.parse(SEED_NOW) - 3_600_000;
+        const syncedAt = (moved ? Date.now() : Date.parse(SEED_NOW)) - 3_600_000;
         await patchSyncMeta(db, SEED_USER.id, {
           fieldsVersion: POST_FIELDS_VERSION - (backfill ? 1 : 0),
           changeWatermark: syncedAt,

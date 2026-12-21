@@ -116,6 +116,8 @@ export interface SettingsData {
   grassIndexByTheme?: Record<string, number>;
   /** Dark mode preference (default: 'auto'). */
   darkMode?: DarkModePreference;
+  /** The dashboards' seasonal backdrop (default: on). */
+  seasonalBackdrop?: boolean;
   /** Enable magnet-snap when resizing grass to full width (default: true). */
   snapToEdge?: boolean;
 }

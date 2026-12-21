@@ -15,6 +15,9 @@ import {expect, test} from '@playwright/test';
 test.describe('UserAnalyticsApp.renderDashboard', () => {
   test('zero-uploads view matches baseline screenshot', async ({page}) => {
     await page.setViewportSize({width: 1280, height: 800});
+    // A day outside the seasons (core/seasons.ts): the backdrop would
+    // otherwise follow the day the test runs on.
+    await page.clock.install({time: new Date('2026-06-15T12:00:00Z')});
 
     const consoleErrors: string[] = [];
     page.on('console', msg => {

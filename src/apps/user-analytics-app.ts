@@ -1,6 +1,7 @@
 import {CONFIG} from '../config';
 import {
   applyDashboardTheme,
+  bindDashboardThemeChoice,
   resolveEffectiveDashboardTheme,
 } from '../ui/theme-palette';
 import {AnalyticsDataManager} from '../core/analytics-data-manager';
@@ -1023,6 +1024,8 @@ export class UserAnalyticsApp {
     if (closeBtn) {
       closeBtn.onclick = () => this.toggleModal(false);
     }
+    // The seasonal backdrop needs the window, which exists from here.
+    applyDashboardTheme(this.settings);
   }
 
   /**
@@ -1744,8 +1747,6 @@ export class UserAnalyticsApp {
     popover.style.top = `${top}px`;
     popover.style.left = `${left}px`;
 
-    const originalDarkMode = settingsManager.getDarkMode();
-
     popover.innerHTML = `
       <div class="di-dash-pop-block">
         <strong id="sync-thresh-label">Partial Sync Threshold</strong><br>
@@ -1777,10 +1778,6 @@ export class UserAnalyticsApp {
     const countTtlInput = popover.querySelector(
       '#count-ttl-input',
     ) as HTMLInputElement;
-    const darkModeSelect = popover.querySelector(
-      '#dark-mode-select',
-    ) as HTMLSelectElement;
-    darkModeSelect.value = originalDarkMode;
 
     const saveBtn = popover.querySelector(
       '#popover-save-btn',
@@ -1793,12 +1790,16 @@ export class UserAnalyticsApp {
       const isDirty =
         syncThreshInput.value !== String(currentVal) ||
         countTtlInput.value !== String(currentCountTtl) ||
-        darkModeSelect.value !== originalDarkMode;
+        themeChoice.changed();
       saveBtn.disabled = !isDirty;
     };
     syncThreshInput.addEventListener('input', checkDirty);
     countTtlInput.addEventListener('input', checkDirty);
-    darkModeSelect.addEventListener('change', checkDirty);
+    const themeChoice = bindDashboardThemeChoice(
+      popover,
+      settingsManager,
+      checkDirty,
+    );
 
     const closeHandler = createClickOutsideHandler(
       popover,
@@ -1850,12 +1851,7 @@ export class UserAnalyticsApp {
       if (countTtlVal !== currentCountTtl) {
         setCountCacheTtlMin(countTtlVal);
       }
-      if (darkModeSelect.value !== originalDarkMode) {
-        settingsManager.setDarkMode(
-          darkModeSelect.value as 'auto' | 'light' | 'dark',
-        );
-        applyDashboardTheme(settingsManager);
-      }
+      themeChoice.save();
 
       closePopover();
       if (needsHeaderRefresh) {
@@ -1870,6 +1866,8 @@ export class UserAnalyticsApp {
    */
   toggleModal(show: boolean) {
     if (!this.modal) return;
+    // The theme and the day's seasonal backdrop, as of this open.
+    if (show) applyDashboardTheme(this.settings);
     this.modal.toggle(show);
     if (show) {
       // Fire-and-forget: dashboard render should not block the open animation.

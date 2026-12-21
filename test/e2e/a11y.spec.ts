@@ -125,6 +125,26 @@ test.describe('accessibility of the user dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  for (const theme of [undefined, 'dark'] as const) {
+    test(`a season, ${theme ?? 'light'}: the dashboard on its backdrop`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({width: 1280, height: 3000});
+      const {mock, errors} = await openDashboard(page, {
+        theme,
+        time: '2026-12-20T12:00:00Z',
+      });
+      await expect(
+        page.locator('#danbooru-grass-modal-window'),
+      ).toHaveAttribute('data-di-season', 'christmas');
+      expectBaseline(
+        theme ? 'dashboard-season-dark' : 'dashboard-season',
+        await scan(page, OVERLAY),
+      );
+      expectCleanRun(mock, errors);
+    });
+  }
+
   test.describe('on a phone', () => {
     // As the phone screenshot: a touch screen that cannot hover.
     const {
