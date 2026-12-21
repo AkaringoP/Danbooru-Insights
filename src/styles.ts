@@ -804,6 +804,10 @@ const GLOBAL_CSS = `
         padding: 30px;
         text-align: center;
     }
+    .di-pie-message-progress {
+        margin-top: 6px;
+        font-size: var(--text-sm, 12px);
+    }
     .di-pie-loading {
         color: var(--di-chart-axis-secondary, #666);
     }
@@ -3338,6 +3342,15 @@ const GLOBAL_CSS = `
     @media (max-width: 768px) {
       .di-tag-widget-row {
         grid-template-columns: minmax(0, 1fr);
+      }
+      /* The pie's two tab rows wrap one after the other on a narrow screen,
+         so a row's leftover room is not left empty before the next one. */
+      .di-pie-tabs {
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .di-pie-tabs-row {
+        display: contents;
       }
       #danbooru-grass-modal-window {
         width: 100% !important;

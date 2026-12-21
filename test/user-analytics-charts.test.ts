@@ -178,6 +178,89 @@ describe('renderPieWidget - empty/loading branches', () => {
     );
   });
 
+  it('shows the stored posts update on the Source tab, then asks again', async () => {
+    const container = makeContainer();
+    const dm = makeStubDataManager();
+    const sources = [
+      {name: 'Pixiv', count: 9, frequency: 0, thumb: '', isOther: false},
+    ];
+    const getSource = vi.fn(async () => sources);
+    (dm as unknown as {getSourceDistribution: unknown}).getSourceDistribution =
+      getSource;
+    const pie = renderPieWidget(
+      container,
+      {copyright: [], source: []},
+      false,
+      dm,
+      {targetUser: TARGET_USER},
+      null,
+    );
+    (
+      container.querySelector('.di-pie-tab[data-mode="source"]') as HTMLElement
+    ).click();
+    pie.onStoredPostsProgress(1, 4);
+    const pieContent = container.querySelector('.pie-content') as HTMLElement;
+    expect(pieContent.textContent).toContain('Updating stored posts · 25%');
+    pie.onStoredPostsProgress(3, 4);
+    expect(pieContent.textContent).toContain('Updating stored posts · 75%');
+
+    pie.onStoredPostsUpdated();
+    await vi.waitFor(() => expect(getSource).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector('.di-pie-content')?.textContent,
+      ).not.toContain('Shown once'),
+    );
+  });
+
+  it('shows how far the Fav_Copy and Artist counts are while they run', async () => {
+    for (const tab of ['fav_copyright', 'artist'] as const) {
+      document.body.innerHTML = '';
+      const container = makeContainer();
+      const dm = makeStubDataManager();
+      let finish: (v: unknown[]) => void = () => {};
+      let report: (done: number, total: number) => void = () => {};
+      const method =
+        tab === 'artist'
+          ? 'getArtistDistribution'
+          : 'getFavCopyrightDistribution';
+      (dm as unknown as Record<string, unknown>)[method] = vi.fn(
+        (
+          _u: unknown,
+          _f: unknown,
+          _s: unknown,
+          onProgress: (d: number, t: number) => void,
+        ) => {
+          report = onProgress;
+          return new Promise(resolve => (finish = resolve));
+        },
+      );
+      renderPieWidget(
+        container,
+        {copyright: []},
+        false,
+        dm,
+        {targetUser: TARGET_USER},
+        null,
+      );
+      (
+        container.querySelector(
+          `.di-pie-tab[data-mode="${tab}"]`,
+        ) as HTMLElement
+      ).click();
+      await vi.waitFor(() => expect(dm[method]).toHaveBeenCalled());
+      const content = container.querySelector('.pie-content') as HTMLElement;
+      report(0, 10);
+      expect(content.textContent).toContain('Counting · 0%');
+      report(4, 10);
+      expect(content.textContent, tab).toContain('Counting · 40%');
+      finish([]);
+      await vi.waitFor(() =>
+        expect(content.textContent).toContain('No data available'),
+      );
+    }
+  });
+
   it('keeps the placeholder "Loading..." message until loadTab resolves', async () => {
     const container = makeContainer();
     renderPieWidget(

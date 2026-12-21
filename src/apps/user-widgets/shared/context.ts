@@ -19,6 +19,16 @@ export interface DashboardBackfill {
   run(onProgress?: (current: number, total: number) => void): Promise<void>;
   /** True once `run` has been called. */
   readonly started: boolean;
+  /**
+   * Hears the run without starting it: `onProgress` each progress report,
+   * `onDone` once it has ended well (not after a failure, nor when it had
+   * already ended). Stops listening when `signal` aborts.
+   */
+  watch(
+    onProgress: (current: number, total: number) => void,
+    onDone: () => void,
+    signal?: AbortSignal,
+  ): void;
 }
 
 export function createDashboardBackfill(
@@ -27,7 +37,9 @@ export function createDashboardBackfill(
   ) => Promise<void>,
 ): DashboardBackfill {
   let running: Promise<void> | null = null;
+  let ended = false;
   const listeners = new Set<(current: number, total: number) => void>();
+  const doneListeners = new Set<() => void>();
   return {
     run(onProgress) {
       if (onProgress) listeners.add(onProgress);
@@ -35,11 +47,29 @@ export function createDashboardBackfill(
         running = start((current, total) => {
           for (const fn of listeners) fn(current, total);
         });
+        running.then(
+          () => {
+            ended = true;
+            for (const fn of doneListeners) fn();
+          },
+          () => {
+            ended = true;
+          },
+        );
       }
       return running;
     },
     get started() {
       return running !== null;
+    },
+    watch(onProgress, onDone, signal) {
+      if (ended || signal?.aborted) return;
+      listeners.add(onProgress);
+      doneListeners.add(onDone);
+      signal?.addEventListener('abort', () => {
+        listeners.delete(onProgress);
+        doneListeners.delete(onDone);
+      });
     },
   };
 }

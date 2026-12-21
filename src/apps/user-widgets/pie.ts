@@ -37,7 +37,7 @@ export const pieWidget: UserWidgetDef = {
       character: ctx.resource('character').data,
       ...ctx.resource('pieTabs').distributions,
     };
-    return renderPieWidget(
+    const pie = renderPieWidget(
       host,
       distributions,
       ctx.nsfwEnabled(),
@@ -46,5 +46,12 @@ export const pieWidget: UserWidgetDef = {
       ctx.resource('summaryStats').firstUploadDate,
       ctx.signal,
     );
+    // The Source tab waits for the update of the stored posts.
+    ctx.backfill?.watch(
+      pie.onStoredPostsProgress,
+      pie.onStoredPostsUpdated,
+      ctx.signal,
+    );
+    return pie;
   },
 };

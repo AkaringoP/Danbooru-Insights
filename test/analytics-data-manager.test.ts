@@ -2673,9 +2673,17 @@ describe('getFavCopyrightDistribution — no sub-series, recount what failed', (
   it('counts no sub-series', async () => {
     const {adm} = makeDistAdm(buildDistFetch(script, 'fav'), 500);
     const subs = adm as unknown as {attachSubTagBreakdowns: () => unknown};
+    const progress: Array<[number, number]> = [];
     const result = await adm.getFavCopyrightDistribution(
       makeSyncUser({id: '42', name: 'tester'}),
+      false,
+      null,
+      (done, total) => progress.push([done, total]),
     );
+    // Three candidates and the total, reported from 0.
+    expect(progress[0]).toEqual([0, 4]);
+    expect(progress.at(-1)).toEqual([4, 4]);
+    expect(progress).toHaveLength(5);
     expect(subs.attachSubTagBreakdowns).not.toHaveBeenCalled();
     expect(result.every(r => r.subTags === undefined)).toBe(true);
   });
@@ -4191,6 +4199,21 @@ describe('fields backfill (T-403)', () => {
     ]);
 
     expect(asked).toHaveLength(3);
+  });
+
+  it('the manager that joined a run forgets the rows it had read', async () => {
+    const {rl} = serveRemote([10, 20, 30]);
+    const {adm} = setUp(oldRows([10, 20, 30]), rl);
+    const other = setUp(oldRows([10, 20, 30]), rl).adm;
+    const memo = (other as unknown as {rowSnapshotMemo: Map<number, unknown>})
+      .rowSnapshotMemo;
+    memo.set(42, 'read before the run');
+
+    const run = adm.backfillPostMetadata(user);
+    await other.backfillPostMetadata(user);
+    await run;
+
+    expect(memo.has(42)).toBe(false);
   });
 
   it('stops on an HTTP error, records the failure and keeps the progress', async () => {

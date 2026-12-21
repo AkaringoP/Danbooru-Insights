@@ -604,6 +604,44 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
     expect(texts[texts.length - 1]).toBe('Updating stored posts · 100%');
     expectCleanRun(mock, errors);
   });
+
+  test('the Source tab shows the update, then draws its pie', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      backfill: true,
+      profile: true,
+    });
+    // The backfill's pages come slowly, so the tab is open while it runs.
+    await page.route(
+      url =>
+        url.pathname === '/posts.json' &&
+        decodeURIComponent(url.search).includes('status:any id:'),
+      async route => {
+        await new Promise(resolve => setTimeout(resolve, 250));
+        await route.fallback();
+      },
+    );
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await page.click('.di-pie-tab[data-mode="source"]');
+    await expect(page.locator('.di-pie-message')).toContainText(
+      'Shown once the stored uploads hold their sources',
+    );
+    await expect(page.locator('.di-pie-message-progress')).toContainText(
+      /Updating stored posts · \d+%/,
+    );
+    await expect(page.locator('.di-pie-legend-title')).toHaveText('SOURCES', {
+      timeout: 20_000,
+    });
+    expectCleanRun(mock, errors);
+  });
 });
 
 test.describe('UserAnalyticsApp populated dashboard on a phone', () => {

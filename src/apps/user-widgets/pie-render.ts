@@ -122,6 +122,26 @@ const LEGEND_TITLES: Record<string, string> = {
 const SOURCE_WAITING_MESSAGE =
   'Shown once the stored uploads hold their sources: the update of stored ' +
   'posts adds them.';
+/** What the pie widget's caller can tell it after it is drawn. */
+export interface PieWidgetHandle {
+  onNsfwChange: (enabled: boolean) => void;
+  /** The update of the stored posts (the fields backfill) moved on. */
+  onStoredPostsProgress: (current: number, total: number) => void;
+  /** That update ended well: an empty Source tab is asked again. */
+  onStoredPostsUpdated: () => void;
+}
+
+/**
+ * The Source tab before the stored posts hold their sources, with the
+ * update's progress while it runs (the tab is drawn again when it ends).
+ */
+function sourceWaitingHtml(progress: number | null): string {
+  const line =
+    progress === null
+      ? ''
+      : `<div class="di-pie-message-progress">Updating stored posts · ${Math.floor(progress)}%</div>`;
+  return `<div class="di-pie-message">${SOURCE_WAITING_MESSAGE}${line}</div>`;
+}
 /** Legend tooltip of a slice whose count could not be had (`unknown`). */
 const UNKNOWN_COUNT_TITLE =
   'Unknown: Danbooru did not return this count. The search may be over ' +
@@ -1412,6 +1432,7 @@ async function fetchDistributionForTab(
   dataManager: AnalyticsDataManager,
   user: TargetUser,
   firstUploadDate: Date | null,
+  onCountProgress?: (done: number, total: number) => void,
 ): Promise<PieTabItem[]> {
   if (tabName === 'rating') {
     return dataManager.getRatingDistribution(user, firstUploadDate);
@@ -1430,10 +1451,20 @@ async function fetchDistributionForTab(
     return dataManager.getCopyrightDistribution(user);
   }
   if (tabName === 'fav_copyright') {
-    return dataManager.getFavCopyrightDistribution(user);
+    return dataManager.getFavCopyrightDistribution(
+      user,
+      false,
+      null,
+      onCountProgress,
+    );
   }
   if (tabName === 'artist') {
-    return dataManager.getArtistDistribution(user);
+    return dataManager.getArtistDistribution(
+      user,
+      false,
+      null,
+      onCountProgress,
+    );
   }
   if (tabName === 'source') {
     return dataManager.getSourceDistribution(user);
@@ -1569,6 +1600,8 @@ function renderPieFrame(args: {
    * single-slice view snaps back to the full pie mid-interaction.
    */
   setSubChartActive?: (active: boolean) => void;
+  /** The stored posts' update, in %, while it runs (the Source tab's wait). */
+  sourcesProgress?: number | null;
 }): void {
   const {
     container,
@@ -1577,6 +1610,7 @@ function renderPieFrame(args: {
     context,
     handlePieClick,
     setSubChartActive,
+    sourcesProgress,
   } = args;
   const isTouch = isTouchDevice();
   const contextUser = context.targetUser;
@@ -1591,7 +1625,7 @@ function renderPieFrame(args: {
   if (data.length === 0) {
     pieContent.innerHTML =
       currentPieTab === 'source'
-        ? `<div class="di-pie-message">${SOURCE_WAITING_MESSAGE}</div>`
+        ? sourceWaitingHtml(sourcesProgress ?? null)
         : '<div class="di-pie-message">No data available</div>';
     return;
   }
@@ -1919,12 +1953,14 @@ export function renderPieWidget(
   context: ChartContext,
   firstUploadDate: Date | null,
   signal?: AbortSignal,
-): {onNsfwChange: (enabled: boolean) => void} {
+): PieWidgetHandle {
   // Local state (closure variables)
   const pieData: Record<string, PieTabItem[]> = {...distributions};
   let currentPieTab = 'copyright';
   let renderPending = false;
   let isNsfwEnabled = initialNsfwEnabled;
+  // The stored posts' update while it runs, for the Source tab's wait.
+  let sourcesProgress: number | null = null;
 
   // Pre-process special distributions (count-based → frequency/value).
   // Same normalization that fetchDistributionForTab applies on the lazy
@@ -2128,6 +2164,7 @@ export function renderPieWidget(
       currentPieTab,
       context,
       handlePieClick,
+      sourcesProgress,
       setSubChartActive: active => {
         subChartIsActive = active;
         // Sub-chart just closed and a live-patch arrived while it was open →
@@ -2203,12 +2240,27 @@ export function renderPieWidget(
     if (pieContent)
       pieContent.innerHTML = '<div class="di-pie-loading">Loading...</div>';
 
+    // Fav_Copy and the remote Artist tab count one search per candidate
+    // at the counts lane's 1 req/s: the wait shows how far they are.
+    const onCountProgress = (done: number, total: number) => {
+      if (currentPieTab !== tabName || pieData[tabName] || total === 0) return;
+      const content = container.querySelector('.pie-content');
+      if (!content) return;
+      let line = content.querySelector('.di-pie-message-progress');
+      if (!line) {
+        line = document.createElement('div');
+        line.className = 'di-pie-message-progress';
+        content.querySelector('.di-pie-loading')?.appendChild(line);
+      }
+      line.textContent = `Counting · ${Math.floor((done / total) * 100)}%`;
+    };
     try {
       const data = await fetchDistributionForTab(
         tabName,
         dataManager,
         context.targetUser,
         firstUploadDate,
+        onCountProgress,
       );
       pieData[tabName] = data;
 
@@ -2265,7 +2317,27 @@ export function renderPieWidget(
   updatePieTabs();
   void loadTab(currentPieTab);
 
+  // The Source tab waits for the update of the stored posts: it shows the
+  // update's progress, and once it has ended the tab is asked again.
+  const waitingForSources = () =>
+    currentPieTab === 'source' && pieData.source?.length === 0;
   return {
+    onStoredPostsProgress: (current: number, total: number) => {
+      sourcesProgress = total > 0 ? (current / total) * 100 : 0;
+      if (!waitingForSources()) return;
+      const line = container.querySelector('.di-pie-message-progress');
+      if (line) {
+        line.textContent = `Updating stored posts · ${Math.floor(sourcesProgress)}%`;
+      } else {
+        renderPieContent();
+      }
+    },
+    onStoredPostsUpdated: () => {
+      sourcesProgress = null;
+      if (pieData.source?.length !== 0) return;
+      delete pieData.source;
+      if (currentPieTab === 'source') void loadTab('source');
+    },
     onNsfwChange: (enabled: boolean) => {
       isNsfwEnabled = enabled;
       const boobsBtn = container.querySelector(
