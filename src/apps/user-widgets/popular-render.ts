@@ -185,6 +185,9 @@ export function renderTopPostsWidget(
   const updateTabs = () => {
     const setStyle = (btn: HTMLElement | null, isActive: boolean) => {
       if (!btn) return;
+      // The chosen tab's only other sign is its colours (forced colours
+      // repaint them; the rule there reads this).
+      btn.setAttribute('aria-pressed', String(isActive));
       btn.style.background = isActive
         ? 'var(--di-link, #007bff)'
         : 'var(--di-bg-tertiary, #f0f0f0)';

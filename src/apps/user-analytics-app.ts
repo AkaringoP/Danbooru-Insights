@@ -304,7 +304,7 @@ type UserResourceKeyOf = keyof UserResources & string;
 
 /**
  * Asks for what the dashboard and every widget it will draw need — a locked
- * widget is drawn as its placeholder and needs nothing — and waits for it.
+ * widget is not drawn and needs nothing — and waits for it.
  * False when some failed: each failure is logged where it happened, the
  * load as a whole with its trace (`dashboard-resources.ts`).
  */
@@ -459,11 +459,11 @@ function scheduleStaleCleanup(
  * needed (audit R2 follow-up). `null` (unchanged) or an absent starter (cache
  * within TTL) dispatch nothing, so a fresh open costs no repaint.
  *
- * Only the visible tab (`priorityCacheKey`) revalidates on open. The other
- * eight heavy distributions each fetch N per-tag counts on the shared limiter,
- * so firing all nine on every post-sync open floods the queue (~250 calls for
- * a 46k-post user) to converge tabs the user may never open. Instead each
- * non-priority starter is registered *lazily*: the pie dispatches
+ * Only the visible tab (`priorityCacheKey`) revalidates on open. Most of the
+ * eleven heavy distributions fetch N per-tag counts each on the shared
+ * limiter, so firing them all on every post-sync open floods the queue (~250
+ * calls for a 46k-post user) to converge tabs the user may never open.
+ * Instead each non-priority starter is registered *lazily*: the pie dispatches
  * `PieTabActivated` on a tab switch and we revalidate that tab then — once,
  * with its "Updating…" badge. A tab that is never viewed never revalidates.
  * The lazy listener lives as long as the dashboard (`signal`).
@@ -530,7 +530,7 @@ export function schedulePieRevalidate(
 
   // Fire only the *visible* tab's revalidate on open. The pie shows one tab at
   // a time; converging just the tab the user is looking at (default: copyright)
-  // keeps the post-paint burst to that one distribution instead of nine.
+  // keeps the post-paint burst to that one distribution instead of all of them.
   setTimeout(() => {
     const priority = entries.find(
       ([k, s]) => k === priorityCacheKey && s !== undefined,
@@ -1510,8 +1510,7 @@ export class UserAnalyticsApp {
       : 'Never';
 
     // Dynamic Sync Threshold
-    const settingsManager = new SettingsManager();
-    const tolerance = settingsManager.getSyncThreshold();
+    const tolerance = this.settings.getSyncThreshold();
     // total === 0: user has never uploaded — vacuously fully synced.
     // Suppresses auto-sync on menu click (would otherwise 404 on /random).
     const isSynced = total === 0 || count >= total - tolerance;
@@ -1686,6 +1685,10 @@ export class UserAnalyticsApp {
    * before the first status check, none is.
    */
   private toggleLayoutEditor(anchor: HTMLElement): void {
+    // One popover of the status line at a time, as ⚙ closes the editor:
+    // 🧩's click stops before their outside-click handlers hear it.
+    document.getElementById('danbooru-grass-sync-settings')?.remove();
+    this.previewPopover?.hide();
     const ids = USER_WIDGETS.map(w => w.id);
     const layout = loadDashboardLayout(ids);
     const total = this.totalPostCount;
@@ -1761,7 +1764,10 @@ export class UserAnalyticsApp {
     }
     closeLayoutEditor();
 
-    const settingsManager = new SettingsManager();
+    // The page's own settings, not a second copy: the dashboard reads this
+    // one when it opens, and a save through another would be undone by the
+    // next save through this one (each writes the whole object).
+    const settingsManager = this.settings;
     const currentVal = settingsManager.getSyncThreshold();
     const currentCountTtl = getCountCacheTtlMin();
 

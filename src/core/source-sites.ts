@@ -266,6 +266,19 @@ export function siteOfHost(host: string): string | null {
   return null;
 }
 
+/**
+ * `hosts` with `count` more posts whose source is not known: counted as a
+ * source that is not a site's (Others), not as posts without a source.
+ */
+export function withUnknownSources(
+  hosts: ReadonlyMap<string, number>,
+  count: number,
+): Map<string, number> {
+  const out = new Map(hosts);
+  out.set(NOT_A_URL_HOST, (out.get(NOT_A_URL_HOST) ?? 0) + count);
+  return out;
+}
+
 /** Whether a stored host stands for "no source". */
 export function isNoSourceHost(host: string): boolean {
   return host === NO_SOURCE_HOST;
@@ -273,9 +286,13 @@ export function isNoSourceHost(host: string): boolean {
 
 /**
  * A domain to search a site's posts by (`source:*<domain>*`): the
- * registrable part of the host, as the table knows it, else the host.
+ * registrable part of the host, as the table knows it, else the host. A
+ * host that names its site on a domain another site owns (`HOSTS`:
+ * `booth.pximg.net` is Booth's, `pximg.net` Pixiv's) is searched whole,
+ * or the search would list the other site's posts.
  */
 export function searchDomainOfHost(host: string): string {
+  if (HOSTS.has(host)) return host;
   const labels = host.split('.');
   for (let i = 0; i < labels.length - 1; i++) {
     const domain = labels.slice(i).join('.');
@@ -323,6 +340,29 @@ export function tallySources(hosts: ReadonlyMap<string, number>): SourceTally {
 }
 
 /**
+ * The wildcard a `source:` search finds a domain's posts by. Danbooru
+ * matches it anywhere in the URL, so a name of one letter before its first
+ * dot (x.com, and the link shorteners t.co, t.cn, t.ly, j.mp, p.tl, x.gd)
+ * is searched between slashes: `*t.co*` would also find deviantart.com and
+ * reddit.com, `*x.com*` wix.com and dropbox.com. Longer names keep the open
+ * form, which also finds their subdomains (`i.pximg.net`, `m.vk.com`).
+ */
+function sourcePattern(domain: string): string {
+  const anchored = domain.indexOf('.') === 1;
+  return anchored ? `*/${domain}/*` : `*${domain}*`;
+}
+
+/**
+ * The domains a site's search ({@link siteSearchTerms}) names, in its
+ * order.
+ */
+export function domainsOfSiteSearch(terms: string): string[] {
+  return [...terms.matchAll(/(?:^|\s)~?source:\*\/?([^*\s/]+)\/?\*/g)].map(
+    m => m[1],
+  );
+}
+
+/**
  * The search for a site's posts, after `user:<name>`: its domains OR'ed
  * (`~source:*x.com* ~source:*twitter.com*`), most posts first, as many as
  * the viewer's tag limit takes with the `user:` term — all from Gold, two
@@ -333,10 +373,10 @@ export function tallySources(hosts: ReadonlyMap<string, number>): SourceTally {
 export function siteSearchTerms(site: SourceSiteCount): string {
   const terms = (n: number) =>
     n === 1
-      ? `source:*${site.domain}*`
+      ? `source:${sourcePattern(site.domain)}`
       : site.domains
           .slice(0, n)
-          .map(domain => `~source:*${domain}*`)
+          .map(domain => `~source:${sourcePattern(domain)}`)
           .join(' ');
   for (let n = site.domains.length; n > 1; n--) {
     if (fitsViewerTagLimit(`user:x ${terms(n)}`)) return terms(n);

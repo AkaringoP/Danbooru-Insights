@@ -17,7 +17,11 @@ import {
   TAG_FLAGS_FIELDS_VERSION,
   toPostRecord,
 } from './post-record';
-import {siteSearchTerms, tallySources} from './source-sites';
+import {
+  siteSearchTerms,
+  tallySources,
+  withUnknownSources,
+} from './source-sites';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
@@ -610,6 +614,25 @@ export function splitIdRanges(
   return ranges;
 }
 
+/**
+ * A fields backfill that stopped before its end (an HTTP error, a 429, a
+ * network failure): its progress is saved and a later run goes on from it.
+ */
+export class BackfillStoppedError extends Error {
+  constructor() {
+    super('The update of the stored posts stopped before its end');
+    this.name = 'BackfillStoppedError';
+  }
+}
+
+/** A backfill under way in this tab, and who hears its progress. */
+interface BackfillRunEntry {
+  promise: Promise<void>;
+  listeners: Set<(current: number, total: number) => void>;
+  /** The latest progress report, for a caller that joins later. */
+  last?: [current: number, total: number];
+}
+
 /** One run of the fields backfill, shared by its parallel ranges. */
 interface BackfillRun {
   /** Server time of the first response (the watermark), once known. */
@@ -733,7 +756,10 @@ export class AnalyticsDataManager extends DataManager {
     {at: number; value: Promise<LocalDistributions | null>}
   >();
 
-  /** Thumbnails a counts-only call left for later ({@link attachThumbs}). */
+  /**
+   * Thumbnails a counts-only call left for later ({@link attachThumbs}), and
+   * those of the Artist pie counted by {@link prepareLocalPieTabs}.
+   */
   private deferredThumbs = new Map<
     string,
     {items: DistributionItem[]; persist: boolean}
@@ -2283,11 +2309,18 @@ export class AnalyticsDataManager extends DataManager {
 
   /**
    * The local counts when they can serve the Source pie and the Artist pie
-   * too: {@link getLocalDistributions}' conditions, and every row holding
-   * the source's host and the artist tags (`sync_meta.fieldsVersion` at
-   * {@link SOURCE_FIELDS_VERSION}, no row without them). Otherwise the
-   * Source pie waits for the fields backfill and the Artist pie counts
-   * remotely.
+   * too: {@link getLocalDistributions}' conditions, and the rows written
+   * with the source's host and the artist tags (`sync_meta.fieldsVersion` at
+   * {@link SOURCE_FIELDS_VERSION}). Below it the Source pie waits for the
+   * fields backfill and the Artist pie counts remotely.
+   *
+   * At that version a row can still lack them: the backfill rewrites only
+   * the posts Danbooru returns, so a row whose post is gone from its search
+   * (expunged, no longer this uploader's) keeps its old shape, and a copy
+   * of the script from before v10 open in another tab writes rows without
+   * them. Nothing would ever add them (the backfill runs once per version),
+   * so such rows are counted as a source that is not a known site (Others)
+   * and without an artist, rather than holding both pies back for good.
    */
   async getLocalSourceCounts(
     uploaderId: number,
@@ -2295,17 +2328,25 @@ export class AnalyticsDataManager extends DataManager {
     const local = await this.getLocalDistributions(uploaderId);
     if (!local) return null;
     const meta = await readSyncMeta(this.db, uploaderId);
-    if (
-      (meta?.fieldsVersion ?? 0) < SOURCE_FIELDS_VERSION ||
-      local.sourcedRows !== local.rows
-    ) {
+    if ((meta?.fieldsVersion ?? 0) < SOURCE_FIELDS_VERSION) {
       log.debug('Source and artist pies not local', {
         uploaderId,
-        reason: 'sources not on every row (fields version below 4)',
+        reason: 'fields version below 4',
       });
       return null;
     }
-    return local;
+    const unsourced = local.rows - local.sourcedRows;
+    if (unsourced <= 0) return local;
+    log.debug('Rows without a stored source counted as Others', {
+      uploaderId,
+      unsourced,
+      rows: local.rows,
+    });
+    return {
+      ...local,
+      sourcedRows: local.rows,
+      sourceHosts: withUnknownSources(local.sourceHosts, unsourced),
+    };
   }
 
   /**
@@ -2740,7 +2781,11 @@ export class AnalyticsDataManager extends DataManager {
       forceRefresh,
       getCountCacheTtlMs(),
     );
-    if (cached) return cached;
+    // A card made while logged out has no monthly line ("needs a login"):
+    // not shown to a viewer who has logged in since.
+    const lockedForAnother =
+      cached?.trend.state === 'locked' && !isAnonymousViewer();
+    if (cached && !lockedForAnother) return cached;
 
     const local =
       uploaderId && (await this.getLocalDistributions(uploaderId))
@@ -2798,10 +2843,13 @@ export class AnalyticsDataManager extends DataManager {
    * candidates, then one `user:<name> <artist>` count each (2 terms, fine for
    * a logged-out viewer), reranked by count. The counts take a second each,
    * so the sample's estimates go to `onEstimate` before the first one; a
-   * count that never comes keeps its estimate, marked. Lazy: the pie loads it
-   * when its tab is first opened. No top-level filter and no sub-tag
-   * breakdown: an artist tag implies nothing. The slices' thumbnails follow
-   * on their own ({@link followWithThumbnails}).
+   * count that never comes keeps its estimate, marked. At fields version 4
+   * the pie is counted while the dashboard opens ({@link prepareLocalPieTabs})
+   * and its first thumbnails come through the `artistThumbs` resource. Only
+   * below version 4, or when that preparation failed, is it lazy: the pie
+   * loads it when its tab is first opened, and the slices' thumbnails follow
+   * on their own ({@link followWithThumbnails}). No top-level filter and no
+   * sub-tag breakdown: an artist tag implies nothing.
    * @param {Object} userInfo The user's info object.
    * @param {boolean} [forceRefresh=false] Whether to bypass cache.
    * @return {Promise<Array>}
@@ -3860,8 +3908,8 @@ export class AnalyticsDataManager extends DataManager {
   /**
    * Whether to run {@link backfillPostMetadata} now: the user has rows but
    * `sync_meta` does not say they hold the current fields version
-   * (`POST_FIELDS_VERSION`: 2 from T-403, 3 from T-703), and the backfill is
-   * not in failure cooldown.
+   * (`POST_FIELDS_VERSION`: 2 from T-403, 3 from T-703, 4 from the v10
+   * sources), and the backfill is not in failure cooldown.
    *
    * Version 2 includes the v9.x metadata (down_score / is_deleted /
    * is_banned) this backfill was first written for, so the old
@@ -3907,12 +3955,15 @@ export class AnalyticsDataManager extends DataManager {
    * for a logged-out viewer). The plan and each range's progress are kept
    * in `sync_meta.backfill`, so an interrupted run resumes where it stopped
    * with the same watermark. Rows a sync adds meanwhile fall outside the
-   * ranges and need nothing: the sync wrote them with version 2, after it.
+   * ranges and need nothing: the sync wrote them with the current version,
+   * after it.
    *
    * Failures: an HTTP error (except 429) or a network error counts toward
    * the cooldown; a 429 only stops this run (the rate limiter is already
-   * pausing). Meanwhile the dashboard counts what the rows cannot give yet:
-   * every pie below version 2, the secondary pies below 3 (T-406, T-703).
+   * pausing). A run stopped by either rejects with
+   * {@link BackfillStoppedError}, its progress saved. Meanwhile the dashboard counts what the rows cannot give yet:
+   * every pie below version 2, the secondary pies below 3 (T-406, T-703);
+   * below 4 the Source pie waits and the Artist pie is counted remotely.
    *
    * @param userInfo Target user
    * @param onProgress Optional progress callback (current, total)
@@ -3929,19 +3980,33 @@ export class AnalyticsDataManager extends DataManager {
     // second one over the same ranges (twice the requests, and two runs
     // saving their progress over each other).
     const running = AnalyticsDataManager.backfillRuns.get(uploaderId);
-    // A run another open's manager started rewrites the rows this one has
-    // read too.
-    if (running) return running.then(() => this.forgetLocalRows(uploaderId));
-    const started = this.runPostMetadataBackfill(
+    if (running) {
+      // The run's later progress, and where it stands now.
+      if (onProgress) {
+        running.listeners.add(onProgress);
+        if (running.last) onProgress(...running.last);
+      }
+      // A run another open's manager started rewrites the rows this one
+      // has read too.
+      return running.promise.then(() => this.forgetLocalRows(uploaderId));
+    }
+    const entry: BackfillRunEntry = {
+      promise: Promise.resolve(),
+      listeners: new Set(onProgress ? [onProgress] : []),
+    };
+    entry.promise = this.runPostMetadataBackfill(
       userInfo,
       uploaderId,
-      onProgress,
+      (current, total) => {
+        entry.last = [current, total];
+        for (const fn of entry.listeners) fn(current, total);
+      },
     ).finally(() => AnalyticsDataManager.backfillRuns.delete(uploaderId));
-    AnalyticsDataManager.backfillRuns.set(uploaderId, started);
-    return started;
+    AnalyticsDataManager.backfillRuns.set(uploaderId, entry);
+    return entry.promise;
   }
 
-  private static backfillRuns = new Map<number, Promise<void>>();
+  private static backfillRuns = new Map<number, BackfillRunEntry>();
 
   private async runPostMetadataBackfill(
     userInfo: TargetUser,
@@ -3989,7 +4054,10 @@ export class AnalyticsDataManager extends DataManager {
         this.backfillRange(userInfo, uploaderId, range, run, onProgress),
       ),
     );
-    if (run.failed) return;
+    // Stopped short: the plan is kept and a later open goes on from it.
+    // The caller hears it as a failure, so that it does not report an
+    // update that ended well.
+    if (run.failed) throw new BackfillStoppedError();
 
     await patchSyncMeta(this.db, uploaderId, {
       fieldsVersion: POST_FIELDS_VERSION,
@@ -5361,7 +5429,8 @@ export class AnalyticsDataManager extends DataManager {
 
   /**
    * Fetches the thumbnails a counts-only call left for later
-   * ({@link attachThumbs}) on the same items, so whoever holds them sees the
+   * ({@link attachThumbs}; {@link prepareLocalPieTabs} registers the Artist
+   * pie's here too) on the same items, so whoever holds them sees the
    * pictures. Nothing to do when the pie came from the cache (its thumbs
    * are those it was saved with) or was already done.
    */
@@ -6298,9 +6367,10 @@ export class AnalyticsDataManager extends DataManager {
       const lastSyncKey = `danbooru_grass_last_sync_${userInfo.id}`;
       localStorage.setItem(lastSyncKey, new Date().toISOString());
 
-      // A fresh (startId 0) run wrote every row with fields version 2. An
-      // incremental one touched only the last month: older rows may still
-      // lack the fields, and the backfill brings them up (T-403).
+      // A fresh (startId 0) run wrote every row with the current fields
+      // version (`POST_FIELDS_VERSION`). An incremental one touched only the
+      // last month: older rows may still lack the fields, and the backfill
+      // brings them up (T-403).
       if (startId === 0) {
         await this.recordFullSyncMeta(uploaderId, firstResponseAt);
       } else {
@@ -6336,11 +6406,11 @@ export class AnalyticsDataManager extends DataManager {
 
   /**
    * After a sync that wrote every one of the user's rows from the first
-   * post on (T-402): the rows hold fields version 2, reflect Danbooru as of
-   * the run's first response, and carry `created_at` strings in the
-   * viewer's current time zone. A resume sync, which re-fetches only the
-   * last month, changes none of the three. The sync is over: its
-   * in-progress mark goes (T-404).
+   * post on (T-402): the rows hold the current fields version
+   * (`POST_FIELDS_VERSION`), reflect Danbooru as of the run's first response,
+   * and carry `created_at` strings in the viewer's current time zone. A resume
+   * sync, which re-fetches only the last month, changes none of the three. The
+   * sync is over: its in-progress mark goes (T-404).
    */
   private async recordFullSyncMeta(
     uploaderId: number,
@@ -6490,8 +6560,8 @@ export class AnalyticsDataManager extends DataManager {
       const lastSyncKey = `danbooru_grass_last_sync_${userInfo.id}`;
       localStorage.setItem(lastSyncKey, new Date().toISOString());
 
-      // 4b. Every row was rewritten from the first post on, with fields
-      // version 2 (T-402): no backfill needed.
+      // 4b. Every row was rewritten from the first post on, with the current
+      // fields version (`POST_FIELDS_VERSION`, T-402): no backfill needed.
       await this.recordFullSyncMeta(uploaderId, firstResponseAt ?? Date.now());
 
       // 5. Other users' stale data: the app cleans it after the dashboard

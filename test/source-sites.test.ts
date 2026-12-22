@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it} from 'vitest';
 import {
+  domainsOfSiteSearch,
   isNoSourceHost,
   searchDomainOfHost,
   siteOfHost,
@@ -77,6 +78,20 @@ describe('searchDomainOfHost', () => {
     expect(searchDomainOfHost('gall.dcinside.co.kr')).toBe('dcinside.co.kr');
     expect(searchDomainOfHost('a.example.com')).toBe('a.example.com');
   });
+
+  it("keeps a host that names its site on another site's domain", () => {
+    // Booth's pictures are on Pixiv's CDN: `*pximg.net*` would list the
+    // account's Pixiv posts under the Booth slice.
+    for (const host of [
+      'booth.pximg.net',
+      'fanbox.pixiv.net',
+      'sketch.pixiv.net',
+      'img-sketch.pximg.net',
+    ]) {
+      expect(searchDomainOfHost(host)).toBe(host);
+      expect(siteOfHost(host)).not.toBe(siteOfHost('i.pximg.net'));
+    }
+  });
 });
 
 describe('tallySources', () => {
@@ -128,26 +143,54 @@ describe('siteSearchTerms', () => {
   it('ORs every domain from Gold', () => {
     atLevel('30');
     expect(siteSearchTerms(twitter)).toBe(
-      '~source:*x.com* ~source:*twitter.com* ~source:*twimg.com*',
+      '~source:*/x.com/* ~source:*twitter.com* ~source:*twimg.com*',
     );
   });
 
   it('ORs the two with the most posts for a Member (user: and two terms)', () => {
     atLevel('20');
     expect(siteSearchTerms(twitter)).toBe(
-      '~source:*x.com* ~source:*twitter.com*',
+      '~source:*/x.com/* ~source:*twitter.com*',
     );
   });
 
   it('keeps the domain with the most posts alone for a logged-out viewer', () => {
     atLevel('0');
-    expect(siteSearchTerms(twitter)).toBe('source:*x.com*');
+    expect(siteSearchTerms(twitter)).toBe('source:*/x.com/*');
+  });
+
+  it('searches a very short domain between slashes, and reads it back', () => {
+    atLevel('30');
+    // `*t.co*` would also find deviantart.com and reddit.com.
+    const terms = siteSearchTerms({
+      ...twitter,
+      domains: ['t.co', 'twitter.com', 'x.com'],
+    });
+    expect(terms).toBe(
+      '~source:*/t.co/* ~source:*twitter.com* ~source:*/x.com/*',
+    );
+    expect(domainsOfSiteSearch(terms)).toEqual([
+      't.co',
+      'twitter.com',
+      'x.com',
+    ]);
+    expect(domainsOfSiteSearch('source:*pixiv.net*')).toEqual(['pixiv.net']);
+    expect(domainsOfSiteSearch('source:none')).toEqual([]);
+    // Two letters keep the open form: `m.vk.com` must still be found.
+    expect(
+      siteSearchTerms({
+        site: 'Vk',
+        count: 1,
+        domain: 'vk.com',
+        domains: ['vk.com'],
+      }),
+    ).toBe('source:*vk.com*');
   });
 
   it('keeps a site of one domain plain', () => {
     atLevel('30');
     expect(
       siteSearchTerms({...twitter, domain: 'x.com', domains: ['x.com']}),
-    ).toBe('source:*x.com*');
+    ).toBe('source:*/x.com/*');
   });
 });

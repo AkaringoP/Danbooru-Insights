@@ -312,12 +312,17 @@ export function attachTagRankCards(
     },
     opts,
   );
+  // In the capture phase, and the key stops here: the dashboard and the
+  // pinned preview popover close on Escape too (listeners on `document`),
+  // and the key that dismisses a card must not also close what it is in.
   document.addEventListener(
     'keydown',
     e => {
-      if (e.key === 'Escape' && card) close();
+      if (e.key !== 'Escape' || !card) return;
+      e.stopPropagation();
+      close();
     },
-    opts,
+    {signal, capture: true},
   );
   window.addEventListener(
     'scroll',

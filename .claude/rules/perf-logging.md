@@ -59,7 +59,7 @@ recording → reload page → spans show up under "User Timing".
 |---|---|
 | `dbi:db:sync:quick:*` | `quickSyncAllPosts` (≤1200 posts path) |
 | `dbi:db:sync:full:*` | `syncAllPosts` (worker-pool path); suffix `.wN` = worker ID |
-| `dbi:db:refresh:*` | `refreshAllStats` and per-distribution fetches |
+| `dbi:db:refresh:*` | `refreshCriticalStats` and per-distribution fetches |
 | `dbi:render:total` | `renderDashboard` end-to-end |
 | `dbi:render:precheck` / `dbi:render:precheck:*` | Pre-sync stats+total check |
 | `dbi:net:fetchData:*` | One span per user dashboard resource load (`apps/user-analytics-data.ts`); `dbi:net:fetchData:total` is the whole load |

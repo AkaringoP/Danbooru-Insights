@@ -385,10 +385,10 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
     await expect(editor).toBeVisible();
     await expect.soft(editor).toHaveScreenshot('layout-editor.png', EXACT);
 
-    // Distribution off; Score Distribution dragged from last to first.
+    // Distribution off; Post Performance dragged from last to first.
     await editor.locator('li[data-id="pie"]').getByRole('switch').uncheck();
     const handle = (await editor
-      .getByRole('button', {name: 'Move Score Distribution'})
+      .getByRole('button', {name: 'Move Post Performance'})
       .boundingBox())!;
     const first = (await editor.locator('li[data-id]').first().boundingBox())!;
     await page.mouse.move(
@@ -413,7 +413,7 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
     await expect.poll(shownIds).toContain('scatter');
     await expect.poll(async () => (await shownIds())[0]).toBe('scatter');
     // ↓ on the handle moves it back a place and ↑ to the top again.
-    const keys = editor.getByRole('button', {name: 'Move Score Distribution'});
+    const keys = editor.getByRole('button', {name: 'Move Post Performance'});
     await keys.press('ArrowDown');
     expect((await shownIds())[1]).toBe('scatter');
     await keys.press('ArrowUp');
@@ -638,7 +638,7 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
       'tagCloud',
       'scatter',
     ];
-    // Score Distribution off, and every text the header line shows kept.
+    // Post Performance off, and every text the header line shows kept.
     await page.addInitScript(ids => {
       localStorage.setItem(
         'di.dashboard.layout',
@@ -737,7 +737,7 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
     );
     await page.click('.di-pie-tab[data-mode="source"]');
     await expect(page.locator('.di-pie-message')).toContainText(
-      'Shown once the stored uploads hold their sources',
+      'Waiting for the stored posts to be updated with their sources',
     );
     await expect(page.locator('.di-pie-message-progress')).toContainText(
       /Updating stored posts · \d+%/,
@@ -815,7 +815,7 @@ test.describe('UserAnalyticsApp layout editor widget cards', () => {
 
     // Another ⓘ's card follows at once; leaving the ⓘ closes it.
     const scatter = editor.getByRole('button', {
-      name: 'About Score Distribution',
+      name: 'About Post Performance',
     });
     await scatter.hover();
     await expect(card).toContainText('Every upload as a dot');
@@ -828,7 +828,7 @@ test.describe('UserAnalyticsApp layout editor widget cards', () => {
     // there closes it, and its keys still move the widget.
     await scatter.click();
     await expect(card).toBeVisible();
-    const move = editor.getByRole('button', {name: 'Move Score Distribution'});
+    const move = editor.getByRole('button', {name: 'Move Post Performance'});
     await move.click();
     await expect(card).toBeHidden();
     await move.press('ArrowUp');
@@ -859,7 +859,7 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
     );
     expect(box.x + box.width).toBeLessThanOrEqual(width);
 
-    const info = editor.getByRole('button', {name: 'About Score Distribution'});
+    const info = editor.getByRole('button', {name: 'About Post Performance'});
     await info.click();
     const card = page.locator('#di-layout-preview');
     await expect(card).toBeVisible();
@@ -887,7 +887,7 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
     await expect(card).toBeHidden();
     await expect(row.getByRole('switch')).toBeChecked();
     await info.click();
-    await row.getByRole('button', {name: 'Move Score Distribution'}).click();
+    await row.getByRole('button', {name: 'Move Post Performance'}).click();
     await expect(card).toBeHidden();
     expect(await order()).toEqual(before);
     expectCleanRun(mock, errors);

@@ -1,7 +1,7 @@
 /**
  * Quota monitoring + QuotaExceededError recovery layer.
  *
- * Implements the P1 priority of `docs/v10/DanbooruInsights DB 전략 개선.md`:
+ * It does the following:
  *   - `checkQuota()` reads `navigator.storage.estimate()` defensively
  *   - `bulkPutSafe()` wraps a Dexie `bulkPut` so QuotaExceededError is
  *     caught, an evictor runs, and the call is retried once

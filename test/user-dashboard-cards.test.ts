@@ -201,4 +201,35 @@ describe('createDashboardBackfill', () => {
     expect(done).not.toHaveBeenCalled();
     expect(stopped).not.toHaveBeenCalled();
   });
+
+  it('watch hears a run that stopped short as failed, not as done', async () => {
+    let fail: (e: Error) => void = () => {};
+    const backfill = createDashboardBackfill(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const done = vi.fn();
+    const failed = vi.fn();
+    backfill.watch(vi.fn(), done, undefined, failed);
+    const run = backfill.run();
+    fail(new Error('stopped'));
+    await expect(run).rejects.toThrow('stopped');
+    await Promise.resolve();
+    expect(done).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledTimes(1);
+
+    // A widget switched on afterwards is told at once; one after a run
+    // that ended well is told nothing.
+    const late = vi.fn();
+    backfill.watch(vi.fn(), vi.fn(), undefined, late);
+    expect(late).toHaveBeenCalledTimes(1);
+    const fine = createDashboardBackfill(async () => {});
+    await fine.run();
+    await Promise.resolve();
+    const quiet = vi.fn();
+    fine.watch(vi.fn(), quiet, undefined, quiet);
+    expect(quiet).not.toHaveBeenCalled();
+  });
 });

@@ -8,9 +8,11 @@
  * account to UTC and move the browser elsewhere.
  */
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import * as d3 from 'd3';
 import {
   milestoneStarY,
   renderTagHistoryChart,
+  wholeTicks,
 } from '../src/apps/tag-history-chart';
 import type {HistoryEntry, MilestoneEntry} from '../src/types';
 import * as twoStepTap from '../src/ui/two-step-tap';
@@ -301,5 +303,38 @@ describe('on a touch screen', () => {
     hit.dispatchEvent(new MouseEvent('click'));
     expect(tooltip.classList.contains('di-history-tooltip--shown')).toBe(false);
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe('value axes of a tag with a handful of posts', () => {
+  it('keeps whole numbers only', () => {
+    const upTo = (max: number) =>
+      d3.scaleLinear().domain([0, max]).nice().range([240, 0]);
+    // d3 alone: 0, 0.5, 1, … which the SI format wrote "500m".
+    expect(upTo(4).ticks(6)).toContain(0.5);
+    expect(wholeTicks(upTo(4), 6)).toEqual([0, 1, 2, 3, 4]);
+    expect(wholeTicks(upTo(1), 8)).toEqual([0, 1]);
+    expect(wholeTicks(upTo(1200), 6)).toEqual(upTo(1200).ticks(6));
+  });
+
+  it('labels no fraction of a post on either axis', () => {
+    const chart = render([
+      {date: '2024-01-01', count: 1, cumulative: 1},
+      {date: '2024-02-01', count: 0, cumulative: 1},
+      {date: '2024-03-01', count: 2, cumulative: 3},
+    ]);
+    const labels = [
+      ...chart.querySelectorAll('.di-history-axis .tick text'),
+    ].map(t => t.textContent ?? '');
+    expect(labels.length).toBeGreaterThan(3);
+    for (const label of labels) expect(label).toMatch(/^\d+$/);
+  });
+
+  it('keeps the thousands separator on the monthly axis', () => {
+    const chart = render([{date: '2024-01-01', count: 2400, cumulative: 2400}]);
+    const labels = [
+      ...chart.querySelectorAll('.y-axis-container .tick text'),
+    ].map(t => t.textContent);
+    expect(labels).toContain('2,000');
   });
 });

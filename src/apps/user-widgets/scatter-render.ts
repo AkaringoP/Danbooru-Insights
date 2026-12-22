@@ -8,6 +8,7 @@ import {getPalette} from '../../ui/theme-palette';
 import {createLogger} from '../../core/logger';
 import {replaceArrayContents} from '../../utils';
 import {actAsButton} from '../../ui/keyboard-button';
+import {bodyOffset} from '../../ui/popover-utils';
 import {nextRatingSelection} from './shared/ratings';
 import {
   bandPeriodFor,
@@ -98,7 +99,9 @@ interface ScatterState {
   /** Whether the median / quartile band is drawn over the points. */
   showBand: boolean;
 
-  // Backfill UI status (mirrored from options.needsBackfill on init)
+  // The downvote filter's wait for the backfill: on while it runs and some
+  // point has no downvote count yet, failed when it stopped with some
+  // still missing.
   backfillInProgress: boolean;
   backfillFailed: boolean;
 
@@ -236,7 +239,20 @@ interface ScatterDom {
 // State init
 // ============================================================
 
-function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
+/**
+ * Whether some point has no downvote count yet (rows from before fields
+ * version 2): only then does the downvote filter wait for the backfill.
+ * A later update of the stored posts (sources, artist tags) changes
+ * nothing the filter reads.
+ */
+function downvotesMissing(scatterData: readonly ScatterDataPoint[]): boolean {
+  return scatterData.some(p => p.dn === undefined);
+}
+
+function createInitialScatterState(
+  options: ScatterPlotOptions,
+  scatterData: readonly ScatterDataPoint[],
+): ScatterState {
   return {
     mode: 'score',
     selectedYear: null,
@@ -246,7 +262,8 @@ function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
     activeYThreshold: null,
     showBand: true,
 
-    backfillInProgress: options.needsBackfill === true,
+    backfillInProgress:
+      options.needsBackfill === true && downvotesMissing(scatterData),
     backfillFailed: false,
 
     dragStart: null,
@@ -1312,7 +1329,7 @@ function updateDownvoteButtonStyles(
     btn.title = isDisabled
       ? state.backfillFailed
         ? 'Downvote data unavailable (fetch failed)'
-        : 'Backfilling downvote data...'
+        : 'Waiting for the stored posts to be updated…'
       : `Show only posts with more than ${t} downvotes`;
   });
 }
@@ -1503,14 +1520,15 @@ function wireY10Tooltip(
     const rect = dom.y10Hit.getBoundingClientRect();
     dom.y10Tooltip.style.display = 'block';
     // Position to the right of the hit area, vertically centered
-    dom.y10Tooltip.style.left = `${rect.right + window.scrollX + 8}px`;
-    dom.y10Tooltip.style.top = `${rect.top + window.scrollY + rect.height / 2 - dom.y10Tooltip.offsetHeight / 2}px`;
+    const at = bodyOffset();
+    dom.y10Tooltip.style.left = `${rect.right + at.left + 8}px`;
+    dom.y10Tooltip.style.top = `${rect.top + at.top + rect.height / 2 - dom.y10Tooltip.offsetHeight / 2}px`;
     // Viewport clamp
     const tt = dom.y10Tooltip.getBoundingClientRect();
     if (tt.right > window.innerWidth - 8) {
-      dom.y10Tooltip.style.left = `${rect.left + window.scrollX - tt.width - 8}px`;
+      dom.y10Tooltip.style.left = `${rect.left + at.left - tt.width - 8}px`;
     }
-    if (tt.top < 8) dom.y10Tooltip.style.top = `${window.scrollY + 8}px`;
+    if (tt.top < 8) dom.y10Tooltip.style.top = `${at.top + 8}px`;
     // A click from the keyboard (Enter / Space) has no click count.
     if (e.detail === 0) dom.y10Tooltip.querySelector('a')?.focus();
   };
@@ -1557,8 +1575,10 @@ function wireBackfillUi(
     .catch(e => {
       log.warn('Backfill failed', {error: e});
       state.backfillInProgress = false;
-      state.backfillFailed = true;
-      progressLabel.textContent = 'failed';
+      state.backfillFailed = downvotesMissing(scatterData);
+      progressLabel.textContent = 'update failed';
+      progressLabel.title =
+        'Stored posts could not be updated; it tries again later.';
       updateDownvoteButtonStyles(state, dom);
     });
 }
@@ -2034,7 +2054,7 @@ export function renderScatterPlot(
   options: ScatterPlotOptions = {},
 ): void {
   const dom = buildScatterDom(options.signal);
-  const state = createInitialScatterState(options);
+  const state = createInitialScatterState(options, scatterData);
   const userName = context.targetUser?.normalizedName ?? '';
 
   // Two-step tap controller for Y-grid threshold on touch devices.

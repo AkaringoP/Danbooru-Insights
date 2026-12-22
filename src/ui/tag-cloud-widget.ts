@@ -1,6 +1,6 @@
 import * as d3 from 'd3';
 import {createLogger} from '../core/logger';
-import {createBodyTooltip} from './popover-utils';
+import {bodyOffset, createBodyTooltip} from './popover-utils';
 import {escapeHtml} from '../utils';
 import type {D3Any, TagCloudItem} from '../types';
 import {
@@ -310,14 +310,20 @@ export function renderTagCloudWidget(
         function (this: SVGTextElement, event: MouseEvent, d: D3Any) {
           if (isTouch) return;
           highlight(this, d);
-          showTooltip(d, event.pageX + 15, event.pageY + 15);
+          const at = bodyOffset();
+          showTooltip(
+            d,
+            event.clientX + at.left + 15,
+            event.clientY + at.top + 15,
+          );
         },
       )
       .on('mousemove', (event: MouseEvent) => {
         if (isTouch) return;
+        const at = bodyOffset();
         tooltip
-          .style('left', `${event.pageX + 15}px`)
-          .style('top', `${event.pageY + 15}px`);
+          .style('left', `${event.clientX + at.left + 15}px`)
+          .style('top', `${event.clientY + at.top + 15}px`);
       })
       .on(
         'mouseout',
@@ -335,11 +341,8 @@ export function renderTagCloudWidget(
           keyFocused = true;
           highlight(this, d);
           const rect = this.getBoundingClientRect();
-          showTooltip(
-            d,
-            rect.left + window.scrollX,
-            rect.bottom + window.scrollY + 8,
-          );
+          const at = bodyOffset();
+          showTooltip(d, rect.left + at.left, rect.bottom + at.top + 8);
         },
       )
       .on(
@@ -385,8 +388,9 @@ export function renderTagCloudWidget(
             cloudTooltip.innerHTML = wordTooltipHtml(d);
             cloudTooltip.style.opacity = '1';
             const rect = this.getBoundingClientRect();
-            cloudTooltip.style.left = `${rect.left + window.scrollX + rect.width / 2 - cloudTooltip.offsetWidth / 2}px`;
-            cloudTooltip.style.top = `${rect.top + window.scrollY - cloudTooltip.offsetHeight - 8}px`;
+            const at = bodyOffset();
+            cloudTooltip.style.left = `${rect.left + at.left + rect.width / 2 - cloudTooltip.offsetWidth / 2}px`;
+            cloudTooltip.style.top = `${rect.top + at.top - cloudTooltip.offsetHeight - 8}px`;
             return;
           }
           // Desktop: navigate directly

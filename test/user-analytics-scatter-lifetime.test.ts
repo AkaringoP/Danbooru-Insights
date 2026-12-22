@@ -141,3 +141,67 @@ describe('renderScatterPlot — released when it leaves the document', () => {
     );
   });
 });
+
+/**
+ * The downvote filter waits for the update of the stored posts only while
+ * points lack their downvote count. The v10 update (sources, artist tags)
+ * finds them all there.
+ */
+describe('renderScatterPlot — the downvote filter during a backfill', () => {
+  const CONTEXT = {
+    targetUser: {
+      name: 'fixture_user',
+      normalizedName: 'fixture_user',
+      id: '42',
+    },
+  } as unknown as ChartContext;
+  const buttons = (host: HTMLElement) => [
+    ...host.querySelectorAll<HTMLButtonElement>('.di-scatter-downvote-btn'),
+  ];
+  const draw = (points: ScatterDataPoint[], run: () => Promise<void>) => {
+    document.body.innerHTML = '';
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    renderScatterPlot(host, points, CONTEXT, [], {
+      needsBackfill: true,
+      runBackfill: run,
+    });
+    return host;
+  };
+
+  it('stays usable when every point has its downvote count', async () => {
+    let fail: (e: Error) => void = () => {};
+    const host = draw(
+      [
+        {id: 1, d: Date.UTC(2024, 0, 1), s: 5, t: 20, r: 'g', dn: 0},
+        {id: 2, d: Date.UTC(2025, 0, 1), s: 9, t: 30, r: 's', dn: -2},
+      ],
+      () => new Promise<void>((_, reject) => (fail = reject)),
+    );
+    expect(buttons(host).length).toBeGreaterThan(0);
+    expect(buttons(host).every(b => !b.disabled)).toBe(true);
+
+    // A run that stopped short says so and leaves the filter alone.
+    fail(new Error('stopped'));
+    await vi.waitFor(() =>
+      expect(host.querySelector('.di-scatter-progress')?.textContent).toBe(
+        'update failed',
+      ),
+    );
+    expect(buttons(host).every(b => !b.disabled)).toBe(true);
+  });
+
+  it('waits while some point has none', () => {
+    const host = draw(
+      [
+        {id: 1, d: Date.UTC(2024, 0, 1), s: 5, t: 20, r: 'g'},
+        {id: 2, d: Date.UTC(2025, 0, 1), s: 9, t: 30, r: 's', dn: -2},
+      ],
+      () => new Promise<void>(() => {}),
+    );
+    expect(buttons(host).every(b => b.disabled)).toBe(true);
+    expect(buttons(host)[0].title).toBe(
+      'Waiting for the stored posts to be updated…',
+    );
+  });
+});

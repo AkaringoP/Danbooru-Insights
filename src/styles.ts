@@ -339,8 +339,12 @@ const GLOBAL_CSS = `
         font-size: 48px;
         margin-bottom: 20px;
     }
+    /* A heading sets its own colour: Danbooru's h1…h6 rule puts
+       --header-color on the element, the page theme's, which need not be
+       the dashboard's (a dark dashboard on a light Danbooru). */
     .di-dash-view-title {
         margin-top: 0;
+        color: var(--di-text, #333);
     }
     .di-dash-resume {
         text-align: center;
@@ -1582,6 +1586,7 @@ const GLOBAL_CSS = `
     }
     .di-taste-title {
         margin: 0;
+        color: var(--di-chart-axis, #333);
     }
     .di-taste-frame {
         padding: 12px 14px;
@@ -1652,6 +1657,14 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #555);
         font-size: var(--text-xs, 11px);
         cursor: pointer;
+    }
+    /* Danbooru's button:not(:disabled):hover (0,2,1) paints a hovered
+       button in its page theme's light grey, the dashboard's theme or not;
+       this outranks it (0,3,1). */
+    .di-taste-years button.di-taste-year:hover,
+    .di-taste-years button.di-taste-year:active {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
     }
     button.di-taste-year[aria-pressed="true"] {
         color: var(--di-link, #007bff);
@@ -1732,6 +1745,7 @@ const GLOBAL_CSS = `
     }
     .di-monthly-title {
         margin: 0;
+        color: var(--di-chart-axis, #333);
     }
     .di-monthly-ratings {
         display: flex;
@@ -3105,6 +3119,13 @@ const GLOBAL_CSS = `
         font-size: var(--text-md, 14px);
         color: var(--di-chart-axis-secondary, #666);
         text-decoration: none;
+    }
+    /* Over Danbooru's hover rule for buttons (0,2,1), as the year buttons. */
+    .di-tag-popular-head button.di-tag-popular-icon:hover,
+    .di-tag-popular-head button.di-tag-popular-icon:active {
+        background: transparent;
+        box-shadow: none;
+        color: var(--di-text, #333);
     }
     .di-tag-popular-tabs {
         display: flex;
@@ -4635,7 +4656,8 @@ const GLOBAL_CSS = `
             border: 1px solid ButtonText;
         }
         button:is(.di-pie-tab, .di-scatter-toggle-btn,
-            .di-scatter-downvote-btn):is(.active, [aria-pressed="true"],
+            .di-scatter-downvote-btn, .di-popular-tab,
+            .di-tag-popular-tab):is(.active, [aria-pressed="true"],
             [aria-current="page"]) {
             forced-color-adjust: none;
             background: Highlight !important;

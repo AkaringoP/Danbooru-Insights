@@ -58,7 +58,21 @@ export interface TasteTimelineOptions {
   signal: AbortSignal;
   listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
   fetchPostDetails(postId: number): Promise<DanbooruPost | null>;
+  /**
+   * The stored posts are being updated in this open (the fields backfill):
+   * without data the widget says it waits for that, not for a sync.
+   */
+  updating?: boolean;
 }
+
+/** Without data while the stored posts' update runs: it is drawn after. */
+const TASTE_UPDATING_NOTE = 'Shown once the stored posts are updated.';
+/**
+ * Without data otherwise: a sync under way or stopped short, a gap in the
+ * stored posts, an update of them that is waiting to be tried again.
+ */
+const TASTE_INCOMPLETE_NOTE =
+  'Shown once the stored posts are complete and up to date.';
 
 /** A segment of a column: a series' (or Others') share of the year. */
 interface Segment {
@@ -551,8 +565,9 @@ function drawHeader(
 }
 
 /**
- * Draws the widget into `host`. `data` null: the rows cannot stand for the
- * uploads yet (a sync under way, rows before fields version 2).
+ * Draws the widget into `host`, in place of what it held. `data` null: the
+ * rows cannot stand for the uploads yet (a sync under way, rows before
+ * fields version 2).
  */
 export function renderTasteTimeline(
   host: HTMLElement,
@@ -560,10 +575,11 @@ export function renderTasteTimeline(
   options: TasteTimelineOptions,
 ): void {
   host.classList.add('di-taste');
+  host.replaceChildren();
   options.signal.addEventListener('abort', hidePostHoverCard);
   if (!data) {
     host.append(drawHeader('copyright', null));
-    note(host, 'Shown once every upload is synced.');
+    note(host, options.updating ? TASTE_UPDATING_NOTE : TASTE_INCOMPLETE_NOTE);
     return;
   }
   if (data.years.length < 2) {

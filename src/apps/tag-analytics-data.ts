@@ -618,8 +618,14 @@ export function countArtistsLocally(
 export type PopularPostMode = 'all' | 'month' | 'random';
 
 /**
- * The search behind a Popular Posts mode: two terms (the tag and `order:`;
- * `age:` and `is:` are free), within an anonymous viewer's limit.
+ * The search behind a Popular Posts mode: two counted terms (the tag and
+ * `order:` or `random:`; `age:`, `is:` and `status:` are free), within an
+ * anonymous viewer's limit. Posts that are not active are left out, as
+ * the user dashboard's random post leaves them out.
+ *
+ * A random post is asked as `random:1`, which Danbooru picks by a random
+ * md5 (`Post.random`); `order:random` sorts every post of the tag and
+ * times out on a large one (live, 2026-12-22: `original`, 500 after 4 s).
  */
 export function popularPostQuery(
   tagName: string,
@@ -628,11 +634,29 @@ export function popularPostQuery(
 ): string {
   const order =
     mode === 'random'
-      ? 'order:random'
+      ? 'random:1'
       : mode === 'month'
         ? 'order:score age:..1mo'
         : 'order:score';
-  return `${tagName} ${order} ${nsfw ? 'is:nsfw' : 'is:sfw'}`;
+  return `${tagName} ${order} ${popularPostFilter(nsfw)}`;
+}
+
+function popularPostFilter(nsfw: boolean): string {
+  return `${nsfw ? 'is:nsfw' : 'is:sfw'} status:active`;
+}
+
+/**
+ * The search a Popular Posts mode's link opens: the posts its card is
+ * picked from, the best scored first; a random post's are the tag's.
+ */
+export function popularPostsSearch(
+  tagName: string,
+  mode: PopularPostMode,
+  nsfw: boolean,
+): string {
+  return mode === 'random'
+    ? `${tagName} ${popularPostFilter(nsfw)}`
+    : popularPostQuery(tagName, mode, nsfw);
 }
 
 /** Collapses distribution slices into the `{tag: count}` shape the pie chart expects. */
@@ -1586,7 +1610,9 @@ export class TagAnalyticsDataService {
 
   /**
    * One post for the Popular Posts card ({@link popularPostQuery}), or
-   * `null` when there is none or the request failed.
+   * `null` when there is none. Throws when the request failed (a network
+   * error, an HTTP error, a reply that is not a list), so that a failure
+   * is not read as a tag without such a post.
    */
   async fetchPopularPost(
     tagName: string,
@@ -1596,13 +1622,14 @@ export class TagAnalyticsDataService {
     const tags = popularPostQuery(tagName, mode, nsfw);
     const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,created_at,media_asset[variants],rating,score,fav_count,preview_file_url,tag_string_artist,tag_string_copyright,tag_string_character`;
     try {
-      const posts = await this.rateLimiter
-        .fetch(url)
-        .then((r: Response) => r.json());
-      return Array.isArray(posts) && posts.length > 0 ? posts[0] : null;
+      const resp = await this.rateLimiter.fetch(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const posts: unknown = await resp.json();
+      if (!Array.isArray(posts)) throw new Error('The reply is not a list');
+      return posts.length > 0 ? (posts[0] as DanbooruPost) : null;
     } catch (e) {
       log.warn('Failed to fetch a popular post', {error: e, mode});
-      return null;
+      throw e;
     }
   }
 

@@ -1,5 +1,7 @@
 /**
- * Distribution pie: twelve tabs (copyright first), each loaded when opened.
+ * Distribution pie: thirteen tabs (copyright first). Some come loaded with the
+ * dashboard (status, rating, copyright, character and, at fields version 4,
+ * artist and source); the rest load when opened.
  */
 import {renderPieWidget} from './pie-render';
 import type {UserWidgetDef} from './shared/context';
@@ -52,6 +54,7 @@ export const pieWidget: UserWidgetDef = {
       pie.onStoredPostsProgress,
       pie.onStoredPostsUpdated,
       ctx.signal,
+      pie.onStoredPostsFailed,
     );
     return pie;
   },

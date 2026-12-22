@@ -122,6 +122,15 @@ function drawSideAxis(
     .call(axis);
 }
 
+/**
+ * A value axis's ticks: about `count` of them, whole numbers only. Posts
+ * are counted in whole numbers, and d3 on a scale to 4 gives 0.5 steps
+ * (the SI format wrote them "500m").
+ */
+export function wholeTicks(scale: D3Any, count: number): number[] {
+  return (scale.ticks(count) as number[]).filter(Number.isInteger);
+}
+
 function drawGrid(svg: D3Any, s: Scales): void {
   svg
     .append('g')
@@ -129,7 +138,7 @@ function drawGrid(svg: D3Any, s: Scales): void {
     .call(
       d3
         .axisLeft(s.y)
-        .ticks(8)
+        .tickValues(wholeTicks(s.y, 8))
         .tickSize(-s.plotWidth)
         .tickFormat(() => ''),
     )
@@ -549,12 +558,21 @@ export function renderTagHistoryChart(
   const viewWidth = frame.clientWidth - AXIS_LEFT - AXIS_RIGHT;
   const s = buildScales(data, viewWidth);
 
-  drawSideAxis(left, AXIS_LEFT, true, d3.axisLeft(s.y).ticks(8));
+  drawSideAxis(
+    left,
+    AXIS_LEFT,
+    true,
+    (d3.axisLeft(s.y) as D3Any)
+      .tickValues(wholeTicks(s.y, 8))
+      .tickFormat(d3.format(',d')),
+  );
   drawSideAxis(
     right,
     AXIS_RIGHT,
     false,
-    (d3.axisRight(s.total) as D3Any).ticks(6).tickFormat(d3.format('~s')),
+    (d3.axisRight(s.total) as D3Any)
+      .tickValues(wholeTicks(s.total, 6))
+      .tickFormat(d3.format('~s')),
   );
 
   const svg = d3

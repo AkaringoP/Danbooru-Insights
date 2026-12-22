@@ -586,8 +586,12 @@ function wireMonthColumns(
     if (shown) place(shown);
   });
 
-  signal?.addEventListener('abort', () => {
+  // The months are loaded before this runs: a widget that went meanwhile
+  // (its signal already fired, which no listener hears) is cleaned up now.
+  const release = () => {
     tap?.destroy();
     tooltip.remove();
-  });
+  };
+  if (signal?.aborted) release();
+  else signal?.addEventListener('abort', release, {once: true});
 }

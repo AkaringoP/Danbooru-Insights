@@ -114,6 +114,30 @@ describe('tag rank card', () => {
     expect(card()).toBeNull();
   });
 
+  it('keeps Escape from what holds the card, and lets the next one through', async () => {
+    const {link} = setup();
+    // The dashboard and the pinned popover close on Escape, on `document`.
+    const outer = vi.fn();
+    document.addEventListener('keydown', outer);
+    const escape = () =>
+      link.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+      );
+    try {
+      link.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(card()).not.toBeNull();
+      escape();
+      expect(card()).toBeNull();
+      expect(outer).not.toHaveBeenCalled();
+      // With no card open the key is the dashboard's again.
+      escape();
+      expect(outer).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('keydown', outer);
+    }
+  });
+
   it('opens on the first tap and lets the second follow the link', async () => {
     const {link} = setup(true);
     const first = new MouseEvent('click', {bubbles: true, cancelable: true});

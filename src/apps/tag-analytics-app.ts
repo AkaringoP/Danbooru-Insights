@@ -2239,7 +2239,13 @@ export class TagAnalyticsApp {
       );
       if (!counts) return null;
       meta.artistCounts = counts;
-      await this.dataService.patchCachedReport({artistCounts: counts});
+      // The saved report's own mark goes with its counts: these are
+      // estimates, whatever an earlier analysis counted.
+      meta.relatedCountsExact = {...meta.relatedCountsExact, artist: false};
+      await this.dataService.patchCachedReport({
+        artistCounts: counts,
+        relatedCountsExact: meta.relatedCountsExact,
+      });
       return {counts, exact: false};
     })();
     this._artists = {meta, load};
@@ -2286,11 +2292,12 @@ export class TagAnalyticsApp {
     const post = this.dataService.fetchPopularPost(this.tagName, mode, nsfw);
     this._popularPosts.set(key, post);
     // A failed or empty answer is asked again next time.
+    const forget = () => {
+      if (this._popularPosts.get(key) === post) this._popularPosts.delete(key);
+    };
     void post.then(p => {
-      if (!p && this._popularPosts.get(key) === post) {
-        this._popularPosts.delete(key);
-      }
-    });
+      if (!p) forget();
+    }, forget);
     return post;
   }
 

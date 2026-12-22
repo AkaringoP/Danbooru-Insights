@@ -1,7 +1,7 @@
 import * as d3 from 'd3';
 import {createLogger} from '../core/logger';
 import {isAnonymousViewer} from '../core/search-terms';
-import {createBodyTooltip} from '../ui/popover-utils';
+import {bodyOffset, createBodyTooltip} from '../ui/popover-utils';
 import {motionMs} from '../ui/motion';
 import {escapeHtml, getLevelClass, getBestThumbnailUrl} from '../utils';
 import {THUMB_FALLBACK_CLASS, installThumbFallback} from '../ui/thumb-fallback';
@@ -420,13 +420,13 @@ export class TagAnalyticsChartRenderer {
           .html(
             `<strong>${escapeHtml(d.data.name)}</strong>: ${d.data.count.toLocaleString()} (${percent}%)`,
           )
-          .style('left', event.pageX + 10 + 'px')
-          .style('top', event.pageY - 20 + 'px');
+          .style('left', event.clientX + bodyOffset().left + 10 + 'px')
+          .style('top', event.clientY + bodyOffset().top - 20 + 'px');
       })
       .on('mousemove', (event: D3Any) => {
         tooltip
-          .style('left', event.pageX + 10 + 'px')
-          .style('top', event.pageY - 20 + 'px');
+          .style('left', event.clientX + bodyOffset().left + 10 + 'px')
+          .style('top', event.clientY + bodyOffset().top - 20 + 'px');
       })
       .on('mouseout', function (this: D3Any) {
         d3.select(this)

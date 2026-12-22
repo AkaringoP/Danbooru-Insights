@@ -1,7 +1,7 @@
 import * as d3 from 'd3';
 import {createLogger} from '../../core/logger';
 import {AnalyticsDataManager} from '../../core/analytics-data-manager';
-import {createBodyTooltip} from '../../ui/popover-utils';
+import {bodyOffset, createBodyTooltip} from '../../ui/popover-utils';
 import {motionMs} from '../../ui/motion';
 import {
   cancelSubtagTooltipHide,
@@ -120,8 +120,12 @@ const LEGEND_TITLES: Record<string, string> = {
  * them only, it waits for a sync or the fields backfill to add them.
  */
 const SOURCE_WAITING_MESSAGE =
-  'Shown once the stored uploads hold their sources: the update of stored ' +
-  'posts adds them.';
+  'Waiting for the stored posts to be updated with their sources.';
+/** Under it when that update stopped short in this open. */
+const SOURCE_UPDATE_FAILED_MESSAGE =
+  'The update could not finish; it is tried again later.';
+/** The stored posts' update as the Source tab's wait shows it. */
+type SourcesUpdate = number | 'failed' | null;
 /** What the pie widget's caller can tell it after it is drawn. */
 export interface PieWidgetHandle {
   onNsfwChange: (enabled: boolean) => void;
@@ -129,17 +133,22 @@ export interface PieWidgetHandle {
   onStoredPostsProgress: (current: number, total: number) => void;
   /** That update ended well: an empty Source tab is asked again. */
   onStoredPostsUpdated: () => void;
+  /** That update stopped short: a waiting Source tab says so. */
+  onStoredPostsFailed: () => void;
 }
 
 /**
  * The Source tab before the stored posts hold their sources, with the
  * update's progress while it runs (the tab is drawn again when it ends).
  */
-function sourceWaitingHtml(progress: number | null): string {
-  const line =
-    progress === null
+function sourceWaitingHtml(update: SourcesUpdate): string {
+  const text =
+    update === null
       ? ''
-      : `<div class="di-pie-message-progress">Updating stored posts · ${Math.floor(progress)}%</div>`;
+      : update === 'failed'
+        ? SOURCE_UPDATE_FAILED_MESSAGE
+        : `Updating stored posts · ${Math.floor(update)}%`;
+  const line = text ? `<div class="di-pie-message-progress">${text}</div>` : '';
   return `<div class="di-pie-message">${SOURCE_WAITING_MESSAGE}${line}</div>`;
 }
 /** Legend tooltip of a slice whose count could not be had (`unknown`). */
@@ -727,16 +736,16 @@ function bindDesktopPieInteractions(args: {
         // gap before the first mousemove event.
         tooltip
           .html(html)
-          .style('left', event.pageX + 15 + 'px')
-          .style('top', event.pageY + 15 + 'px')
+          .style('left', event.clientX + bodyOffset().left + 15 + 'px')
+          .style('top', event.clientY + bodyOffset().top + 15 + 'px')
           .style('opacity', 1);
       },
     )
     .on('mousemove', (event: MouseEvent) => {
       if (isTouch) return;
       tooltip
-        .style('left', event.pageX + 15 + 'px')
-        .style('top', event.pageY + 15 + 'px');
+        .style('left', event.clientX + bodyOffset().left + 15 + 'px')
+        .style('top', event.clientY + bodyOffset().top + 15 + 'px');
     })
     .on('mouseout', function (this: SVGPathElement) {
       if (isTouch) return;
@@ -897,46 +906,45 @@ function bindTouchPieInteractions(args: {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const margin = 8;
+    // The touch and the edges in the tooltip's own coordinates (<body>'s:
+    // not the page's while the dashboard holds the body in place).
+    const at = bodyOffset();
+    const touchX = touch.clientX + at.left;
+    const touchY = touch.clientY + at.top;
     const cardRect = container.getBoundingClientRect();
     const wrapperRect = chartWrapper.getBoundingClientRect();
     const bounds = {
-      minLeft: Math.max(
-        cardRect.left + window.scrollX + margin,
-        window.scrollX + margin,
-      ),
+      minLeft: Math.max(cardRect.left + at.left + margin, at.left + margin),
       maxRight: Math.min(
-        cardRect.right + window.scrollX - margin,
-        window.scrollX + vw - margin,
+        cardRect.right + at.left - margin,
+        at.left + vw - margin,
       ),
-      minTop: Math.max(
-        wrapperRect.top + window.scrollY + margin,
-        window.scrollY + margin,
-      ),
+      minTop: Math.max(wrapperRect.top + at.top + margin, at.top + margin),
       maxBottom: Math.min(
-        wrapperRect.bottom + window.scrollY - margin,
-        window.scrollY + vh - margin,
+        wrapperRect.bottom + at.top - margin,
+        at.top + vh - margin,
       ),
     };
     // Far side of the card relative to the touch — this is where the
     // tooltip goes when no touch-relative quadrant has room.
-    const cardCenterDocX = cardRect.left + cardRect.width / 2 + window.scrollX;
+    const cardCenterDocX = cardRect.left + cardRect.width / 2 + at.left;
     const farSideLeft =
-      touch.pageX > cardCenterDocX ? bounds.minLeft : bounds.maxRight - tw;
+      touchX > cardCenterDocX ? bounds.minLeft : bounds.maxRight - tw;
     const candidates = [
       // Touch-relative quadrants (priority: away from modal edge).
-      {left: touch.pageX - tw - 15, top: touch.pageY - th - 15},
-      {left: touch.pageX + 15, top: touch.pageY - th - 15},
-      {left: touch.pageX - tw - 15, top: touch.pageY + 15},
-      {left: touch.pageX + 15, top: touch.pageY + 15},
+      {left: touchX - tw - 15, top: touchY - th - 15},
+      {left: touchX + 15, top: touchY - th - 15},
+      {left: touchX - tw - 15, top: touchY + 15},
+      {left: touchX + 15, top: touchY + 15},
       // Far-side anchors — used when an edge slice prevents any of the
       // four touch-relative candidates from fitting (typical: long
       // copyright/character label on a narrow phone). All four place
       // the tooltip at the card's opposite horizontal edge with
       // varying vertical positions, picking the one closest to the
       // touch.
-      {left: farSideLeft, top: touch.pageY - th / 2},
-      {left: farSideLeft, top: touch.pageY + 15},
-      {left: farSideLeft, top: touch.pageY - th - 15},
+      {left: farSideLeft, top: touchY - th / 2},
+      {left: farSideLeft, top: touchY + 15},
+      {left: farSideLeft, top: touchY - th - 15},
       {left: farSideLeft, top: bounds.maxBottom - th},
       {left: farSideLeft, top: bounds.minTop},
     ];
@@ -950,7 +958,7 @@ function bindTouchPieInteractions(args: {
       ),
       top: Math.max(
         bounds.minTop,
-        Math.min(bounds.maxBottom - th, touch.pageY + 15),
+        Math.min(bounds.maxBottom - th, touchY + 15),
       ),
     };
     tooltip
@@ -1602,8 +1610,8 @@ function renderPieFrame(args: {
    * single-slice view snaps back to the full pie mid-interaction.
    */
   setSubChartActive?: (active: boolean) => void;
-  /** The stored posts' update, in %, while it runs (the Source tab's wait). */
-  sourcesProgress?: number | null;
+  /** The stored posts' update, in % while it runs (the Source tab's wait). */
+  sourcesProgress?: SourcesUpdate;
 }): void {
   const {
     container,
@@ -1962,7 +1970,7 @@ export function renderPieWidget(
   let renderPending = false;
   let isNsfwEnabled = initialNsfwEnabled;
   // The stored posts' update while it runs, for the Source tab's wait.
-  let sourcesProgress: number | null = null;
+  let sourcesProgress: SourcesUpdate = null;
 
   // Pre-process special distributions (count-based → frequency/value).
   // Same normalization that fetchDistributionForTab applies on the lazy
@@ -2002,7 +2010,7 @@ export function renderPieWidget(
   // fetch fires DanbooruInsights:DataUpdated carrying the tab's fresh full
   // data. We replace that tab's slice data — proportions, counts AND thumbs —
   // so a background refresh lands on the open dashboard without a reopen
-  // (audit R2 follow-up). The 12 pie tabs are covered; the app dispatches for
+  // (audit R2 follow-up). The 13 pie tabs are covered; the app dispatches for
   // status/rating/gender/commentary/translation (no thumbnails, so
   // enrichThumbnails never fires for them) and the thumb-bearing tabs get a
   // (coalesced) event from both enrichThumbnails and the app.
@@ -2374,6 +2382,10 @@ export function renderPieWidget(
       } else {
         renderPieContent();
       }
+    },
+    onStoredPostsFailed: () => {
+      sourcesProgress = 'failed';
+      if (waitingForSources()) renderPieContent();
     },
     onStoredPostsUpdated: () => {
       sourcesProgress = null;

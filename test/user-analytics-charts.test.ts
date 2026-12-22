@@ -175,7 +175,7 @@ describe('renderPieWidget - empty/loading branches', () => {
     ).click();
     const pieContent = container.querySelector('.pie-content') as HTMLElement;
     expect(pieContent.textContent).toContain(
-      'Shown once the stored uploads hold their sources',
+      'Waiting for the stored posts to be updated with their sources',
     );
   });
 
@@ -210,7 +210,7 @@ describe('renderPieWidget - empty/loading branches', () => {
     await vi.waitFor(() =>
       expect(
         container.querySelector('.di-pie-content')?.textContent,
-      ).not.toContain('Shown once'),
+      ).not.toContain('Waiting for'),
     );
   });
 
@@ -795,6 +795,31 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     );
     return container;
   }
+
+  it('leaves no tooltip behind when the widget went while its months loaded', async () => {
+    setTouch(true);
+    let serve: (months: typeof MONTHLY) => void = () => {};
+    const dm = {
+      getMonthlyStats: vi.fn(
+        () => new Promise<typeof MONTHLY>(resolve => (serve = resolve)),
+      ),
+    } as unknown as AnalyticsDataManager;
+    const container = makeContainer();
+    document.body.appendChild(container);
+    const drawn = renderHistoryChart(
+      container,
+      dm,
+      {targetUser: TARGET_USER},
+      [],
+      [],
+      lifetime.signal,
+    );
+    // Hidden in the layout editor, or the dashboard closed, mid-load.
+    lifetime.abort();
+    serve(MONTHLY);
+    await drawn;
+    expect(document.querySelector('.di-monthly-tooltip')).toBeNull();
+  });
 
   const tooltip = () =>
     document.querySelector<HTMLElement>('.di-monthly-tooltip');

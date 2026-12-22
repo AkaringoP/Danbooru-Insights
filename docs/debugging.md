@@ -166,7 +166,7 @@ localStorage.removeItem('di.perf.enabled');
 ### Log Format
 
 ```
-[Perf #42] sync.quick.page: 234.1ms (abs 1738ms) { page: 3, cursor: 'a12345', fetched: 200 }
+[Perf #42] dbi:db:sync:quick:page: 234.1ms (abs 1738ms) { page: 3, cursor: 'a12345', fetched: 200 }
 ```
 
 - `#42` — monotonic sequence number
@@ -194,7 +194,7 @@ localStorage.removeItem('di.perf.enabled');
 2. In the **UserAnalyticsApp** section, check:
    - `Posts in DB` — is there data? If 0, sync hasn't completed.
    - `piestats entries` — are there cache entries? Check their age.
-   - If piestats age is > 24h, the cache has expired and will refresh on next load.
+   - An entry older than the count cache TTL (10 min by default) is refreshed when next used; the dashboard may paint the old value first.
 
 ### "Sync stops before 100%" / "Sync incomplete" toast
 
@@ -221,7 +221,7 @@ The user dashboard loads named resources (summary stats, status counts, copyrigh
 
 ### "A pie tab only says Loading..."
 
-After a full reset (or on a first visit), only Copy / Char load with the dashboard. The other seven tabs load the first time they are opened, so a "Loading..." there is expected — Fav_Copy's takes about as many seconds as it has candidate tags to count (around 37 for a large account), since T-704. A tab stuck on "No data available" when the user has matching uploads is a bug — check **Logs** for errors.
+After a full reset (or on a first visit), Status, Rating, Copy and Char load with the dashboard, and, when the stored posts are at fields version 4, Artist and Source too. The other seven tabs (nine below version 4) load the first time they are opened, so a "Loading..." there is expected — Fav_Copy's takes about as many seconds as it has candidate tags to count (around 37 for a large account), since T-704, and shows "Counting · N%" meanwhile. Below version 4 the Source tab says it is waiting for the stored posts to hold their sources (with "Updating stored posts · N%" while that update runs), and the Artist tab is drawn from estimates ("≈") until its counts are in. A tab stuck on "No data available" when the user has matching uploads is a bug — check **Logs** for errors.
 
 ### "Tag data seems outdated"
 
