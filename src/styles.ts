@@ -446,27 +446,6 @@ const GLOBAL_CSS = `
         background: #2da44e;
         transition: width 0.2s;
     }
-    .di-dash-pop-block {
-        margin-bottom: 8px;
-        line-height: 1.4;
-    }
-    input.di-dash-pop-input {
-        width: 60px;
-        padding: 3px;
-        border: 1px solid var(--di-border-input, #dddddd);
-        border-radius: 3px;
-        background: var(--di-bg, #ffffff);
-        color: var(--di-text, #333333);
-    }
-    .di-dash-pop-section {
-        margin-top: 10px;
-        padding-top: 8px;
-        border-top: 1px solid var(--di-border-light, #eeeeee);
-        line-height: 1.4;
-    }
-    .di-dash-pop-row {
-        margin-top: 4px;
-    }
     .di-dash-submodal-title {
         margin: 0;
         font-size: var(--text-lg, 16px);
@@ -2009,30 +1988,65 @@ const GLOBAL_CSS = `
        the call site. Runtime DOM .style.X = ... overrides in the same file
        (e.g. rank-tab and pie-tab toggling) are intentionally untouched. */
 
-    /* Settings popover (showSettingsPopover) */
-    #tag-analytics-settings-popover .di-section {
-        margin-bottom: 8px;
-        line-height: 1.4;
-    }
-    #tag-analytics-settings-popover .di-section.di-divider {
+    /* The two dashboards' settings popovers (ui/popover-utils.ts): groups
+       under a heading, each setting its name, its control and what it does. */
+    .di-setting-group + .di-setting-group {
+        margin-top: 12px;
+        padding-top: 10px;
         border-top: 1px solid var(--di-border-light, #eeeeee);
-        padding-top: 8px;
     }
-    #tag-analytics-settings-popover .di-row {
+    .di-setting-heading {
+        margin-bottom: 6px;
+        color: var(--di-text-muted, #757575);
+        font-size: var(--text-xxs, 9px);
+        font-weight: bold;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+    .di-setting + .di-setting {
+        margin-top: 10px;
+    }
+    .di-setting-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
     }
-    #tag-analytics-settings-popover .di-row.di-gapped {
-        margin-bottom: 10px;
+    label.di-setting-label {
+        display: inline-block;
+        margin: 0;
+        font-size: var(--text-xs, 11px);
+        font-weight: bold;
     }
-    #tag-analytics-settings-popover input[type="number"] {
-        width: 60px;
+    .di-setting-value {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+    }
+    input.di-setting-input {
+        width: 56px;
         padding: 3px;
         border: 1px solid var(--di-border-input, #dddddd);
         border-radius: 3px;
         background: var(--di-input-bg, #ffffff);
         color: var(--di-text, #333333);
+        text-align: right;
+    }
+    select.di-setting-select {
+        width: 100%;
+        margin-top: 4px;
+        padding: 3px;
+        border: 1px solid var(--di-border-input, #dddddd);
+        border-radius: 3px;
+        background: var(--di-bg, #ffffff);
+        color: var(--di-text, #333333);
+        font-size: var(--text-xs, 11px);
+    }
+    .di-setting-hint {
+        margin-top: 3px;
+        color: var(--di-text-muted, #757575);
+        line-height: 1.4;
     }
     /* Popover Save/Cancel action row (shared: UserAnalyticsApp sync popover
        + TagAnalyticsApp settings popover). Save commits all edits at once;
@@ -5072,16 +5086,12 @@ const GLOBAL_CSS = `
         display: flex;
         align-items: center;
         gap: 5px;
-        margin-top: 8px;
+        margin: 0;
         font-weight: bold;
         cursor: pointer;
     }
     .di-season-toggle input {
         margin: 0;
-    }
-    .di-season-toggle-hint {
-        margin-top: 2px;
-        color: var(--di-text-muted, #757575);
     }
 
     /* -- Reduced motion (v10 stage 3) --

@@ -325,6 +325,33 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
 });
 
 describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
+  // "Open without syncing" above the least slack (10) used to be ignored here:
+  // the header called the rows synced and the click met this view.
+  it.each([
+    {threshold: 50, missing: 50, gate: false},
+    {threshold: 50, missing: 51, gate: true},
+    {threshold: 5, missing: 10, gate: false},
+    {threshold: 5, missing: 11, gate: true},
+    {threshold: 9999, missing: 5000, gate: true},
+  ])(
+    'threshold $threshold, $missing of 5000 missing: gate $gate',
+    async ({threshold, missing, gate}) => {
+      const {app, content} = makeApp();
+      app.settings.setSyncThreshold(threshold);
+      stubDataManager(app.dataManager, {
+        syncStats: {count: 5000 - missing, lastDate: '2026-10-28'},
+        totalCount: 5000,
+      });
+      stopAtDashboardLoad(app);
+
+      await app.renderDashboard().catch(() => {});
+
+      expect(
+        content.textContent!.includes('Data Synchronization Required'),
+      ).toBe(gate);
+    },
+  );
+
   it('shows the resume view from the pre-check, before any dashboard fetch', async () => {
     // A large account left short by a failed sync used to sit through the
     // whole 14-step count load before this view replaced the spinner.
@@ -1121,6 +1148,36 @@ describe('showSyncSettingsPopover — saves through the page settings', () => {
     const reloaded = new SettingsManager();
     expect(reloaded.getDarkMode()).toBe('dark');
     expect(reloaded.getSeasonalBackdrop()).toBe(false);
+  });
+
+  it('names each setting, its unit and what it does', () => {
+    const {app} = makeApp();
+    const target = document.createElement('span');
+    document.body.appendChild(target);
+    app.showSyncSettingsPopover(target);
+    const popover = document.getElementById('danbooru-grass-sync-settings')!;
+    const groups = [...popover.querySelectorAll('[role="group"]')].map(g =>
+      g.getAttribute('aria-label'),
+    );
+    expect(groups).toEqual(['Sync', 'Display']);
+    const inputs = [
+      ...popover.querySelectorAll<HTMLInputElement>('input[type="number"]'),
+    ];
+    expect(
+      inputs.map(i => [
+        i.labels![0].textContent,
+        i.parentElement!.textContent!.trim(),
+      ]),
+    ).toEqual([
+      ['Open without syncing', 'uploads'],
+      ['Refresh counts after', 'minutes'],
+    ]);
+    for (const control of popover.querySelectorAll('[aria-describedby]')) {
+      const hint = popover.querySelector(
+        `#${control.getAttribute('aria-describedby')}`,
+      );
+      expect(hint?.textContent).toBeTruthy();
+    }
   });
 
   it('gives way to the layout editor, as the editor gives way to it', () => {

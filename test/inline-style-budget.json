@@ -14,7 +14,7 @@
   "ui/graph-renderer.ts": 248,
   "ui/grass-month-popover.ts": 4,
   "ui/modal.ts": 3,
-  "ui/popover-utils.ts": 23,
+  "ui/popover-utils.ts": 12,
   "ui/post-hover-card.ts": 32,
   "ui/settings-popover.ts": 172,
   "ui/subtag-breakdown-tooltip.ts": 4,

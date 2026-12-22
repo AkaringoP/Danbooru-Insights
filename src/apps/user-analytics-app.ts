@@ -59,6 +59,9 @@ import {
   placePopoverBeside,
   createClickOutsideHandler,
   DASHBOARD_THEME_SELECT_HTML,
+  countRefreshSettingHtml,
+  numberSettingHtml,
+  settingsGroupHtml,
 } from '../ui/popover-utils';
 import type {ProfileCardHeader} from '../ui/profile-card-view';
 import {
@@ -758,17 +761,28 @@ function tintBarWhileRateLimited(
   }, 500);
 }
 
-/** Local-vs-remote slack before the dashboard insists on a resume sync. */
+/**
+ * The least slack, in uploads, before the dashboard insists on a resume sync:
+ * a sync that ended a few posts short of Danbooru's count still opens.
+ */
 const RESUME_SYNC_TOLERANCE = 10;
 
 /**
  * Whether the local DB is too far behind the remote total to paint the
- * dashboard. `total === 0 && count === 0` (nothing known at all) also lands
- * here; the zero-uploads view normally catches a real zero-upload user first.
+ * dashboard. `threshold` is the viewer's "Open without syncing", which goes
+ * before the least slack when it is more. `total === 0 && count === 0`
+ * (nothing known at all) also lands here; the zero-uploads view normally
+ * catches a real zero-upload user first.
  */
-function needsResumeSync(count: number, total: number): boolean {
+function needsResumeSync(
+  count: number,
+  total: number,
+  threshold: number,
+): boolean {
+  const slack = Math.max(RESUME_SYNC_TOLERANCE, threshold);
+  // With nothing stored there is no report to open, whatever the threshold.
   return (
-    (total > 0 && count < total - RESUME_SYNC_TOLERANCE) ||
+    (total > 0 && (count === 0 || count < total - slack)) ||
     (total === 0 && count === 0)
   );
 }
@@ -1869,24 +1883,21 @@ export class UserAnalyticsApp {
     ) {
       popover.setAttribute('data-di-theme', 'dark');
     }
-    applyPopoverChrome(popover, {width: '220px'});
+    applyPopoverChrome(popover, {width: '260px'});
 
+    const syncSettings = settingsGroupHtml(
+      'Sync',
+      numberSettingHtml({
+        id: 'sync-thresh-input',
+        label: 'Open without syncing',
+        value: currentVal,
+        min: 0,
+        unit: 'uploads',
+        hint: 'The report opens at once while no more than this many uploads are missing. With more missing, it syncs first; an account of 1,200 uploads or fewer always does.',
+      }) + countRefreshSettingHtml(currentCountTtl),
+    );
     popover.innerHTML = `
-      <div class="di-dash-pop-block">
-        <strong id="sync-thresh-label">Partial Sync Threshold</strong><br>
-        Allow report view without sync if: <br>
-        (Total - Synced) <= Threshold
-      </div>
-      <div>
-         <input type="number" id="sync-thresh-input" class="di-dash-pop-input" aria-labelledby="sync-thresh-label" value="${currentVal}" min="0">
-      </div>
-      <div class="di-dash-pop-section">
-        <strong id="count-ttl-label">Count Refresh (min)</strong><br>
-        Refresh post-count values older than this on dashboard open.
-      </div>
-      <div class="di-dash-pop-row">
-         <input type="number" id="count-ttl-input" class="di-dash-pop-input" aria-labelledby="count-ttl-label" value="${currentCountTtl}" min="1">
-      </div>
+      ${syncSettings}
       ${DASHBOARD_THEME_SELECT_HTML}
       <div class="di-popover-actions">
         <button id="popover-cancel-btn" class="di-popover-btn di-popover-btn-cancel">Cancel</button>
@@ -1956,14 +1967,14 @@ export class UserAnalyticsApp {
       if (isNaN(syncThreshVal) || syncThreshVal < 0) {
         showToast({
           type: 'warn',
-          message: 'Partial Sync Threshold must be a non-negative number.',
+          message: '“Open without syncing” must be 0 or more.',
         });
         return;
       }
       if (isNaN(countTtlVal) || countTtlVal < 1) {
         showToast({
           type: 'warn',
-          message: 'Count Refresh must be ≥ 1 minute.',
+          message: '“Refresh counts after” must be 1 minute or more.',
         });
         return;
       }
@@ -2324,7 +2335,11 @@ export class UserAnalyticsApp {
       // the whole count load before the "Data Synchronization
       // Required" view replaced it. Quick Sync just rewrote the DB, so its
       // pre-check numbers are stale — that path keeps the post-fetch check.
-      if (!didQuickSync && needsResumeSync(preStats.count, preTotal)) {
+      const threshold = this.settings.getSyncThreshold();
+      if (
+        !didQuickSync &&
+        needsResumeSync(preStats.count, preTotal, threshold)
+      ) {
         perfMeta.path = 'resumeSync';
         showResumeSyncGate(content, preStats, preTotal, this);
         return;
@@ -2383,7 +2398,7 @@ export class UserAnalyticsApp {
       // Condition: Show Dashboard if Synced OR if we have data and total is
       // unknown. Only reachable as a resume case after Quick Sync (the
       // no-sync path was gated before the load).
-      if (needsResumeSync(stats.count, total)) {
+      if (needsResumeSync(stats.count, total, threshold)) {
         renderResumeSyncView(content, stats, total, this);
         return; // Stop here, don't render dashboard
       }

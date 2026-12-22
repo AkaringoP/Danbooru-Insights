@@ -11,6 +11,9 @@ import {
   placePopoverBeside,
   createClickOutsideHandler,
   DASHBOARD_THEME_SELECT_HTML,
+  countRefreshSettingHtml,
+  numberSettingHtml,
+  settingsGroupHtml,
 } from '../ui/popover-utils';
 import {createLogger} from '../core/logger';
 import {accountHistoryBasis, accountTimeZone} from '../core/account-time-zone';
@@ -1564,33 +1567,28 @@ export class TagAnalyticsApp {
     }
     applyPopoverChrome(popover, {width: '260px', zIndex: '11001'});
 
+    const dataSettings = settingsGroupHtml(
+      'Data',
+      numberSettingHtml({
+        id: 'retention-days-input',
+        label: 'Keep reports for',
+        value: currentDays,
+        min: 1,
+        unit: 'days',
+        hint: 'Tag reports older than this are deleted from this browser.',
+      }) +
+        numberSettingHtml({
+          id: 'sync-threshold-input',
+          label: 'Analyze again after',
+          value: currentThreshold,
+          min: 1,
+          unit: 'new posts',
+          hint: "A tag with more new posts than this is analyzed again when opened. Until you change it, 0.1% of the tag's posts when that is more.",
+        }) +
+        countRefreshSettingHtml(currentCountTtl),
+    );
     popover.innerHTML = `
-  <div class="di-section">
-    <strong>Data Retention Period</strong><br>
-    Records older than this (days) will be deleted.
-  </div>
-  <div class="di-row di-gapped">
-     <input type="number" id="retention-days-input" value="${currentDays}" min="1" step="1">
-     <span>days</span>
-  </div>
-
-  <div class="di-section di-divider">
-    <strong>Sync Threshold</strong><br>
-    Run partial sync if new posts exceed this count (until you change it,
-    0.1% of the tag's posts when that is more).
-  </div>
-  <div class="di-row">
-     <input type="number" id="sync-threshold-input" value="${currentThreshold}" min="1" step="1">
-  </div>
-
-  <div class="di-section di-divider">
-    <strong id="count-ttl-label">Count Refresh (min)</strong><br>
-    Refresh post-count values older than this on dashboard open.
-  </div>
-  <div class="di-row">
-     <input type="number" id="count-ttl-input" aria-labelledby="count-ttl-label" value="${currentCountTtl}" min="1" step="1">
-  </div>
-
+  ${dataSettings}
   ${DASHBOARD_THEME_SELECT_HTML}
 
   <div class="di-popover-actions">
@@ -1658,21 +1656,21 @@ export class TagAnalyticsApp {
       if (isNaN(days) || days < 1) {
         showToast({
           type: 'warn',
-          message: 'Data Retention must be ≥ 1 day.',
+          message: '“Keep reports for” must be 1 day or more.',
         });
         return;
       }
       if (isNaN(threshold) || threshold < 1) {
         showToast({
           type: 'warn',
-          message: 'Sync Threshold must be ≥ 1.',
+          message: '“Analyze again after” must be 1 or more.',
         });
         return;
       }
       if (isNaN(countTtl) || countTtl < 1) {
         showToast({
           type: 'warn',
-          message: 'Count Refresh must be ≥ 1 minute.',
+          message: '“Refresh counts after” must be 1 minute or more.',
         });
         return;
       }

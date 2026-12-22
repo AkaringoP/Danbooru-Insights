@@ -129,7 +129,7 @@ Visit any user profile, e.g. `https://danbooru.donmai.us/users/701499` or your o
 * The **Contribution Graph** appears automatically above the statistics section. Hover any cell for the date + count; click to jump to the matching Danbooru search.
 * The metric selector (top-left of the graph) switches between **Uploads / Approvals / Notes**.
 * The graph's **⚙️ button** opens its settings popover — color theme, grass color, contribution thresholds, etc.
-* The **⚙️ button** on the profile's status line holds the report's settings: sync threshold, count-refresh interval, dashboard theme and seasonal backdrop. The **🧩 button** beside it arranges the dashboard.
+* The **⚙️ button** on the profile's status line holds the report's settings: how many missing uploads the report opens with before it syncs first, the count-refresh interval, the dashboard theme and the seasonal backdrop. The **🧩 button** beside it arranges the dashboard.
 * The **📊 button** (next to the username) opens the **Analytics Dashboard** modal. Inside the dashboard:
   * Read the **At a glance** summary at the top, then tab through the 13 pie chart categories.
   * Scroll down for **Monthly Activity**, **Taste Timeline**, **Created Tags**, **Tag Cloud** (4 category tabs), **Scatter Plot** (Score / Tag Count modes) and the other widgets (in the default order).
@@ -307,7 +307,7 @@ See [CLAUDE.md](CLAUDE.md) for the contributor guide (architecture, layer rules,
 
 - **Author**: [AkaringoP](https://danbooru.donmai.us/users/701499)
 - **Co-Author**: Claude Code with VS Code (AI)
-- **Birthday backdrops**: the partying blob is redrawn after the blob emoji (Google's [Noto Emoji](https://github.com/googlefonts/noto-emoji) and its community continuation [Blobmoji](https://github.com/C1710/blobmoji), [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)); the sash's lettering is traced from [Klee One](https://github.com/fontworks-fonts/Klee) (SIL Open Font License 1.1); the box is redrawn after [Danbooru](https://github.com/danbooru/danbooru)'s logo.
+- **Birthday backdrops**: the partying blob is [Blobmoji](https://github.com/C1710/blobmoji)'s, the community's continuation of Google's blob emoji (Apache License 2.0, a copy in [third_party/blobmoji](third_party/blobmoji/LICENSE)), mirrored and simplified; the sash's lettering is traced from [Klee One](https://github.com/fontworks-fonts/Klee) (SIL Open Font License 1.1); the box is redrawn after [Danbooru](https://github.com/danbooru/danbooru)'s logo.
 
 ## License
 
