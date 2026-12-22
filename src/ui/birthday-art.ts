@@ -189,8 +189,9 @@ function icing(x1: number, x2: number, y: number, n: number, d: number) {
 }
 
 /**
- * A blob in a party hat blowing a horn, after the blob emoji's partying
- * face, its top left at (`x`, `y`). Drawn 540 units wide.
+ * A blob in a party hat blowing a horn, its top left at (`x`, `y`), drawn
+ * 540 units wide: a redraw of the partying face of the blob emoji (Google's
+ * Noto Emoji and its community sets, Apache License 2.0).
  */
 function blob(x: number, y: number, scale: number): string {
   const blush = (cx: number, cy: number) =>
