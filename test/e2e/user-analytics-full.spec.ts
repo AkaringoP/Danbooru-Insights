@@ -978,6 +978,49 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
   });
 });
 
+test.describe('UserAnalyticsApp status line moved by another script', () => {
+  test('keeps its size and font out of the heading', async ({page}) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    // Danbooru's own rules for the heading and the page's text.
+    await page.addStyleTag({
+      content: `:root { --header-font: serif; }
+        body { font: 14px monospace; }
+        h1 { font: bold 28px/1.5em var(--header-font); }`,
+    });
+    const line = page.locator('.di-profile-status');
+    const before = (await line.boundingBox())!;
+
+    // As Danbooru Profile Customizer 2.3.1 does (`adoptInsights`).
+    await page.evaluate(() => {
+      const h1 = document.querySelector('h1')!;
+      const stats = h1.querySelector<HTMLElement>(
+        'span[style*="inline-flex"]',
+      )!;
+      const slot = document.createElement('div');
+      slot.id = 'slot';
+      slot.style.fontSize = getComputedStyle(h1).fontSize;
+      Object.assign(stats.style, {
+        margin: '0',
+        transformOrigin: 'left top',
+        transform: 'scale(1.7)',
+      });
+      slot.append(stats);
+      h1.after(slot);
+    });
+
+    const after = (await line.boundingBox())!;
+    // The ⚙ and 🧩 hang from the count's text, so the width is the font's.
+    expect(after.width).toBeCloseTo(before.width, 0);
+    // The slot's line height is not the heading's: a few px less at most.
+    expect(after.height).toBeLessThanOrEqual(before.height);
+    const slot = (await page.locator('#slot').boundingBox())!;
+    expect(after.y + after.height).toBeLessThanOrEqual(
+      slot.y + slot.height + 0.5,
+    );
+    expectCleanRun(mock, errors);
+  });
+});
+
 test.describe('UserAnalyticsApp sync settings on a phone', () => {
   const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
   test.use({...phone});

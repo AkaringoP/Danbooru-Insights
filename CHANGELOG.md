@@ -4,6 +4,17 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## Unreleased
+
+### Fixed
+- **The 📊 button and the sync status keep their usual size on a profile
+  customised with Danbooru Profile Customizer.** That script moves them
+  under the name and enlarges them 1.7 times in a way that takes no room,
+  so they lay over the card below when the name took several lines, and
+  on a phone the ⚙, 🧩 and 📋 ran off the screen.
+
+---
+
 ## v10.0.1 — Less empty space, a switch for the running total, season colour on tag pages
 
 ### Added
