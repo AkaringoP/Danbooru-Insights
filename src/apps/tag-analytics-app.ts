@@ -1583,7 +1583,7 @@ export class TagAnalyticsApp {
           value: currentThreshold,
           min: 1,
           unit: 'new posts',
-          hint: "A tag with more new posts than this is analyzed again when opened. Until you change it, 0.1% of the tag's posts when that is more.",
+          hint: "A tag with this many new posts or more is analyzed again when opened. Until you change it, 0.1% of the tag's posts when that is more.",
         }) +
         countRefreshSettingHtml(currentCountTtl),
     );

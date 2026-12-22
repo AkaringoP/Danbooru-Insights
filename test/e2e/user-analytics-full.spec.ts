@@ -270,6 +270,11 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     const box = await page.locator(WINDOW).boundingBox();
     if (!box) throw new Error('no dashboard window');
     // The pieces stand still under reduced motion, so the picture holds.
+    // Paper cuts are set straight: Chromium smooths a tilted edge a little
+    // differently from run to run.
+    await page.addStyleTag({
+      content: '.di-season-piece--confetti { rotate: none !important; }',
+    });
     await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
     await expect.soft(page).toHaveScreenshot(name, {
       ...EXACT,

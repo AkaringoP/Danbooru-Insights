@@ -1,8 +1,8 @@
 /**
  * The drawings of the two birthday backdrops (v10, `core/seasons.ts`): the
- * user's join day, a birthday cake and a partying blob, and Danbooru's own birthday, the box of
- * its logo; the cake and the box wear a birthday sash, and both hang a line of flags across the
- * top of the window. Drawn as SVG strings for `ui/seasonal-backdrop.ts`, in
+ * user's join day, a partying blob and a birthday cake, and Danbooru's own
+ * birthday, the box of its logo; the blob and the box wear a birthday sash,
+ * and both hang a line of flags across the top of the window. Drawn as SVG strings for `ui/seasonal-backdrop.ts`, in
  * its `680 0 320 118` view.
  */
 
@@ -192,8 +192,9 @@ function icing(x1: number, x2: number, y: number, n: number, d: number) {
  * The partying face of Blobmoji (https://github.com/C1710/blobmoji,
  * `svg/emoji_u1f973.svg`), the community's continuation of Google's blob
  * emoji: Apache License 2.0, a copy in `third_party/blobmoji/`. Changed here:
- * mirrored, its numbers rounded, the parts that do not show left out. Each
- * part is its colour and its outline, in a 128-unit box.
+ * mirrored, given a sash, its numbers rounded, and the parts that do not show
+ * or would cover the sash left out. Each part is its colour and its outline,
+ * in a 128-unit box; the first is the body.
  */
 const BLOB: ReadonlyArray<readonly [string, string]> = [
   [
@@ -211,11 +212,11 @@ const BLOB: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     '#fd3353',
-    'M68.9,114C68.2,113.4 67.1,112.7 66.3,112.4C65.4,112.1 64.4,111.8 63.5,111.6C62.2,111.5 62.3,112.4 61.9,113.8C61.6,114.8 61.2,115.6 61,116.6C60.8,117.7 60.6,118.7 60.4,119.8C59.8,122.2 59.7,123.6 61.8,124.3C63.4,124.8 65,125.1 66.5,125.5C67,125.3 67.1,124.4 67.2,123.9C67.4,122.9 67.7,122.1 68,121.1C68.4,119.5 68.9,117.8 69.2,116.1C69.4,115.2 69.5,114.5 68.9,114ZM21.4,61.2C22.7,61 24.1,61.4 24.6,59.6C25.2,57.9 24.7,55.8 24.7,54C24.7,52.9 24.4,51.8 23.6,51.1C22.8,50.3 21.9,50.4 20.8,50.4C20.1,50.5 19.3,50.3 18.5,50.2C17.8,50.2 17,50.3 16.2,50.3C15.6,50.2 15.7,50.2 15.3,50.6C15.1,50.8 14.9,51.1 14.8,51.4C14.1,53 14.7,55.6 15,57.3C15.2,58.6 14.9,60.8 16.1,61.3C17,61.7 18.2,61.5 19.1,61.4C19.9,61.4 20.7,61.3 21.4,61.2Z',
+    'M21.4,61.2C22.7,61 24.1,61.4 24.6,59.6C25.2,57.9 24.7,55.8 24.7,54C24.7,52.9 24.4,51.8 23.6,51.1C22.8,50.3 21.9,50.4 20.8,50.4C20.1,50.5 19.3,50.3 18.5,50.2C17.8,50.2 17,50.3 16.2,50.3C15.6,50.2 15.7,50.2 15.3,50.6C15.1,50.8 14.9,51.1 14.8,51.4C14.1,53 14.7,55.6 15,57.3C15.2,58.6 14.9,60.8 16.1,61.3C17,61.7 18.2,61.5 19.1,61.4C19.9,61.4 20.7,61.3 21.4,61.2Z',
   ],
   [
     '#50e740',
-    'M90.6,7.7C90.9,8 93.2,10.9 93.4,10.6C93.9,9.9 94.5,9.3 95,8.6C95.6,7.8 96.2,6.9 96.9,6.2C97.8,5.4 97.9,4.6 97.6,3.8C97.1,2.7 96,1.8 95.3,1C94.8,0.4 94.2,-0.2 93.6,0.1C92.9,0.4 92.2,1.2 91.7,1.8C91,2.6 90.2,3.4 89.7,4.4C89,5.6 89.7,7 90.6,7.7ZM94.6,79.7C93.7,80.6 93,81.6 92.2,82.7C91.9,83 91.6,83.2 91.6,83.8C91.6,84.5 92.2,85.7 92.5,86.3C93.3,87.8 94.2,89 95.2,90.3C95.7,91 96.4,92.5 97.2,92.7C97.8,92.9 98.6,92.1 99.1,91.6C99.7,91.1 100.5,90.6 101.1,90C101.8,89.2 102.8,88.1 103.3,87.1C103.7,86.5 103.6,86 103.5,85.5C103.3,85 103,84.6 102.8,84.1C101.5,81.9 99.4,78.9 97.4,77.7C96.4,77.1 95.3,79 94.6,79.7Z',
+    'M90.6,7.7C90.9,8 93.2,10.9 93.4,10.6C93.9,9.9 94.5,9.3 95,8.6C95.6,7.8 96.2,6.9 96.9,6.2C97.8,5.4 97.9,4.6 97.6,3.8C97.1,2.7 96,1.8 95.3,1C94.8,0.4 94.2,-0.2 93.6,0.1C92.9,0.4 92.2,1.2 91.7,1.8C91,2.6 90.2,3.4 89.7,4.4C89,5.6 89.7,7 90.6,7.7Z',
   ],
   [
     '#fd3353',
@@ -236,20 +237,39 @@ const BLOB: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     '#50e740',
-    'M7.7,75.4C7.9,75.2 8.1,75.1 8.2,74.9C8.7,74 8,72.7 7.7,71.6C7.3,70.2 7.2,68.7 6.8,67.4C6.3,65.9 5.2,66.1 4.4,66.8C3.4,67.5 2.4,68 1.5,68.7C0.6,69.3 -0.1,69.8 0,71.1C0.1,72.3 0.7,73.4 1.1,74.4C1.9,76.4 2.2,79 4.4,77.9C5.6,77.3 6.6,76.2 7.7,75.4ZM51.3,87.8C50.5,87.8 50.3,88.7 49.8,89.5C48.7,91.1 47.9,93.1 47.1,95C46.8,95.7 45.9,97.4 46.2,98.2C46.5,98.9 47.4,99 47.9,99.3L49.9,100.3C50.3,100.4 52.2,101.7 52.5,101.5C53,101.1 53.3,100 53.5,99.4C54,98.3 54.3,97.1 54.8,96C55.4,94.5 56,92.9 56.3,91.3C55.4,90.1 54.2,89.5 53.1,88.8C52.5,88.5 51.9,87.9 51.3,87.8L51.3,87.8Z',
+    'M7.7,75.4C7.9,75.2 8.1,75.1 8.2,74.9C8.7,74 8,72.7 7.7,71.6C7.3,70.2 7.2,68.7 6.8,67.4C6.3,65.9 5.2,66.1 4.4,66.8C3.4,67.5 2.4,68 1.5,68.7C0.6,69.3 -0.1,69.8 0,71.1C0.1,72.3 0.7,73.4 1.1,74.4C1.9,76.4 2.2,79 4.4,77.9C5.6,77.3 6.6,76.2 7.7,75.4Z',
   ],
 ];
 
-/** The blob, its box's top left at (`x`, `y`), facing right. */
+/** The blob in its sash, its box's top left at (`x`, `y`), facing right. */
 function blob(x: number, y: number, scale: number): string {
+  const [body, ...rest] = BLOB.map(
+    ([fill, d]) => `<path fill="${fill}" d="${d}"/>`,
+  );
+  const mirrored = (parts: string) =>
+    `<g transform="translate(128 0) scale(-1 1)">${parts}</g>`;
   return (
-    `<g transform="translate(${x + 128 * scale} ${y}) scale(${-scale} ${scale})">` +
-    BLOB.map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('') +
+    `<g transform="translate(${x} ${y}) scale(${scale})">` +
+    `<clipPath id="b"><path transform="translate(128 0) scale(-1 1)" d="${BLOB[0][1]}"/></clipPath>` +
+    mirrored(body) +
+    // Under the horn, which the blob holds in front of it.
+    '<g clip-path="url(#b)">' +
+    sash({
+      from: [0, 60],
+      by: [26, 106],
+      to: [122, 105],
+      width: 26,
+      size: 16.5,
+      words: [0.17, 0.64],
+    }) +
+    '</g>' +
+    mirrored(rest.join('')) +
+    rosette(107, 102, 9) +
     '</g>'
   );
 }
 
-/** The user's join day: a birthday cake in its sash and a partying blob. */
+/** The user's join day: a partying blob in its sash, and a birthday cake. */
 export function cakeBand(mode: Mode): string {
   const dark = mode === 'dark';
   const cream = dark ? '#f3e4d6' : '#fff8ef';
@@ -269,14 +289,20 @@ export function cakeBand(mode: Mode): string {
     })
     .join('');
   const sprinkles = [
-    [846, 60],
-    [914, 52],
-    [917, 66],
+    [850, 60],
+    [866, 55],
+    [879, 64],
+    [893, 56],
+    [909, 62],
     [830, 90],
-    [838, 103],
-    [856, 105],
-    [930, 84],
-    [903, 80],
+    [840, 102],
+    [854, 89],
+    [866, 101],
+    [880, 91],
+    [893, 102],
+    [906, 90],
+    [919, 101],
+    [930, 89],
   ]
     .map(
       ([x, y], i) =>
@@ -297,17 +323,8 @@ export function cakeBand(mode: Mode): string {
     `<path d="${icing(842, 918, 40, 7, 6)}" fill="${pink}"/>` +
     `<path d="${icing(822, 938, 72, 11, 6)}" fill="${pink}"/>` +
     sprinkles +
-    sash({
-      from: [838, 46],
-      by: [862, 92],
-      to: [938, 100],
-      width: 18.5,
-      size: 11.5,
-      words: [0.23, 0.68],
-    }) +
     '</g>' +
     `<path d="${body}" fill="none" stroke="${line}" stroke-width="1.5"/>` +
-    rosette(927, 97, 6.5) +
     '</g>'
   );
 }
