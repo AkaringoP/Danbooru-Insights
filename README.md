@@ -4,7 +4,7 @@
 ![typescript](https://img.shields.io/badge/typescript-✓-blue)
 ![platform](https://img.shields.io/badge/platform-Userscript-orange)
 ![build](https://img.shields.io/badge/build-Vite-646CFF)
-![version](https://img.shields.io/badge/version-9.9.0-blueviolet)
+![version](https://img.shields.io/badge/version-10.0.0-blueviolet)
 
 **Danbooru Insights** (formerly **Danbooru Grass**) is a comprehensive analytics suite for Danbooru users and tags. It injects GitHub-style contribution graphs and advanced dashboards directly into profile, wiki, and artist pages — no Gold-only features, and it works on every account level (a few things need you to be logged in).
 
@@ -32,7 +32,7 @@ The script consists of three main components:
 ### Grass / Contribution Graph
 * **3 metrics**: Uploads, Approvals, Notes — switch via the metric selector in the graph header. Clicking a cell jumps to the corresponding Danbooru search (e.g. Notes cell → `/note_versions` filtered by updater + date).
 * **Hourly activity heatmap**: Click the clock icon to overlay a 24-hour distribution showing what time of day the user is most active.
-* **Month popover** (v9.8–9.9): hover (desktop) or tap (mobile) a month label for that month's summary — total, active days, busiest day, daily average, and a month-over-month delta. January compares against *last* December via a one-off lookup (local data → remembered value → single server query). A daily sparkline and a year-trend line chart give the month its shape and its context, both following the active grass palette.
+* **Month popover** (v9.8–9.9): hover (desktop) or tap (mobile) a month label for that month's summary — total, active days, busiest day, daily average, and a month-over-month delta. January compares against *last* December via a one-off lookup (local data → remembered value → single server query). A daily sparkline gives the month its shape, and a row of bars, one a month, its place in the year, with the year before beside it in grey when the browser holds it (v10); both follow the active grass palette. The card also compares the month with the same month a year before, without a request.
 * **Resizable / movable layout**: Drag the corner handle to resize, drag the header to reposition (inline vs below the profile stats). Per-user settings persist in IndexedDB.
 * **12 themes × 4 grass color palettes each**: 48 color combinations. Each theme remembers its own grass color.
 * **Customizable thresholds**: Manual thresholds or one-click auto-tune (percentile-based, with a preview modal showing per-row source — `P40` / `P70` / `P90`).
@@ -100,7 +100,7 @@ Visit any Wiki page (`/wiki_pages/TAG_NAME`) or Artist page (`/artists/NUMERIC_I
 * **Persistent storage opt-in** (v9.4+): after first successful sync, requests `navigator.storage.persist()` to survive Safari ITP / Chrome heuristic eviction.
 
 ### Engineering
-* **1,900+ Vitest unit tests** + **48 Playwright e2e tests** (screenshot baselines of the graph and dashboard, accessibility checks; a mandatory pre-merge gate).
+* **2,000+ Vitest unit tests** + **53 Playwright e2e tests** (screenshot baselines of the graph and dashboard, accessibility checks; a mandatory pre-merge gate).
 * **Architecture fitness tests**: layer-direction enforcement, raw `fetch()` ban, NSFW localStorage key consolidation, `/counts/posts.json` URL consolidation, popover-position formula consolidation, wiki-link tag-name encoding, shared-rate-limiter construction, no inline scripts, independent dashboard widgets.
 * **Pre-commit hook**: `npm run build` → `npm run lint` → `npm run check:dead` (knip) chained. Blocks regressions before commit.
 
@@ -174,6 +174,37 @@ Click the chart button next to the page title. The first click collects the data
 ## Version History
 
 See [CHANGELOG.md](CHANGELOG.md) for the full per-release notes.
+
+### v10.0 — A dashboard you arrange yourself
+
+* **Your own layout**: the 🧩 editor switches widgets on or off and
+  reorders them by drag or keyboard; the dashboard loads only what is
+  shown.
+* **New on the user dashboard**: Taste Timeline, Artist and Source pie
+  tabs, Monthly Activity by rating with a running total, a median band on
+  Post Performance, more in At a glance and uploader rankings on its
+  tags, a profile card in the preview popover.
+* **New on the tag dashboard**: Top Artists, Popular Posts, the running
+  total as a line over the monthly bars.
+* **Seasonal backdrops and birthdays**, switchable in the settings.
+* **Accessibility**: keyboard access throughout, WCAG AA contrast,
+  reduced motion and high contrast followed.
+* Failures shown as failures with a retry, syncs that repair themselves,
+  one sync per user at a time, a much faster warm open. Unit suite
+  1536 → 2034, 53 e2e tests.
+
+### v9.10 – v9.13 — Reliability, far fewer requests, "At a glance"
+
+* **v9.13**: the database opens after an older copy of the script touched
+  it (Dexie 4), PC Firefox gets the desktop layout, the tag dashboard
+  follows the account's time zone and sends no reports logged out.
+* **v9.12**: most pies counted from the synced posts, tag history from
+  Danbooru's reports, requests paced per Danbooru limit, lost counts
+  shown as unknown instead of 0.
+* **v9.11**: the "At a glance" summary on the dashboard and in the
+  preview popover.
+* **v9.10**: full syncs of large accounts finish in one run; the rate
+  limiter adapts to 429s.
 
 ### v9.9 — Faster dashboard, month popover charts, hardening
 
