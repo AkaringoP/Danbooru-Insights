@@ -1,17 +1,21 @@
 # Danbooru Insights
 
-![license](https://img.shields.io/badge/license-MIT-green)
-![typescript](https://img.shields.io/badge/typescript-✓-blue)
+[![version](https://img.shields.io/badge/version-10.0.0-blueviolet)](CHANGELOG.md)
+[![docs](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/AkaringoP/Danbooru-Insights/wiki)
+[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![platform](https://img.shields.io/badge/platform-Userscript-orange)
+![typescript](https://img.shields.io/badge/typescript-✓-blue)
 ![build](https://img.shields.io/badge/build-Vite-646CFF)
-![version](https://img.shields.io/badge/version-9.9.0-blueviolet)
 
-**Danbooru Insights** (formerly **Danbooru Grass**) is a comprehensive analytics suite for Danbooru users and tags. It injects GitHub-style contribution graphs and advanced dashboards directly into profile, wiki, and artist pages — no Gold-only features, and it works on every account level (a few things need you to be logged in).
+**Danbooru Insights** (formerly **Danbooru Grass**) is a userscript that adds analytics to [Danbooru](https://danbooru.donmai.us/) profile, wiki and artist pages. It is three apps in one script:
 
-The script consists of three main components:
-* **GrassApp**: Visualizes user contributions (Uploads, Approvals, Notes) on a GitHub-like calendar heatmap with hourly activity analysis, 12 themes, and selectable grass color palettes.
-* **UserAnalyticsApp**: Deep insights into a user's posting habits — milestones, a taste timeline, tag cloud, created tags discovery, post scores, and 13 distribution pie chart tabs, in a dashboard you arrange yourself.
-* **TagAnalyticsApp**: A specialized dashboard for Artist, Copyright, and Character tags — historical trends, popular posts, active uploaders/approvers, and milestones for any specific tag.
+| App | Where | What it is |
+|---|---|---|
+| **GrassApp** | Profile pages | A GitHub-style **contribution graph**: uploads, approvals and notes by day, with an hourly view, 12 themes and selectable grass colours. |
+| **UserAnalyticsApp** | Profile pages, from the **📊** beside the user's name | A **preview popover** and a **dashboard** of a user's uploads: what they upload, when, and how it is received, in widgets you arrange yourself. |
+| **TagAnalyticsApp** | Wiki and artist pages | A **dashboard of one tag**: its history, top uploaders and approvers, top artists, popular posts and milestones. |
+
+It works at every account level, with no Gold-only features; a few things need you to be logged in.
 
 ## Examples
 #### GrassApp
@@ -27,279 +31,130 @@ The script consists of three main components:
 
 ---
 
-## Features (v10)
+## Install
 
-### Grass / Contribution Graph
-* **3 metrics**: Uploads, Approvals, Notes — switch via the metric selector in the graph header. Clicking a cell jumps to the corresponding Danbooru search (e.g. Notes cell → `/note_versions` filtered by updater + date).
-* **Hourly activity heatmap**: Click the clock icon to overlay a 24-hour distribution showing what time of day the user is most active.
-* **Month popover** (v9.8–9.9): hover (desktop) or tap (mobile) a month label for that month's summary — total, active days, busiest day, daily average, and a month-over-month delta. January compares against *last* December via a one-off lookup (local data → remembered value → single server query). A daily sparkline and a year-trend line chart give the month its shape and its context, both following the active grass palette.
-* **Resizable / movable layout**: Drag the corner handle to resize, drag the header to reposition (inline vs below the profile stats). Per-user settings persist in IndexedDB.
-* **12 themes × 4 grass color palettes each**: 48 color combinations. Each theme remembers its own grass color.
-* **Customizable thresholds**: Manual thresholds or one-click auto-tune (percentile-based, with a preview modal showing per-row source — `P40` / `P70` / `P90`).
-* **Approval detail popover**: Click an approval cell to see the exact post IDs approved that day, with thumbnails on hover.
+1. Install a userscript manager: **[Tampermonkey](https://www.tampermonkey.net/)** (recommended) or Violentmonkey.
+2. **[Click here to install the script](https://github.com/AkaringoP/Danbooru-Insights/raw/build/danbooruinsights.user.js)**.
+3. Confirm the installation in your manager when prompted.
+4. Open any Danbooru profile, wiki or artist page.
 
-### User Analytics Dashboard
-Open via the **📊 Button** next to the username.
+The script updates itself from the `build` branch. It needs no permission from the manager (`@grant none`).
 
-* **Your own layout** (v10): the **🧩 button** on the profile's status line opens the layout editor. Switch widgets on or off, drag them by their handle (or press ↑ ↓) into the order you want, and see an example of each and a map of the dashboard. One layout applies to every profile and is saved in your browser.
-* **At a glance** (v9.11): a short summary card at the top of the dashboard, built from your synced uploads — when they started and what they mainly upload (copyright / character shares, each linking to `user:<name> <tag>`), deleted / banned / pending counts with their share of all uploads, tagging health, and the long-term arc (30-day pace, current streak, busiest year, recent reception). Wording is coloured by tone (green / amber / red). Since v10 it also says, where the data shows it, which sites the uploads come from, how many copyrights and characters they span, how the top copyright changed over the years, and any lean to weekends, a weekday or a season.
-  * **Uploader rankings** (v10): hover (or first tap) a copyright or character link to see that tag's top uploaders, the user's place and share. Needs a login.
-* **Preview popover** (v9.7): hovering the 📊 icon shows a mini-report before you commit to the full dashboard — a **profile card** (v10: next milestone, most uploaded character and copyright, ratings, deleted share, uploads a month), an **At a glance** summary of the newest 200 uploads compared with the user's record (v9.11), a recent-uploads grid with status borders and suspicious / mintag / abandoned-upload labels, plus a colour-coded strip of the user's last 200 activities across 11 feed types, every legend entry linking out to the exact page. Touch devices get a 📋 mini-report button instead of hover.
-* **Fast open after a sync** (v9.9): heavy tag distributions paint from cache and refresh in the background, so the dashboard opens in seconds even on 40k+ post accounts (was ~30s). Only the visible pie tab revalidates on open — the rest on first visit — with a "⟳ Updating…" badge while counts converge and in-place live patching when they land.
-* **Live loading progress** (v9.6): a counter of the data loaded so far (`Loading dashboard · done/total`) with the names of what is still loading.
-* **Pie Chart (13 tabs)**: Copyright, Character, Artist (v10), Favorites, Status, Rating, Commentary, Translation, Source site (v10), Gender, Breast Size (NSFW-gated), Hair Length, Hair Color.
-  * **Sub-chart mode** (v9.6, Copyright / Character): Hover (desktop) or tap (mobile) a legend row — the pie redraws to show the parent's sub-tag breakdown, with a tooltip listing percentages and `/posts?tags=user:...+sub_tag` links.
-* **Tag Cloud (4 category tabs)**: d3-cloud word cloud showing user's most characteristic tags per category (General / Artist / Copyright / Character).
-  * **Signature filter** (v9.6): the General tab drops the 50 most-frequent site-wide tags *unless* the user uses them at a notably above-average rate (Lift ≥ 2.0). Result: your cloud shows tags actually characteristic of *your* work — not the same `1girl` / `simple_background` everyone has.
-  * **Unlocks at 100 uploads** — below that the widget is left out, and the 🧩 editor shows 🔒 with the reason.
-* **Created Tags**: discovers general tags created by the user (via NNTBot forum reports). Status indicator: Active / Aliased / Deprecated / Empty. Lazy-loaded.
-* **Monthly Activity**: uploads per month, with a star on each milestone's month; a month opens its posts. **G / S / Q / E** switches (v10) choose which ratings are counted, and the month under the pointer is shown cut by rating. A line over the bars shows the running total of uploads on its own axis at the right (v10); it follows the rating switches.
-* **Taste Timeline** (v10): each year's uploads split by the copyrights (or characters) that led some year, with that year's top three and best-scored post.
-* **User History**: when the user joined, their first and 100th posts, and every level change since.
-* **Scatter Plot (Post Performance) — Score / Tag Count mode**:
-  * A **median** line and a band for the middle half of each month's (or quarter's) posts, with a switch to hide them (v10).
-  * **G / S / Q / E** rating switches.
-  * Hover any dot for a thumbnail preview (with score, favs, artist/copy/char metadata).
-  * Drag to range-select; a popover lists the matched posts.
-  * Score mode: filter by downvote count (`>0`, `>2`, `>5`, `>10`).
-  * Tag Count mode `Y=10` click: jump to posts with fewer than 10 tags (general or total).
-  * Adaptive grid density (v9.6): Y-axis step picks the nicest round value relative to the max, so small and large users see consistently ~6 grid sections.
-  * **Unlocks at 300 uploads** — left out below that, as the Tag Cloud is.
-* **Milestones**: configurable target ladder (Auto / Every 1k / 2.5k / 5k / 10k / Repdigit 111-11111). The "Next Milestone" card shows progress to the upcoming target.
-* **Popular Posts**: a thumbnail card — Recent Popular, Most Popular or Random. Filtered to `status:active` (v9.6) so banned/deleted posts don't surface as blank cards.
-* **Count refresh TTL** (v9.6): the dashboard's count-driven distributions (status, rating, tag distributions, etc.) auto-refresh after a configurable window (default 10 min, user-settable). Previously these were "trust until reset" — could go arbitrarily stale.
-* **Seasonal backdrop** (v10): for two weeks each, cherry blossoms, summer fireworks, Halloween and Christmas decorate the user and tag dashboards. On the anniversary of the day a user joined, their dashboard throws a birthday party, and Danbooru's own birthday (post #1, in May) gets one on both dashboards. It can be switched off in the settings.
-* **Accessibility** (v10): the dashboard and its settings work from the keyboard, and the system's reduced-motion and high-contrast settings are followed.
+> **Official source.** The install link above, the `build` branch of this repository, is the only official copy. The `testbuild` branch carries work-in-progress builds published automatically before review; use it only to test a change on purpose.
 
-### Tag Analytics Dashboard
-Visit any Wiki page (`/wiki_pages/TAG_NAME`) or Artist page (`/artists/NUMERIC_ID`) and click the chart button next to the title.
-
-* **History chart**: monthly post counts going back to the tag's first appearance, with the running total as a line over the bars (v10).
-* **Top uploaders / approvers**: top-ten lists for all time, the last year and the first 100 posts.
-* **Top Artists** (v10, copyright and character pages): the ten artists with the most posts of the tag.
-* **Popular Posts** (v10): one post at a time — popular this month, most popular or random.
-* **Milestones**: the posts that marked round numbers, with steps that scale to the tag's size.
-* **Logged out**: Danbooru's reports need a login, so the rankings, and a large tag's history and milestones, are locked.
-* **Small-tag optimization**: tags with ≤1,200 posts are fetched entirely into memory — instant render, no DB storage, no incremental sync overhead.
-
-### Mobile Support
-* **Responsive layout**: both dashboards fill the viewport (`100dvh`); widgets reflow under 768 px.
-* **2-step tap interactions**: the first tap shows the details, a second tap on the same item (or on its tooltip) opens it, a tap elsewhere or a scroll closes it — heatmap cells, pie slices, months, scatter dots, tag cloud words and tag links alike.
-* **Browser Back button**: closes open modals (via `history.pushState`).
-
-### Theme System (12 Themes × 4 grass palettes = 48 combinations)
-* **Light**: Light, Solarized Light, Sakura, Lavender, Ice, Aurora
-* **Dark**: Midnight, Solarized Dark, Dracula, Ocean, Monokai, Ember
-* **Grass Color Picker**: 4 selectable palettes per theme (Green, Blues, Purples, Oranges, Viridis, Plasma, Inferno, Magma, Turbo, …) inspired by d3-scale-chromatic. Per-theme memory — each theme remembers its own last-used grass color.
-* **Dashboard theme**: Auto (follows Danbooru's theme), Light or Dark, for the dashboards and their popovers.
-
-### Performance & Reliability
-* **Rate-limited fetcher**: one token bucket of 4.5 req/sec (no bursts, up to 8 concurrent) with multi-tab coordination, plus a separate lane for each of Danbooru's per-action limits (counts, reports, related tags). Every dashboard code path goes through the one shared limiter (enforced by an architecture test since v9.9). Since v9.10 it adapts to Danbooru's 429s — a gentle restart after a pause, a halved rate that recovers below the rate that drew the 429, doubling pauses when a 429 lands right after resuming, and `X-Rate-Limit` / `Retry-After` honoured when present.
-* **IndexedDB persistence**: post history, daily counts, piestats, and tag analytics cached locally. Quota-safe writes — least-recently-used non-current-user data is evicted on `QuotaExceededError`, never the current user's.
-* **Honest syncs** (v9.9): a sync that could not fetch every page warns and resumes on the next open instead of claiming success over partial data, and posts that vanished from Danbooru entirely since the last sync (expunged, or no longer credited to the user) are pruned from the local mirror so milestones and counts don't drift. Since v9.10 rate limits, timeouts and dropped connections are retried, so a full re-sync of a large account finishes in one run.
-* **Persistent storage opt-in** (v9.4+): after first successful sync, requests `navigator.storage.persist()` to survive Safari ITP / Chrome heuristic eviction.
-
-### Engineering
-* **1,900+ Vitest unit tests** + **48 Playwright e2e tests** (screenshot baselines of the graph and dashboard, accessibility checks; a mandatory pre-merge gate).
-* **Architecture fitness tests**: layer-direction enforcement, raw `fetch()` ban, NSFW localStorage key consolidation, `/counts/posts.json` URL consolidation, popover-position formula consolidation, wiki-link tag-name encoding, shared-rate-limiter construction, no inline scripts, independent dashboard widgets.
-* **Pre-commit hook**: `npm run build` → `npm run lint` → `npm run check:dead` (knip) chained. Blocks regressions before commit.
+> **An early copy?** If you installed v5.x to v8 from the old `AkaringoP/JavaScripts` repository, remove that copy from your manager: it still runs beside this one and changes the saved data. See [Installing and Updating](https://github.com/AkaringoP/Danbooru-Insights/wiki/Installing-and-Updating#older-copies).
 
 ---
 
-## Installation
+## Quick Start
 
-1. Install a UserScript manager:
-   * **[Tampermonkey](https://www.tampermonkey.net/)** (recommended — Chrome / Edge / Whale / Firefox / Safari)
-   * Violentmonkey also works
-2. **[Click here to install the latest release](https://github.com/AkaringoP/Danbooru-Insights/raw/build/danbooruinsights.user.js)**
-3. Confirm the installation in your UserScript manager.
+**On a profile** (`/users/<id>`, or your own `/profile`):
 
-The script auto-updates from the GitHub `build` branch — new releases reach you without manual reinstall.
+1. The **contribution graph** appears beside the Statistics table. Pick Uploads, Approvals or Notes and a year; hover a cell for its count, click it for that day's search.
+2. Rest the mouse on **📊** beside the user's name for a mini-report (on a phone, tap **📋**).
+3. Click **📊** for the dashboard. The first time, the user's uploads are fetched once and kept in your browser; a large account takes a couple of minutes, later opens take seconds.
+4. **🧩** on the status line chooses which widgets the dashboard shows and in what order; **⚙** holds its settings.
 
-If you installed an early version (v5.x to v8) from the old `AkaringoP/JavaScripts` repository, remove that copy from your UserScript manager: it still runs beside the new one and changes the saved data. Since v9.13 this no longer stops the script, and the diagnostic panel (`#di_diag`) shows an **Old copy trace** line while it is there.
+**On a tag** (`/wiki_pages/<tag>` or `/artists/<id>`): click the chart button beside the title. The first click analyzes the tag; the report is then kept for a day.
+
+The [wiki](https://github.com/AkaringoP/Danbooru-Insights/wiki) covers each piece in detail.
 
 ---
 
-## Usage
+## What it does
 
-### 1. Profile pages (GrassApp + UserAnalyticsApp)
+- **Contribution graph**: three metrics, a card for each month (compared with the month and the year before), a 24-hour distribution, resizable and movable, 12 themes with 4 grass colours each, thresholds you set or auto-tune.
+- **Preview popover**: a profile card, an "At a glance" summary of the newest 200 uploads, a grid of recent uploads with status and mintag / abandoned labels, and a strip of the last 200 actions with suspicious ones picked out.
+- **User dashboard**: eleven widgets, among them At a glance, a pie with 13 tabs (copyright, character, artist, favorites, status, rating, source site and more), Monthly Activity by rating with a running total, Taste Timeline, Milestones, Tag Cloud, Created Tags and Post Performance (a scatter plot with a median band).
+- **Tag dashboard**: monthly post history with a running total, top uploaders and approvers, Top Artists, Popular Posts, milestones, and status, rating and related-tag pies.
+- **Shared**: light and dark dashboard themes, seasonal backdrops and birthdays, phone layouts with a two-tap rule, full keyboard access, reduced motion and high contrast followed.
+- **Gentle on Danbooru**: everything is kept in your browser after the first fetch, and every request goes through one rate limiter shared by all your tabs.
 
-Visit any user profile, e.g. `https://danbooru.donmai.us/users/701499` or your own `/profile`.
+---
 
-* The **Contribution Graph** appears automatically above the statistics section. Hover any cell for the date + count; click to jump to the matching Danbooru search.
-* The metric selector (top-left of the graph) switches between **Uploads / Approvals / Notes**.
-* The graph's **⚙️ button** opens its settings popover — color theme, grass color, contribution thresholds, etc.
-* The **⚙️ button** on the profile's status line holds the report's settings: how many missing uploads the report opens with before it syncs first, the count-refresh interval, the dashboard theme and the seasonal backdrop. The **🧩 button** beside it arranges the dashboard.
-* The **📊 button** (next to the username) opens the **Analytics Dashboard** modal. Inside the dashboard:
-  * Read the **At a glance** summary at the top, then tab through the 13 pie chart categories.
-  * Scroll down for **Monthly Activity**, **Taste Timeline**, **Created Tags**, **Tag Cloud** (4 category tabs), **Scatter Plot** (Score / Tag Count modes) and the other widgets (in the default order).
-  * The dashboard header has the **Enable NSFW** checkbox and a 🗑️ button that deletes the saved data.
-  * Press the browser **Back** button or click outside the modal to close.
-* The graph supports drag-resize (corner handle) and drag-move (header). Inline vs below-stats layout is toggleable.
+## Documentation
 
-### 2. Tag pages (TagAnalyticsApp)
+The user manual lives in the [wiki](https://github.com/AkaringoP/Danbooru-Insights/wiki):
 
-Visit any wiki or artist page:
+| App | Page | What's in it |
+|---|---|---|
+| **GrassApp** | [The Contribution Graph](https://github.com/AkaringoP/Danbooru-Insights/wiki/The-Contribution-Graph) | Metrics, the month card, the hourly distribution, moving and resizing, themes and thresholds. |
+| **UserAnalyticsApp** | [The Preview Popover](https://github.com/AkaringoP/Danbooru-Insights/wiki/The-Preview-Popover) | The profile card, At a glance, recent uploads and their labels, the activity strip, Suspicious. |
+| | [The User Dashboard](https://github.com/AkaringoP/Danbooru-Insights/wiki/The-User-Dashboard) | The status line, opening the report, the header, loading and failures, the report's settings. |
+| | [Dashboard Widgets](https://github.com/AkaringoP/Danbooru-Insights/wiki/Dashboard-Widgets) | Each of the eleven widgets. |
+| | [Arranging the Dashboard](https://github.com/AkaringoP/Danbooru-Insights/wiki/Arranging-the-Dashboard) | The 🧩 layout editor. |
+| | [Syncing a User's Uploads](https://github.com/AkaringoP/Danbooru-Insights/wiki/Syncing-a-Users-Uploads) | The kinds of sync, the one-time update after v10, how fresh the numbers are. |
+| **TagAnalyticsApp** | [The Tag Dashboard](https://github.com/AkaringoP/Danbooru-Insights/wiki/The-Tag-Dashboard) | History, rankings, Top Artists, Popular Posts, milestones, what is locked logged out, its settings. |
+| **Common** | [Stored Data and Requests](https://github.com/AkaringoP/Danbooru-Insights/wiki/Stored-Data-and-Requests) | Where the data is, what each app keeps, request limits, time zones, starting over. |
+| | [Settings and Themes](https://github.com/AkaringoP/Danbooru-Insights/wiki/Settings-and-Themes) | Where each ⚙ is; dashboard theme, NSFW, seasonal backdrops. |
+| | [Phones and Keyboard](https://github.com/AkaringoP/Danbooru-Insights/wiki/Phones-and-Keyboard) | The two-tap rule, keyboard access, reduced motion, high contrast. |
+| | [Troubleshooting and FAQ](https://github.com/AkaringoP/Danbooru-Insights/wiki/Troubleshooting-and-FAQ) | Messages and marks, app by app; common questions. |
+| | [Installing and Updating](https://github.com/AkaringoP/Danbooru-Insights/wiki/Installing-and-Updating) | Requirements, updates, channels, older copies, uninstalling. |
 
-* `https://danbooru.donmai.us/wiki_pages/TAG_NAME` (Wiki)
-* `https://danbooru.donmai.us/artists/NUMERIC_ID` (Artist)
+---
 
-Click the chart button next to the page title. The first click collects the data; then you'll see:
+## Storage & Privacy
 
-* **History chart** — monthly post counts and the running total.
-* **Top uploaders** / **Top approvers** ranked tables.
-* **Top Artists** and **Popular Posts** cards.
-* **Milestones** showing key post-count anniversaries.
+- **Everything stays in your browser**, in the storage of `danbooru.donmai.us`: the graph's daily counts, a small row per synced upload, tag reports and your settings. No images are stored.
+- **Nothing leaves the browser** except requests to Danbooru's public API. The script uses no `GM_*` API and cannot reach other sites.
+- **Old data goes by itself**: other users' synced uploads after 14 days without use, graph data after 90 days, tag reports after 7 days (adjustable). The user on screen is never touched.
 
-### 3. Tips
-
-* **First load is slowest** — the script fetches the user's full post history once, then caches in IndexedDB. Subsequent visits are near-instant; only deltas are fetched.
-* **Updating from v9** — the first dashboard open after updating to v10 updates the stored posts once; a progress line shows, and the Source tab fills in when it ends.
-* **Multi-tab safe** — open the dashboard on multiple users in different tabs; the rate limiter coordinates so you stay under Danbooru's request cap.
-* **NSFW toggle** — disabled by default. Tick **Enable NSFW** in the dashboard header to show the Breast Size pie tab and NSFW posts.
-* **Mobile** — both dashboards work on phones/tablets; just visit the same URLs in mobile Chrome/Safari with a UserScript manager.
-* **Tag Cloud / Scatter Plot are upload-gated** — they need a minimum of 100 / 300 uploads respectively to be meaningful. Below that they are not drawn, and the 🧩 editor says why.
+Details: [Stored Data and Requests](https://github.com/AkaringoP/Danbooru-Insights/wiki/Stored-Data-and-Requests).
 
 ---
 
 ## Compatibility
 
-* Tested on Chrome / Edge / Whale / Firefox with Tampermonkey. Safari should work with Userscripts.app or Tampermonkey for Safari.
-* Requires `d3.v7`, `d3-cloud`, `cal-heatmap`, and `dexie.js` (automatically loaded via `@require` from jsDelivr).
-* **Works on every account level** — no Gold-only features are needed. A few searches use three tags: logged out, those slices show 🔒 and pie thumbnails are missing. Logged out, anything built on Danbooru's reports (rankings, tag history and milestones, the profile card's monthly line) is locked too.
-* `@grant none` — the script does not use any `GM_*` API, so it cannot read your Tampermonkey storage or make cross-origin requests outside `*.donmai.us`.
+- Tested with Tampermonkey on Chrome, Edge, Whale and Firefox. Safari should work with Userscripts.app or Tampermonkey for Safari. The graph and both dashboards work on phones and tablets.
+- Loads `d3`, `d3-cloud`, `cal-heatmap` and `Dexie` at fixed versions from jsDelivr (`@require`).
+- Logged out, what needs three search tags or Danbooru's reports is locked: some pie slices and thumbnails, uploader rankings, and the tag dashboard's rankings and a large tag's history and milestones.
+- **Updating from v9**: the first dashboard open after the update updates the stored posts once; a progress line shows, and the Source tab fills in when it ends.
 
 ---
 
-## Version History
+## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the full per-release notes.
+Major and minor versions; every release, fixes included, is in [CHANGELOG.md](CHANGELOG.md).
 
-### v9.9 — Faster dashboard, month popover charts, hardening
-
-* **Dashboard opens in seconds after a sync** (~30s → ~5s on a 46k-post
-  account): heavy tag distributions defer to the background with lazy
-  per-tab revalidation, an "⟳ Updating…" badge, and in-place live patching.
-* **Month popover charts**: daily sparkline + year-trend line, and January
-  finally gets a month-over-month delta (vs last December, via a one-off
-  cached lookup).
-* **Hardening pass** from a full self-audit: angle-bracket tag escaping,
-  failed syncs warn-and-resume instead of claiming success, remotely-deleted
-  posts pruned from the local mirror, all dashboard traffic on the shared
-  rate limiter, repeated count queries memoised, thumbnails carried across
-  refreshes. Unit suite 759 → 893.
-
-### v9.8 — Grass month-label popover
-
-* Hover/tap a month label → per-month stats popover: total, active days,
-  busiest day, daily average, month-over-month delta.
-* v9.7.2 staleness fixes folded in: popular-post / milestone caches refresh
-  on every partial sync instead of one open later.
-
-### v9.7 — Dashboard preview popover + mintag detection
-
-* **Preview popover** on the analytics icon — **Section A**: recent-uploads grid
-  with status borders, suspicious-upload labels, and an NSFW blur toggle;
-  **Section B**: a colour-coded activity strip across 11 feed types with a
-  link-out legend (`&limit=200` + oldest-row `#anchor`).
-* **Suspicious-activity detection**: deleted/banned or heavily-downvoted uploads
-  and downvoted comments re-typed into a `suspicious` category; clicking the
-  legend item opens the exact flagged posts.
-* **Mintag / abandoned detection** (v9.7.1): orange label when the uploader
-  added ≤10 tags (from `post_versions` `added_tags`), escalating to red when v2
-  lands ≥15 min after v1. A `?` legend explains every label/border colour.
-* **Created-tags sort headers**: per-column ▲/▼ sort arrows replace the
-  segmented control.
-* Mobile/touch tier: mini-report button, unified loading, two-step-tap legends,
-  dark-theme-aware popover.
-
-### v9.6 — Counts refresh + sub-chart mode + widget gating
-
-* **Tag Cloud signature filter**: General tab now drops global high-volume tags unless the user uses them above the global rate (Lift filter), so each user's cloud is genuinely characteristic.
-* **Sub-chart mode + sub-tag breakdown tooltip** on Copy / Fav_Copy / Char pie legends.
-* **Live loading progress** with phase counter + rotating substatus.
-* **Configurable count cache TTL** (default 10 min) — 11 distributions + Created Tags refresh automatically.
-* **Widget gating**: Tag Cloud (≥100 uploads) and Scatter Plot (≥300 uploads).
-* **Status:active filter** on Random / Recent Popular / Top Posts widgets.
-* **Adaptive scatter grid density**.
-* `RateLimitedFetch`: 6 → 9 req/sec, 6 → 8 concurrent.
-* Major internal cleanup — see [docs/audit-remediation.md](docs/audit-remediation.md) for the 6-phase Phase 1-6 audit retrospective.
-
-### v9.5 — UX polish
-
-* Threshold auto-tune preview modal with per-row percentile source.
-* Notes cell now navigates to `/note_versions` (was `/posts?...noteupdater:USER`, which excluded most days).
-* Approval year selector now correctly handles users promoted past Approver.
-* Mobile grass legend tap targets enlarged.
-
-### v9.4 — Reliability
-
-* IndexedDB quota-safe writes with LRU eviction.
-* Persistent storage opt-in after first sync.
-
-### v9.0 — Tag Cloud + Created Tags + Scatter rewrite
-
-* New widgets: Tag Cloud (d3-cloud), Created Tags discovery.
-* Pie chart expanded to 11 tabs including NSFW-gated categories.
-* Scatter plot Score / Tag Count modes with drag selection and hover preview.
-* 12 themes × 4 grass palettes each.
-
-### v7.0 — TypeScript Migration
-
-* ~12,000 lines migrated to TypeScript across 13+ modules.
-* Build system: Vite + vite-plugin-monkey, `tsc` type checking.
-* Vitest unit-test suite introduced.
-
-### v6.x — Tag Analytics & Architecture Overhaul
-
-* TagAnalyticsApp introduced (full analytics for Artist / Copyright / Character tags).
-* 3-pane animated summary card with streak duration.
-* Token bucket rate limiting (originally 6 req/s).
-* GrassApp resizable/movable layout with per-user IndexedDB storage.
-
-### v5.x — Advanced Analytics
-
-* Hourly activity heatmap.
-* Approvals module with exact post-ID tracking.
-
-### v4.x — Analytics Dashboard
-
-* Renamed from *Danbooru Grass* to *Danbooru Insights*.
-* Tag Distribution, Milestones, Top Posts, Scatter Plot.
-
-### v3.x — Themes & Settings
-
-* Theme customization, contribution thresholds, parallel batch fetching.
-
-### v2.0 — Core Implementation
-
-* Built with `d3.v7` + `cal-heatmap` + `Dexie.js`.
+- **v10.0** — A dashboard you arrange yourself (🧩 layout editor); Taste Timeline, Artist and Source pies, Monthly Activity by rating with a running total, a median band on Post Performance, uploader rankings, a profile card; the tag dashboard's Top Artists and Popular Posts; seasonal backdrops and birthdays; keyboard access, AA contrast, reduced motion, high contrast.
+- **v9.13** — The database opens after an older copy of the script touched it; PC Firefox gets the desktop layout; the tag dashboard follows the account's time zone.
+- **v9.12** — Far fewer requests: pies counted from the synced posts, tag history from Danbooru's reports, pacing per Danbooru limit.
+- **v9.11** — "At a glance": the user summed up in two lines.
+- **v9.10** — Full syncs of large accounts finish in one run; a rate limiter that adapts to 429s.
+- **v9.9** — The dashboard opens in seconds after a sync; month card charts.
+- **v9.8** — The graph's month card.
+- **v9.7** — The preview popover; mintag and abandoned upload detection.
+- **v9.6** — Counts that refresh, loading progress, Tag Cloud signatures, widget gating.
+- **v9.5** — Threshold auto-tune.
+- **v9.4** — Quota-safe storage; faster tag analytics.
+- **v9.1 – v9.3** — Dark mode for the dashboards, vertical drag and snapping for the graph.
+- **v9.0** — Mobile support, the scatter plot rewrite, Tag Cloud and Created Tags.
+- **v8.x** — New widgets, the theme system, request pacing shared between tabs.
+- **v7.0** — TypeScript, Vite and a unit-test suite.
+- **v6.x** — TagAnalyticsApp; token-bucket rate limiting; the resizable, movable graph.
+- **v4.x – v5.x** — The analytics dashboard (renamed from *Danbooru Grass*), hourly activity, approvals.
+- **v2.0 – v3.x** — The contribution graph, themes and thresholds.
 
 ---
 
 ## Development
 
 ```bash
-# clone
 git clone https://github.com/AkaringoP/Danbooru-Insights.git
 cd Danbooru-Insights
-npm install                    # also wires the pre-commit hook automatically
+npm install          # also wires the pre-commit hook
 
-# develop
-npm run dev                    # Vite dev server with HMR
-npm run test                   # Vitest unit tests
-npm run test:e2e               # Playwright e2e (visual baselines)
-npm run lint                   # GTS lint
-npm run fix                    # auto-fix lint
-npm run check:dead             # knip dead-code detection
-
-# build
-npm run build                  # vitest run && tsc && vite build → dist/danbooruinsights.user.js
+npm run dev          # Vite dev server with HMR
+npm run test         # Vitest unit tests (2,000+)
+npm run test:e2e     # Playwright e2e: screenshot baselines and accessibility checks (53)
+npm run lint         # GTS lint (npm run fix to auto-fix)
+npm run check:dead   # knip dead-code detection
+npm run build        # vitest run && tsc && vite build → dist/danbooruinsights.user.js
 ```
 
-The pre-commit hook chains `build → lint → check:dead` and short-circuits when only docs change.
+The pre-commit hook chains `build → lint → check:dead` and is skipped when only docs change. Architecture rules (layer direction, one shared rate limiter, no raw `fetch`, independent widgets) are tests of their own.
 
-See [CLAUDE.md](CLAUDE.md) for the contributor guide (architecture, layer rules, helper conventions, evaluator rubric).
+See [CLAUDE.md](CLAUDE.md) for the contributor guide: architecture, layer rules, conventions and the evaluator rubric. [docs/](docs/) holds the debugging guide and design notes.
 
 ---
 

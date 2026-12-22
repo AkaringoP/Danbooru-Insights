@@ -4,6 +4,196 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## v10.0.0 — A dashboard you arrange yourself: new widgets, keyboard access, seasonal backdrops
+
+### Added
+- **Your own dashboard layout.** The 🧩 button on the profile's status line
+  opens a layout editor: switch widgets on or off, drag them by their
+  handle (or press ↑ ↓) into the order you want. Each widget has a card
+  with a description and an example picture, and a map beside the list
+  shows how the dashboard will look. One layout applies to every profile
+  and is saved in your browser; a change made in another tab is followed
+  at once. A widget a later release adds arrives at its default place,
+  marked NEW.
+- **Taste Timeline**, a new widget: one column a year, split by the
+  copyrights (or characters) that led some year, with that year's top
+  three, its uploads and its best-scored upload below.
+- **Two new pie tabs: Artist and Source.** Artist shows the ten artists
+  uploaded most. Source shows which sites the uploads come from (Pixiv,
+  Twitter, …, by Danbooru's own list of sites), with No source and Others;
+  a slice opens the search for that site's posts.
+- **Monthly Activity by rating, with a running total.** G / S / Q / E
+  switches choose which ratings the bars count, the month under the
+  pointer is shown cut by rating, and a line over the bars gives the
+  running total of uploads on an axis of its own.
+- **A median line on Post Performance.** The scatter plot draws each
+  month's (or quarter's) median and a band for its middle half, following
+  the filters and the zoom; a Median switch hides them.
+- **At a glance says more.** Where the uploads show it: which sites they
+  come from, how many copyrights and characters they span, how the top
+  copyright changed over the years, and a lean to weekends, a weekday or
+  a season.
+- **Uploader rankings on At a glance's tags.** Hover a copyright or
+  character link (first tap on a phone) for a card of the tag's top
+  uploaders, the user's place among them and their share of the tag.
+  Needs a login.
+- **A profile card at the top of the preview popover**: how far the next
+  milestone is, the most uploaded character and copyright, the ratings,
+  the deleted share and the uploads a month as a small line, over one of
+  the user's own best uploads.
+- **Tag dashboard: Top Artists and Popular Posts.** On copyright and
+  character pages, the ten artists with the most posts of the tag. On
+  every tag page, one post at a time: the best of the last month, the
+  best of all or a random one, following the NSFW switch.
+- **Tag dashboard: the running total is a line over the monthly bars**,
+  with the milestone stars on it, and a strip of the whole period above
+  the bars that shows and moves the part in view.
+- **The contribution graph's month card compares with last year.** The
+  year is a row of bars, a bar a month, with the year before beside it in
+  grey when the browser holds it, and the card compares the month with
+  the same month a year before. No request is sent for it.
+- **Seasonal backdrops.** For two weeks each, cherry blossoms, summer
+  fireworks, Halloween and Christmas decorate the dashboards. On the
+  anniversary of the day a user joined, their dashboard throws a birthday
+  party, and Danbooru's own birthday (post #1, in May) gets one on both
+  dashboards. A **Seasonal backdrop** checkbox in the settings turns them
+  off.
+- **Keyboard and assistive technology.** The report, its settings, the
+  layout editor, the pie, the scatter plot, the tag cloud and the monthly
+  chart can all be used from the keyboard; the dashboards open as proper
+  dialogs. Text meets WCAG AA contrast. The system's reduced-motion
+  setting stops the animations, and a high-contrast mode keeps selected
+  tabs and colour keys readable.
+- **The 10,000th upload's star glows** on both dashboards' charts.
+
+### Changed
+- **The first dashboard open after updating updates the stored posts
+  once.** The posts are fetched again to add each one's source and
+  artists. A progress line shows meanwhile, and the Source tab fills in
+  when it ends.
+- **A widget an account has too few uploads for is no longer drawn** as a
+  locked box (Tag Cloud below 100 uploads, Post Performance below 300).
+  The layout editor shows 🔒 and the reason.
+- **Settings come in groups**, each setting with its name, its unit and a
+  sentence on what it does. "Partial Sync Threshold" is now "Open without
+  syncing", and a value above 10 is honoured: the dashboard used to ask
+  for a sync anyway.
+- **One sync of a user at a time.** A second tab's sync is refused with a
+  notice instead of both writing over each other.
+- **One way to tap.** On a touch screen the first tap shows an item, a
+  second tap on it (or on its tooltip) opens it, and a tap elsewhere or a
+  scroll closes it: heatmap cells, pie slices, months, scatter dots, tag
+  cloud words and tag links alike. Touch targets are larger.
+- **One look and one wording.** A chosen tab, mode, year or page looks the
+  same everywhere; ratings and statuses have one palette on both
+  dashboards; dates are `YYYY-MM-DD`, counts have thousands separators,
+  and the words are "uploads" and "copyright" throughout. The pie's tabs
+  carry their full names.
+- **Fav_Copy no longer breaks a copyright into its sub-series**, which
+  took minutes on a large favourites list. A count Danbooru does not
+  return is estimated and marked "≈", and only the missing counts are
+  asked for again.
+- **A saved tag report is shown at once** and what changes by the minute
+  is refreshed behind it. A busy tag is analysed again after 0.1% new
+  posts rather than 50.
+- **Every half-width row folds to one column at 768px and below**,
+  wherever the layout puts it; on a phone the pie's two tab rows wrap as
+  one.
+- **Statistics kept of profiles that were only previewed are deleted
+  after 14 days.**
+
+### Fixed
+- **A load that failed read as "nothing here", or span for good.** The
+  dashboard, Quick Sync, the pies, the tag cloud, Created Tags, Popular
+  Posts and a tag analysis now say that the load failed and offer to try
+  again.
+- **Tooltips and lists stood too high or were cut off** when the page had
+  been scrolled before a dashboard opened.
+- **Syncs that did not end as planned left the data half done.** Posts no
+  finished sync stands behind are synced again, or completed when they
+  are all there; a page lost past the last one no longer fails the sync;
+  a resume that completes a first sync counts as one. "Resume Sync" shows
+  its progress.
+- **An update of the stored posts that stopped short was reported as
+  done.** It now says it could not finish, and a dashboard opened during
+  an update shows its progress.
+- **Contribution graph: a past year first fetched while it was still
+  running was never checked again**, and a year's hourly distribution
+  could count a day twice.
+- **A theme or seasonal backdrop chosen in the status line's settings was
+  undone by the next save elsewhere.**
+- **Escape closed too much.** In the scatter plot's post list and on a
+  tag's uploader card it now closes only that, not the dashboard.
+- **Month and score links ignored the rating switches.** They open the
+  search for the ratings chosen.
+- **Tag dashboard**: a random post on a very large tag timed out; a
+  failed post request read as a tag without posts; a large tag's total
+  read 0 logged out; the progress could pass 100%; the "Updated" label was lost
+  at the end; milestone dates were not in the account's time zone; an
+  estimated pie was not marked "≈"; the two milestone columns did not fit
+  a phone; a report opened every day never expired.
+- **The profile's status line on a phone**: its icons stood far apart and
+  pushed the second line down, and "uploads still to sync" had lost its
+  orange.
+- **The "Full data refresh recommended" bubble was unreadable in the dark
+  theme.**
+- **The pie's sub-tag tooltip drifted from its row** when the dashboard
+  scrolled, and User History and the pie's legend were cut off.
+- **A modal closed twice went back two pages** in the browser's history.
+
+### Performance
+- **The dashboard loads only what the widgets shown need.** Each widget
+  names the data it reads; a widget switched off costs nothing. The
+  loading line counts what is loaded and names what is still loading.
+- **The stored posts are read in batches, once.** A dashboard reopened
+  within a minute reads nothing. With this release's other changes, a
+  warm open of a 48,000-upload account on an emulated phone went from
+  4.0 s to 0.7 s.
+- **Pie pictures take one request a pie** instead of a search per slice,
+  for the pies counted from the stored posts; the Artist pie is counted
+  from the stored posts without any count request.
+- **Tag dashboard**: the names of a ranking's users come in one request;
+  the monthly history is asked for before the rankings; a small tag's
+  pages are fetched together and its status and translation counts come
+  from its posts (one count instead of a dozen).
+- **Requests take turns.** The preview popover's top sections go first,
+  and a closed popover's requests go last, so a click on 📊 no longer
+  waits behind the popover it closed. Only tabs that are sending share
+  the request rate; an idle tab takes no share.
+- **Fewer time zone lookups**: about 1,750 date conversions a graph are
+  kept instead of repeated, and the summary, the peak year and the
+  scatter's band look up the calendar once per period, not per upload.
+
+### Internal
+- The user dashboard is a list of widget definitions
+  (`apps/dashboard-widget.ts`, `apps/user-widgets/registry.ts`), each in
+  its own files, mounted with a lifetime of its own and fed from a store
+  of named resources (`apps/dashboard-resources.ts`). Architecture rule
+  15 keeps widgets from importing each other.
+- Post rows carry fields version 4 (`src`, `art`: the source's host and
+  the artist tags). No database schema change (still v13).
+- The user dashboard's literal inline styles moved to classes, under a
+  per-file budget test (`test/inline-style-budget.test.ts`); its font
+  sizes are Danbooru's text steps.
+- Tests: 1536 → 2034 unit tests; 53 e2e tests with 39 screenshot
+  baselines, 35 of them the populated user dashboard over 8,000 seeded
+  posts and a mock of Danbooru's API, and an axe-core accessibility
+  ratchet (`test/e2e/a11y.spec.ts`).
+- Syncs and the fields backfill hold a Web Lock per user
+  (`core/sync-lock.ts`); `sync_meta` gained `pendingSync` and
+  `renumbering`; `completed_years` rows carry `rule`, `hourly_stats` rows
+  `until`.
+- New core modules: `dashboard-layout.ts`, `taste-timeline.ts`,
+  `glance-habits.ts`, `tag-uploader-rank.ts`, `seasons.ts`,
+  `profile-card.ts`, `source-sites.ts`, `fav-copyright.ts`,
+  `best-posts.ts`, `sync-lock.ts`, `calendar-period.ts`, `tag-string.ts`.
+- The birthday blobs are drawn after Blobmoji (Apache License 2.0, a copy
+  in `third_party/blobmoji/`); the README's Credits name it.
+- `docs/recap-plan.md`: the plan for a December Recap, a later v10 minor
+  release.
+
+---
+
 ## v9.13.4 — Dashboards are dark under Danbooru's Halloween Night theme
 
 ### Fixed
