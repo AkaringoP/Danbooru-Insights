@@ -78,6 +78,9 @@ import type {Database} from '../core/database';
 import type {ProfileContext} from '../core/profile-context';
 import type {SyncOutcome, TargetUser} from '../types';
 
+/** Turns of the preview popover's requests (`RequestGroup`). */
+const PREVIEW_TURN = {main: 0, feed: 1, closed: 2};
+
 const log = createLogger('UserAnalytics');
 
 /**
@@ -1143,6 +1146,26 @@ export class UserAnalyticsApp {
   }
 
   /**
+   * The preview popover's own managers, their requests taking their turn by
+   * what is on screen: the sections on top first, the activity strip and the
+   * abandoned check after them, and, once it is closed, all of them after
+   * whatever else the page asks for (a click on the 📊 used to wait behind
+   * some fifteen requests of the popover it closed).
+   */
+  private previewManagers() {
+    const main = this.rateLimiter.group(PREVIEW_TURN.main);
+    const feed = this.rateLimiter.group(PREVIEW_TURN.feed);
+    return {
+      main: new AnalyticsDataManager(this.db, main.limiter),
+      feed: new AnalyticsDataManager(this.db, feed.limiter),
+      onVisibleChange: (visible: boolean) => {
+        main.setPriority(visible ? PREVIEW_TURN.main : PREVIEW_TURN.closed);
+        feed.setPriority(visible ? PREVIEW_TURN.feed : PREVIEW_TURN.closed);
+      },
+    };
+  }
+
+  /**
    * Injects the entry button next to the username.
    * Tries multiple heuristics to find the correct location.
    */
@@ -1182,15 +1205,16 @@ export class UserAnalyticsApp {
       // Hover/click preview popover. Replaces the old `title` tooltip: data
       // (recent uploads + activity distribution) is fetched real-time via the
       // injected callbacks. Section B (activity) loads in the background.
+      const preview = this.previewManagers();
       const previewPopover = createDashboardPreviewPopover({
         anchor: btn,
         fetchPosts: () =>
-          this.dataManager.getRecentPostsPreview(
+          preview.main.getRecentPostsPreview(
             this.context.targetUser,
             RECENT_POSTS_LIMIT,
           ),
         fetchActivity: () =>
-          this.dataManager.getActivityDistribution(
+          preview.feed.getActivityDistribution(
             this.context.targetUser,
             ACTIVITY_SEGMENT_LIMIT,
           ),
@@ -1210,16 +1234,16 @@ export class UserAnalyticsApp {
               ),
         // Background pass: escalate mintagged (orange) → abandoned (red) for
         // uploads whose v2 landed well after v1 (left under-tagged).
-        fetchAbandoned: postIds =>
-          this.dataManager.getAbandonedPostIds(postIds),
+        fetchAbandoned: postIds => preview.feed.getAbandonedPostIds(postIds),
         // Newest-200 "At a glance" (1 piestats-cached request; the dashboard
         // card shows the lifetime view instead).
-        fetchSummary: () => this.buildRecentSummary(),
+        fetchSummary: () => this.buildRecentSummary(preview.main),
         // A summary tag's uploader ranking (one report, cached per page).
         loadTagRank: tag =>
-          this.dataManager.getTagRankCard(this.context.targetUser.name, tag),
+          preview.main.getTagRankCard(this.context.targetUser.name, tag),
         // The profile card on top (v10 stage 4): the page's facts at once,
         // the rest from the rows, three reports or five counts.
+        onVisibleChange: preview.onVisibleChange,
         profileCard: {
           header: () => this.profileCardHeader(),
           load: async () => {
@@ -1227,7 +1251,7 @@ export class UserAnalyticsApp {
             const total =
               this.totalPostCount ??
               (await this.dataManager.getTotalPostCount(user));
-            return this.dataManager.getProfileCard(user, total);
+            return preview.main.getProfileCard(user, total);
           },
         },
       });
@@ -1655,11 +1679,11 @@ export class UserAnalyticsApp {
     };
   }
 
-  private async buildRecentSummary() {
+  private async buildRecentSummary(dataManager: AnalyticsDataManager) {
     const user = this.context.targetUser;
     const total =
       this.totalPostCount ?? (await this.dataManager.getTotalPostCount(user));
-    const input = await buildRecentSummaryInput(this.dataManager, user, total);
+    const input = await buildRecentSummaryInput(dataManager, user, total);
     return buildProfileSummary(input, Date.now(), 'recent');
   }
 

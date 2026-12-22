@@ -23,6 +23,7 @@ import {
   tallySources,
   withUnknownSources,
 } from './source-sites';
+import {bestPostFor, createBestPostPicker, type BestPosts} from './best-posts';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
@@ -463,12 +464,24 @@ interface RowSnapshot {
   years: YearTagCounts;
   /** The profile card's picture candidates; used only when they qualify. */
   candidates: BackgroundCandidates;
+  /** The pies' pictures; used only when the rows can count the pie. */
+  best: BestPosts;
   /**
    * Posts per stored source host among those of the last 365 days (at the
    * scan), At a glance's "lately"; used only when the sources qualify.
    */
   recentSourceHosts: Map<string, number>;
 }
+
+/** Which of the rows' best posts picture a pie's slices, by piestats key. */
+const PICTURE_KINDS: Readonly<Record<string, keyof BestPosts | undefined>> = {
+  character_dist: 'characters',
+  copyright_dist: 'copyrights',
+  artist_dist: 'artists',
+  breasts_dist: 'flags',
+  hair_length_dist: 'flags',
+  hair_color_dist: 'flags',
+};
 
 /** Rows per read of a scan ({@link AnalyticsDataManager} `eachRowBatch`). */
 const ROW_BATCH = 1000;
@@ -485,6 +498,7 @@ function createRowScan(): {
   const counter = createLocalDistributionCounter();
   const years = createYearTagCounter();
   const picker = createBackgroundPicker();
+  const best = createBestPostPicker();
   const recentSourceHosts = new Map<string, number>();
   const yearAgo = Date.now() - 365 * 86_400_000;
   const add = (row: PostRecord): void => {
@@ -492,6 +506,7 @@ function createRowScan(): {
     counter.add(row);
     years.add(row);
     picker.add(row);
+    best.add(row);
     if (!row.created_at) return;
     // Timestamps plot faster than date strings.
     const at = new Date(row.created_at).getTime();
@@ -522,6 +537,7 @@ function createRowScan(): {
       local: counter.result(),
       years: years.result(),
       candidates: picker.result(),
+      best: best.result(),
       recentSourceHosts,
     }),
   };
@@ -1057,6 +1073,19 @@ export class AnalyticsDataManager extends DataManager {
     // The pie tooltip shows it at 80×80: the 180×180 preview is enough, so
     // no `media_asset[variants]` here (T-506).
     const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=preview_file_url,rating`;
+    const [post] = await this.fetchThumbnailPosts(url, retries, delay);
+    return post ? getBestThumbnailUrl(post) : '';
+  }
+
+  /**
+   * A thumbnail lookup's posts, asked up to `retries` times. Empty when it
+   * failed: a picture is missing, nothing more.
+   */
+  private async fetchThumbnailPosts(
+    url: string,
+    retries = 3,
+    delay = 2000,
+  ): Promise<DanbooruPost[]> {
     for (let i = 0; i < retries; i++) {
       try {
         const resp = await this.rateLimiter.fetch(url);
@@ -1065,25 +1094,22 @@ export class AnalyticsDataManager extends DataManager {
           delay *= 2;
           continue;
         }
-        if (resp.status === 422) return ''; // Unprocessable query — no point retrying
+        if (resp.status === 422) return []; // Unprocessable query — no point retrying
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
-        if (Array.isArray(data) && data.length > 0) {
-          return getBestThumbnailUrl(data[0]);
-        }
-        return '';
+        return Array.isArray(data) ? data : [];
       } catch (e: unknown) {
         if (i === retries - 1) {
           log.warn(`Failed thumb fetch after ${retries} tries`, {
-            tags,
+            url,
             error: e,
           });
-          return '';
+          return [];
         }
         await new Promise(r => setTimeout(r, delay));
       }
     }
-    return '';
+    return [];
   }
 
   /**
@@ -5704,6 +5730,11 @@ export class AnalyticsDataManager extends DataManager {
     });
   }
 
+  /**
+   * Fills in the pictures a pie's slices lack: from the synced rows with one
+   * lookup when they can count the pie ({@link localPictures}), otherwise
+   * with one search by score per slice.
+   */
   async enrichThumbnails(
     cacheKey: string,
     uploaderId: number,
@@ -5712,74 +5743,97 @@ export class AnalyticsDataManager extends DataManager {
     _statusCallback: ((msg: string) => void) | null = null,
     persist = true,
   ): Promise<void> {
-    let hasUpdates = false;
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-
-    // Identify items needing thumbs
-    // Explicitly check for null or empty string, but sometimes empty string means "tried and failed".
-    // Let's assume null means "not yet fetched".
-    const toFetch = items.filter(i => !i.isOther && !i.thumb && !i.unknown);
-
+    const toFetch = items.filter(
+      i => !i.isOther && !i.thumb && !i.unknown && (i.tagName || i.originalTag),
+    );
     if (toFetch.length === 0) return;
 
-    // Process in background
+    const pictures = await this.localPictures(cacheKey, uploaderId);
+    const found = pictures
+      ? await this.lookUpPictures(toFetch, pictures)
+      : await this.searchPictures(cacheKey, toFetch, userInfo);
+    if (!found || !uploaderId) return;
 
-    await this.mapConcurrent(toFetch, 2, async item => {
-      // Re-construct query based on cacheKey or item data?
-      // "item" doesn't have the full query info derived in the parent function (e.g. hair_color map).
-      // But we stored `tagName` or `originalTag` or `color`?
-      // Character/Copyright/Breasts: `tagName` exists.
-      // Hair Length: `originalTag`.
-      // Hair Color: `originalTag`.
+    // Save updated stats — unless `items` is a partial result its caller
+    // declined to cache (see cacheUnlessPartial); the thumbs still reach
+    // the open pie through the event below.
+    if (persist) await this.saveStats(cacheKey, uploaderId, items);
+    window.dispatchEvent(
+      new CustomEvent('DanbooruInsights:DataUpdated', {
+        detail: {contentType: cacheKey, userId: uploaderId, data: items},
+      }),
+    );
+  }
 
-      // We need to standardize or deduce.
-      const tagPart = item.tagName || item.originalTag;
-      if (!tagPart && cacheKey === 'hair_color_dist') {
-        // Infer from name? Vulnerable.
-        // We should have saved originalTag.
-        // In getHairColorDistribution, we updated to save `originalTag`.
-      }
+  /**
+   * The best post per tag of a pie's kind among the synced rows, or null
+   * when they cannot count that pie (the conditions of its own counts), or
+   * it is not of the user's uploads (Fav_Copy).
+   */
+  private async localPictures(
+    cacheKey: string,
+    uploaderId: number,
+  ): Promise<BestPosts[keyof BestPosts] | null> {
+    const kind = PICTURE_KINDS[cacheKey];
+    if (!kind || !uploaderId) return null;
+    const local =
+      kind === 'flags'
+        ? await this.getLocalTagCounts(uploaderId)
+        : kind === 'artists'
+          ? await this.getLocalSourceCounts(uploaderId)
+          : await this.getLocalDistributions(uploaderId);
+    if (!local) return null;
+    return (await this.getRowSnapshot(uploaderId)).best[kind];
+  }
 
-      if (!tagPart) return;
+  /** The slices' best posts, all in one `id:` lookup (a free metatag). */
+  private async lookUpPictures(
+    items: DistributionItem[],
+    pictures: BestPosts[keyof BestPosts],
+  ): Promise<boolean> {
+    const idOf = new Map<DistributionItem, number>();
+    for (const item of items) {
+      const id = bestPostFor(pictures, item.tagName || item.originalTag || '');
+      if (id !== null) idOf.set(item, id);
+    }
+    if (idOf.size === 0) return false;
+    const ids = [...new Set(idOf.values())];
+    const posts = await this.fetchThumbnailPosts(
+      `/posts.json?tags=${encodeURIComponent(`id:${ids.join(',')}`)}` +
+        `&limit=${ids.length}&only=id,preview_file_url`,
+    );
+    const thumbs = new Map(posts.map(p => [p.id, getBestThumbnailUrl(p)]));
+    let found = false;
+    for (const [item, id] of idOf) {
+      const thumb = thumbs.get(id);
+      if (!thumb) continue;
+      item.thumb = thumb;
+      found = true;
+    }
+    return found;
+  }
 
-      // Construct Query
-      // fav_copyright: search from user's favorites; others: from user's uploads
-      let queryTags: string;
-      if (cacheKey === 'fav_copyright_dist') {
-        queryTags = `fav:${normalizedName} ${tagPart} rating:g order:score`;
-      } else {
-        queryTags = `user:${normalizedName} ${tagPart} order:score rating:g`;
-      }
-
+  /** One search by score per slice, two at a time. */
+  private async searchPictures(
+    cacheKey: string,
+    items: DistributionItem[],
+    userInfo: TargetUser,
+  ): Promise<boolean> {
+    const name = userInfo.name.replace(/ /g, '_');
+    const owner = cacheKey === FAV_COPY_KEY ? 'fav' : 'user';
+    let found = false;
+    await this.mapConcurrent(items, 2, async item => {
+      const query = `${owner}:${name} ${item.tagName || item.originalTag} order:score rating:g`;
       // 3 terms (`user:`/`fav:`, the tag, `order:`), 4 for Hair "Bald"'s
       // `~bald ~bald_female`: over the viewer's limit the server answers
       // 422, so the slice goes without a thumbnail and no request is sent.
-      if (!fitsViewerTagLimit(queryTags)) return;
-
-      const thumb = await this.fetchThumbnailWithRetry(queryTags);
-      if (thumb) {
-        item.thumb = thumb;
-        hasUpdates = true;
-        // Optional: Notify UI for incremental update?
-        // For now, let's just save at end or batch?
-      }
+      if (!fitsViewerTagLimit(query)) return;
+      const thumb = await this.fetchThumbnailWithRetry(query);
+      if (!thumb) return;
+      item.thumb = thumb;
+      found = true;
     });
-
-    if (hasUpdates && uploaderId) {
-      // Save updated stats — unless `items` is a partial result its caller
-      // declined to cache (see cacheUnlessPartial); the thumbs still reach
-      // the open pie through the event below.
-      if (persist) await this.saveStats(cacheKey, uploaderId, items);
-
-      // Notify UI
-      // How? We need a global event or callback.
-      // Dispatch a window event? "DanbooruInsights:DataUpdated"
-      window.dispatchEvent(
-        new CustomEvent('DanbooruInsights:DataUpdated', {
-          detail: {contentType: cacheKey, userId: uploaderId, data: items},
-        }),
-      );
-    }
+    return found;
   }
 
   /**

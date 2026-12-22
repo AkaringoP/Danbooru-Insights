@@ -1,26 +1,36 @@
 import {CONFIG} from '../config';
 
-/** Messages exchanged between tabs via BroadcastChannel. */
+/**
+ * Messages exchanged between tabs via BroadcastChannel. `busy`: the sender
+ * has requests to send; a copy of the script from before v10 leaves it out
+ * and counts as busy.
+ */
 type TabMessage =
-  | {type: 'join'; id: string}
-  | {type: 'pong'; id: string}
-  | {type: 'ping'; id: string}
+  | {type: 'join'; id: string; busy?: boolean}
+  | {type: 'pong'; id: string; busy?: boolean}
+  | {type: 'ping'; id: string; busy?: boolean}
   | {type: 'leave'; id: string}
   | {type: 'backoff'; until: number};
 
 /**
  * Coordinates rate limiting across browser tabs via BroadcastChannel.
- * Tracks active tab count and notifies listeners on changes so that
- * each tab can adjust its share of the global rate budget.
+ * Tracks which tabs are sending requests and notifies listeners on changes
+ * so that each can adjust its share of the global rate budget. A tab with
+ * nothing to send takes no share: a profile left open in another tab used to
+ * halve the speed of a sync for as long as it stood there.
  */
 export class TabCoordinator {
   private channel: BroadcastChannel | null = null;
   private readonly tabId: string;
-  private readonly activeTabs = new Map<string, number>(); // tabId → lastSeen
+  /** Every open tab, this one included, by id. */
+  private readonly tabs = new Map<string, {lastSeen: number; busy: boolean}>();
+  private busy = false;
+  /** The count listeners were last told. */
+  private toldCount = 1;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private readonly boundBeforeUnload: () => void;
 
-  /** Called when the number of active tabs changes. */
+  /** Called when {@link getTabCount} changes. */
   onTabCountChange: ((count: number) => void) | null = null;
   /** Called when a backoff signal is received from another tab. */
   onBackoffReceived: ((until: number) => void) | null = null;
@@ -49,12 +59,12 @@ export class TabCoordinator {
       this.handleMessage(e.data);
 
     // Register this tab
-    this.activeTabs.set(this.tabId, Date.now());
-    this.broadcast({type: 'join', id: this.tabId});
+    this.see(this.tabId, this.busy);
+    this.broadcast({type: 'join', id: this.tabId, busy: this.busy});
 
     // Heartbeat: keep-alive + stale cleanup
     this.heartbeatTimer = setInterval(() => {
-      this.broadcast({type: 'ping', id: this.tabId});
+      this.broadcast({type: 'ping', id: this.tabId, busy: this.busy});
       this.cleanupStaleTabs();
     }, cfg.heartbeatInterval);
 
@@ -78,28 +88,41 @@ export class TabCoordinator {
     this.broadcast({type: 'backoff', until});
   }
 
-  /** Current number of active tabs (including this one). */
+  /** This tab started or stopped sending requests; the others are told. */
+  setBusy(busy: boolean): void {
+    if (busy === this.busy) return;
+    this.busy = busy;
+    this.broadcast({type: 'ping', id: this.tabId, busy});
+  }
+
+  /** Tabs sharing the rate: this one and the others that are sending. */
   getTabCount(): number {
-    return Math.max(1, this.activeTabs.size);
+    let count = 1;
+    for (const [id, tab] of this.tabs) {
+      if (id !== this.tabId && tab.busy) count++;
+    }
+    return count;
+  }
+
+  private see(id: string, busy = true): void {
+    this.tabs.set(id, {lastSeen: Date.now(), busy});
   }
 
   private handleMessage(msg: TabMessage): void {
     switch (msg.type) {
       case 'join':
-        this.activeTabs.set(msg.id, Date.now());
+        this.see(msg.id, msg.busy);
         // Respond so the new tab knows about us
-        this.broadcast({type: 'pong', id: this.tabId});
+        this.broadcast({type: 'pong', id: this.tabId, busy: this.busy});
         this.notifyTabCountChange();
         break;
       case 'pong':
-        this.activeTabs.set(msg.id, Date.now());
+      case 'ping':
+        this.see(msg.id, msg.busy);
         this.notifyTabCountChange();
         break;
-      case 'ping':
-        this.activeTabs.set(msg.id, Date.now());
-        break;
       case 'leave':
-        this.activeTabs.delete(msg.id);
+        this.tabs.delete(msg.id);
         this.notifyTabCountChange();
         break;
       case 'backoff':
@@ -119,19 +142,18 @@ export class TabCoordinator {
   private cleanupStaleTabs(): void {
     const now = Date.now();
     const staleTimeout = CONFIG.TAB_COORDINATOR.staleTimeout;
-    let changed = false;
-    for (const [id, lastSeen] of this.activeTabs) {
-      if (id !== this.tabId && now - lastSeen > staleTimeout) {
-        this.activeTabs.delete(id);
-        changed = true;
+    for (const [id, tab] of this.tabs) {
+      if (id !== this.tabId && now - tab.lastSeen > staleTimeout) {
+        this.tabs.delete(id);
       }
     }
-    // Refresh own timestamp
-    this.activeTabs.set(this.tabId, now);
-    if (changed) this.notifyTabCountChange();
+    this.notifyTabCountChange();
   }
 
   private notifyTabCountChange(): void {
-    this.onTabCountChange?.(this.getTabCount());
+    const count = this.getTabCount();
+    if (count === this.toldCount) return;
+    this.toldCount = count;
+    this.onTabCountChange?.(count);
   }
 }

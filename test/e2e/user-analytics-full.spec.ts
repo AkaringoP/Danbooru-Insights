@@ -602,7 +602,7 @@ test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
       }
     });
     const pictures = () =>
-      asked.filter(u => /fixture_artist_\w+[ +]order:score/.test(u)).length;
+      asked.filter(u => /tags=id:\d[\d,]*&.*preview_file_url/.test(u)).length;
     const {mock, errors} = await openDashboard(page);
     const opened = pictures();
     expect(opened).toBeGreaterThan(0);

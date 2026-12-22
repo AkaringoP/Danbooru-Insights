@@ -2140,7 +2140,8 @@ const GLOBAL_CSS = `
         font-size: 12px;
         cursor: pointer;
     }
-    .di-tag-pie-counting {
+    .di-tag-pie-counting,
+    .di-tag-refreshing {
         font-size: var(--text-xs, 11px);
         font-weight: normal;
         color: var(--di-text-muted, #888888);

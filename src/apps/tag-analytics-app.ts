@@ -295,6 +295,7 @@ export class TagAnalyticsApp {
     if (!tagName || this.isFetching) return;
 
     this.isFetching = true;
+    this._refreshing = null;
     let failed = false;
 
     try {
@@ -395,40 +396,89 @@ export class TagAnalyticsApp {
       log.warn('Failed to check post count diff', {error: e});
     }
 
-    const threshold = this.dataService.getSyncThreshold();
+    const threshold = this.dataService.reanalysisThreshold(
+      cachedData.post_count || 0,
+    );
     // An expired report never gets here: loadFromCache gives none.
     if (postCountDiff >= threshold) {
       log.debug('Partial sync: enough new posts', {postCountDiff, threshold});
       return {runDelta: true, baseData: cachedData};
     }
 
-    // Cache is fresh — update volatile data and render
+    // Shown as saved, at once: what goes stale within a day (the latest and
+    // trending posts, the day's uploads, the status and rating counts) is
+    // asked for behind it. It used to be asked first, 1.4 to 19.5 s.
     cachedData._isCached = true;
-    try {
-      this.injectAnalyticsButton(null, 50, 'Refreshing...');
-      const newPostCount24h = await this.dataService.fetchNewPostCount(tagName);
-      const [latestPost, trendingPost, trendingPostNSFW] = await Promise.all([
-        this.dataService.fetchLatestPost(tagName),
-        this.dataService.fetchTrendingPost(tagName, false),
-        this.dataService.fetchTrendingPost(tagName, true),
-      ]);
-      cachedData.latestPost = latestPost ?? undefined;
-      cachedData.trendingPost = trendingPost ?? undefined;
-      cachedData.trendingPostNSFW = trendingPostNSFW ?? undefined;
-      cachedData.newPostCount = newPostCount24h;
-
-      await this._refreshCountOverlays(cachedData);
-
-      await this.dataService.saveToCache(cachedData, {refreshed: true});
-    } catch (e) {
-      log.warn('Failed to update volatile data for cache:', {error: e});
-    }
-
+    this._refreshing = cachedData;
     this.injectAnalyticsButton(cachedData);
     this._showUpdatedStatus(cachedData.updatedAt);
     this.toggleModal(true);
     this.renderDashboard(cachedData);
+    void this._refreshReport(cachedData);
     return null; // Served from cache
+  }
+
+  /** The saved report on screen whose fresh parts are on their way. */
+  private _refreshing: TagAnalyticsMeta | null = null;
+
+  /**
+   * Asks for the parts of a saved report that go stale and draws each into
+   * the open dashboard where it stands, so the tabs chosen and the scroll
+   * stay. A part that cannot be had keeps its saved value.
+   */
+  private async _refreshReport(report: TagAnalyticsMeta): Promise<void> {
+    const tagName = this.tagName;
+    const current = () => this._refreshing === report;
+    try {
+      const card = Promise.all([
+        this.dataService.fetchNewPostCount(tagName),
+        this.dataService.fetchLatestPost(tagName),
+        this.dataService.fetchTrendingPost(tagName, false),
+        this.dataService.fetchTrendingPost(tagName, true),
+      ]).then(([newPosts, latest, trending, trendingNsfw]) => {
+        report.newPostCount = newPosts;
+        report.latestPost = latest ?? report.latestPost;
+        report.trendingPost = trending ?? undefined;
+        report.trendingPostNSFW = trendingNsfw ?? undefined;
+        if (current()) this._redrawSummaryCard(report);
+      });
+      const counts = this._refreshCountOverlays(report).then(() => {
+        if (!current()) return;
+        this._rerenderPieIfActive(report, 'status');
+        this._rerenderPieIfActive(report, 'rating');
+      });
+      await Promise.all([card, counts]);
+      if (current()) {
+        await this.dataService.saveToCache(report, {refreshed: true});
+      }
+    } catch (e) {
+      log.warn('Failed to refresh the saved report', {error: e});
+    } finally {
+      if (current()) {
+        this._refreshing = null;
+        this._showRefreshing(report);
+      }
+    }
+  }
+
+  /** Says beside the header's dates that the report is being refreshed. */
+  private _showRefreshing(report: TagAnalyticsMeta): void {
+    const note = document.getElementById('di-tag-refreshing');
+    if (note) note.textContent = this._refreshing === report ? 'Updating…' : '';
+  }
+
+  /** Draws the summary card again, if it changed. */
+  private _redrawSummaryCard(report: TagAnalyticsMeta): void {
+    const card = document.querySelector(
+      '#tag-analytics-content .di-summary-card',
+    );
+    if (!card) return;
+    const fresh = document.createElement('template');
+    fresh.innerHTML = this.buildSummaryCard(report).trim();
+    const next = fresh.content.firstElementChild;
+    if (!next || next.innerHTML === card.innerHTML) return;
+    card.replaceWith(next);
+    this.updateNsfwVisibility();
   }
 
   /**
@@ -450,11 +500,6 @@ export class TagAnalyticsApp {
     if (countsAge <= countsTtlMs) return;
     log.debug(
       `Refreshing deferred counts: age ${(countsAge / 60000).toFixed(1)}m > ttl ${(countsTtlMs / 60000).toFixed(1)}m`,
-    );
-    this.injectAnalyticsButton(
-      null,
-      80,
-      'Refreshing status and rating counts...',
     );
     const startDate =
       cachedData.historyData && cachedData.historyData.length > 0
@@ -532,6 +577,8 @@ export class TagAnalyticsApp {
   ): Promise<void> {
     const tagName = this.tagName;
     const {firstPost, hundredthPost, timeToHundred, totalCount} = initialStats;
+    // What the posts at hand tell is not asked again.
+    const local = initialStats.smallTagCounts;
 
     this.injectAnalyticsButton(null, 0, 'Calculating history... (0%)');
 
@@ -591,7 +638,9 @@ export class TagAnalyticsApp {
     ] = await Promise.all([
       trackSmall(
         'Fetching status',
-        this.dataService.fetchStatusCounts(tagName),
+        local
+          ? this.dataService.fetchSmallTagStatus(tagName, local)
+          : this.dataService.fetchStatusCounts(tagName),
       ),
       trackSmall(
         'Fetching latest post',
@@ -607,7 +656,9 @@ export class TagAnalyticsApp {
       ),
       trackSmall(
         'Counting new posts',
-        this.dataService.fetchNewPostCount(tagName),
+        local
+          ? Promise.resolve(local.newPosts)
+          : this.dataService.fetchNewPostCount(tagName),
       ),
       trackSmall(
         'Analyzing commentary',
@@ -615,7 +666,9 @@ export class TagAnalyticsApp {
       ),
       trackSmall(
         'Analyzing translation',
-        this.dataService.fetchTranslationCounts(tagName),
+        local
+          ? Promise.resolve<TagCountMap>(local.translation)
+          : this.dataService.fetchTranslationCounts(tagName),
       ),
       this.dataService.backfillUploaderNames(initialPosts),
     ]);
@@ -747,13 +800,14 @@ export class TagAnalyticsApp {
 
   /**
    * Re-renders the pie chart if its currently-active tab matches `type`.
-   * Used when the exact related-tag counts arrive. No-ops when the user has
+   * Used when the exact related-tag counts, or a saved report's fresh
+   * status and rating counts, arrive. No-ops when the user has
    * navigated to a different tab — the updated `meta` will be consumed on
    * their next tab switch.
    */
   private _rerenderPieIfActive(
     meta: TagAnalyticsMeta,
-    type: 'copyright' | 'character',
+    type: 'status' | 'rating' | 'copyright' | 'character',
   ): void {
     const activeTab = document.querySelector('.di-pie-tab.active');
     if (activeTab?.getAttribute('data-type') === type) {
@@ -843,6 +897,23 @@ export class TagAnalyticsApp {
     // Phase 2 start (concurrent with Phase 1)
     log.debug('[Phase 2] Starting Rankings & History in parallel...');
 
+    // The history first: the milestones and the first-100 rankings wait for
+    // it, and the reports go one per 3 s once their burst is spent.
+    const first100Override: First100Override = {value: null};
+    const heavyPromises = this._buildHeavyStatPromises(
+      initialStats,
+      runDelta,
+      baseData,
+      startDate,
+      initialPosts,
+      first100Override,
+      measure,
+    );
+    const ratingPromise = measure(
+      'Rating Counts',
+      this.dataService.fetchRatingCounts(tagName),
+    );
+
     // Ranking SWR: on revisit with cached rankings (delta sync path), the
     // 4× fetchReportRanking calls (the reports lane's 1 per 3 s once its
     // burst is spent) are moved off the critical path. `rankingPromise`
@@ -872,16 +943,6 @@ export class TagAnalyticsApp {
         .then(fresh => keepCachedOnFailure(fresh, cachedRankings));
     }
 
-    const first100Override: First100Override = {value: null};
-    const heavyPromises = this._buildHeavyStatPromises(
-      initialStats,
-      runDelta,
-      baseData,
-      startDate,
-      initialPosts,
-      first100Override,
-      measure,
-    );
     const heavyTasks = [
       {
         id: 'rankings_full',
@@ -989,21 +1050,9 @@ export class TagAnalyticsApp {
     // shows the same; the next analysis asks again.
     meta.rankingsFailed = resolvedRankings.failed;
 
-    // --- Phase 3: Deferred Counts (Rating) ---
-    const minDate =
-      historyData && historyData.length > 0
-        ? new Date(historyData[0].date)
-        : new Date('2005-01-01');
-    const minDateStr = minDate.toISOString().split('T')[0];
-
-    log.debug(
-      `[Phase 3] Starting Deferred Counts (Rating) with startDate: ${minDateStr}`,
-    );
+    // --- Phase 3: the ratings, asked for with the rest ---
     this.injectAnalyticsButton(null, 95, 'Fetching rating counts... 95%');
-    const ratingCounts = await measure(
-      'Rating Counts',
-      this.dataService.fetchRatingCounts(tagName, minDateStr),
-    );
+    const ratingCounts = await ratingPromise;
     meta.ratingCounts = ratingCounts;
     // v9.6: Phase 3 freshly populated both statusCounts (Phase 2) and
     // ratingCounts (this Phase) — mark the overlay so saveToCache stamps
@@ -1463,6 +1512,7 @@ export class TagAnalyticsApp {
         return;
       }
       try {
+        this._refreshing = null;
         await this.dataService.resetTagCache();
         log.debug(`Deleted cache for ${this.tagName}`);
         // Rewire the analytics button back to the idle state. The previous
@@ -1526,7 +1576,8 @@ export class TagAnalyticsApp {
 
   <div class="di-section di-divider">
     <strong>Sync Threshold</strong><br>
-    Run partial sync if new posts exceed this count.
+    Run partial sync if new posts exceed this count (until you change it,
+    0.1% of the tag's posts when that is more).
   </div>
   <div class="di-row">
      <input type="number" id="sync-threshold-input" value="${currentThreshold}" min="1" step="1">
@@ -1921,6 +1972,7 @@ export class TagAnalyticsApp {
                       Updated: ${(tagData.updatedAt && accountDayOf(tagData.updatedAt)) || 'N/A'}
                       <span id="tag-settings-anchor"></span>
                   </span>
+                  <span id="di-tag-refreshing" class="di-tag-refreshing" role="status"></span>
               </div>
           </div>
           <div>
@@ -1934,10 +1986,10 @@ export class TagAnalyticsApp {
   }
 
   /**
-   * Builds the main grid HTML: Summary card (totals, trending thumbnails) +
-   * Distribution card (pie chart tabs).
+   * The Summary card: the total, the day's uploads, the latest and the
+   * trending posts.
    */
-  private buildMainGrid(tagData: TagAnalyticsMeta): string {
+  private buildSummaryCard(tagData: TagAnalyticsMeta): string {
     // Without a history (a logged-out viewer's report has none) the tag's
     // own post count stands in for its sum.
     const totalUploads = (
@@ -1991,21 +2043,7 @@ export class TagAnalyticsApp {
     `
       : '';
 
-    const topRowPieTabsHtml = `
-      ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" aria-pressed="false">Copyright</button>' : ''}
-      ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" aria-pressed="false">Character</button>' : ''}
-      <button class="di-pie-tab active" data-type="status" aria-pressed="true">Status</button>
-      <button class="di-pie-tab" data-type="rating" aria-pressed="false">Rating</button>
-    `;
-    const bottomRowPieTabsHtml = `
-      <button class="di-pie-tab" data-type="commentary" aria-pressed="false">Commentary</button>
-      <button class="di-pie-tab" data-type="translation" aria-pressed="false">Translation</button>
-    `;
-
     return `
-      <!-- Main Grid: Summary & Distribution -->
-      <div class="di-summary-grid">
-           <!-- Summary Card -->
            <div class="di-card di-flex-col-between di-summary-card">
               <div class="di-summary-card-top">
                   <div>
@@ -2023,6 +2061,30 @@ export class TagAnalyticsApp {
                   </div>
               </div>
            </div>
+    `;
+  }
+
+  /**
+   * Builds the main grid HTML: Summary card (totals, trending thumbnails) +
+   * Distribution card (pie chart tabs).
+   */
+  private buildMainGrid(tagData: TagAnalyticsMeta): string {
+    const topRowPieTabsHtml = `
+      ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" aria-pressed="false">Copyright</button>' : ''}
+      ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" aria-pressed="false">Character</button>' : ''}
+      <button class="di-pie-tab active" data-type="status" aria-pressed="true">Status</button>
+      <button class="di-pie-tab" data-type="rating" aria-pressed="false">Rating</button>
+    `;
+    const bottomRowPieTabsHtml = `
+      <button class="di-pie-tab" data-type="commentary" aria-pressed="false">Commentary</button>
+      <button class="di-pie-tab" data-type="translation" aria-pressed="false">Translation</button>
+    `;
+
+    return `
+      <!-- Main Grid: Summary & Distribution -->
+      <div class="di-summary-grid">
+           <!-- Summary Card -->
+           ${this.buildSummaryCard(tagData)}
 
            <!-- Distribution Card -->
            <div class="di-distribution-card">
@@ -2150,6 +2212,7 @@ export class TagAnalyticsApp {
       ${dashboardFooterHtml(tagHistoryZoneNote())}
     `;
 
+    this._showRefreshing(tagData);
     this._mountTagWidgets(tagData);
 
     // Inject Header Controls (Settings, Reset)

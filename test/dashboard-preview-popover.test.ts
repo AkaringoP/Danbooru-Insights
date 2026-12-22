@@ -1474,3 +1474,18 @@ describe('preview popover — At a glance (last 200) section', () => {
     pop.destroy();
   });
 });
+
+it('tells when it opens and when it has closed, once each', () => {
+  const seen: boolean[] = [];
+  const pop = createDashboardPreviewPopover({
+    anchor: anchorWithRect({left: 10, bottom: 10, width: 24}),
+    fetchPosts: async () => [],
+    onVisibleChange: v => seen.push(v),
+  });
+  pop.hide();
+  pop.show();
+  pop.hide();
+  pop.hide();
+  expect(seen).toEqual([true, false]);
+  pop.destroy();
+});

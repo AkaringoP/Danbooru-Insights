@@ -4684,26 +4684,22 @@ describe('pies from the local rows (T-406)', () => {
 
   it('leaves the thumbnails of a fresh pie for later when asked for counts only (v10 stage 2)', async () => {
     const {adm, user, asked} = setUp({fieldsVersion: 2});
-    const thumbAsks = () =>
-      asked.filter(
-        u => u.startsWith('/posts.json') && u.includes('order:score'),
-      );
+    // One lookup of each slice's best post among the rows, no search.
+    const thumbAsks = () => asked.filter(u => u.startsWith('/posts.json'));
 
     const copy = await adm.getCopyrightDistribution(user, true, null, false);
     expect(thumbAsks()).toEqual([]);
 
     await adm.enrichDeferredThumbnails('copyright_dist', user);
-    expect(thumbAsks().map(u => u.match(/user:test_user (\S+)/)?.[1])).toEqual([
-      'touhou',
-      'fate',
-    ]);
+    expect(thumbAsks()).toHaveLength(1);
+    expect(thumbAsks()[0]).toMatch(/tags=id:\d+(,\d+)*&/);
     // The same items: whoever holds them sees the pictures.
     expect(copy[0].tagName).toBe('touhou');
 
     // Done once; a pie from the cache has none left for later.
     await adm.enrichDeferredThumbnails('copyright_dist', user);
     await adm.enrichDeferredThumbnails('character_dist', user);
-    expect(thumbAsks()).toHaveLength(2);
+    expect(thumbAsks()).toHaveLength(1);
   });
 
   it('fetches the thumbnails at once by default, as before', async () => {
@@ -4711,11 +4707,7 @@ describe('pies from the local rows (T-406)', () => {
 
     await adm.getCharacterDistribution(user, true);
 
-    expect(
-      asked.filter(
-        u => u.startsWith('/posts.json') && u.includes('order:score'),
-      ),
-    ).toHaveLength(2);
+    expect(asked.filter(u => u.startsWith('/posts.json'))).toHaveLength(1);
   });
 
   it('gives the user stats from the rows', async () => {
@@ -4966,7 +4958,7 @@ describe('pies from the local rows (T-406)', () => {
       const artist = await adm.getArtistDistribution(user, true);
 
       expect(byName(artist)).toEqual({foo: 3, baz: 3, bar: 2});
-      expect(rl.fetch).toHaveBeenCalled();
+      await vi.waitFor(() => expect(rl.fetch).toHaveBeenCalled());
     });
 
     it('prepares the Artist and Source pies while a dashboard opens, sending nothing', async () => {
@@ -4987,15 +4979,15 @@ describe('pies from the local rows (T-406)', () => {
 
       // The thumbnails are the caller's to ask for, once.
       await adm.enrichDeferredThumbnails('artist_dist', user);
-      expect(asked).toHaveLength(3);
+      expect(asked).toHaveLength(1);
       await adm.enrichDeferredThumbnails('artist_dist', user);
-      expect(asked).toHaveLength(3);
+      expect(asked).toHaveLength(1);
     });
 
     it.each([
-      ["asks for a new pie's thumbnails while the dashboard opens", null, 3],
+      ["asks for a new pie's thumbnails while the dashboard opens", null, 1],
       ["leaves a stored pie's missing ones to its tab", [], 0],
-    ])('%s', async (_name, stored, searches) => {
+    ])('%s', async (_name, stored, lookups) => {
       const {user, asked, rl, db} = setUp(v4, sourced());
       vi.spyOn(AnalyticsDataManager.prototype, 'getStats').mockImplementation(
         async key => (key === 'artist_dist' ? stored : null) as never,
@@ -5011,8 +5003,9 @@ describe('pies from the local rows (T-406)', () => {
       await resources.load([['pie', ['pieTabs', 'artistThumbs']]]);
 
       expect(
-        asked.filter(u => u.includes('order:score rating:g')),
-      ).toHaveLength(searches);
+        asked.filter(u => u.startsWith('/posts.json?tags=id:')),
+      ).toHaveLength(lookups);
+      expect(asked.filter(u => u.includes('order:score'))).toEqual([]);
       const {distributions} = await resources.get('pieTabs', 'test');
       expect(byName(distributions.artist ?? [])).toEqual({
         foo: 3,
