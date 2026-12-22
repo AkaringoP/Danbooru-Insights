@@ -349,18 +349,42 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     expectCleanRun(mock, errors);
   });
 
-  test("Danbooru's birthday, dark", async ({page}) => {
+  test("Danbooru's birthday, dark: a staring blob, then a laughing one", async ({
+    page,
+  }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
     await page.setViewportSize({width: 1280, height: 3000});
     const {mock, errors} = await openDashboard(page, {
       theme: 'dark',
+      profile: true,
       time: '2027-05-24T12:00:00Z',
     });
-    await expect(page.locator(WINDOW)).toHaveAttribute(
-      'data-di-season',
-      'siteday',
-    );
+    const win = page.locator(WINDOW);
+    const toggle = (show: boolean) =>
+      page.evaluate(
+        on =>
+          (
+            window as unknown as {
+              __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+            }
+          ).__diUserAnalyticsApp.toggleModal(on),
+        show,
+      );
+    await toggle(true);
+    // Asked again while it is open: still the first open.
+    await toggle(true);
+    await expect(win).toHaveAttribute('data-di-season', 'siteday');
+    await expect(win).toHaveAttribute('data-di-guest', 'woah');
+    await dashboardDrawn(page);
     await shootTop(page, 'season-siteday-dark.png');
+
+    // Closed and opened again the same day.
+    await toggle(false);
+    await expect(win).toBeHidden();
+    await toggle(true);
+    await expect(win).toHaveAttribute('data-di-guest', 'cheer');
+    await dashboardDrawn(page);
+    await shootTop(page, 'season-siteday-again-dark.png');
     expectCleanRun(mock, errors);
   });
 

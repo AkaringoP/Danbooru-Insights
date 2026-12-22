@@ -108,6 +108,28 @@ export const SITE_DAY: Backdrop = {
  */
 const FIRST_POST_AT = '2005-05-23T23:35:31-04:00';
 
+/** Who stands beside the box on Danbooru's birthday. */
+export type SiteDayGuest = 'woah' | 'cheer';
+
+/** The year of the last birthday a dashboard was opened on. */
+const GREETED_KEY = 'di.siteday.greeted';
+
+/**
+ * For a dashboard opening on Danbooru's birthday: the first of the day in
+ * this browser, on either dashboard, meets a blob staring at the box; the
+ * later ones a laughing one.
+ */
+export function greetSiteDay(now: number = Date.now()): SiteDayGuest {
+  const year = zonedDateString(now)?.slice(0, 4) ?? '';
+  try {
+    if (localStorage.getItem(GREETED_KEY) === year) return 'cheer';
+    localStorage.setItem(GREETED_KEY, year);
+  } catch {
+    // No storage: every open is a first one.
+  }
+  return 'woah';
+}
+
 /**
  * Whether `day` is an anniversary of `since` (both `YYYY-MM-DD`): the same
  * day of a later year, 29 February's on the 28th when a year has none. The

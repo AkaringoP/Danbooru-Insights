@@ -6,6 +6,8 @@
  * its `680 0 320 118` view.
  */
 
+import type {SiteDayGuest} from '../core/seasons';
+
 type Mode = 'light' | 'dark';
 
 /** The colours of the flags and the confetti. */
@@ -329,8 +331,42 @@ export function cakeBand(mode: Mode): string {
   );
 }
 
-/** Danbooru's birthday: the box of its logo in the same sash. */
-export function boxBand(mode: Mode): string {
+/**
+ * The mouth of Blobmoji's `svg/emoji_u1f604.svg`, its numbers rounded; the
+ * faces below are drawn after that one and `emoji_u1f62e.svg`.
+ */
+const LAUGH =
+  'M96.5 68.3c-3.1-2.1-7-.7-10.4 0-9.6 2-18 2-22.1 2s-12.5 0-22-2c-3.5-.7-7.4' +
+  '-2.1-10.5 0-3.9 2.6-1 12.1 5.2 18.5 3.7 3.9 12.6 11.4 27.3 11.4s23.6-7.5 2' +
+  '7.3-11.4c6.2-6.4 9.1-15.9 5.2-18.5z';
+
+/** The blob staring up at the box, or laughing at it: turned to its right. */
+function guestBlob(guest: SiteDayGuest): string {
+  const eye = (x: number, y: number) =>
+    `<g transform="translate(${x} ${y}) rotate(-8)"><ellipse rx="9" ry="11" fill="#2f2f2f"/><ellipse cx="3.2" cy="-4.2" rx="3" ry="3.8" fill="#fff"/></g>`;
+  const shut = (x: number, y: number, w: number, lean: number) =>
+    `<path d="M${-w} 5Q0 -11.8 ${w} 5" transform="translate(${x} ${y}) rotate(${lean})" fill="none" stroke="#2f2f2f" stroke-width="5.4" stroke-linecap="round"/>`;
+  const blush = (x: number, y: number, rx: number) =>
+    `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="15" fill="url(#w)"/>`;
+  const face =
+    guest === 'woah'
+      ? eye(55, 50) +
+        eye(98, 42) +
+        '<ellipse rx="12.5" ry="10" transform="translate(82 71) rotate(-12)" fill="#ed6c30"/>'
+      : '<radialGradient id="w"><stop offset="0" stop-color="#f79329"/><stop offset="1" stop-color="#f79329" stop-opacity="0"/></radialGradient>' +
+        `<clipPath id="h"><path d="${BLOB[0][1]}"/></clipPath>` +
+        `<g clip-path="url(#h)">${blush(38, 69, 16)}${blush(116, 62, 11)}</g>` +
+        shut(54, 47, 11.5, -7) +
+        shut(97, 42, 9.5, -4) +
+        `<path d="${LAUGH}" transform="translate(79 77) rotate(-6) scale(.82 .92) translate(-64 -83)" fill="#ed6c30"/>`;
+  return (
+    '<g transform="translate(748 40) scale(.6) rotate(5 64 117)">' +
+    `<path d="${BLOB[0][1]}" fill="${BLOB[0][0]}"/>${face}</g>`
+  );
+}
+
+/** Danbooru's birthday: the box of its logo in the same sash, and a blob. */
+export function boxBand(mode: Mode, guest: SiteDayGuest): string {
   const halo = mode === 'dark' ? 0.95 : 1;
   const ring = (a: number, b: number, fill: string) =>
     `<ellipse rx="${a}" ry="${b}" fill="${fill}" transform="translate(250 250) rotate(-45)"/>`;
@@ -361,7 +397,8 @@ export function boxBand(mode: Mode): string {
     }) +
     '</g>' +
     rosette(300, 370, 25) +
-    '</g>'
+    '</g>' +
+    guestBlob(guest)
   );
 }
 

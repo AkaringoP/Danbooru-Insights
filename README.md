@@ -307,7 +307,7 @@ See [CLAUDE.md](CLAUDE.md) for the contributor guide (architecture, layer rules,
 
 - **Author**: [AkaringoP](https://danbooru.donmai.us/users/701499)
 - **Co-Author**: Claude Code with VS Code (AI)
-- **Birthday backdrops**: the partying blob is [Blobmoji](https://github.com/C1710/blobmoji)'s, the community's continuation of Google's blob emoji (Apache License 2.0, a copy in [third_party/blobmoji](third_party/blobmoji/LICENSE)), mirrored, simplified and given a sash; the sash's lettering is traced from [Klee One](https://github.com/fontworks-fonts/Klee) (SIL Open Font License 1.1); the box is redrawn after [Danbooru](https://github.com/danbooru/danbooru)'s logo.
+- **Birthday backdrops**: the blobs are [Blobmoji](https://github.com/C1710/blobmoji)'s, the community's continuation of Google's blob emoji (Apache License 2.0, a copy in [third_party/blobmoji](third_party/blobmoji/LICENSE)), the partying one mirrored, simplified and given a sash, the two beside Danbooru's box drawn after its 😮 and 😄; the sash's lettering is traced from [Klee One](https://github.com/fontworks-fonts/Klee) (SIL Open Font License 1.1); the box is redrawn after [Danbooru](https://github.com/danbooru/danbooru)'s logo.
 
 ## License
 

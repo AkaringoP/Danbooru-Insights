@@ -2025,7 +2025,12 @@ export class UserAnalyticsApp {
   toggleModal(show: boolean) {
     if (!this.modal) return;
     // The theme and the day's seasonal backdrop, as of this open.
-    if (show) applyDashboardTheme(this.settings);
+    if (show) {
+      applyDashboardTheme(
+        this.settings,
+        this.modal.isOpen() ? undefined : 'danbooru-grass-modal-window',
+      );
+    }
     this.modal.toggle(show);
     if (show) {
       // Fire-and-forget: dashboard render should not block the open animation.

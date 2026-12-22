@@ -160,8 +160,13 @@ export function resolveEffectiveDashboardTheme(
  * setting changes, when Danbooru's page theme toggles (auto mode) and
  * when a dashboard opens. The user dashboard's window carries its user's
  * join date (`data-di-joined`), whose anniversary has a backdrop.
+ *
+ * @param opening The id of the dashboard window that is opening, if one is.
  */
-export function applyDashboardTheme(settings: SettingsManager): void {
+export function applyDashboardTheme(
+  settings: SettingsManager,
+  opening?: string,
+): void {
   const effective = resolveEffectiveDashboardTheme(settings.getDarkMode());
   for (const id of DASHBOARD_CONTAINERS) {
     const el = document.getElementById(id);
@@ -178,6 +183,7 @@ export function applyDashboardTheme(settings: SettingsManager): void {
   applySeasonalBackdrop(
     settings.getSeasonalBackdrop() ? currentSeason(Date.now(), joined) : null,
     effective,
+    opening,
   );
 }
 
