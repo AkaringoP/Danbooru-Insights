@@ -4988,6 +4988,33 @@ const GLOBAL_CSS = `
         background-size: 190px 70px, 168px 23px;
         background-position: right 120px top 8px, 0 0;
     }
+    /* Danbooru's birthday: the link over the drawing's box (siteDayLinkHtml),
+       placed from the content box as the drawing is, 156-243 px into its 320
+       and 23 px down, and at the tag dashboard's smaller scale. */
+    .di-siteday-link {
+        display: none;
+    }
+    [data-di-season="siteday"] > #danbooru-grass-modal-content,
+    [data-di-season="siteday"] > #tag-analytics-content {
+        position: relative;
+    }
+    @media (min-width: 601px) {
+        [data-di-season="siteday"] .di-siteday-link {
+            display: block;
+            position: absolute;
+            top: 23px;
+            right: 277px;
+            width: 87px;
+            height: 87px;
+            border-radius: 8px;
+        }
+        [data-di-season="siteday"] > #tag-analytics-content .di-siteday-link {
+            top: 22px;
+            right: 166px;
+            width: 52px;
+            height: 52px;
+        }
+    }
     .di-season-fall {
         position: absolute;
         inset: 0;

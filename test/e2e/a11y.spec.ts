@@ -131,6 +131,8 @@ test.describe('accessibility of the user dashboard', () => {
     // The day the seed user joined, five years on.
     {theme: undefined, season: 'joinday', time: '2027-01-01T12:00:00Z'},
     {theme: 'dark', season: 'joinday', time: '2027-01-01T12:00:00Z'},
+    // Danbooru's, whose box is a link.
+    {theme: undefined, season: 'siteday', time: '2027-05-24T12:00:00Z'},
   ] as const) {
     test(`${season}, ${theme ?? 'light'}: the dashboard on its backdrop`, async ({
       page,

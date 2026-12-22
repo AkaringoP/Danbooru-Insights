@@ -20,6 +20,17 @@ import {
 } from '../core/seasons';
 import {PARTY_COLORS, boxBand, buntingUrl, cakeBand} from './birthday-art';
 
+/**
+ * The link over the box on Danbooru's birthday, to the post whose day it is.
+ * The drawing is a background and takes no clicks, so both dashboards'
+ * headers carry this; styles.ts shows it on that day only, where the
+ * drawing is.
+ */
+export function siteDayLinkHtml(): string {
+  const label = "Danbooru's first post";
+  return `<a class="di-siteday-link" href="/posts/1" target="_blank" rel="noopener" title="${label}" aria-label="${label} (opens in a new tab)"></a>`;
+}
+
 type Mode = 'light' | 'dark';
 
 /**

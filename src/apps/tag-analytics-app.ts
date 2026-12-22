@@ -1,4 +1,5 @@
 import {CONFIG} from '../config';
+import {siteDayLinkHtml} from '../ui/seasonal-backdrop';
 import {
   applyDashboardTheme,
   bindDashboardThemeChoice,
@@ -1978,6 +1979,7 @@ export class TagAnalyticsApp {
                   <span id="di-tag-refreshing" class="di-tag-refreshing" role="status"></span>
               </div>
           </div>
+          ${siteDayLinkHtml()}
           <div>
               <label class="di-tag-header-nsfw">
                   <input type="checkbox" id="tag-analytics-nsfw-toggle">

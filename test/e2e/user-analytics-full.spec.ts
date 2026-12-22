@@ -292,6 +292,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     });
     const win = page.locator(WINDOW);
     await expect(win).toHaveAttribute('data-di-season', 'christmas');
+    await expect(page.locator('.di-siteday-link')).toBeHidden();
     expect(await win.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(
       'rgb(241, 246, 242)',
     );
@@ -377,6 +378,18 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     await expect(win).toHaveAttribute('data-di-guest', 'woah');
     await dashboardDrawn(page);
     await shootTop(page, 'season-siteday-dark.png');
+
+    // The box opens post #1 in a new tab.
+    const box = page.locator('.di-siteday-link');
+    await page
+      .context()
+      .route('**/posts/1', route => route.fulfill({body: 'post #1'}));
+    const opened = page.waitForEvent('popup');
+    await box.click();
+    const post = await opened;
+    await expect(post).toHaveURL(/\/posts\/1$/);
+    await post.close();
+    await expect(box).toHaveAccessibleName(/first post/);
 
     // Closed and opened again the same day.
     await toggle(false);

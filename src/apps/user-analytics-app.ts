@@ -1,4 +1,5 @@
 import {CONFIG} from '../config';
+import {siteDayLinkHtml} from '../ui/seasonal-backdrop';
 import {
   applyDashboardTheme,
   bindDashboardThemeChoice,
@@ -621,6 +622,7 @@ function buildDashboardHeader(
          <p class="di-dash-subtitle">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
          <p class="di-dash-backfill" role="status" hidden></p>
       </div>
+      ${siteDayLinkHtml()}
        <div id="analytics-header-controls" class="di-dash-header-controls" style="display:none;">
          <label class="di-dash-nsfw-label">
             <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
