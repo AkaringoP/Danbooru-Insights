@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
-import {SEASONS, type SeasonId} from '../src/core/seasons';
+import {JOIN_DAY, SEASONS, SITE_DAY, type SeasonId} from '../src/core/seasons';
 import {
   applySeasonalBackdrop,
   seasonBandUrl,
@@ -102,6 +102,24 @@ describe('applySeasonalBackdrop', () => {
     expect(win('danbooru-grass-modal-window').innerHTML).toBe(first);
   });
 
+  it('hangs the flags on a birthday only, with confetti', () => {
+    const garland = () =>
+      win('danbooru-grass-modal-window').style.getPropertyValue(
+        '--di-season-garland',
+      );
+    applySeasonalBackdrop(JOIN_DAY, 'light');
+    expect(win('danbooru-grass-modal-window').dataset.diSeason).toBe('joinday');
+    expect(garland()).toMatch(/^url\("data:image\/svg\+xml,/);
+    expect(document.querySelector('.di-season-piece--confetti')).not.toBeNull();
+    applySeasonalBackdrop(SITE_DAY, 'dark');
+    expect(garland()).toMatch(/^url\("data:image\/svg\+xml,/);
+    applySeasonalBackdrop(season('christmas'), 'light');
+    expect(garland()).toBe('');
+    applySeasonalBackdrop(SITE_DAY, 'dark');
+    applySeasonalBackdrop(null, 'dark');
+    expect(garland()).toBe('');
+  });
+
   it('does nothing without the windows', () => {
     document.body.innerHTML = '';
     expect(() => applySeasonalBackdrop(season('sakura'), 'dark')).not.toThrow();
@@ -110,7 +128,7 @@ describe('applySeasonalBackdrop', () => {
 
 describe('seasonBandUrl', () => {
   it.each(
-    SEASONS.flatMap(
+    [...SEASONS, JOIN_DAY, SITE_DAY].flatMap(
       s =>
         [
           [s.id, 'light'],

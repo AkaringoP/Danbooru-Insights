@@ -305,7 +305,7 @@ export const DASHBOARD_THEME_SELECT_HTML = `
       <input type="checkbox" id="seasonal-backdrop-toggle">
       Seasonal backdrop
     </label>
-    <div class="di-season-toggle-hint">Cherry blossoms, summer fireworks, Halloween and Christmas, two weeks each</div>
+    <div class="di-season-toggle-hint">Two weeks each: cherry blossoms, summer fireworks, Halloween, Christmas. One day each: the user's join day and Danbooru's birthday</div>
   </div>
 `;
 

@@ -1087,7 +1087,10 @@ export class UserAnalyticsApp {
     if (closeBtn) {
       closeBtn.onclick = () => this.toggleModal(false);
     }
-    // The seasonal backdrop needs the window, which exists from here.
+    // The seasonal backdrop needs the window, which exists from here, and
+    // the user's join date, whose anniversary has a backdrop.
+    const win = document.getElementById(windowId);
+    if (win) win.dataset.diJoined = this.context.targetUser.created_at;
     applyDashboardTheme(this.settings);
   }
 

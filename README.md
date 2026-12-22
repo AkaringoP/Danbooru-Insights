@@ -68,7 +68,7 @@ Open via the **📊 Button** next to the username.
 * **Milestones**: configurable target ladder (Auto / Every 1k / 2.5k / 5k / 10k / Repdigit 111-11111). The "Next Milestone" card shows progress to the upcoming target.
 * **Popular Posts**: a thumbnail card — Recent Popular, Most Popular or Random. Filtered to `status:active` (v9.6) so banned/deleted posts don't surface as blank cards.
 * **Count refresh TTL** (v9.6): the dashboard's count-driven distributions (status, rating, tag distributions, etc.) auto-refresh after a configurable window (default 10 min, user-settable). Previously these were "trust until reset" — could go arbitrarily stale.
-* **Seasonal backdrop** (v10): for two weeks each, cherry blossoms, summer fireworks, Halloween and Christmas decorate the user and tag dashboards. It can be switched off in the settings.
+* **Seasonal backdrop** (v10): for two weeks each, cherry blossoms, summer fireworks, Halloween and Christmas decorate the user and tag dashboards. On the anniversary of the day a user joined, their dashboard throws a birthday party, and Danbooru's own birthday (post #1, in May) gets one on both dashboards. It can be switched off in the settings.
 * **Accessibility** (v10): the dashboard and its settings work from the keyboard, and the system's reduced-motion and high-contrast settings are followed.
 
 ### Tag Analytics Dashboard

@@ -327,6 +327,38 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     expectCleanRun(mock, errors);
   });
 
+  test("the user's join day, light: a cake, flags and confetti", async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    // Five years after the seed user joined.
+    const {mock, errors} = await openDashboard(page, {
+      time: '2027-01-01T12:00:00Z',
+    });
+    await expect(page.locator(WINDOW)).toHaveAttribute(
+      'data-di-season',
+      'joinday',
+    );
+    await shootTop(page, 'season-joinday.png');
+    expectCleanRun(mock, errors);
+  });
+
+  test("Danbooru's birthday, dark", async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      theme: 'dark',
+      time: '2027-05-24T12:00:00Z',
+    });
+    await expect(page.locator(WINDOW)).toHaveAttribute(
+      'data-di-season',
+      'siteday',
+    );
+    await shootTop(page, 'season-siteday-dark.png');
+    expectCleanRun(mock, errors);
+  });
+
   test('the ⚙ switch takes the backdrop off and on; the pieces fall', async ({
     page,
   }) => {

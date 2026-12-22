@@ -4959,18 +4959,20 @@ const GLOBAL_CSS = `
     }
     [data-di-season] > #danbooru-grass-modal-content,
     [data-di-season] > #tag-analytics-content {
-        background-image: var(--di-season-art);
-        background-repeat: no-repeat;
+        /* The drawing, and a birthday's line of flags behind it, along the
+           whole top. */
+        background-image: var(--di-season-art), var(--di-season-garland, none);
+        background-repeat: no-repeat, repeat-x;
         background-attachment: local;
     }
     [data-di-season] > #danbooru-grass-modal-content {
-        background-size: 320px 118px;
-        background-position: right 200px top 0;
+        background-size: 320px 118px, auto;
+        background-position: right 200px top 0, 0 0;
     }
     /* Smaller, to stay within the tag header, left of its NSFW switch. */
     [data-di-season] > #tag-analytics-content {
-        background-size: 190px 70px;
-        background-position: right 120px top 8px;
+        background-size: 190px 70px, 168px 23px;
+        background-position: right 120px top 8px, 0 0;
     }
     .di-season-fall {
         position: absolute;
@@ -5026,6 +5028,28 @@ const GLOBAL_CSS = `
         box-shadow: 0 0 6px 2px currentColor;
         opacity: 0.8;
     }
+    /* Paper cuts of three shapes, turning over as they fall. */
+    .di-season-piece--confetti {
+        width: 6px;
+        height: 11px;
+        rotate: 25deg;
+        opacity: 0.85;
+        animation-name: di-season-flutter;
+    }
+    .di-season-lane:nth-child(3n) > .di-season-piece--confetti {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+    .di-season-lane:nth-child(3n + 1) > .di-season-piece--confetti {
+        width: 9px;
+        height: 7px;
+        rotate: -35deg;
+    }
+    @keyframes di-season-flutter {
+        from { transform: translateX(-6px) rotate(-40deg) rotateX(0deg); }
+        to { transform: translateX(6px) rotate(70deg) rotateX(540deg); }
+    }
     @keyframes di-season-fall {
         from { transform: translateY(-100%); }
         to { transform: translateY(0); }
@@ -5034,11 +5058,13 @@ const GLOBAL_CSS = `
         from { transform: translateX(-4px) rotate(-25deg); }
         to { transform: translateX(4px) rotate(35deg); }
     }
-    /* A narrow window has no room beside the title for the drawing. */
+    /* A narrow window has no room beside the title for the drawing; the
+       flags stay. */
     @media (max-width: 600px) {
         [data-di-season] > #danbooru-grass-modal-content,
         [data-di-season] > #tag-analytics-content {
-            background-image: none;
+            background-image: none, var(--di-season-garland, none);
+            background-size: auto, 126px 17px;
         }
     }
     /* The theme popovers' switch for it. */

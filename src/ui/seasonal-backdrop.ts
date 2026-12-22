@@ -8,13 +8,15 @@
  * keep the dashboard's light or dark theme. The tag dashboard keeps its
  * colour, since its sections sit on the window itself. Everything is
  * drawn here: an SVG data URL and plain elements, no image requests
- * (Danbooru's CSP allows `data:` images).
+ * (Danbooru's CSP allows `data:` images). A birthday (the user's join day,
+ * Danbooru's own; `ui/birthday-art.ts`) also hangs a line of flags across
+ * the window's top, and its pieces are confetti.
  */
-import type {Season, SeasonId} from '../core/seasons';
+import type {Backdrop, SeasonId} from '../core/seasons';
+import {PARTY_COLORS, boxBand, buntingUrl, cakeBand} from './birthday-art';
 
 type Mode = 'light' | 'dark';
 
-/** The windows the backdrop goes on, each with its content box. */
 /**
  * The dashboard windows. `middle`: pieces fall across the middle too,
  * behind the content, so they show in the header and between the widgets
@@ -49,7 +51,7 @@ const FALL_CLASS = 'di-season-fall';
 
 /** One season's falling pieces. */
 interface Pieces {
-  shape: 'petal' | 'spark' | 'leaf' | 'snow';
+  shape: 'petal' | 'spark' | 'leaf' | 'snow' | 'confetti';
   colors: readonly string[];
   count: number;
 }
@@ -58,6 +60,8 @@ interface Art {
   /** SVG content in a `680 0 320 118` view: the header band's right part. */
   band(mode: Mode): string;
   pieces(mode: Mode): Pieces | null;
+  /** A drawing repeated along the window's top, as a CSS `url(…)`. */
+  garland?(mode: Mode): string;
 }
 
 /** A pseudo-random sequence, the same on every open (no Math.random). */
@@ -283,6 +287,13 @@ function christmasBand(mode: Mode): string {
   return holly + tree + gifts;
 }
 
+/** Both birthdays' confetti. */
+const confetti = (mode: Mode): Pieces => ({
+  shape: 'confetti',
+  colors: PARTY_COLORS[mode],
+  count: 32,
+});
+
 const ART: Readonly<Record<SeasonId, Art>> = {
   sakura: {
     band: sakuraBand,
@@ -318,6 +329,8 @@ const ART: Readonly<Record<SeasonId, Art>> = {
       count: 26,
     }),
   },
+  joinday: {band: cakeBand, pieces: confetti, garland: buntingUrl},
+  siteday: {band: boxBand, pieces: confetti, garland: buntingUrl},
 };
 
 /** The header drawing of a season, as a CSS `url(…)` value. */
@@ -381,7 +394,7 @@ function applyToWindow(
   win: HTMLElement,
   content: HTMLElement | null,
   middle: boolean,
-  season: Season | null,
+  season: Backdrop | null,
   mode: Mode,
 ): void {
   win.querySelector(`:scope > .${FALL_CLASS}`)?.remove();
@@ -389,11 +402,15 @@ function applyToWindow(
     win.removeAttribute('data-di-season');
     win.style.removeProperty('--di-season-bg');
     win.style.removeProperty('--di-season-art');
+    win.style.removeProperty('--di-season-garland');
     return;
   }
   win.setAttribute('data-di-season', season.id);
   win.style.setProperty('--di-season-bg', season.backdrop[mode]);
   win.style.setProperty('--di-season-art', seasonBandUrl(season.id, mode));
+  const garland = ART[season.id].garland?.(mode);
+  if (garland) win.style.setProperty('--di-season-garland', garland);
+  else win.style.removeProperty('--di-season-garland');
   const pieces = ART[season.id].pieces(mode);
   if (!pieces) return;
   const gutter = content
@@ -407,7 +424,10 @@ function applyToWindow(
  * exists, in the given theme. Called with the theme whenever the
  * dashboards' theme is applied (`applyDashboardTheme`).
  */
-export function applySeasonalBackdrop(season: Season | null, mode: Mode): void {
+export function applySeasonalBackdrop(
+  season: Backdrop | null,
+  mode: Mode,
+): void {
   for (const ids of WINDOWS) {
     const win = document.getElementById(ids.window);
     if (!win) continue;
