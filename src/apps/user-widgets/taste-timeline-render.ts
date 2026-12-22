@@ -294,7 +294,14 @@ function morphColumns(
   });
 }
 
-/** The years under the columns, as buttons that choose the detail. */
+/** The chosen year's marker, `i` years along the row. */
+const markerPlace = (column: number, i: number) =>
+  `translateX(${column * i}px)`;
+
+/**
+ * The years under the columns, as buttons that choose the detail, and the
+ * marker behind the chosen one, which slides to the next one chosen.
+ */
 function drawYears(
   data: TasteTimeline,
   column: number,
@@ -306,6 +313,13 @@ function drawYears(
   row.setAttribute('role', 'group');
   row.setAttribute('aria-label', 'Years');
   row.style.paddingLeft = `${AXIS_WIDTH}px`;
+  const marker = document.createElement('span');
+  marker.className = 'di-taste-year-marker';
+  marker.setAttribute('aria-hidden', 'true');
+  marker.style.left = `${AXIS_WIDTH}px`;
+  marker.style.width = `${column}px`;
+  marker.style.transform = markerPlace(column, selected);
+  row.append(marker);
   data.years.forEach((year, i) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -321,6 +335,32 @@ function drawYears(
     row.append(b);
   });
   return row;
+}
+
+/**
+ * Moves the choice from one year to another on what is drawn: the marker
+ * slides under the new year, and its detail comes in from the side the
+ * year lies on. Nothing else is redrawn, so both can be seen to move.
+ */
+function moveSelection(
+  host: HTMLElement,
+  column: number,
+  from: number,
+  to: number,
+  detail: HTMLElement,
+): void {
+  const marker = host.querySelector<HTMLElement>('.di-taste-year-marker');
+  if (marker) marker.style.transform = markerPlace(column, to);
+  host
+    .querySelectorAll('.di-taste-year')
+    .forEach((b, i) => b.setAttribute('aria-pressed', String(i === to)));
+  host
+    .querySelectorAll('.di-taste-column')
+    .forEach((g, i) => g.classList.toggle('di-taste-column--active', i === to));
+  detail.classList.add(
+    to > from ? 'di-taste-detail--later' : 'di-taste-detail--earlier',
+  );
+  host.querySelector('.di-taste-detail')?.replaceWith(detail);
 }
 
 /** A segment's series, as its rect, its share and its legend item say it. */
@@ -606,8 +646,12 @@ export function renderTasteTimeline(
     const column = Math.max(MIN_COLUMN, avail / data.years.length);
     const series = data[kind];
     const pick = (i: number) => {
-      selected = i;
-      draw();
+      if (i !== selected) {
+        hidePostHoverCard();
+        const detail = drawDetail(data, i, options);
+        moveSelection(host, column, selected, i, detail);
+        selected = i;
+      }
       host
         .querySelectorAll<HTMLButtonElement>('.di-taste-year')
         [i]?.focus({preventScroll: true});

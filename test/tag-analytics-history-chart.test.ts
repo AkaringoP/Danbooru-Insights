@@ -9,11 +9,7 @@
  */
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as d3 from 'd3';
-import {
-  milestoneStarY,
-  renderTagHistoryChart,
-  wholeTicks,
-} from '../src/apps/tag-history-chart';
+import {renderTagHistoryChart, wholeTicks} from '../src/apps/tag-history-chart';
 import type {HistoryEntry, MilestoneEntry} from '../src/types';
 import * as twoStepTap from '../src/ui/two-step-tap';
 
@@ -234,39 +230,44 @@ describe('running total over the bars', () => {
     expect(document.querySelectorAll('.di-history-tooltip')).toHaveLength(0);
   });
 
-  it('puts a milestone star on the line at its month', () => {
+  it('stands the milestone stars in rows along the top, over their month', () => {
+    const post = (id: number, day: string) => ({
+      id,
+      created_at: `${day}T00:00:00Z`,
+      uploader_id: 1,
+      rating: 'g',
+    });
     const chart = render(data, [
-      {
-        milestone: 1,
-        post: {
-          id: 7,
-          created_at: '2023-12-05T00:00:00Z',
-          uploader_id: 1,
-          rating: 'g',
-        },
-      },
+      {milestone: 1, post: post(7, '2023-12-05')},
+      {milestone: 1000, post: post(8, '2023-12-20')},
+      {milestone: 2000, post: post(9, '2024-02-05')},
     ]);
-    const star = chart.querySelector('.di-milestone-stars text')!;
-    const first = /M([\d.]+),([\d.]+)/.exec(
-      chart.querySelector('.di-history-line')!.getAttribute('d')!,
-    )!;
-    expect(Number(star.getAttribute('x'))).toBeCloseTo(Number(first[1]), 3);
-    expect(Number(star.getAttribute('y'))).toBeCloseTo(
-      milestoneStarY(Number(first[2]), 0, 1),
-      3,
-    );
-  });
-});
+    const at = () =>
+      [...chart.querySelectorAll('.di-milestone-stars text')].map(s => ({
+        x: Number(s.getAttribute('x')),
+        y: Number(s.getAttribute('y')),
+      }));
+    const line = [
+      ...chart
+        .querySelector('.di-history-line')!
+        .getAttribute('d')!
+        .matchAll(/[ML]([\d.]+),/g),
+    ].map(m => Number(m[1]));
+    const [first, second, later] = at();
+    expect(first.x).toBeCloseTo(line[0], 3);
+    expect(later.x).toBeCloseTo(line[2], 3);
+    // Above the plot whatever the month's count or total is; a month's
+    // second star goes under its first.
+    expect(first.y).toBeLessThan(0);
+    expect(later.y).toBe(first.y);
+    expect(second).toEqual({x: first.x, y: first.y + 18});
 
-describe('milestoneStarY', () => {
-  it("stacks a month's stars upwards from the line", () => {
-    expect(milestoneStarY(100, 0, 2)).toBeLessThan(100);
-    expect(milestoneStarY(100, 1, 2)).toBeLessThan(milestoneStarY(100, 0, 2));
-  });
-
-  it('goes under the line when the stack would leave the top', () => {
-    expect(milestoneStarY(5, 0, 2)).toBeGreaterThan(5);
-    expect(milestoneStarY(5, 1, 2)).toBeGreaterThan(milestoneStarY(5, 0, 2));
+    // Switching the running total off leaves them where they are.
+    const before = at();
+    chart
+      .querySelector<HTMLButtonElement>('button.di-history-total-btn')!
+      .click();
+    expect(at()).toEqual(before);
   });
 });
 
@@ -336,5 +337,48 @@ describe('value axes of a tag with a handful of posts', () => {
       ...chart.querySelectorAll('.y-axis-container .tick text'),
     ].map(t => t.textContent);
     expect(labels).toContain('2,000');
+  });
+});
+
+describe('running total switch', () => {
+  const key = (chart: HTMLElement) =>
+    chart.querySelector<HTMLButtonElement>('button.di-history-total-btn')!;
+  const point = (chart: HTMLElement) => {
+    chart
+      .querySelectorAll('.monthly-overlays rect')[1]
+      .dispatchEvent(new MouseEvent('mouseenter'));
+    return document.querySelector('.di-history-tooltip')?.textContent ?? '';
+  };
+
+  it('hides the line, the total and its point, and shows them again', () => {
+    const chart = render(history(months));
+    expect(key(chart).getAttribute('aria-pressed')).toBe('true');
+    expect(point(chart)).toContain('Cumulative: 10');
+
+    key(chart).click();
+    expect(key(chart).getAttribute('aria-pressed')).toBe('false');
+    expect(chart.classList).toContain('di-history--no-total');
+    expect(point(chart)).not.toContain('Cumulative');
+    expect(chart.querySelector('.di-history-dot')?.classList).not.toContain(
+      'di-history-mark--shown',
+    );
+
+    key(chart).click();
+    expect(chart.classList).not.toContain('di-history--no-total');
+    expect(point(chart)).toContain('Cumulative: 10');
+  });
+
+  it('keeps the choice when the chart is drawn again', () => {
+    document.body.innerHTML = '<div id="chart"></div>';
+    const chart = document.getElementById('chart')!;
+    const view = {total: true};
+    const drawn = () =>
+      renderTagHistoryChart(chart, history(months), 'tag', undefined, view);
+    const first = drawn();
+    key(chart).click();
+    first.destroy();
+    drawn();
+    expect(key(chart).getAttribute('aria-pressed')).toBe('false');
+    expect(chart.classList).toContain('di-history--no-total');
   });
 });

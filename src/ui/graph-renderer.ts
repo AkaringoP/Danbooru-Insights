@@ -3188,6 +3188,7 @@ export class GraphRenderer {
         patch({
           lastYearSeries: lastYear,
           yoyPct: before > 0 ? percentChange(total, before) : undefined,
+          yoyBefore: before > 0 ? before : undefined,
         });
       });
 
@@ -3201,7 +3202,7 @@ export class GraphRenderer {
       if (december === null) return;
       patch(
         december > 0
-          ? {momPct: percentChange(total, december)}
+          ? {momPct: percentChange(total, december), momBefore: december}
           : {momIsNew: true},
       );
     });
