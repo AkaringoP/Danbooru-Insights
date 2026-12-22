@@ -967,6 +967,21 @@ async function runQuickSync(
 }
 
 /**
+ * For a line about to be rebuilt: the returned function puts the focus back
+ * on the new copy of the button that had it, found by its name.
+ */
+function keepButtonFocus(line: HTMLElement): () => void {
+  const active = document.activeElement;
+  const name = line.contains(active) && active?.getAttribute('aria-label');
+  return () => {
+    if (!name) return;
+    line
+      .querySelector<HTMLElement>(`[aria-label="${name}"]`)
+      ?.focus({preventScroll: true});
+  };
+}
+
+/**
  * A widget's mount inside its `dbi:render:widget:<id>` perf span, held until
  * a mount that returns a promise settles.
  */
@@ -1019,6 +1034,9 @@ export class UserAnalyticsApp {
   private previewPopover: ReturnType<
     typeof createDashboardPreviewPopover
   > | null = null;
+
+  /** The status line's ⚙ now: a rebuilt line has a new one. */
+  private settingBtn: HTMLElement | null = null;
 
   /** Grass's loading state; the report waits for it (G-7). */
   private readonly grassGate: GrassLoadGate;
@@ -1611,6 +1629,7 @@ export class UserAnalyticsApp {
     // Update UI
     const statusColor =
       total === 0 || (stats.lastSync && isSynced) ? STATUS_OK : STATUS_DUE;
+    const refocus = keepButtonFocus(el);
     el.innerHTML = '';
     el.style.color = statusColor;
     el.title = `Last synced: ${lastSyncDay(this.context.targetUser.id)}`;
@@ -1643,6 +1662,7 @@ export class UserAnalyticsApp {
       this.showSyncSettingsPopover(settingBtn, e.detail === 0);
     };
     row1.appendChild(settingBtn);
+    this.settingBtn = settingBtn;
     // A rebuilt line drops the 🧩 the editor hangs from.
     closeLayoutEditor();
     row1.appendChild(this.buildLayoutButton());
@@ -1651,6 +1671,7 @@ export class UserAnalyticsApp {
     if (miniReport) row1.appendChild(miniReport);
 
     el.appendChild(row1);
+    refocus();
 
     // Row 2: Date / Status Text
     const row2 = document.createElement('div');
@@ -1948,7 +1969,8 @@ export class UserAnalyticsApp {
       const hadFocus = popover.contains(document.activeElement);
       popover.remove();
       document.removeEventListener('click', closeHandler);
-      if (hadFocus && target.isConnected) target.focus();
+      // The status line may have been rebuilt meanwhile, with a new ⚙.
+      if (hadFocus) (target.isConnected ? target : this.settingBtn)?.focus();
     };
     popover.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;

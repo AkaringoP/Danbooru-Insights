@@ -337,8 +337,8 @@ export function boxBand(mode: Mode): string {
   const fade = (id: string, color: string) =>
     `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="-171" x2="0" y2="171"><stop offset=".25" stop-color="${color}"/><stop offset=".85" stop-color="${color}" stop-opacity="0"/></linearGradient>`;
   return (
-    // The logo is 500 px wide; 0.27 of it is the band's height.
-    `<g transform="translate(812 -8) scale(.27)" opacity="${halo}">` +
+    // The logo is 500 px wide, drawn at about the size of the cake.
+    `<g transform="translate(827 14) scale(.21)" opacity="${halo}">` +
     fade('a', '#ff8f3a') +
     fade('b', '#fa760c') +
     ring(234, 171, 'url(#a)') +
@@ -355,9 +355,9 @@ export function boxBand(mode: Mode): string {
       from: [84, 206],
       by: [150, 345],
       to: [330, 380],
-      width: 66,
-      size: 37,
-      words: [0.25, 0.7],
+      width: 74,
+      size: 43,
+      words: [0.24, 0.74],
     }) +
     '</g>' +
     rosette(300, 370, 25) +

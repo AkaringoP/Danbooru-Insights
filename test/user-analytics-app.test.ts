@@ -1180,6 +1180,35 @@ describe('showSyncSettingsPopover — saves through the page settings', () => {
     }
   });
 
+  it('gives the focus back to the ⚙ of a status line rebuilt meanwhile', async () => {
+    const {app, dataManager} = makeApp();
+    stubDataManager(dataManager);
+    const line = document.createElement('div');
+    line.id = `${app.modalId}-header-status`;
+    document.body.appendChild(line);
+    const gear = () =>
+      line.querySelector<HTMLElement>('[aria-label="Settings"]')!;
+
+    await app.updateHeaderStatus();
+    const first = gear();
+    first.focus();
+    // A rebuild keeps the focus on the button it was on.
+    await app.updateHeaderStatus();
+    expect(first.isConnected).toBe(false);
+    expect(document.activeElement).toBe(gear());
+
+    // A rebuild while the popover is open: Escape goes to the new ⚙.
+    const opener = gear();
+    app.showSyncSettingsPopover(opener, true);
+    await app.updateHeaderStatus();
+    expect(opener.isConnected).toBe(false);
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(document.getElementById('danbooru-grass-sync-settings')).toBeNull();
+    expect(document.activeElement).toBe(gear());
+  });
+
   it('gives way to the layout editor, as the editor gives way to it', () => {
     const {app} = makeApp();
     const gear = document.createElement('span');
