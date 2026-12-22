@@ -4,7 +4,7 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
-## Unreleased
+## v10.0.1 — Less empty space, a switch for the running total, season colour on tag pages
 
 ### Added
 - **The running total can be switched off.** "Cumulative" over Monthly
