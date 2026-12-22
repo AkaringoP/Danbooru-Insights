@@ -258,6 +258,7 @@ The baseline images are **per platform** (`…-chromium-win32.png`, `…-chromiu
 - [docs/debugging.md](docs/debugging.md) — the diagnostic panel (`#di_diag` hash or `di.diag.enabled` in localStorage) and how to diagnose desktop/mobile issues
 - [test/architecture.test.ts](test/architecture.test.ts) — the canonical source of the architecture rules
 - [docs/audit-remediation.md](docs/audit-remediation.md) — retrospective of the v9.6 audit's 6 phases (why the Phase 1–6 helpers and guardrails exist)
+- [docs/recap-plan.md](docs/recap-plan.md) — plan for the December Recap (a v10 minor release, first shown December 2027; no code yet)
 - [CHANGELOG.md](CHANGELOG.md) — release history & version context
 
 ## Current release state
