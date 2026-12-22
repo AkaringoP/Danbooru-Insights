@@ -240,6 +240,14 @@ function lastSyncDay(userId: string | null | undefined): string {
  * telling the user "some posts could not be fetched" would be plainly untrue.
  */
 function warnIfSyncIncomplete(outcome: SyncOutcome): void {
+  if (outcome.elsewhere) {
+    showToast({
+      type: 'warn',
+      message:
+        'Another tab is fetching this user’s posts. Open the report again when it is done.',
+    });
+    return;
+  }
   if (!outcome.started || outcome.complete) return;
   showToast({
     type: 'warn',
@@ -647,8 +655,17 @@ function buildDashboardHeader(
             '⚠ FULL RESET WARNING ⚠\n\nThis will DELETE all local analytics data for this user and require a full re-sync.\n\nContinue?',
           )
         ) {
+          const label = dBtn.innerHTML;
           dBtn.innerHTML = '⌛';
-          await app.dataManager.clearUserData(app.context.targetUser);
+          if (!(await app.dataManager.clearUserData(app.context.targetUser))) {
+            dBtn.innerHTML = label;
+            showToast({
+              type: 'warn',
+              message:
+                'This user’s posts are being fetched right now. Reset again when that is done.',
+            });
+            return;
+          }
           showToast({type: 'success', message: 'Data cleared.'});
           app.toggleModal(false);
         }
@@ -836,6 +853,14 @@ function renderResumeSyncView(
     countText: syncDiv.querySelector('#analytics-main-count') as HTMLElement,
   });
 
+  const showProgress = (c: number, max: number) => {
+    const {bar, percent, countText} = progressEls();
+    const p = max > 0 ? Math.round((c / max) * 100) : 0;
+    bar.style.width = `${p}%`;
+    percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
+    countText.textContent = `${c.toLocaleString()} / ${max > 0 ? max.toLocaleString() : '?'}`;
+  };
+
   // If a sync is already running (e.g. user opened the modal during a
   // background sync), restore the progress UI and subscribe to the global
   // broadcast so this view stays in sync.
@@ -856,12 +881,7 @@ function renderResumeSyncView(
       countText.textContent = `${current} / ${progressTotal}`;
     }
 
-    AnalyticsDataManager.onProgressCallback = (c, max) => {
-      const p = max > 0 ? Math.round((c / max) * 100) : 0;
-      bar.style.width = `${p}%`;
-      percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
-      countText.textContent = `${c} / ${max > 0 ? max : '?'}`;
-    };
+    AnalyticsDataManager.onProgressCallback = showProgress;
     tintBarWhileRateLimited(bar, app);
   }
 
@@ -869,23 +889,14 @@ function renderResumeSyncView(
     btn.innerHTML = 'Fetching...';
     btn.disabled = true;
     btn.style.opacity = '0.7';
-    const {progressDiv, bar, percent, countText} = progressEls();
+    const {progressDiv, bar} = progressEls();
     progressDiv.style.display = 'block';
 
-    // Subscribe locally immediately
-    AnalyticsDataManager.onProgressCallback = (c, max) => {
-      const p = max > 0 ? Math.round((c / max) * 100) : 0;
-      bar.style.width = `${p}%`;
-      percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
-      countText.textContent = `${c} / ${max > 0 ? max : '?'}`;
-    };
-
-    // No-op progress callback — internal broadcast above handles UI updates.
-    // syncAllPosts takes the global lock synchronously, so the tint loop
-    // started right after it sees the sync as running.
+    // syncAllPosts marks the sync as running at once, so the tint loop
+    // started right after it sees it.
     const pending = app.dataManager.syncAllPosts(
       app.context.targetUser,
-      () => {},
+      showProgress,
     );
     tintBarWhileRateLimited(bar, app);
     const outcome = await pending;
@@ -1552,7 +1563,7 @@ export class UserAnalyticsApp {
     const tolerance = this.settings.getSyncThreshold();
     // total === 0: user has never uploaded — vacuously fully synced.
     // Suppresses auto-sync on menu click (would otherwise 404 on /random).
-    const isSynced = total === 0 || count >= total - tolerance;
+    const isSynced = total === 0 || (await this.rowsCurrent(count, tolerance));
     this.isFullySynced = isSynced; // Store state for auto-sync check
 
     // Update UI
@@ -1611,6 +1622,21 @@ export class UserAnalyticsApp {
         count === 0 ? 'Not synced yet · click 📊' : 'Not fully synced';
     }
     el.appendChild(row2);
+  }
+
+  /**
+   * Whether the stored rows are the user's uploads, but for `tolerance`.
+   * Enough of them may still be ones no finished sync stands behind; the
+   * next 📊 click then syncs first, as for missing ones.
+   */
+  private async rowsCurrent(
+    count: number,
+    tolerance: number,
+  ): Promise<boolean> {
+    const total = this.totalPostCount ?? 0;
+    if (count < total - tolerance) return false;
+    const user = this.context.targetUser;
+    return !(await this.dataManager.needsRepairSync(user, total));
   }
 
   /** The popover's newest-200 summary (see {@link buildRecentSummaryInput}). */

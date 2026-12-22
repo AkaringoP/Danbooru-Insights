@@ -348,6 +348,27 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
     );
   });
 
+  it('shows how far the sync it started has come', async () => {
+    const {app, content} = makeApp();
+    stubDataManager(app.dataManager, {
+      syncStats: {count: 41_800, lastDate: '2026-10-28'},
+      totalCount: 46_894,
+    });
+    await app.renderDashboard();
+    let report: (c: number, t: number) => void = () => {};
+    app.dataManager.syncAllPosts = vi.fn((_user, onProgress) => {
+      report = onProgress;
+      return new Promise(() => {});
+    }) as unknown as AnalyticsDataManager['syncAllPosts'];
+
+    (content.querySelector('#analytics-start-sync') as HTMLElement).click();
+    report(43_000, 46_894);
+
+    const text = (id: string) => content.querySelector(id)?.textContent;
+    expect(text('#analytics-main-percent')).toBe('92%');
+    expect(text('#analytics-main-count')).toBe('43,000 / 46,894');
+  });
+
   it('tints the Resume Sync bar amber while a 429 has requests paused', async () => {
     const {app, content} = makeApp();
     stubDataManager(app.dataManager, {
@@ -1055,7 +1076,7 @@ describe('renderDashboard — one data manager per open', () => {
       vi.mocked(fn as Mock).mock.calls[0][index];
     expect(managerArg(renderPieWidget, 3)).toBe(openManager);
     expect(managerArg(renderTopPostsWidget, 5)).toBe(openManager);
-    expect(managerArg(renderMilestonesWidget, 2)).toBe(openManager);
+    expect(managerArg(renderMilestonesWidget, 1)).toBe(openManager);
     expect(managerArg(renderHistoryChart, 1)).toBe(openManager);
     expect(managerArg(renderCreatedTagsWidget, 1)).toBe(openManager);
     const cloud = managerArg(renderTagCloudWidget, 1) as {

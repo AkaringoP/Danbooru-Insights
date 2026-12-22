@@ -20,7 +20,6 @@ export const milestonesWidget: UserWidgetDef = {
     host.classList.add('di-milestones-host');
     return renderMilestonesWidget(
       host,
-      ctx.db,
       ctx.dataManager,
       {targetUser: ctx.user},
       ctx.nsfwEnabled(),

@@ -26,7 +26,7 @@ import {
   zonedDayString,
   type MonthlyCounts,
 } from '../core/monthly-report';
-import {bulkPutSafe, evictOldestNonCurrentUser} from '../core/quota-manager';
+import {bulkPutSafe} from '../core/quota-manager';
 import {RateLimitedFetch} from '../core/rate-limiter';
 import {NOT_AN_ARTIST} from '../core/related-tag-rerank';
 import {fitsViewerTagLimit, isAnonymousViewer} from '../core/search-terms';
@@ -409,11 +409,6 @@ export function keepKnownRankings(
   return out;
 }
 
-/** Whether `data` has a count pie that lost a count. */
-function hasUnknownPie(data: TagAnalyticsMeta): boolean {
-  return COUNT_PIES.some(pie => hasUnknownCount(data[pie]));
-}
-
 /** localStorage: when the tag pages' daily cache sweep last ran (T-309). */
 const TAG_CACHE_SWEEP_KEY = 'di.tagCache.sweptAt';
 
@@ -783,42 +778,34 @@ export class TagAnalyticsDataService {
    * one is whole ({@link keepKnownCounts}, T-308), and a ranking that
    * failed keeps the saved one ({@link keepKnownRankings}).
    * @param {!Object} data The analytics data to cache.
+   * @param options.refreshed Only what changes by the minute (latest and
+   *   trending posts, the 24-hour count, the status counts) was fetched
+   *   again: the saved report keeps its age. Stamping it anew each time let
+   *   a report opened every day never expire, its history, rankings and
+   *   milestones frozen.
    * @return {Promise<void>}
    */
-  async saveToCache(data: TagAnalyticsMeta): Promise<void> {
+  async saveToCache(
+    data: TagAnalyticsMeta,
+    {refreshed = false}: {refreshed?: boolean} = {},
+  ): Promise<void> {
     if (!this.db || !this.db.tag_analytics) return;
     try {
       // Preserve `lastFullScanAt` and `countsUpdatedAt` across saves:
       // the lifecycle stash (set by the most recent fresh fetch) wins,
       // otherwise fall back to whatever the existing record holds so
       // volatile-data-only saves don't wipe these metadata fields.
-      const needExisting =
-        this._pendingLastFullScanAt === null ||
-        this._pendingCountsUpdatedAt === null ||
-        hasUnknownPie(data) ||
-        Boolean(data.rankingsFailed?.length);
-      const existing = needExisting
-        ? await this.db.tag_analytics.get(this.tagName)
-        : null;
-
-      const lastFullScanAt: number | undefined =
-        this._pendingLastFullScanAt !== null
-          ? this._pendingLastFullScanAt
-          : existing?.lastFullScanAt;
-      const countsUpdatedAt: number | undefined =
-        this._pendingCountsUpdatedAt !== null
-          ? this._pendingCountsUpdatedAt
-          : existing?.countsUpdatedAt;
-
+      const existing = await this.db.tag_analytics.get(this.tagName);
       await this.db.tag_analytics.put({
         tagName: this.tagName,
-        updatedAt: Date.now(),
+        updatedAt: (refreshed && existing?.updatedAt) || Date.now(),
         data: keepKnownRankings(
           keepKnownCounts(data, existing?.data),
           existing?.data,
         ),
-        lastFullScanAt,
-        countsUpdatedAt,
+        lastFullScanAt: this._pendingLastFullScanAt ?? existing?.lastFullScanAt,
+        countsUpdatedAt:
+          this._pendingCountsUpdatedAt ?? existing?.countsUpdatedAt,
       });
       this._pendingLastFullScanAt = null;
       this._pendingCountsUpdatedAt = null;
@@ -869,11 +856,8 @@ export class TagAnalyticsDataService {
         fetchedAt: now,
         basis,
       }));
-      // Tag pages have no current-user context; pass `0` so the evictor
-      // can pick any user's posts as the LRU victim if quota is hit.
-      await bulkPutSafe(this.db.tag_monthly_counts, records, () =>
-        evictOldestNonCurrentUser(this.db!, 0),
-      );
+      // No evictor: a cache of counts is not worth a user's synced posts.
+      await bulkPutSafe(this.db.tag_monthly_counts, records, null);
     } catch (e) {
       log.warn('Failed to write monthly counts cache', {error: e});
     }

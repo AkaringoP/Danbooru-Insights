@@ -382,9 +382,6 @@ export class TagAnalyticsApp {
       return {runDelta: false, baseData: null};
     }
 
-    const age = Date.now() - cachedData.updatedAt;
-    const isTimeExpired = age >= CONFIG.CACHE_EXPIRY_MS;
-
     let postCountDiff = 0;
     try {
       const currentTagData = await this.dataService.fetchTagData(tagName);
@@ -399,12 +396,9 @@ export class TagAnalyticsApp {
     }
 
     const threshold = this.dataService.getSyncThreshold();
-    const isCountThresholdMet = postCountDiff >= threshold;
-
-    if (isTimeExpired || isCountThresholdMet) {
-      log.debug(
-        `Partial Sync Triggered. TimeExpired=${isTimeExpired} (${(age / 3600000).toFixed(1)}h), CountThreshold=${isCountThresholdMet} (${postCountDiff} >= ${threshold})`,
-      );
+    // An expired report never gets here: loadFromCache gives none.
+    if (postCountDiff >= threshold) {
+      log.debug('Partial sync: enough new posts', {postCountDiff, threshold});
       return {runDelta: true, baseData: cachedData};
     }
 
@@ -425,7 +419,7 @@ export class TagAnalyticsApp {
 
       await this._refreshCountOverlays(cachedData);
 
-      await this.dataService.saveToCache(cachedData);
+      await this.dataService.saveToCache(cachedData, {refreshed: true});
     } catch (e) {
       log.warn('Failed to update volatile data for cache:', {error: e});
     }

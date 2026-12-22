@@ -323,7 +323,7 @@ describe('evictOldestNonCurrentUser', () => {
     const postsWhere = vi.fn().mockReturnValue({
       equals: (val: number) => {
         postsEqualsArg.push(val);
-        return {delete: postsDelete};
+        return {primaryKeys: async () => [val * 10]};
       },
     });
     const piestatsWhere = vi.fn().mockReturnValue({
@@ -339,6 +339,7 @@ describe('evictOldestNonCurrentUser', () => {
           uniqueKeys: vi.fn().mockResolvedValue(uids),
         }),
         where: postsWhere,
+        bulkDelete: postsDelete,
       },
       piestats: {
         where: piestatsWhere,

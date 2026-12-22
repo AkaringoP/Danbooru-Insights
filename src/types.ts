@@ -338,6 +338,8 @@ export interface CompletedYearRecord {
   userId: string;
   metric: string;
   year: number;
+  /** The rule the year was completed under; see `YEAR_COMPLETION_RULE`. */
+  rule?: number;
 }
 
 /** Approval detail record. */
@@ -355,6 +357,10 @@ export interface HourlyStatRecord {
   userId: string;
   metric: string;
   year: number;
+  hour: number;
+  count: number;
+  /** The newest timestamp (ms) the hours include (v10). */
+  until?: number;
 }
 
 /** Full post record stored in the `posts` IndexedDB table. */
@@ -494,8 +500,26 @@ export interface SyncMetaRecord {
    * Cleanup keeps the rows of a user with one set (T-404).
    */
   syncStartedAt?: number;
+  /**
+   * A sync from the start is writing over the user's rows, or was cut off
+   * doing it: some carry their new number and some the old one, so the next
+   * sync starts over instead of resuming. Cleared when one completes.
+   */
+  renumbering?: boolean;
   /** Last time this user's dashboard was opened (ms since epoch). */
   lastVisitedAt?: number;
+  /**
+   * What a first sync will put on record once every row is in: the fields
+   * version it writes, the server time of its first response and the
+   * viewer's time zone. Kept from its first page on, so that a resume that
+   * completes an interrupted one can record them too; without it the fields
+   * backfill then fetched every row again.
+   */
+  pendingSync?: {
+    fieldsVersion: number;
+    changeWatermark: number;
+    timeZone?: string;
+  };
 }
 
 /** User-level aggregate statistics stored in the `user_stats` table. */
@@ -1069,6 +1093,8 @@ export interface SyncOutcome {
    * check this before treating `complete: false` as an incomplete *fetch*.
    */
   started: boolean;
+  /** The run did not begin because another tab is syncing this user. */
+  elsewhere?: boolean;
 }
 
 /** One of the four report rankings of a tag page. */
