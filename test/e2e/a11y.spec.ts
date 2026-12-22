@@ -377,11 +377,18 @@ test.describe('accessibility of the user dashboard', () => {
     await expect(months.last()).toHaveAttribute('tabindex', '0');
     await months.last().focus();
     await expect(tooltip).toHaveCSS('opacity', '1');
-    // The month and its uploads, then its four ratings' counts.
-    const tipOf = (label: string | null) =>
-      new RegExp(
-        `^${(label ?? '').replace(': ', ' — ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}G [\\d,]+ · S [\\d,]+ · Q [\\d,]+ · E [\\d,]+$`,
+    // The month and its uploads, its four ratings' counts, then the running
+    // total its label ends with ("…, 8,000 in total").
+    const tipOf = (label: string | null) => {
+      const [, head, total] =
+        /^(.*), ([\d,]+) in total$/.exec(label ?? '') ?? [];
+      const month = (head ?? '')
+        .replace(': ', ' — ')
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(
+        `^${month}G [\\d,]+ · S [\\d,]+ · Q [\\d,]+ · E [\\d,]+Cumulative: ${total}$`,
       );
+    };
     await expect(tooltip).toHaveText(
       tipOf(await months.last().getAttribute('aria-label')),
     );

@@ -62,6 +62,132 @@ function ratingSegments(
   return `<g class="di-monthly-segs" data-base="${base}">${rects}</g>`;
 }
 
+/** The uploads up to and including a month: all, and by rating. */
+interface RunningTotal {
+  all: number;
+  /** In `RATING_KEYS` order. */
+  byRating: number[];
+}
+
+function runningTotals(monthly: MonthlyStatEntry[]): RunningTotal[] {
+  let all = 0;
+  const byRating = RATING_KEYS.map(() => 0);
+  return monthly.map(m => {
+    all += m.count;
+    RATING_KEYS.forEach((k, i) => (byRating[i] += m.ratings[k]));
+    return {all, byRating: [...byRating]};
+  });
+}
+
+/**
+ * The top of the running total's axis: a round number cut in as many steps
+ * as the bars' grid has lines, so each of its labels sits on a line.
+ */
+export function totalAxisMax(total: number, steps: number): number {
+  const raw = Math.max(total, 1) / steps;
+  let pow = 10 ** Math.floor(Math.log10(raw));
+  if (pow * 10 <= raw) pow *= 10;
+  // 2.5 only where it stays whole: uploads are counted in whole numbers.
+  const mults = pow >= 10 ? [1, 2, 2.5, 5, 10] : [1, 2, 5, 10];
+  const mult = mults.find(m => m * pow >= raw) ?? 10;
+  return Math.max(1, mult * pow) * steps;
+}
+
+/** "950", "2.5k", "12k", "1.2M": a running total on its axis. */
+export function compactCount(n: number): string {
+  if (n >= 1e6) return `${+(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `${+(n / 1e3).toFixed(2)}k`;
+  return String(n);
+}
+
+/** The running total's axis, fixed at the chart's right. */
+function buildTotalAxis(
+  width: number,
+  height: number,
+  base: number,
+  plotHeight: number,
+  totalMax: number,
+  steps: number,
+): HTMLElement {
+  let svg = `<svg width="${width}" height="${height}">`;
+  for (let i = 0; i <= steps; i++) {
+    const y = base - (i / steps) * plotHeight;
+    svg += `<text x="5" y="${y + 4}" font-size="11" fill="var(--di-history-total, #c2185b)">${compactCount((totalMax / steps) * i)}</text>`;
+  }
+  const axis = document.createElement('div');
+  axis.className = 'di-monthly-total-axis';
+  axis.style.width = `${width}px`;
+  axis.setAttribute('aria-hidden', 'true');
+  axis.innerHTML = svg + '</svg>';
+  return axis;
+}
+
+/**
+ * A month's running total for `sel`: every upload with all four ratings
+ * on, else the uploads of the ratings chosen, as the bars show them.
+ */
+function totalFor(column: Element, sel: RatingSelection): number {
+  if (isAllRatings(sel)) return Number(column.getAttribute('data-total'));
+  const n = (column.getAttribute('data-rating-totals') ?? '')
+    .split(',')
+    .map(Number);
+  return RATING_KEYS.reduce((sum, k, i) => sum + (sel[k] ? n[i] || 0 : 0), 0);
+}
+
+/** Where a month's running total sits on the line. */
+function totalPoint(
+  line: Element,
+  column: Element,
+  sel: RatingSelection,
+): {x: number; y: number} {
+  const base = Number(line.getAttribute('data-base'));
+  const perPost = Number(line.getAttribute('data-per-post'));
+  return {
+    x: Number(column.getAttribute('data-cx')),
+    y: base - totalFor(column, sel) * perPost,
+  };
+}
+
+function linePath(points: Array<{x: number; y: number}>): string {
+  return points.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join('');
+}
+
+/** How long the running total takes to move to another choice of ratings. */
+const TOTAL_LINE_MS = 300;
+
+/**
+ * Draws the running total for `sel` (the ratings chosen, on the scale of
+ * all the uploads: the axis does not move), over `ms`.
+ */
+function redrawTotalLine(
+  chartDiv: HTMLElement,
+  sel: RatingSelection,
+  ms: number,
+): void {
+  const line = chartDiv.querySelector('.di-monthly-total-line');
+  if (!line) return;
+  const d = linePath(
+    Array.from(chartDiv.querySelectorAll('.month-column'), column =>
+      totalPoint(line, column, sel),
+    ),
+  );
+  if (ms <= 0) {
+    if (line.hasAttribute('data-moving')) {
+      (d3.select(line) as D3Any).interrupt('total');
+      line.removeAttribute('data-moving');
+    }
+    line.setAttribute('d', d);
+    return;
+  }
+  line.setAttribute('data-moving', '1');
+  (d3.select(line) as D3Any)
+    .transition('total')
+    .duration(ms)
+    .ease(d3.easeCubicOut)
+    .attr('d', d)
+    .on('end', () => line.removeAttribute('data-moving'));
+}
+
 /** How long a segment takes to grow, shrink or slide. */
 const RESTACK_MS = 300;
 
@@ -126,8 +252,10 @@ function restack(
  * The title and the G / S / Q / E switches. With all four on the bars are
  * the month's total (the month shown in the tooltip cut by rating); a click keeps one rating alone, the next ones add or
  * drop others (`nextRatingSelection`), and the bars then show those
- * ratings stacked, General at the bottom, on the same scale. The choice is
- * kept on `chartDiv` (`data-ratings-on`) for the tooltip.
+ * ratings stacked, General at the bottom, on the same scale, and the
+ * running total follows them. The choice is kept on `chartDiv`
+ * (`data-ratings-on`) for the tooltip. Before the switches, the key of the
+ * running total's line.
  */
 function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   const head = document.createElement('div');
@@ -135,6 +263,13 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   const title = document.createElement('h3');
   title.className = 'di-monthly-title';
   title.textContent = '📅 Monthly Activity';
+
+  // The line's key: the bars need none, the line and its axis do.
+  const key = document.createElement('span');
+  key.className = 'di-monthly-total-key';
+  const swatch = document.createElement('span');
+  swatch.className = 'di-monthly-total-swatch';
+  key.append(swatch, 'Cumulative');
 
   const bar = document.createElement('div');
   bar.className = 'di-monthly-ratings';
@@ -166,6 +301,7 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
         String(sel[b.dataset.rating as RatingKey]),
       );
     }
+    redrawTotalLine(chartDiv, sel, ms === 0 ? 0 : motionMs(TOTAL_LINE_MS));
     const split = 'di-monthly-chart--rating';
     if (isAllRatings(sel)) {
       if (!chartDiv.classList.contains(split)) return;
@@ -186,8 +322,32 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   }
   apply(0);
   bar.append(...buttons);
-  head.append(title, bar);
+  const controls = document.createElement('div');
+  controls.className = 'di-monthly-controls';
+  controls.append(key, bar);
+  head.append(title, controls);
   return head;
+}
+
+/** The search for a month's uploads: from its first day to the next month's. */
+function monthSearchUrl(
+  monthly: MonthlyStatEntry[],
+  idx: number,
+  userName: string,
+): string {
+  const m = monthly[idx];
+  const nextDate = idx < monthly.length - 1 ? monthly[idx + 1].date : null;
+  let dateFilter = `date:${m.date}-01`;
+  if (nextDate) {
+    dateFilter = `date:${m.date}-01...${nextDate}-01`;
+  } else {
+    const [yy, mm] = m.date.split('-').map(Number);
+    const nextMonth = new Date(yy, mm, 1);
+    const nextY = nextMonth.getFullYear();
+    const nextM = String(nextMonth.getMonth() + 1).padStart(2, '0');
+    dateFilter = `date:${m.date}-01...${nextY}-${nextM}-01`;
+  }
+  return `/posts?tags=user:${encodeURIComponent(userName)}+${dateFilter}`;
 }
 
 /**
@@ -230,6 +390,7 @@ export async function renderHistoryChart(
   const padBottom = 25;
   const padTop = 20;
   const yAxisWidth = 45;
+  const totalAxisWidth = 40;
 
   const maxCount = Math.max(...monthly.map(m => m.count));
   const requiredWidth = padLeftScroll + padRight + monthly.length * minBarWidth;
@@ -286,6 +447,23 @@ export async function renderHistoryChart(
   const step = barAreaWidth / monthly.length;
   const barWidth = step * 0.75;
 
+  // The running total, a line over the bars on an axis of its own (right).
+  const totals = runningTotals(monthly);
+  const base = vHeight - padBottom;
+  const plotHeight = vHeight - padBottom - padTop;
+  const totalMax = totalAxisMax(totals[totals.length - 1].all, numTicks);
+  mainWrapper.appendChild(
+    buildTotalAxis(
+      totalAxisWidth,
+      vHeight,
+      base,
+      plotHeight,
+      totalMax,
+      numTicks,
+    ),
+  );
+  const centreX = (idx: number) => padLeftScroll + step * idx + step / 2;
+
   monthly.forEach((m: MonthlyStatEntry, idx: number) => {
     const x = padLeftScroll + step * idx + (step - barWidth) / 2;
     const barH = (m.count / tickMax) * (vHeight - padBottom - padTop);
@@ -294,24 +472,18 @@ export async function renderHistoryChart(
     const colX = padLeftScroll + step * idx;
     const colWidth = step;
 
-    const nextDate = idx < monthly.length - 1 ? monthly[idx + 1].date : null;
-    let dateFilter = `date:${m.date}-01`;
-    if (nextDate) {
-      dateFilter = `date:${m.date}-01...${nextDate}-01`;
-    } else {
-      const [yy, mm] = m.date.split('-').map(Number);
-      const nextMonth = new Date(yy, mm, 1);
-      const nextY = nextMonth.getFullYear();
-      const nextM = String(nextMonth.getMonth() + 1).padStart(2, '0');
-      dateFilter = `date:${m.date}-01...${nextY}-${nextM}-01`;
-    }
-    const searchUrl = `/posts?tags=user:${encodeURIComponent(context.targetUser.normalizedName)}+${dateFilter}`;
+    const searchUrl = monthSearchUrl(
+      monthly,
+      idx,
+      context.targetUser.normalizedName,
+    );
 
     const label = escapeHtml(m.label);
     const posts = `${m.count.toLocaleString()} posts`;
     const isLast = idx === monthly.length - 1;
+    const total = totals[idx];
     svg += `
-      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" data-ratings="${ratingCounts(m)}" role="link" aria-label="${label}: ${posts}" tabindex="${isLast ? 0 : -1}">
+      <g class="month-column di-monthly-column" data-search-url="${escapeHtml(searchUrl)}" data-label="${label}" data-posts="${posts}" data-ratings="${ratingCounts(m)}" data-cx="${centreX(idx)}" data-total="${total.all}" data-rating-totals="${total.byRating.join(',')}" role="link" aria-label="${label}: ${posts}, ${total.all.toLocaleString()} in total" tabindex="${isLast ? 0 : -1}">
         <rect class="column-overlay" x="${colX}" y="0" width="${colWidth}" height="${vHeight - padBottom}" fill="transparent" />
         <rect class="monthly-bar" x="${x}" y="${y}" width="${barWidth}" height="${barH}" rx="2" />
         ${ratingSegments(m, x, barWidth, vHeight - padBottom, (vHeight - padBottom - padTop) / tickMax)}
@@ -330,6 +502,12 @@ export async function renderHistoryChart(
       svg += `<line x1="${tx}" y1="${vHeight - padBottom}" x2="${tx}" y2="${vHeight - padBottom + 3}" stroke="var(--di-border, #e1e4e8)" />`;
     }
   });
+
+  const perPost = plotHeight / totalMax;
+  const totalLine = linePath(
+    totals.map((t, idx) => ({x: centreX(idx), y: base - t.all * perPost})),
+  );
+  svg += `<path class="di-monthly-total-line" data-base="${base}" data-per-post="${perPost}" d="${totalLine}" />`;
 
   if (levelChanges && levelChanges.length > 0) {
     const [sY, sM] = monthly[0].date.split('-').map(Number);
@@ -404,6 +582,8 @@ export async function renderHistoryChart(
     }
   });
 
+  // The month shown in the tooltip, marked on the line.
+  svg += '<circle class="di-monthly-total-dot" r="4" />';
   svg += '</svg>';
 
   chartDiv.appendChild(buildMonthlyHead(chartDiv));
@@ -452,6 +632,7 @@ function wireMonthColumns(
 
   let shown: Element | null = null;
   let keyShown = false;
+  const dot = chartWrapper.querySelector('.di-monthly-total-dot');
   const columnOf = (target: EventTarget | null) =>
     (target as Element | null)?.closest?.('.month-column') ?? null;
   const openSearch = (column: Element) => {
@@ -492,6 +673,17 @@ function wireMonthColumns(
       sel,
     );
     tooltip.appendChild(split);
+    // The running total of the ratings shown, and its place on the line.
+    const total = document.createElement('div');
+    total.textContent = `Cumulative: ${totalFor(column, sel).toLocaleString()}`;
+    tooltip.appendChild(total);
+    const line = chartWrapper.querySelector('.di-monthly-total-line');
+    if (line && dot) {
+      const at = totalPoint(line, column, sel);
+      dot.setAttribute('cx', String(at.x));
+      dot.setAttribute('cy', String(at.y));
+      dot.classList.add('di-monthly-total-dot--shown');
+    }
     tooltip.classList.add('di-monthly-tooltip--shown');
     place(column);
   };
@@ -500,6 +692,7 @@ function wireMonthColumns(
     shown = null;
     keyShown = false;
     tooltip.classList.remove('di-monthly-tooltip--shown');
+    dot?.classList.remove('di-monthly-total-dot--shown');
   };
 
   const tap = isTouch

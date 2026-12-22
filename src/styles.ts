@@ -1807,6 +1807,49 @@ const GLOBAL_CSS = `
         overflow-x: auto;
         overflow-y: hidden;
     }
+    /* The running total: a line over the bars, its axis at the right and
+       its key before the rating switches, all in the one colour. */
+    .di-monthly-total-axis {
+        flex-shrink: 0;
+        border-left: 1px solid var(--di-bg-tertiary, #f0f0f0);
+        z-index: 5;
+        background-color: var(--di-chart-bg, #fff);
+    }
+    .di-monthly-total-line {
+        fill: none;
+        stroke: var(--di-history-total, #c2185b);
+        stroke-width: 2;
+        stroke-linejoin: round;
+        pointer-events: none;
+    }
+    .di-monthly-total-dot {
+        display: none;
+        fill: var(--di-history-total, #c2185b);
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 2;
+        pointer-events: none;
+    }
+    .di-monthly-total-dot--shown {
+        display: inline;
+    }
+    .di-monthly-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 16px;
+    }
+    .di-monthly-total-key {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text, #333);
+    }
+    .di-monthly-total-swatch {
+        width: 18px;
+        border-top: 2px solid var(--di-history-total, #c2185b);
+        forced-color-adjust: none;
+    }
     .di-monthly-column {
         cursor: pointer;
     }

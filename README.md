@@ -53,7 +53,7 @@ Open via the **📊 Button** next to the username.
   * **Signature filter** (v9.6): the General tab drops the 50 most-frequent site-wide tags *unless* the user uses them at a notably above-average rate (Lift ≥ 2.0). Result: your cloud shows tags actually characteristic of *your* work — not the same `1girl` / `simple_background` everyone has.
   * **Unlocks at 100 uploads** — below that the widget is left out, and the 🧩 editor shows 🔒 with the reason.
 * **Created Tags**: discovers general tags created by the user (via NNTBot forum reports). Status indicator: Active / Aliased / Deprecated / Empty. Lazy-loaded.
-* **Monthly Activity**: uploads per month, with a star on each milestone's month; a month opens its posts. **G / S / Q / E** switches (v10) choose which ratings are counted, and the month under the pointer is shown cut by rating.
+* **Monthly Activity**: uploads per month, with a star on each milestone's month; a month opens its posts. **G / S / Q / E** switches (v10) choose which ratings are counted, and the month under the pointer is shown cut by rating. A line over the bars shows the running total of uploads on its own axis at the right (v10); it follows the rating switches.
 * **Taste Timeline** (v10): each year's uploads split by the series (or characters) that led some year, with that year's top three and best-scored post.
 * **User History**: when the user joined, their first and 100th posts, and every level change since.
 * **Scatter Plot (Post Performance) — Score / Tag Count mode**:

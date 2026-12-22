@@ -23,7 +23,11 @@ import {
   renderPieLegend,
   renderPieWidget,
 } from '../src/apps/user-widgets/pie-render';
-import {renderHistoryChart} from '../src/apps/user-widgets/monthly-render';
+import {
+  compactCount,
+  renderHistoryChart,
+  totalAxisMax,
+} from '../src/apps/user-widgets/monthly-render';
 import type {AnalyticsDataManager} from '../src/core/analytics-data-manager';
 import type {MilestoneEntry, TargetUser} from '../src/types';
 
@@ -951,7 +955,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     // With all four on, all four (the month is drawn cut by rating).
     expect(tooltip()!.textContent).toBe(
-      'Feb 2024 — 5 postsG 1 · S 1 · Q 1 · E 2',
+      'Feb 2024 — 5 postsG 1 · S 1 · Q 1 · E 2Cumulative: 8',
     );
     expect(
       overlay
@@ -965,15 +969,17 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     buttons[0].click();
     buttons[3].click();
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-    expect(tooltip()!.textContent).toBe('Feb 2024 — 5 postsG 1 · E 2');
+    expect(tooltip()!.textContent).toBe(
+      'Feb 2024 — 5 postsG 1 · E 2Cumulative: 5',
+    );
   });
 
   it('names every month and makes the latest the Tab stop', async () => {
     const container = await renderChart();
     const columns = Array.from(container.querySelectorAll('.month-column'));
     expect(columns.map(c => c.getAttribute('aria-label'))).toEqual([
-      'Jan 2024: 3 posts',
-      'Feb 2024: 5 posts',
+      'Jan 2024: 3 posts, 3 in total',
+      'Feb 2024: 5 posts, 8 in total',
     ]);
     expect(columns.map(c => c.getAttribute('tabindex'))).toEqual(['-1', '0']);
     expect(container.querySelector('.month-column title')).toBeNull();
@@ -985,7 +991,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(shown()).toBe(true);
     expect(tooltip()!.textContent).toBe(
-      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0',
+      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0Cumulative: 3',
     );
     overlay.dispatchEvent(
       new MouseEvent('mouseout', {bubbles: true, relatedTarget: container}),
@@ -1021,7 +1027,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     expect(open).not.toHaveBeenCalled();
     expect(shown()).toBe(true);
     expect(tooltip()!.textContent).toBe(
-      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0',
+      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0Cumulative: 3',
     );
 
     tooltip()!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
@@ -1046,5 +1052,89 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     expect(tooltip()).not.toBeNull();
     lifetime.abort();
     expect(tooltip()).toBeNull();
+  });
+
+  describe('running total', () => {
+    // 3 then 8 uploads: an axis to 8 in the grid's four steps, over the
+    // 155px between the base line (175) and the top.
+    const BASE = 175;
+    const PER_POST = 155 / 8;
+    const points = (container: HTMLElement) =>
+      (
+        container.querySelector('.di-monthly-total-line')!.getAttribute('d') ??
+        ''
+      )
+        .split(/[ML]/)
+        .filter(Boolean)
+        .map(pair => pair.split(',').map(Number));
+
+    it('draws a line through each month, on an axis of its own', async () => {
+      const container = await renderChart();
+      const line = points(container);
+      expect(line).toHaveLength(2);
+      expect(line[0][1]).toBeCloseTo(BASE - 3 * PER_POST, 6);
+      expect(line[1][1]).toBeCloseTo(BASE - 8 * PER_POST, 6);
+      // Each point over the middle of its month.
+      const columns = container.querySelectorAll('.month-column');
+      expect(line.map(p => p[0])).toEqual(
+        Array.from(columns, c => Number(c.getAttribute('data-cx'))),
+      );
+      const labels = Array.from(
+        container.querySelectorAll('.di-monthly-total-axis text'),
+        t => t.textContent,
+      );
+      expect(labels).toEqual(['0', '2', '4', '6', '8']);
+      expect(
+        container.querySelector('.di-monthly-total-key')?.textContent,
+      ).toBe('Cumulative');
+    });
+
+    it('follows the ratings chosen, on the same axis', async () => {
+      const container = await renderChart();
+      const buttons =
+        container.querySelectorAll<HTMLElement>('.di-monthly-rating');
+      buttons[3].click(); // E alone: none in January, 2 by February.
+      const line = points(container);
+      expect(line[0][1]).toBeCloseTo(BASE, 6);
+      expect(line[1][1]).toBeCloseTo(BASE - 2 * PER_POST, 6);
+      buttons[3].click(); // Back to all four.
+      expect(points(container)[1][1]).toBeCloseTo(BASE - 8 * PER_POST, 6);
+    });
+
+    it('marks the month shown on the line', async () => {
+      const container = await renderChart();
+      const dot = container.querySelector('.di-monthly-total-dot')!;
+      const overlay = container.querySelectorAll('.column-overlay')[0];
+      overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      expect(dot.classList.contains('di-monthly-total-dot--shown')).toBe(true);
+      expect(Number(dot.getAttribute('cy'))).toBeCloseTo(
+        BASE - 3 * PER_POST,
+        6,
+      );
+      overlay.dispatchEvent(new MouseEvent('mouseout', {bubbles: true}));
+      expect(dot.classList.contains('di-monthly-total-dot--shown')).toBe(false);
+    });
+  });
+});
+
+describe('totalAxisMax / compactCount', () => {
+  it('ends the axis on a round number cut in whole steps', () => {
+    expect(totalAxisMax(8000, 4)).toBe(8000);
+    expect(totalAxisMax(8001, 4)).toBe(10_000);
+    expect(totalAxisMax(46_000, 4)).toBe(80_000);
+    expect(totalAxisMax(46_000, 10)).toBe(50_000);
+    expect(totalAxisMax(900, 4)).toBe(1000);
+    // Whole uploads: no 2.5 steps under 10, and never below one a step.
+    expect(totalAxisMax(9, 4)).toBe(20);
+    expect(totalAxisMax(3, 4)).toBe(4);
+    expect(totalAxisMax(0, 4)).toBe(4);
+  });
+
+  it('writes large totals short', () => {
+    expect(compactCount(0)).toBe('0');
+    expect(compactCount(950)).toBe('950');
+    expect(compactCount(2500)).toBe('2.5k');
+    expect(compactCount(12_000)).toBe('12k');
+    expect(compactCount(1_250_000)).toBe('1.25M');
   });
 });
