@@ -1,6 +1,5 @@
 import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import {getBestThumbnailUrl, ordinal} from '../../utils';
-import type {Database} from '../../core/database';
 import type {MilestoneEntry} from '../../types';
 import type {ChartContext} from './shared/chart-context';
 
@@ -11,14 +10,12 @@ import type {ChartContext} from './shared/chart-context';
 /**
  * Renders the milestones widget with step selector.
  * @param container The element to render into.
- * @param db The database instance.
  * @param context The chart context providing user information.
  * @param initialNsfwEnabled Whether NSFW content is currently enabled.
  * @returns NSFW update callback (re-renders milestones on change).
  */
 export async function renderMilestonesWidget(
   container: HTMLElement,
-  db: Database,
   dataManager: AnalyticsDataManager,
   context: ChartContext,
   initialNsfwEnabled: boolean,
@@ -39,9 +36,7 @@ export async function renderMilestonesWidget(
     // Local DB count — same source `getMilestones` uses internally to build
     // its target sequence. Avoids an extra API call.
     const uploaderId = parseInt(context.targetUser?.id ?? '0');
-    const totalPosts = uploaderId
-      ? await db.posts.where('uploader_id').equals(uploaderId).count()
-      : 0;
+    const totalPosts = uploaderId ? await dataManager.rowCount(uploaderId) : 0;
     const nextTarget = dataManager.getNextMilestone(
       totalPosts,
       currentMilestoneStep,

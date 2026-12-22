@@ -53,10 +53,14 @@ import type {DataManager} from '../src/core/data-manager';
 import type {Database} from '../src/core/database';
 import type {MetricData, TargetUser} from '../src/types';
 
+/** The browser's stored year before the one shown; none unless a test says. */
+const storedMonthTotals = vi.fn(async (): Promise<number[] | null> => null);
+
 function makeDataManager(): DataManager {
   return {
     getGrassSettings: vi.fn(async () => null),
     saveGrassSettings: vi.fn(async () => {}),
+    storedMonthTotals,
   } as unknown as DataManager;
 }
 
@@ -485,6 +489,43 @@ describe('GraphRenderer month popover — late December lookup', () => {
     const mom = document.querySelector(`${POPOVER_ID} .di-gmp-mom`);
     expect(mom?.textContent).toContain('25%');
     expect(mom?.textContent).toContain('vs December');
+  });
+
+  it('compares with the same month a year before when it is stored', async () => {
+    resolvePrevDecemberTotal.mockResolvedValue(4);
+    storedMonthTotals.mockResolvedValue([10, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const labels = await paintWithLabels({
+      '2026-01-10': 5,
+      '2026-02-10': 5,
+      '2026-03-10': 9,
+    });
+    const deltas = () =>
+      [...document.querySelectorAll(`${POPOVER_ID} .di-gmp-mom`)].map(
+        el => el.textContent,
+      );
+
+    hover(labels[2]);
+    await flush();
+    expect(storedMonthTotals).toHaveBeenLastCalledWith(
+      'uploads',
+      expect.objectContaining({id: '42'}),
+      2025,
+    );
+    expect(deltas()).toEqual(['▲ 80% vs February', '▲ 50% vs Mar 2025']);
+    expect(
+      document.querySelectorAll(`${POPOVER_ID} .di-gmp-year-before`),
+    ).toHaveLength(2);
+
+    // January waits for two answers and keeps both.
+    hover(labels[0]);
+    await flush();
+    expect(deltas()).toEqual(['▲ 25% vs December', '▼ 50% vs Jan 2025']);
+
+    // Nothing that February to compare with.
+    hover(labels[1]);
+    await flush();
+    expect(deltas()).toEqual(['± 0% vs January']);
+    storedMonthTotals.mockResolvedValue(null);
   });
 
   it('drops the patch when another month has taken over the popover', async () => {

@@ -1,4 +1,5 @@
 import {CONFIG} from '../config';
+import {siteDayLinkHtml} from '../ui/seasonal-backdrop';
 import {
   applyDashboardTheme,
   bindDashboardThemeChoice,
@@ -59,6 +60,9 @@ import {
   placePopoverBeside,
   createClickOutsideHandler,
   DASHBOARD_THEME_SELECT_HTML,
+  countRefreshSettingHtml,
+  numberSettingHtml,
+  settingsGroupHtml,
 } from '../ui/popover-utils';
 import type {ProfileCardHeader} from '../ui/profile-card-view';
 import {
@@ -77,6 +81,9 @@ import {actAsButton} from '../ui/keyboard-button';
 import type {Database} from '../core/database';
 import type {ProfileContext} from '../core/profile-context';
 import type {SyncOutcome, TargetUser} from '../types';
+
+/** Turns of the preview popover's requests (`RequestGroup`). */
+const PREVIEW_TURN = {main: 0, feed: 1, closed: 2};
 
 const log = createLogger('UserAnalytics');
 
@@ -240,6 +247,14 @@ function lastSyncDay(userId: string | null | undefined): string {
  * telling the user "some posts could not be fetched" would be plainly untrue.
  */
 function warnIfSyncIncomplete(outcome: SyncOutcome): void {
+  if (outcome.elsewhere) {
+    showToast({
+      type: 'warn',
+      message:
+        'Another tab is fetching this user’s posts. Open the report again when it is done.',
+    });
+    return;
+  }
   if (!outcome.started || outcome.complete) return;
   showToast({
     type: 'warn',
@@ -607,6 +622,7 @@ function buildDashboardHeader(
          <p class="di-dash-subtitle">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
          <p class="di-dash-backfill" role="status" hidden></p>
       </div>
+      ${siteDayLinkHtml()}
        <div id="analytics-header-controls" class="di-dash-header-controls" style="display:none;">
          <label class="di-dash-nsfw-label">
             <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
@@ -647,8 +663,17 @@ function buildDashboardHeader(
             '⚠ FULL RESET WARNING ⚠\n\nThis will DELETE all local analytics data for this user and require a full re-sync.\n\nContinue?',
           )
         ) {
+          const label = dBtn.innerHTML;
           dBtn.innerHTML = '⌛';
-          await app.dataManager.clearUserData(app.context.targetUser);
+          if (!(await app.dataManager.clearUserData(app.context.targetUser))) {
+            dBtn.innerHTML = label;
+            showToast({
+              type: 'warn',
+              message:
+                'This user’s posts are being fetched right now. Reset again when that is done.',
+            });
+            return;
+          }
           showToast({type: 'success', message: 'Data cleared.'});
           app.toggleModal(false);
         }
@@ -709,6 +734,7 @@ const RATE_LIMIT_WAIT_COLOR = '#e8950c';
  *  for a sync that failed or stopped short, not for one that is running or
  *  has not been made yet. */
 const STATUS_OK = 'var(--di-status-ok, #006e19)';
+const STATUS_DUE = 'var(--di-status-due, #8d4f00)';
 const STATUS_BUSY = 'var(--di-status-busy, #005ac3)';
 const STATUS_ERROR = 'var(--di-status-error, #c00004)';
 /** Normal colour of the Resume Sync progress bar. */
@@ -737,17 +763,28 @@ function tintBarWhileRateLimited(
   }, 500);
 }
 
-/** Local-vs-remote slack before the dashboard insists on a resume sync. */
+/**
+ * The least slack, in uploads, before the dashboard insists on a resume sync:
+ * a sync that ended a few posts short of Danbooru's count still opens.
+ */
 const RESUME_SYNC_TOLERANCE = 10;
 
 /**
  * Whether the local DB is too far behind the remote total to paint the
- * dashboard. `total === 0 && count === 0` (nothing known at all) also lands
- * here; the zero-uploads view normally catches a real zero-upload user first.
+ * dashboard. `threshold` is the viewer's "Open without syncing", which goes
+ * before the least slack when it is more. `total === 0 && count === 0`
+ * (nothing known at all) also lands here; the zero-uploads view normally
+ * catches a real zero-upload user first.
  */
-function needsResumeSync(count: number, total: number): boolean {
+function needsResumeSync(
+  count: number,
+  total: number,
+  threshold: number,
+): boolean {
+  const slack = Math.max(RESUME_SYNC_TOLERANCE, threshold);
+  // With nothing stored there is no report to open, whatever the threshold.
   return (
-    (total > 0 && count < total - RESUME_SYNC_TOLERANCE) ||
+    (total > 0 && (count === 0 || count < total - slack)) ||
     (total === 0 && count === 0)
   );
 }
@@ -836,6 +873,14 @@ function renderResumeSyncView(
     countText: syncDiv.querySelector('#analytics-main-count') as HTMLElement,
   });
 
+  const showProgress = (c: number, max: number) => {
+    const {bar, percent, countText} = progressEls();
+    const p = max > 0 ? Math.round((c / max) * 100) : 0;
+    bar.style.width = `${p}%`;
+    percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
+    countText.textContent = `${c.toLocaleString()} / ${max > 0 ? max.toLocaleString() : '?'}`;
+  };
+
   // If a sync is already running (e.g. user opened the modal during a
   // background sync), restore the progress UI and subscribe to the global
   // broadcast so this view stays in sync.
@@ -856,12 +901,7 @@ function renderResumeSyncView(
       countText.textContent = `${current} / ${progressTotal}`;
     }
 
-    AnalyticsDataManager.onProgressCallback = (c, max) => {
-      const p = max > 0 ? Math.round((c / max) * 100) : 0;
-      bar.style.width = `${p}%`;
-      percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
-      countText.textContent = `${c} / ${max > 0 ? max : '?'}`;
-    };
+    AnalyticsDataManager.onProgressCallback = showProgress;
     tintBarWhileRateLimited(bar, app);
   }
 
@@ -869,23 +909,14 @@ function renderResumeSyncView(
     btn.innerHTML = 'Fetching...';
     btn.disabled = true;
     btn.style.opacity = '0.7';
-    const {progressDiv, bar, percent, countText} = progressEls();
+    const {progressDiv, bar} = progressEls();
     progressDiv.style.display = 'block';
 
-    // Subscribe locally immediately
-    AnalyticsDataManager.onProgressCallback = (c, max) => {
-      const p = max > 0 ? Math.round((c / max) * 100) : 0;
-      bar.style.width = `${p}%`;
-      percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
-      countText.textContent = `${c} / ${max > 0 ? max : '?'}`;
-    };
-
-    // No-op progress callback — internal broadcast above handles UI updates.
-    // syncAllPosts takes the global lock synchronously, so the tint loop
-    // started right after it sees the sync as running.
+    // syncAllPosts marks the sync as running at once, so the tint loop
+    // started right after it sees it.
     const pending = app.dataManager.syncAllPosts(
       app.context.targetUser,
-      () => {},
+      showProgress,
     );
     tintBarWhileRateLimited(bar, app);
     const outcome = await pending;
@@ -935,6 +966,21 @@ async function runQuickSync(
       if (qMsg && msg && msg !== 'PREPARING') qMsg.textContent = msg;
     },
   );
+}
+
+/**
+ * For a line about to be rebuilt: the returned function puts the focus back
+ * on the new copy of the button that had it, found by its name.
+ */
+function keepButtonFocus(line: HTMLElement): () => void {
+  const active = document.activeElement;
+  const name = line.contains(active) && active?.getAttribute('aria-label');
+  return () => {
+    if (!name) return;
+    line
+      .querySelector<HTMLElement>(`[aria-label="${name}"]`)
+      ?.focus({preventScroll: true});
+  };
 }
 
 /**
@@ -990,6 +1036,9 @@ export class UserAnalyticsApp {
   private previewPopover: ReturnType<
     typeof createDashboardPreviewPopover
   > | null = null;
+
+  /** The status line's ⚙ now: a rebuilt line has a new one. */
+  private settingBtn: HTMLElement | null = null;
 
   /** Grass's loading state; the report waits for it (G-7). */
   private readonly grassGate: GrassLoadGate;
@@ -1072,7 +1121,10 @@ export class UserAnalyticsApp {
     if (closeBtn) {
       closeBtn.onclick = () => this.toggleModal(false);
     }
-    // The seasonal backdrop needs the window, which exists from here.
+    // The seasonal backdrop needs the window, which exists from here, and
+    // the user's join date, whose anniversary has a backdrop.
+    const win = document.getElementById(windowId);
+    if (win) win.dataset.diJoined = this.context.targetUser.created_at;
     applyDashboardTheme(this.settings);
   }
 
@@ -1132,6 +1184,26 @@ export class UserAnalyticsApp {
   }
 
   /**
+   * The preview popover's own managers, their requests taking their turn by
+   * what is on screen: the sections on top first, the activity strip and the
+   * abandoned check after them, and, once it is closed, all of them after
+   * whatever else the page asks for (a click on the 📊 used to wait behind
+   * some fifteen requests of the popover it closed).
+   */
+  private previewManagers() {
+    const main = this.rateLimiter.group(PREVIEW_TURN.main);
+    const feed = this.rateLimiter.group(PREVIEW_TURN.feed);
+    return {
+      main: new AnalyticsDataManager(this.db, main.limiter),
+      feed: new AnalyticsDataManager(this.db, feed.limiter),
+      onVisibleChange: (visible: boolean) => {
+        main.setPriority(visible ? PREVIEW_TURN.main : PREVIEW_TURN.closed);
+        feed.setPriority(visible ? PREVIEW_TURN.feed : PREVIEW_TURN.closed);
+      },
+    };
+  }
+
+  /**
    * Injects the entry button next to the username.
    * Tries multiple heuristics to find the correct location.
    */
@@ -1171,15 +1243,16 @@ export class UserAnalyticsApp {
       // Hover/click preview popover. Replaces the old `title` tooltip: data
       // (recent uploads + activity distribution) is fetched real-time via the
       // injected callbacks. Section B (activity) loads in the background.
+      const preview = this.previewManagers();
       const previewPopover = createDashboardPreviewPopover({
         anchor: btn,
         fetchPosts: () =>
-          this.dataManager.getRecentPostsPreview(
+          preview.main.getRecentPostsPreview(
             this.context.targetUser,
             RECENT_POSTS_LIMIT,
           ),
         fetchActivity: () =>
-          this.dataManager.getActivityDistribution(
+          preview.feed.getActivityDistribution(
             this.context.targetUser,
             ACTIVITY_SEGMENT_LIMIT,
           ),
@@ -1199,16 +1272,16 @@ export class UserAnalyticsApp {
               ),
         // Background pass: escalate mintagged (orange) → abandoned (red) for
         // uploads whose v2 landed well after v1 (left under-tagged).
-        fetchAbandoned: postIds =>
-          this.dataManager.getAbandonedPostIds(postIds),
+        fetchAbandoned: postIds => preview.feed.getAbandonedPostIds(postIds),
         // Newest-200 "At a glance" (1 piestats-cached request; the dashboard
         // card shows the lifetime view instead).
-        fetchSummary: () => this.buildRecentSummary(),
+        fetchSummary: () => this.buildRecentSummary(preview.main),
         // A summary tag's uploader ranking (one report, cached per page).
         loadTagRank: tag =>
-          this.dataManager.getTagRankCard(this.context.targetUser.name, tag),
+          preview.main.getTagRankCard(this.context.targetUser.name, tag),
         // The profile card on top (v10 stage 4): the page's facts at once,
         // the rest from the rows, three reports or five counts.
+        onVisibleChange: preview.onVisibleChange,
         profileCard: {
           header: () => this.profileCardHeader(),
           load: async () => {
@@ -1216,7 +1289,7 @@ export class UserAnalyticsApp {
             const total =
               this.totalPostCount ??
               (await this.dataManager.getTotalPostCount(user));
-            return this.dataManager.getProfileCard(user, total);
+            return preview.main.getProfileCard(user, total);
           },
         },
       });
@@ -1552,12 +1625,13 @@ export class UserAnalyticsApp {
     const tolerance = this.settings.getSyncThreshold();
     // total === 0: user has never uploaded — vacuously fully synced.
     // Suppresses auto-sync on menu click (would otherwise 404 on /random).
-    const isSynced = total === 0 || count >= total - tolerance;
+    const isSynced = total === 0 || (await this.rowsCurrent(count, tolerance));
     this.isFullySynced = isSynced; // Store state for auto-sync check
 
     // Update UI
     const statusColor =
-      total === 0 || (stats.lastSync && isSynced) ? STATUS_OK : 'inherit';
+      total === 0 || (stats.lastSync && isSynced) ? STATUS_OK : STATUS_DUE;
+    const refocus = keepButtonFocus(el);
     el.innerHTML = '';
     el.style.color = statusColor;
     el.title = `Last synced: ${lastSyncDay(this.context.targetUser.id)}`;
@@ -1579,9 +1653,6 @@ export class UserAnalyticsApp {
     // Settings Button (Gear)
     const settingBtn = document.createElement('span');
     settingBtn.innerHTML = '⚙️';
-    settingBtn.style.cursor = 'pointer';
-    settingBtn.style.marginLeft = '6px';
-    settingBtn.style.fontSize = '12px';
     settingBtn.className = 'di-status-btn';
     settingBtn.title = 'Settings';
     actAsButton(settingBtn, 'Settings');
@@ -1593,6 +1664,7 @@ export class UserAnalyticsApp {
       this.showSyncSettingsPopover(settingBtn, e.detail === 0);
     };
     row1.appendChild(settingBtn);
+    this.settingBtn = settingBtn;
     // A rebuilt line drops the 🧩 the editor hangs from.
     closeLayoutEditor();
     row1.appendChild(this.buildLayoutButton());
@@ -1601,6 +1673,7 @@ export class UserAnalyticsApp {
     if (miniReport) row1.appendChild(miniReport);
 
     el.appendChild(row1);
+    refocus();
 
     // Row 2: Date / Status Text
     const row2 = document.createElement('div');
@@ -1611,6 +1684,21 @@ export class UserAnalyticsApp {
         count === 0 ? 'Not synced yet · click 📊' : 'Not fully synced';
     }
     el.appendChild(row2);
+  }
+
+  /**
+   * Whether the stored rows are the user's uploads, but for `tolerance`.
+   * Enough of them may still be ones no finished sync stands behind; the
+   * next 📊 click then syncs first, as for missing ones.
+   */
+  private async rowsCurrent(
+    count: number,
+    tolerance: number,
+  ): Promise<boolean> {
+    const total = this.totalPostCount ?? 0;
+    if (count < total - tolerance) return false;
+    const user = this.context.targetUser;
+    return !(await this.dataManager.needsRepairSync(user, total));
   }
 
   /** The popover's newest-200 summary (see {@link buildRecentSummaryInput}). */
@@ -1629,11 +1717,11 @@ export class UserAnalyticsApp {
     };
   }
 
-  private async buildRecentSummary() {
+  private async buildRecentSummary(dataManager: AnalyticsDataManager) {
     const user = this.context.targetUser;
     const total =
       this.totalPostCount ?? (await this.dataManager.getTotalPostCount(user));
-    const input = await buildRecentSummaryInput(this.dataManager, user, total);
+    const input = await buildRecentSummaryInput(dataManager, user, total);
     return buildProfileSummary(input, Date.now(), 'recent');
   }
 
@@ -1652,9 +1740,6 @@ export class UserAnalyticsApp {
     reportBtn.setAttribute('aria-label', 'Open quick mini-report');
     reportBtn.title = 'Quick mini-report';
     reportBtn.textContent = '📋';
-    reportBtn.style.cursor = 'pointer';
-    reportBtn.style.marginLeft = '6px';
-    reportBtn.style.fontSize = '12px';
     reportBtn.onclick = e => {
       e.stopPropagation();
       e.preventDefault();
@@ -1821,24 +1906,21 @@ export class UserAnalyticsApp {
     ) {
       popover.setAttribute('data-di-theme', 'dark');
     }
-    applyPopoverChrome(popover, {width: '220px'});
+    applyPopoverChrome(popover, {width: '260px'});
 
+    const syncSettings = settingsGroupHtml(
+      'Sync',
+      numberSettingHtml({
+        id: 'sync-thresh-input',
+        label: 'Open without syncing',
+        value: currentVal,
+        min: 0,
+        unit: 'uploads',
+        hint: 'The report opens at once while no more than this many uploads are missing. With more missing, it syncs first; an account of 1,200 uploads or fewer always does.',
+      }) + countRefreshSettingHtml(currentCountTtl),
+    );
     popover.innerHTML = `
-      <div class="di-dash-pop-block">
-        <strong id="sync-thresh-label">Partial Sync Threshold</strong><br>
-        Allow report view without sync if: <br>
-        (Total - Synced) <= Threshold
-      </div>
-      <div>
-         <input type="number" id="sync-thresh-input" class="di-dash-pop-input" aria-labelledby="sync-thresh-label" value="${currentVal}" min="0">
-      </div>
-      <div class="di-dash-pop-section">
-        <strong id="count-ttl-label">Count Refresh (min)</strong><br>
-        Refresh post-count values older than this on dashboard open.
-      </div>
-      <div class="di-dash-pop-row">
-         <input type="number" id="count-ttl-input" class="di-dash-pop-input" aria-labelledby="count-ttl-label" value="${currentCountTtl}" min="1">
-      </div>
+      ${syncSettings}
       ${DASHBOARD_THEME_SELECT_HTML}
       <div class="di-popover-actions">
         <button id="popover-cancel-btn" class="di-popover-btn di-popover-btn-cancel">Cancel</button>
@@ -1889,7 +1971,8 @@ export class UserAnalyticsApp {
       const hadFocus = popover.contains(document.activeElement);
       popover.remove();
       document.removeEventListener('click', closeHandler);
-      if (hadFocus && target.isConnected) target.focus();
+      // The status line may have been rebuilt meanwhile, with a new ⚙.
+      if (hadFocus) (target.isConnected ? target : this.settingBtn)?.focus();
     };
     popover.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
@@ -1908,14 +1991,14 @@ export class UserAnalyticsApp {
       if (isNaN(syncThreshVal) || syncThreshVal < 0) {
         showToast({
           type: 'warn',
-          message: 'Partial Sync Threshold must be a non-negative number.',
+          message: '“Open without syncing” must be 0 or more.',
         });
         return;
       }
       if (isNaN(countTtlVal) || countTtlVal < 1) {
         showToast({
           type: 'warn',
-          message: 'Count Refresh must be ≥ 1 minute.',
+          message: '“Refresh counts after” must be 1 minute or more.',
         });
         return;
       }
@@ -1944,7 +2027,12 @@ export class UserAnalyticsApp {
   toggleModal(show: boolean) {
     if (!this.modal) return;
     // The theme and the day's seasonal backdrop, as of this open.
-    if (show) applyDashboardTheme(this.settings);
+    if (show) {
+      applyDashboardTheme(
+        this.settings,
+        this.modal.isOpen() ? undefined : 'danbooru-grass-modal-window',
+      );
+    }
     this.modal.toggle(show);
     if (show) {
       // Fire-and-forget: dashboard render should not block the open animation.
@@ -2276,7 +2364,11 @@ export class UserAnalyticsApp {
       // the whole count load before the "Data Synchronization
       // Required" view replaced it. Quick Sync just rewrote the DB, so its
       // pre-check numbers are stale — that path keeps the post-fetch check.
-      if (!didQuickSync && needsResumeSync(preStats.count, preTotal)) {
+      const threshold = this.settings.getSyncThreshold();
+      if (
+        !didQuickSync &&
+        needsResumeSync(preStats.count, preTotal, threshold)
+      ) {
         perfMeta.path = 'resumeSync';
         showResumeSyncGate(content, preStats, preTotal, this);
         return;
@@ -2335,7 +2427,7 @@ export class UserAnalyticsApp {
       // Condition: Show Dashboard if Synced OR if we have data and total is
       // unknown. Only reachable as a resume case after Quick Sync (the
       // no-sync path was gated before the load).
-      if (needsResumeSync(stats.count, total)) {
+      if (needsResumeSync(stats.count, total, threshold)) {
         renderResumeSyncView(content, stats, total, this);
         return; // Stop here, don't render dashboard
       }

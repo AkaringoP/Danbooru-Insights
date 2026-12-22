@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
-import {SEASONS, type SeasonId} from '../src/core/seasons';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {JOIN_DAY, SEASONS, SITE_DAY, type SeasonId} from '../src/core/seasons';
 import {
   applySeasonalBackdrop,
   seasonBandUrl,
@@ -102,6 +102,58 @@ describe('applySeasonalBackdrop', () => {
     expect(win('danbooru-grass-modal-window').innerHTML).toBe(first);
   });
 
+  it('hangs the flags on a birthday only, with confetti', () => {
+    const garland = () =>
+      win('danbooru-grass-modal-window').style.getPropertyValue(
+        '--di-season-garland',
+      );
+    applySeasonalBackdrop(JOIN_DAY, 'light');
+    expect(win('danbooru-grass-modal-window').dataset.diSeason).toBe('joinday');
+    expect(garland()).toMatch(/^url\("data:image\/svg\+xml,/);
+    expect(document.querySelector('.di-season-piece--confetti')).not.toBeNull();
+    applySeasonalBackdrop(SITE_DAY, 'dark');
+    expect(garland()).toMatch(/^url\("data:image\/svg\+xml,/);
+    applySeasonalBackdrop(season('christmas'), 'light');
+    expect(garland()).toBe('');
+    applySeasonalBackdrop(SITE_DAY, 'dark');
+    applySeasonalBackdrop(null, 'dark');
+    expect(garland()).toBe('');
+  });
+
+  it("greets Danbooru's birthday once a year, then laughs", () => {
+    localStorage.clear();
+    vi.useFakeTimers({now: new Date('2027-05-24T12:00:00Z')});
+    const [user, tag] = ['danbooru-grass-modal-window', 'tag-analytics-window'];
+    const guest = (id: string) => win(id).dataset.diGuest;
+    const art = (id: string) =>
+      win(id).style.getPropertyValue('--di-season-art');
+
+    // Made and themed, not opened: nobody has seen it.
+    applySeasonalBackdrop(SITE_DAY, 'light');
+    expect(guest(user)).toBeUndefined();
+    applySeasonalBackdrop(SITE_DAY, 'light', user);
+    expect(guest(user)).toBe('woah');
+    const first = art(user);
+    // A theme change while it is open keeps who is there.
+    applySeasonalBackdrop(SITE_DAY, 'dark');
+    applySeasonalBackdrop(SITE_DAY, 'light');
+    expect(art(user)).toBe(first);
+    // The next open, of either dashboard.
+    applySeasonalBackdrop(SITE_DAY, 'light', tag);
+    expect(guest(tag)).toBe('cheer');
+    applySeasonalBackdrop(SITE_DAY, 'light', user);
+    expect(guest(user)).toBe('cheer');
+    expect(art(user)).not.toBe(first);
+
+    // Another day has no guest; the next year starts over.
+    applySeasonalBackdrop(season('christmas'), 'light', user);
+    expect(guest(user)).toBeUndefined();
+    vi.setSystemTime(new Date('2028-05-24T12:00:00Z'));
+    applySeasonalBackdrop(SITE_DAY, 'light', user);
+    expect(guest(user)).toBe('woah');
+    vi.useRealTimers();
+  });
+
   it('does nothing without the windows', () => {
     document.body.innerHTML = '';
     expect(() => applySeasonalBackdrop(season('sakura'), 'dark')).not.toThrow();
@@ -110,7 +162,7 @@ describe('applySeasonalBackdrop', () => {
 
 describe('seasonBandUrl', () => {
   it.each(
-    SEASONS.flatMap(
+    [...SEASONS, JOIN_DAY, SITE_DAY].flatMap(
       s =>
         [
           [s.id, 'light'],

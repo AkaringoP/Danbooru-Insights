@@ -240,7 +240,13 @@ describe('backfillFailureStorageKey', () => {
 // uses a purpose-built chain mock that supports the extra Dexie methods
 // syncAllPosts calls: .reverse(), .limit(), .until(), .filter().
 
-vi.mock('../src/core/quota-manager', () => ({
+vi.mock('../src/core/quota-manager', async importActual => ({
+  deleteUserData: (
+    await importActual<typeof import('../src/core/quota-manager')>()
+  ).deleteUserData,
+  writeSafe: vi.fn(async (write: () => Promise<unknown>) => {
+    await write();
+  }),
   bulkPutSafe: vi.fn(
     async (
       table: {bulkPut: (rows: unknown[]) => Promise<void>},
@@ -347,11 +353,20 @@ function makePostsTable(rows: Record<string, unknown>[] = []) {
   return {
     where: vi.fn(startQuery),
     orderBy: vi.fn(startQuery),
-    bulkPut: vi.fn(async () => undefined),
-    bulkDelete: vi.fn(async () => undefined),
+    bulkPut: vi.fn(async (_rows: unknown[]) => undefined),
+    bulkDelete: vi.fn(async (_keys: unknown[]) => undefined),
+    bulkGet: vi.fn(async (ids: unknown[]) =>
+      ids.map(id => rows.find(r => r.id === id)),
+    ),
     _chain: chain,
   };
 }
+
+/** How often the rows were read from the first (each read is one batch). */
+const scansOf = (posts: ReturnType<typeof makePostsTable>) =>
+  vi
+    .mocked(posts._chain.limit as (n: number) => unknown)
+    .mock.calls.filter(([n]) => n === 1000).length;
 
 /** Build a minimal piestats table mock. */
 function makePiestatsTable() {
@@ -1258,7 +1273,9 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     vi.spyOn(adm, 'cleanupStaleData').mockResolvedValue();
 
     const progress = vi.fn();
-    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), progress);
+    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), progress, {
+      pageLimit: 1,
+    });
 
     expect(outcome.complete).toBe(false);
     expect(progress).toHaveBeenCalledWith(1, 3, 'PREPARING');
@@ -1266,16 +1283,16 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
   });
 
   it('clearUserData also drops the backfill-complete flag', async () => {
-    const postsTable = makePostsTable([]);
+    const postsTable = makePostsTable([{id: 5, uploader_id: 42, no: 1}]);
     const db = makeSyncDb(postsTable);
     const adm = new AnalyticsDataManager(
       db as never,
       makeSyncRateLimiter() as never,
     );
 
-    await adm.clearUserData(makeSyncUser({id: '42'}));
+    expect(await adm.clearUserData(makeSyncUser({id: '42'}))).toBe(true);
 
-    expect(postsTable._chain.delete).toHaveBeenCalled();
+    expect(postsTable.bulkDelete).toHaveBeenCalledWith([5]);
     const removed = vi
       .mocked(localStorage.removeItem)
       .mock.calls.map((c: string[]) => c[0]);
@@ -1504,12 +1521,22 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       const {rl} = serve(true);
       const {adm, syncMeta} = setUp([], rl);
 
-      const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn());
+      const outcome = await adm.syncAllPosts(
+        makeSyncUser({id: '42'}),
+        vi.fn(),
+        {pageLimit: 1},
+      );
 
       expect(outcome.complete).toBe(false);
       expect(syncMeta.rows.get(42)).toEqual({
         userId: 42,
         syncStartedAt: expect.any(Number),
+        // What the resume that completes it will put on record.
+        pendingSync: {
+          fieldsVersion: POST_FIELDS_VERSION,
+          changeWatermark: Date.parse(DATE),
+          timeZone: 'Seoul',
+        },
       });
     });
 
@@ -1687,7 +1714,9 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     vi.spyOn(adm, 'refreshCriticalStats').mockResolvedValue();
     vi.spyOn(adm, 'cleanupStaleData').mockResolvedValue();
 
-    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn());
+    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn(), {
+      pageLimit: 1,
+    });
 
     expect(outcome.complete).toBe(false);
     expect(postsTable.bulkDelete).not.toHaveBeenCalled();
@@ -4122,14 +4151,13 @@ describe('fields backfill (T-403)', () => {
         metaRows.delete(k);
       }),
     };
+    const posts = makePostsTable(rows);
     const adm = new AnalyticsDataManager(
-      makeSyncDb(makePostsTable(rows), {sync_meta: syncMeta}) as never,
+      makeSyncDb(posts, {sync_meta: syncMeta}) as never,
       rl as never,
     );
     const written = () =>
-      vi
-        .mocked(quotaManager.bulkPutSafe)
-        .mock.calls.flatMap(c => c[1] as Record<string, unknown>[]);
+      posts.bulkPut.mock.calls.flatMap(c => c[0] as Record<string, unknown>[]);
     return {adm, metaRows, written};
   }
 
@@ -4360,12 +4388,26 @@ describe('isStaleUser', () => {
 
   it('deletes rows without a completed sync or a recent start', () => {
     expect(isStaleUser(null, undefined, now, keep)).toBe(true);
-    expect(isStaleUser(null, now - 20 * DAY, now, keep)).toBe(true);
+    expect(
+      isStaleUser(null, {userId: 7, syncStartedAt: now - 20 * DAY}, now, keep),
+    ).toBe(true);
   });
 
   it('keeps the rows of a sync started within the period, completed or not', () => {
-    expect(isStaleUser(null, now - DAY, now, keep)).toBe(false);
-    expect(isStaleUser(now - 30 * DAY, now - DAY, now, keep)).toBe(false);
+    const started = {userId: 7, syncStartedAt: now - DAY};
+    expect(isStaleUser(null, started, now, keep)).toBe(false);
+    expect(isStaleUser(now - 30 * DAY, started, now, keep)).toBe(false);
+  });
+
+  it('keeps an account still in use, however long ago its last sync was', () => {
+    const synced = now - 30 * DAY;
+    // Opened every day, kept current by the change catch-up alone.
+    expect(
+      isStaleUser(synced, {userId: 7, caughtUpAt: now - DAY}, now, keep),
+    ).toBe(false);
+    expect(
+      isStaleUser(synced, {userId: 7, lastVisitedAt: now - DAY}, now, keep),
+    ).toBe(false);
   });
 
   it('follows the completed sync otherwise', () => {
@@ -4642,26 +4684,22 @@ describe('pies from the local rows (T-406)', () => {
 
   it('leaves the thumbnails of a fresh pie for later when asked for counts only (v10 stage 2)', async () => {
     const {adm, user, asked} = setUp({fieldsVersion: 2});
-    const thumbAsks = () =>
-      asked.filter(
-        u => u.startsWith('/posts.json') && u.includes('order:score'),
-      );
+    // One lookup of each slice's best post among the rows, no search.
+    const thumbAsks = () => asked.filter(u => u.startsWith('/posts.json'));
 
     const copy = await adm.getCopyrightDistribution(user, true, null, false);
     expect(thumbAsks()).toEqual([]);
 
     await adm.enrichDeferredThumbnails('copyright_dist', user);
-    expect(thumbAsks().map(u => u.match(/user:test_user (\S+)/)?.[1])).toEqual([
-      'touhou',
-      'fate',
-    ]);
+    expect(thumbAsks()).toHaveLength(1);
+    expect(thumbAsks()[0]).toMatch(/tags=id:\d+(,\d+)*&/);
     // The same items: whoever holds them sees the pictures.
     expect(copy[0].tagName).toBe('touhou');
 
     // Done once; a pie from the cache has none left for later.
     await adm.enrichDeferredThumbnails('copyright_dist', user);
     await adm.enrichDeferredThumbnails('character_dist', user);
-    expect(thumbAsks()).toHaveLength(2);
+    expect(thumbAsks()).toHaveLength(1);
   });
 
   it('fetches the thumbnails at once by default, as before', async () => {
@@ -4669,11 +4707,7 @@ describe('pies from the local rows (T-406)', () => {
 
     await adm.getCharacterDistribution(user, true);
 
-    expect(
-      asked.filter(
-        u => u.startsWith('/posts.json') && u.includes('order:score'),
-      ),
-    ).toHaveLength(2);
+    expect(asked.filter(u => u.startsWith('/posts.json'))).toHaveLength(1);
   });
 
   it('gives the user stats from the rows', async () => {
@@ -4693,7 +4727,7 @@ describe('pies from the local rows (T-406)', () => {
     await adm.getRatingDistribution(user, null, true);
     await adm.getUserStats(user);
 
-    expect(posts._chain.each).toHaveBeenCalledTimes(1);
+    expect(scansOf(posts)).toBe(1);
   });
 
   it.each([
@@ -4924,7 +4958,7 @@ describe('pies from the local rows (T-406)', () => {
       const artist = await adm.getArtistDistribution(user, true);
 
       expect(byName(artist)).toEqual({foo: 3, baz: 3, bar: 2});
-      expect(rl.fetch).toHaveBeenCalled();
+      await vi.waitFor(() => expect(rl.fetch).toHaveBeenCalled());
     });
 
     it('prepares the Artist and Source pies while a dashboard opens, sending nothing', async () => {
@@ -4945,15 +4979,15 @@ describe('pies from the local rows (T-406)', () => {
 
       // The thumbnails are the caller's to ask for, once.
       await adm.enrichDeferredThumbnails('artist_dist', user);
-      expect(asked).toHaveLength(3);
+      expect(asked).toHaveLength(1);
       await adm.enrichDeferredThumbnails('artist_dist', user);
-      expect(asked).toHaveLength(3);
+      expect(asked).toHaveLength(1);
     });
 
     it.each([
-      ["asks for a new pie's thumbnails while the dashboard opens", null, 3],
+      ["asks for a new pie's thumbnails while the dashboard opens", null, 1],
       ["leaves a stored pie's missing ones to its tab", [], 0],
-    ])('%s', async (_name, stored, searches) => {
+    ])('%s', async (_name, stored, lookups) => {
       const {user, asked, rl, db} = setUp(v4, sourced());
       vi.spyOn(AnalyticsDataManager.prototype, 'getStats').mockImplementation(
         async key => (key === 'artist_dist' ? stored : null) as never,
@@ -4969,8 +5003,9 @@ describe('pies from the local rows (T-406)', () => {
       await resources.load([['pie', ['pieTabs', 'artistThumbs']]]);
 
       expect(
-        asked.filter(u => u.includes('order:score rating:g')),
-      ).toHaveLength(searches);
+        asked.filter(u => u.startsWith('/posts.json?tags=id:')),
+      ).toHaveLength(lookups);
+      expect(asked.filter(u => u.includes('order:score'))).toEqual([]);
       const {distributions} = await resources.get('pieTabs', 'test');
       expect(byName(distributions.artist ?? [])).toEqual({
         foo: 3,
@@ -5108,9 +5143,7 @@ describe('catchUpChanges (T-407)', () => {
       rl as never,
     );
     const written = () =>
-      vi
-        .mocked(quotaManager.bulkPutSafe)
-        .mock.calls.flatMap(c => c[1] as Record<string, unknown>[]);
+      posts.bulkPut.mock.calls.flatMap(c => c[0] as Record<string, unknown>[]);
     return {adm, asked, metaRows, written};
   }
 
@@ -5408,7 +5441,7 @@ describe('one row scan per dashboard open (T-501)', () => {
     ]);
     await adm.getUserStats(user);
 
-    expect(posts._chain.each).toHaveBeenCalledTimes(1);
+    expect(scansOf(posts)).toBe(1);
   });
 
   it('builds the taste timeline from the same scan', async () => {
@@ -5433,7 +5466,7 @@ describe('one row scan per dashboard open (T-501)', () => {
       {id: 4, score: 10},
       {id: 8, score: 7},
     ]);
-    expect(posts._chain.each).toHaveBeenCalledTimes(1);
+    expect(scansOf(posts)).toBe(1);
   });
 
   it('gives no taste timeline while the rows cannot stand for the uploads', async () => {
@@ -5487,7 +5520,7 @@ describe('one row scan per dashboard open (T-501)', () => {
     expect(resources.trace().map(t => t.state)).toEqual(
       every.map(() => 'done'),
     );
-    expect(posts._chain.each).toHaveBeenCalledTimes(1);
+    expect(scansOf(posts)).toBe(1);
   });
 
   it('reads them again once they changed', async () => {
@@ -5497,7 +5530,7 @@ describe('one row scan per dashboard open (T-501)', () => {
     (adm as unknown as {forgetLocalRows(id: number): void}).forgetLocalRows(42);
     await adm.getScatterData(user);
 
-    expect(posts._chain.each).toHaveBeenCalledTimes(2);
+    expect(scansOf(posts)).toBe(2);
   });
 
   it('hands out a copy of the points', async () => {

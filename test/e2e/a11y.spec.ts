@@ -125,18 +125,26 @@ test.describe('accessibility of the user dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
-  for (const theme of [undefined, 'dark'] as const) {
-    test(`a season, ${theme ?? 'light'}: the dashboard on its backdrop`, async ({
+  for (const {theme, season, time} of [
+    {theme: undefined, season: 'christmas', time: '2026-12-20T12:00:00Z'},
+    {theme: 'dark', season: 'christmas', time: '2026-12-20T12:00:00Z'},
+    // The day the seed user joined, five years on.
+    {theme: undefined, season: 'joinday', time: '2027-01-01T12:00:00Z'},
+    {theme: 'dark', season: 'joinday', time: '2027-01-01T12:00:00Z'},
+    // Danbooru's, whose box is a link.
+    {theme: undefined, season: 'siteday', time: '2027-05-24T12:00:00Z'},
+  ] as const) {
+    test(`${season}, ${theme ?? 'light'}: the dashboard on its backdrop`, async ({
       page,
     }) => {
       await page.setViewportSize({width: 1280, height: 3000});
       const {mock, errors} = await openDashboard(page, {
         theme,
-        time: '2026-12-20T12:00:00Z',
+        time,
       });
       await expect(
         page.locator('#danbooru-grass-modal-window'),
-      ).toHaveAttribute('data-di-season', 'christmas');
+      ).toHaveAttribute('data-di-season', season);
       expectBaseline(
         theme ? 'dashboard-season-dark' : 'dashboard-season',
         await scan(page, OVERLAY),

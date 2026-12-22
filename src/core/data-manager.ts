@@ -1,5 +1,6 @@
 import {CONFIG, DAY_MS} from '../config';
 import {createLogger} from './logger';
+import {zonedDateString} from './account-time-zone';
 import type {RateLimitedFetch} from './rate-limiter';
 import {patchSyncMeta, readSyncMeta, viewerTimeZone} from './sync-meta';
 import {
@@ -40,7 +41,24 @@ interface HourlyStatEntry {
   year: number;
   hour: number;
   count: number;
+  /**
+   * The newest timestamp (ms) the year's hours include; the next delta
+   * counts what came after it. Missing on rows written before v10, which
+   * left out everything after the first visit of a day.
+   */
+  until?: number;
 }
+
+/**
+ * The rule a past year is marked complete under. Before v10 (no `rule`) a
+ * year with anything cached was marked without fetching what followed the
+ * last visit, and an uploads year even when its count could not be had, so
+ * those marks no longer stand and the year is checked once more.
+ */
+const YEAR_COMPLETION_RULE = 2;
+
+/** What the uploads count said about a past year's cached days. */
+type YearCheck = 'match' | 'mismatch' | 'unknown';
 
 /** The tables a user's Grass cache lives in (`clearCache`, T-606). */
 const GRASS_TABLES = [
@@ -93,6 +111,35 @@ function timestampHour(timestamp: string): number {
   return match ? Number(match[1]) : Number.NaN;
 }
 
+/**
+ * The current year in the viewer's account zone, the calendar Danbooru
+ * dates activity by. On 1 January the browser can be in the new year while
+ * the account's old one still has hours to go.
+ */
+function accountYear(): number {
+  const today = zonedDateString(Date.now());
+  return today ? Number(today.slice(0, 4)) : new Date().getFullYear();
+}
+
+/**
+ * Up to when hours without an `until` (written before v10) were counted,
+ * read from a refetch of the last cached day: that day held `last.count`
+ * items then, so its oldest ones that many are the counted ones.
+ */
+function countedUntil(items: ApiItem[], dateKey: string, last: ApiItem) {
+  const at = (day: (d: string) => boolean) =>
+    items
+      .map(i => String(i[dateKey] || i['created_at']))
+      .filter(raw => day(raw.slice(0, 10)))
+      .map(raw => Date.parse(raw) || 0)
+      .sort((a, b) => a - b);
+  const lastDay = at(d => d === last['date']);
+  if (lastDay.length > 0) {
+    return lastDay[Math.min(Number(last['count']) || 1, lastDay.length) - 1];
+  }
+  return at(d => d < last['date']).pop() ?? 0;
+}
+
 /** A raw API item with dynamic shape from Danbooru endpoints. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type ApiItem = Record<string, any>;
@@ -132,6 +179,24 @@ export async function fetchRemoteCount(
   return count;
 }
 
+/** How long a user's row count is reused; bounds what another tab's sync
+ *  can go unseen. */
+const ROW_COUNT_MEMO_MS = 10_000;
+
+type RowCounts = Map<number, {at: number; value: Promise<number>}>;
+
+const rowCounts = new WeakMap<object, RowCounts>();
+
+/** The page's row counts of a database, by user. */
+function rowCountsOf(db: object): RowCounts {
+  let counts = rowCounts.get(db);
+  if (!counts) {
+    counts = new Map();
+    rowCounts.set(db, counts);
+  }
+  return counts;
+}
+
 /**
  * Handles API requests and caching via Dexie.js.
  */
@@ -157,6 +222,33 @@ export class DataManager {
   }
 
   /**
+   * How many rows a user has, counted once for the callers that ask within
+   * {@link ROW_COUNT_MEMO_MS} (the count walks the index: a large account's
+   * took 30-70 ms, six or seven times a dashboard open). Shared by the
+   * page's managers; {@link forgetRowCount} drops it when the rows change.
+   */
+  rowCount(uploaderId: number): Promise<number> {
+    const counts = rowCountsOf(this.db);
+    const hit = counts.get(uploaderId);
+    if (hit && Date.now() - hit.at < ROW_COUNT_MEMO_MS) return hit.value;
+    const entry = {
+      at: Date.now(),
+      value: Promise.resolve(
+        this.db.posts.where('uploader_id').equals(uploaderId).count(),
+      ) as Promise<number>,
+    };
+    counts.set(uploaderId, entry);
+    entry.value.catch(() => {
+      if (counts.get(uploaderId) === entry) counts.delete(uploaderId);
+    });
+    return entry.value;
+  }
+
+  protected forgetRowCount(uploaderId: number): void {
+    rowCountsOf(this.db).delete(uploaderId);
+  }
+
+  /**
    * Whether a user's rows are numbered without a gap: their count equals
    * the highest `no` (T-404, audit DA-07). Index reads only — a count on
    * `uploader_id` and the last key of `[uploader_id+no]`. A user without
@@ -166,10 +258,7 @@ export class DataManager {
    * fill it. Here rather than on AnalyticsDataManager so Grass can ask.
    */
   async rowNumberingIntact(uploaderId: number): Promise<boolean> {
-    const count = await this.db.posts
-      .where('uploader_id')
-      .equals(uploaderId)
-      .count();
+    const count = await this.rowCount(uploaderId);
     if (count === 0) return true;
     const last = await this.db.posts
       .where('[uploader_id+no]')
@@ -239,6 +328,7 @@ export class DataManager {
 
       const daily = new Map<string, number>();
       const hourly = new Array<number>(24).fill(0);
+      let until = 0;
       await this.db.posts
         .where('[uploader_id+created_at]')
         .between([uploaderId, startDate], [uploaderId, endDate], true, false)
@@ -247,6 +337,7 @@ export class DataManager {
           daily.set(date, (daily.get(date) ?? 0) + 1);
           const hour = timestampHour(String(p.created_at));
           if (hour >= 0 && hour < 24) hourly[hour]++;
+          until = Math.max(until, Date.parse(p.created_at) || 0);
         });
       if (daily.size === 0) return false;
 
@@ -263,6 +354,7 @@ export class DataManager {
         year,
         hour: h,
         count,
+        until,
       }));
       await this.db.transaction(
         'rw',
@@ -417,7 +509,7 @@ export class DataManager {
     const id = `${userId}_${metric}_${year}`;
     try {
       const record = await this.db.completed_years.get(id);
-      return !!record;
+      return record?.rule === YEAR_COMPLETION_RULE;
     } catch (e: unknown) {
       log.warn('Failed to check year completion status', {error: e});
       return false;
@@ -464,6 +556,59 @@ export class DataManager {
   }
 
   /**
+   * The twelve monthly totals of a past year, from what the browser already
+   * holds; no request is sent. The year's own daily counts once it is marked
+   * complete (a part-fetched year would pass its missing days off as quiet
+   * ones), else, for uploads, the synced posts when they can stand for it.
+   * @return null when neither does.
+   */
+  async storedMonthTotals(
+    metric: Metric,
+    user: TargetUser,
+    year: number,
+  ): Promise<number[] | null> {
+    const userId = user.id || user.name;
+    if (!userId) return null;
+    const totals = new Array<number>(12).fill(0);
+    const add = (date: string, count: number) => {
+      totals[Number(date.slice(5, 7)) - 1] += count;
+    };
+    try {
+      if (await this.checkYearCompletion(userId, metric, year)) {
+        const rows: DailyEntry[] = await this.db[metric]
+          .where('id')
+          .between(
+            `${userId}_${year}-01-01`,
+            `${userId}_${year}-12-31\uffff`,
+            true,
+            true,
+          )
+          .toArray();
+        for (const row of rows) add(row.date, row.count || 0);
+        return totals;
+      }
+      const uploaderId = Number.parseInt(user.id ?? '', 10);
+      if (metric !== 'uploads' || !uploaderId) return null;
+      if (!(await this.syncedPostsUsable(uploaderId))) return null;
+      // The index holds the date: no row is read.
+      const keys = (await this.db.posts
+        .where('[uploader_id+created_at]')
+        .between(
+          [uploaderId, `${year}-01-01`],
+          [uploaderId, `${year + 1}-01-01`],
+          true,
+          false,
+        )
+        .keys()) as unknown as Array<[number, string]>;
+      for (const [, createdAt] of keys) add(createdAt, 1);
+      return totals;
+    } catch (e: unknown) {
+      log.debug('Could not read a stored year', {error: e, metric, year});
+      return null;
+    }
+  }
+
+  /**
    * Marks a year as complete for a specific user and metric.
    * @param {string} userId
    * @param {Metric} metric
@@ -481,6 +626,7 @@ export class DataManager {
         metric,
         year,
         timestamp: Date.now(),
+        rule: YEAR_COMPLETION_RULE,
       });
     } catch (e: unknown) {
       log.warn('Failed to mark year complete', {error: e});
@@ -517,6 +663,10 @@ export class DataManager {
         year,
       );
 
+      if (!isYearCompleteCache) {
+        await this.dropYearWithLostHours(cfg.table, userIdVal, metric, year);
+      }
+
       // A year with nothing cached comes from the synced posts when they can
       // stand for it (T-601); the integrity count below then checks a past
       // year, and the current year fetches only what followed.
@@ -531,7 +681,7 @@ export class DataManager {
         });
       }
 
-      const forceFullFetch = await this.runUploadsIntegrityCheck({
+      const check = await this.runUploadsIntegrityCheck({
         metric,
         year,
         normalizedName: cfg.normalizedName,
@@ -547,7 +697,7 @@ export class DataManager {
         startDate: cfg.startDate,
         year,
         metric,
-        forceFullFetch,
+        check,
         isYearCompleteCache,
       });
 
@@ -559,7 +709,7 @@ export class DataManager {
           userInfo,
           userIdVal,
           state,
-          forceFullFetch,
+          check,
           onProgress,
         });
       }
@@ -658,11 +808,12 @@ export class DataManager {
   /**
    * Past-year uploads-only integrity check: compare the remote count
    * (via `/counts/posts.json`) against the local Dexie sum. On mismatch,
-   * delete this year's local rows and return `true` to force a full
-   * refetch downstream. Bail silently (return false) when the remote count
+   * delete this year's local rows, so the year is fetched whole
+   * downstream. `'unknown'` when there is nothing to check or the count
    * cannot be had — a network error, or a `null` count
    * ({@link CountUnavailableError}, which used to read as 0 and wipe the
-   * year) — the cache is still usable, just possibly stale.
+   * year) — the cache is still usable, just possibly stale, and the year
+   * is not marked complete over it.
    */
   private async runUploadsIntegrityCheck(args: {
     metric: Metric;
@@ -673,7 +824,7 @@ export class DataManager {
     userIdVal: string;
     startDate: string;
     isYearCompleteCache: boolean;
-  }): Promise<boolean> {
+  }): Promise<YearCheck> {
     const {
       metric,
       year,
@@ -683,12 +834,8 @@ export class DataManager {
       startDate,
       isYearCompleteCache,
     } = args;
-    if (
-      isYearCompleteCache ||
-      metric !== 'uploads' ||
-      year >= new Date().getFullYear()
-    ) {
-      return false;
+    if (isYearCompleteCache || metric !== 'uploads' || year >= accountYear()) {
+      return 'unknown';
     }
 
     try {
@@ -715,7 +862,7 @@ export class DataManager {
           localCount += cur['count'] || 0;
         });
 
-      if (remoteCount === localCount) return false;
+      if (remoteCount === localCount) return 'match';
 
       log.warn(`Data mismatch detected for ${year}, forcing full sync`, {
         remoteCount,
@@ -736,20 +883,67 @@ export class DataManager {
         )
         .delete();
 
-      return true;
+      return 'mismatch';
     } catch (e: unknown) {
       log.warn('Integrity check failed (Network/API), proceeding with cache', {
         error: e,
       });
-      return false;
+      return 'unknown';
     }
+  }
+
+  /**
+   * Drops a year's cached days when its hours were counted before v10 and
+   * miss some of them (the hours froze at the first visit of each day), so
+   * the year is filled or fetched whole again. Such hours carry no `until`
+   * and add up to less than the days; hours that add up are kept.
+   */
+  private async dropYearWithLostHours(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    table: any,
+    userIdVal: string,
+    metric: Metric,
+    year: number,
+  ): Promise<void> {
+    const hours: HourlyStatEntry[] = await this.db.hourly_stats
+      .where('id')
+      .between(
+        `${userIdVal}_${metric}_${year}_00`,
+        `${userIdVal}_${metric}_${year}_24`,
+        true,
+        false,
+      )
+      .toArray();
+    if (hours.some(h => h.until !== undefined)) return;
+    const days = await this.sumDailyCounts(
+      metric,
+      userIdVal,
+      `${year}-01-01`,
+      `${year}-12-31`,
+    );
+    if (days === 0 || days === hours.reduce((sum, h) => sum + h.count, 0)) {
+      return;
+    }
+    log.info('Hourly counts incomplete, fetching the year again', {
+      metric,
+      year,
+    });
+    await table
+      .where('id')
+      .between(
+        `${userIdVal}_${year}-01-01`,
+        `${userIdVal}_${year}-12-31\uffff`,
+        true,
+        true,
+      )
+      .delete();
   }
 
   /**
    * Look up the last cached entry for this user/year and seed the
    * hourly-counts array from Dexie so the fetch loop can do delta merges
    * without double-counting. Skipped (returns the empty initial state)
-   * when forceFullFetch is set or the year is fully cached.
+   * when the count did not match or the year is fully cached.
    */
   private async loadCachedYearState(args: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -758,12 +952,13 @@ export class DataManager {
     startDate: string;
     year: number;
     metric: Metric;
-    forceFullFetch: boolean;
+    check: YearCheck;
     isYearCompleteCache: boolean;
   }): Promise<{
     fetchFromDate: string | null;
     lastEntry: ApiItem | null;
     hourlyCounts: number[];
+    hourlyUntil: number;
   }> {
     const {
       table,
@@ -771,14 +966,15 @@ export class DataManager {
       startDate,
       year,
       metric,
-      forceFullFetch,
+      check,
       isYearCompleteCache,
     } = args;
     const hourlyCounts = new Array<number>(24).fill(0);
+    let hourlyUntil = 0;
     let lastEntry: ApiItem | null = null;
     let fetchFromDate: string | null = null;
 
-    if (!forceFullFetch && !isYearCompleteCache) {
+    if (check !== 'mismatch' && !isYearCompleteCache) {
       lastEntry = await table
         .where('id')
         .between(
@@ -789,31 +985,36 @@ export class DataManager {
         )
         .last();
 
-      const existingHourlyStats: Array<{hour: number; count: number}> =
-        await this.db.hourly_stats
-          .where('id')
-          .between(
-            `${userIdVal}_${metric}_${year}_00`,
-            `${userIdVal}_${metric}_${year}_24`,
-            true,
-            false,
-          )
-          .toArray();
+      const existingHourlyStats: Array<{
+        hour: number;
+        count: number;
+        until?: number;
+      }> = await this.db.hourly_stats
+        .where('id')
+        .between(
+          `${userIdVal}_${metric}_${year}_00`,
+          `${userIdVal}_${metric}_${year}_24`,
+          true,
+          false,
+        )
+        .toArray();
 
-      if (existingHourlyStats.length > 0) {
+      // Without a cached day the year is fetched whole: counted from 0.
+      if (lastEntry && existingHourlyStats.length > 0) {
         existingHourlyStats.forEach(stat => {
           if (stat.hour >= 0 && stat.hour < 24) {
             hourlyCounts[stat.hour] = stat.count;
           }
+          hourlyUntil = Math.max(hourlyUntil, stat.until ?? 0);
         });
       }
     }
 
     if (lastEntry) {
-      // Past year that has data → set fetchFromDate to Jan 1 of next
-      // year to mark "no further fetch needed". Current year → apply
-      // the 3-day safety buffer to the last entry's date.
-      if (year < new Date().getFullYear()) {
+      // A past year whose uploads count agrees needs nothing more: Jan 1
+      // of the next year marks that. Any other year, past or current,
+      // continues from the last entry, less a 3-day safety buffer.
+      if (check === 'match') {
         fetchFromDate = `${year + 1}-01-01`;
       } else {
         const lastDate = new Date(lastEntry['date']);
@@ -822,7 +1023,7 @@ export class DataManager {
       }
     }
 
-    return {fetchFromDate, lastEntry, hourlyCounts};
+    return {fetchFromDate, lastEntry, hourlyCounts, hourlyUntil};
   }
 
   /**
@@ -830,7 +1031,8 @@ export class DataManager {
    * the raw items into daily counts + an hourly histogram (delta-merged
    * with the existing hourlyCounts so days in the overlap window aren't
    * double-counted), and atomically upsert daily/approvals_detail/
-   * hourly_stats. Marks the year complete on past-year fetches.
+   * hourly_stats. Marks a past year complete once its days are whole: the
+   * count agreed, or everything it can lack was just fetched.
    *
    * Mutates `state.hourlyCounts` in place — the orchestrator's final
    * cache read picks up the merged values.
@@ -855,20 +1057,13 @@ export class DataManager {
       fetchFromDate: string | null;
       lastEntry: ApiItem | null;
       hourlyCounts: number[];
+      hourlyUntil: number;
     };
-    forceFullFetch: boolean;
+    check: YearCheck;
     onProgress: ((count: number) => void) | null;
   }): Promise<void> {
-    const {
-      cfg,
-      metric,
-      year,
-      userInfo,
-      userIdVal,
-      state,
-      forceFullFetch,
-      onProgress,
-    } = args;
+    const {cfg, metric, year, userInfo, userIdVal, state, check, onProgress} =
+      args;
     const {
       endpoint,
       params,
@@ -879,7 +1074,7 @@ export class DataManager {
       endDate,
       table,
     } = cfg;
-    const {fetchFromDate, lastEntry, hourlyCounts} = state;
+    const {fetchFromDate, lastEntry, hourlyCounts, hourlyUntil} = state;
 
     // [Strategy B] Server-side range filtering. Narrow endDate when we
     // have cached data for the current year — fetching to Jan 1 of NEXT
@@ -900,7 +1095,7 @@ export class DataManager {
     //     today's posts. +3 days absorbs both concerns.
     const rangeStart = fetchFromDate || startDate;
     let effectiveEndDate = endDate;
-    if (lastEntry && year === new Date().getFullYear()) {
+    if (lastEntry && year === accountYear()) {
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() + 3);
       effectiveEndDate = cutoff.toISOString().slice(0, 10);
@@ -916,8 +1111,8 @@ export class DataManager {
     // Delta fetch: we have cached data and are only fetching a small
     // range. Use batch size 1 to avoid wasted parallel requests that
     // return empty pages.
-    const isDeltaFetch = !!lastEntry && !forceFullFetch;
-    // A cached past year asks from Jan 1 of the next year to that same day,
+    const isDeltaFetch = !!lastEntry;
+    // A past year whose count agrees asks from Jan 1 of the next year to that same day,
     // an empty range (`a...b` excludes b): nothing to fetch (T-601 — a year
     // filled from the synced posts lands here after its integrity count).
     const items =
@@ -934,6 +1129,11 @@ export class DataManager {
           );
 
     const dailyCounts: Record<string, {count: number; postList: number[]}> = {};
+    const seenUntil =
+      lastEntry && hourlyUntil === 0
+        ? countedUntil(items, dateKey, lastEntry)
+        : hourlyUntil;
+    let until = seenUntil;
 
     items.forEach((item: ApiItem) => {
       const rawDate = item[dateKey] || item['created_at'];
@@ -962,14 +1162,11 @@ export class DataManager {
         dailyCounts[dateStr].postList.push(item['post_id']);
       }
 
-      // Hourly aggregation: strictly only add to hourly_stats if the
-      // data is NEWER than what's in DB. Since existingHourlyStats
-      // already covers up to lastEntry, adding counts from the
-      // overlapped buffer period would double-count them. This freezes
-      // the hourly distribution for the lastEntry day (today) until the
-      // next day — preferable to corrupting the data with duplication.
-      const isNewData =
-        !lastEntry || String(rawDate).slice(0, 10) > lastEntry['date'];
+      // The cached hours already hold everything up to `seenUntil`; the
+      // overlapped buffer days would be counted twice.
+      const at = Date.parse(String(rawDate)) || 0;
+      const isNewData = !lastEntry || at > seenUntil;
+      until = Math.max(until, at);
 
       // The hour as written, in the zone the day above is read in (T-702).
       const hour = timestampHour(String(rawDate));
@@ -998,6 +1195,7 @@ export class DataManager {
         year,
         hour: h,
         count,
+        until,
       });
     });
 
@@ -1015,7 +1213,11 @@ export class DataManager {
       },
     );
 
-    if (year < new Date().getFullYear()) {
+    // An uploads year kept from the cache without a count to check it stays
+    // open, so the next visit asks again. Approvals and notes have no count:
+    // their cached days are whole up to the last visit, and the rest came now.
+    const whole = metric !== 'uploads' || !lastEntry || check === 'match';
+    if (year < accountYear() && whole) {
       await this.markYearComplete(userIdVal, metric, year);
     }
   }
@@ -1134,6 +1336,7 @@ export class DataManager {
     now = Date.now(),
   ): Promise<number> {
     if (!claimDailySweep(GRASS_SWEEP_KEY, now)) return 0;
+    await this.sweepPreviewStats(now);
     let dropped = 0;
     try {
       const userIds = new Set<string>();
@@ -1158,6 +1361,35 @@ export class DataManager {
       log.warn('Grass cache sweep failed', {error: e});
     }
     return dropped;
+  }
+
+  /**
+   * Drops the cached statistics of users with no synced rows once they are
+   * {@link CONFIG.ANALYTICS_CLEANUP_THRESHOLD_MS} old: what the preview
+   * popover kept of a profile it was opened on (about 45 KB each). Nothing
+   * else removes them, since the clean-up after a sync goes by the rows. A
+   * synced user's go with their rows.
+   */
+  private async sweepPreviewStats(now: number): Promise<void> {
+    if (!this.db.piestats || !this.db.posts) return;
+    try {
+      const synced = new Set(
+        (await this.db.posts.orderBy('uploader_id').uniqueKeys()).map(String),
+      );
+      const before = new Date(
+        now - CONFIG.ANALYTICS_CLEANUP_THRESHOLD_MS,
+      ).toISOString();
+      const keys: Array<[string, string | number]> = await this.db.piestats
+        .where('updated_at')
+        .below(before)
+        .primaryKeys();
+      const unused = keys.filter(([, userId]) => !synced.has(String(userId)));
+      if (unused.length === 0) return;
+      await this.db.piestats.bulkDelete(unused);
+      log.info('Old preview statistics dropped', {rows: unused.length});
+    } catch (e: unknown) {
+      log.warn('Preview statistics sweep failed', {error: e});
+    }
   }
 
   /**

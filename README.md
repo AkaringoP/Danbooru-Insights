@@ -68,7 +68,7 @@ Open via the **📊 Button** next to the username.
 * **Milestones**: configurable target ladder (Auto / Every 1k / 2.5k / 5k / 10k / Repdigit 111-11111). The "Next Milestone" card shows progress to the upcoming target.
 * **Popular Posts**: a thumbnail card — Recent Popular, Most Popular or Random. Filtered to `status:active` (v9.6) so banned/deleted posts don't surface as blank cards.
 * **Count refresh TTL** (v9.6): the dashboard's count-driven distributions (status, rating, tag distributions, etc.) auto-refresh after a configurable window (default 10 min, user-settable). Previously these were "trust until reset" — could go arbitrarily stale.
-* **Seasonal backdrop** (v10): for two weeks each, cherry blossoms, summer fireworks, Halloween and Christmas decorate the user and tag dashboards. It can be switched off in the settings.
+* **Seasonal backdrop** (v10): for two weeks each, cherry blossoms, summer fireworks, Halloween and Christmas decorate the user and tag dashboards. On the anniversary of the day a user joined, their dashboard throws a birthday party, and Danbooru's own birthday (post #1, in May) gets one on both dashboards. It can be switched off in the settings.
 * **Accessibility** (v10): the dashboard and its settings work from the keyboard, and the system's reduced-motion and high-contrast settings are followed.
 
 ### Tag Analytics Dashboard
@@ -129,7 +129,7 @@ Visit any user profile, e.g. `https://danbooru.donmai.us/users/701499` or your o
 * The **Contribution Graph** appears automatically above the statistics section. Hover any cell for the date + count; click to jump to the matching Danbooru search.
 * The metric selector (top-left of the graph) switches between **Uploads / Approvals / Notes**.
 * The graph's **⚙️ button** opens its settings popover — color theme, grass color, contribution thresholds, etc.
-* The **⚙️ button** on the profile's status line holds the report's settings: sync threshold, count-refresh interval, dashboard theme and seasonal backdrop. The **🧩 button** beside it arranges the dashboard.
+* The **⚙️ button** on the profile's status line holds the report's settings: how many missing uploads the report opens with before it syncs first, the count-refresh interval, the dashboard theme and the seasonal backdrop. The **🧩 button** beside it arranges the dashboard.
 * The **📊 button** (next to the username) opens the **Analytics Dashboard** modal. Inside the dashboard:
   * Read the **At a glance** summary at the top, then tab through the 13 pie chart categories.
   * Scroll down for **Monthly Activity**, **Taste Timeline**, **Created Tags**, **Tag Cloud** (4 category tabs), **Scatter Plot** (Score / Tag Count modes) and the other widgets (in the default order).
@@ -307,6 +307,7 @@ See [CLAUDE.md](CLAUDE.md) for the contributor guide (architecture, layer rules,
 
 - **Author**: [AkaringoP](https://danbooru.donmai.us/users/701499)
 - **Co-Author**: Claude Code with VS Code (AI)
+- **Birthday backdrops**: the blobs are [Blobmoji](https://github.com/C1710/blobmoji)'s, the community's continuation of Google's blob emoji (Apache License 2.0, a copy in [third_party/blobmoji](third_party/blobmoji/LICENSE)), the partying one mirrored, simplified and given a sash, the two beside Danbooru's box drawn after its 😮 and 😄; the sash's lettering is traced from [Klee One](https://github.com/fontworks-fonts/Klee) (SIL Open Font License 1.1); the box is redrawn after [Danbooru](https://github.com/danbooru/danbooru)'s logo.
 
 ## License
 

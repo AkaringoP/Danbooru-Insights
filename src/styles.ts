@@ -129,11 +129,12 @@ const GLOBAL_CSS = `
 
     /* The status lines' colours on Danbooru's page: synced green (green-6 on
        the light themes, green-4, Danbooru's dark success colour, on the
-       dark), a run under way blue (blue-6 / blue-3) and a failure red
+       dark), uploads still to sync orange (orange-6 / orange-3), a run under way blue (blue-6 / blue-3) and a failure red
        (red-6 / red-3). The light ones are the fallbacks where they are used. */
     body:is([data-current-user-theme="dark"], [data-current-user-theme="halloween_night"])
         :is(#danbooru-grass-modal-header-status, #tag-analytics-status) {
       --di-status-ok: #00ab2c;
+      --di-status-due: #fd9200;
       --di-status-busy: #8caaff;
       --di-status-error: #ff8a8b;
     }
@@ -302,14 +303,17 @@ const GLOBAL_CSS = `
         color: #d73a49;
         transition: all 0.2s;
     }
+    /* The status line's ⚙, 🧩 and 📋. */
+    .di-status-btn {
+        margin-left: 6px;
+        font-size: 12px;
+        cursor: pointer;
+    }
     /* The status line's 🧩 (beside ⚙ on the profile, v10 stage 3): the
        layout editor's button. A span, as the gear is, so Danbooru's button
        rules do not reach it. */
     .di-status-layout-btn {
         position: relative;
-        margin-left: 6px;
-        font-size: 12px;
-        cursor: pointer;
     }
     .di-status-layout-dot {
         position: absolute;
@@ -441,27 +445,6 @@ const GLOBAL_CSS = `
         height: 100%;
         background: #2da44e;
         transition: width 0.2s;
-    }
-    .di-dash-pop-block {
-        margin-bottom: 8px;
-        line-height: 1.4;
-    }
-    input.di-dash-pop-input {
-        width: 60px;
-        padding: 3px;
-        border: 1px solid var(--di-border-input, #dddddd);
-        border-radius: 3px;
-        background: var(--di-bg, #ffffff);
-        color: var(--di-text, #333333);
-    }
-    .di-dash-pop-section {
-        margin-top: 10px;
-        padding-top: 8px;
-        border-top: 1px solid var(--di-border-light, #eeeeee);
-        line-height: 1.4;
-    }
-    .di-dash-pop-row {
-        margin-top: 4px;
     }
     .di-dash-submodal-title {
         margin: 0;
@@ -2005,30 +1988,65 @@ const GLOBAL_CSS = `
        the call site. Runtime DOM .style.X = ... overrides in the same file
        (e.g. rank-tab and pie-tab toggling) are intentionally untouched. */
 
-    /* Settings popover (showSettingsPopover) */
-    #tag-analytics-settings-popover .di-section {
-        margin-bottom: 8px;
-        line-height: 1.4;
-    }
-    #tag-analytics-settings-popover .di-section.di-divider {
+    /* The two dashboards' settings popovers (ui/popover-utils.ts): groups
+       under a heading, each setting its name, its control and what it does. */
+    .di-setting-group + .di-setting-group {
+        margin-top: 12px;
+        padding-top: 10px;
         border-top: 1px solid var(--di-border-light, #eeeeee);
-        padding-top: 8px;
     }
-    #tag-analytics-settings-popover .di-row {
+    .di-setting-heading {
+        margin-bottom: 6px;
+        color: var(--di-text-muted, #757575);
+        font-size: var(--text-xxs, 9px);
+        font-weight: bold;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+    .di-setting + .di-setting {
+        margin-top: 10px;
+    }
+    .di-setting-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
     }
-    #tag-analytics-settings-popover .di-row.di-gapped {
-        margin-bottom: 10px;
+    label.di-setting-label {
+        display: inline-block;
+        margin: 0;
+        font-size: var(--text-xs, 11px);
+        font-weight: bold;
     }
-    #tag-analytics-settings-popover input[type="number"] {
-        width: 60px;
+    .di-setting-value {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+    }
+    input.di-setting-input {
+        width: 56px;
         padding: 3px;
         border: 1px solid var(--di-border-input, #dddddd);
         border-radius: 3px;
         background: var(--di-input-bg, #ffffff);
         color: var(--di-text, #333333);
+        text-align: right;
+    }
+    select.di-setting-select {
+        width: 100%;
+        margin-top: 4px;
+        padding: 3px;
+        border: 1px solid var(--di-border-input, #dddddd);
+        border-radius: 3px;
+        background: var(--di-bg, #ffffff);
+        color: var(--di-text, #333333);
+        font-size: var(--text-xs, 11px);
+    }
+    .di-setting-hint {
+        margin-top: 3px;
+        color: var(--di-text-muted, #757575);
+        line-height: 1.4;
     }
     /* Popover Save/Cancel action row (shared: UserAnalyticsApp sync popover
        + TagAnalyticsApp settings popover). Save commits all edits at once;
@@ -2140,7 +2158,8 @@ const GLOBAL_CSS = `
         font-size: 12px;
         cursor: pointer;
     }
-    .di-tag-pie-counting {
+    .di-tag-pie-counting,
+    .di-tag-refreshing {
         font-size: var(--text-xs, 11px);
         font-weight: normal;
         color: var(--di-text-muted, #888888);
@@ -3815,12 +3834,20 @@ const GLOBAL_CSS = `
         font-size: 12px;
         min-height: 36px;
       }
+      /* These three sit in a line of text: the room to touch reaches over
+         the lines above and below instead of pushing them apart, and the
+         icons stay together. */
       .di-status-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 36px;
-        min-height: 36px;
+        width: 28px;
+        height: 36px;
+        margin: -10px 0;
+      }
+      .di-status-layout-dot {
+        top: 6px;
+        right: 2px;
       }
       .di-scatter-rating,
       .di-monthly-rating {
@@ -4248,13 +4275,7 @@ const GLOBAL_CSS = `
       border-top: 1px solid var(--di-border, #e1e4e8);
       transform: translateX(-50%) rotate(45deg);
     }
-    /* Header row: month·metric on the left, year-trend chart on the right,
-       stacked directly above the headline's daily sparkline. */
     .di-gmp-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
       font-size: 10px;
       font-weight: 600;
       letter-spacing: 0.03em;
@@ -4262,30 +4283,67 @@ const GLOBAL_CSS = `
       color: var(--di-text-muted, #888);
       margin-bottom: 8px;
     }
-    /* The year's shape recedes so the hovered month's marker reads as "you
-       are here" rather than competing with eleven neighbours. */
-    .di-gmp-trend .di-gmp-trend-line {
-      fill: none;
-      stroke: var(--grass-level-2, #40c463);
-      stroke-width: 1.5;
-      stroke-linejoin: round;
-      stroke-linecap: round;
+    /* The months of the year, last year's grey bars beside this year's. */
+    .di-gmp-year {
+      margin: 10px 0 8px;
     }
-    .di-gmp-trend .di-gmp-trend-dot {
+    .di-gmp-year-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+      font-size: 10px;
+      color: var(--di-text-muted, #888);
+    }
+    .di-gmp-year-head > :first-child {
+      flex: 1;
+      font-weight: 600;
+    }
+    .di-gmp-year-key {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .di-gmp-year-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 1px;
+      background: var(--grass-level-2, #40c463);
+      forced-color-adjust: none;
+    }
+    .di-gmp-year-swatch--before {
+      background: var(--di-text-muted, #888);
+      opacity: 0.35;
+    }
+    .di-gmp-year-chart {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .di-gmp-year-base {
+      stroke: var(--di-border, #e1e4e8);
+    }
+    .di-gmp-year-bar {
       fill: var(--grass-level-2, #40c463);
     }
-    /* Solid marker, sized past the line's vertices so it still reads on top
-       of them. */
-    .di-gmp-trend .di-gmp-trend-now {
+    .di-gmp-year-bar--now {
       fill: var(--grass-level-4, #216e39);
     }
-    /* Same two colours as .di-gmp-mom--up / --down: the marker and the
-       percentage beside it must never disagree. */
-    .di-gmp-trend .di-gmp-trend-now.di-gmp-trend-up {
-      fill: #2ea043;
+    .di-gmp-year-before {
+      fill: var(--di-text-muted, #888);
+      opacity: 0.35;
     }
-    .di-gmp-trend .di-gmp-trend-now.di-gmp-trend-down {
-      fill: #cf222e;
+    .di-gmp-year-before--now {
+      opacity: 0.6;
+    }
+    .di-gmp-year-label {
+      font-size: 9px;
+      text-anchor: middle;
+      fill: var(--di-text-muted, #888);
+    }
+    .di-gmp-year-label--now {
+      font-weight: 700;
+      fill: var(--di-text, #333);
     }
     /* Headline row: total + MoM on the left, sparkline on the right. */
     .di-gmp-headline {
@@ -4320,7 +4378,13 @@ const GLOBAL_CSS = `
       font-weight: 700;
       color: var(--di-text, #333);
     }
+    .di-gmp-deltas {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
     .di-gmp-mom {
+      white-space: nowrap;
       font-size: 11px;
       font-weight: 600;
     }
@@ -4909,18 +4973,47 @@ const GLOBAL_CSS = `
     }
     [data-di-season] > #danbooru-grass-modal-content,
     [data-di-season] > #tag-analytics-content {
-        background-image: var(--di-season-art);
-        background-repeat: no-repeat;
+        /* The drawing, and a birthday's line of flags behind it, along the
+           whole top. */
+        background-image: var(--di-season-art), var(--di-season-garland, none);
+        background-repeat: no-repeat, repeat-x;
         background-attachment: local;
     }
     [data-di-season] > #danbooru-grass-modal-content {
-        background-size: 320px 118px;
-        background-position: right 200px top 0;
+        background-size: 320px 118px, auto;
+        background-position: right 200px top 0, 0 0;
     }
     /* Smaller, to stay within the tag header, left of its NSFW switch. */
     [data-di-season] > #tag-analytics-content {
-        background-size: 190px 70px;
-        background-position: right 120px top 8px;
+        background-size: 190px 70px, 168px 23px;
+        background-position: right 120px top 8px, 0 0;
+    }
+    /* Danbooru's birthday: the link over the drawing's box (siteDayLinkHtml),
+       placed from the content box as the drawing is, 156-243 px into its 320
+       and 23 px down, and at the tag dashboard's smaller scale. */
+    .di-siteday-link {
+        display: none;
+    }
+    [data-di-season="siteday"] > #danbooru-grass-modal-content,
+    [data-di-season="siteday"] > #tag-analytics-content {
+        position: relative;
+    }
+    @media (min-width: 601px) {
+        [data-di-season="siteday"] .di-siteday-link {
+            display: block;
+            position: absolute;
+            top: 23px;
+            right: 277px;
+            width: 87px;
+            height: 87px;
+            border-radius: 8px;
+        }
+        [data-di-season="siteday"] > #tag-analytics-content .di-siteday-link {
+            top: 22px;
+            right: 166px;
+            width: 52px;
+            height: 52px;
+        }
     }
     .di-season-fall {
         position: absolute;
@@ -4976,6 +5069,28 @@ const GLOBAL_CSS = `
         box-shadow: 0 0 6px 2px currentColor;
         opacity: 0.8;
     }
+    /* Paper cuts of three shapes, turning over as they fall. */
+    .di-season-piece--confetti {
+        width: 6px;
+        height: 11px;
+        rotate: 25deg;
+        opacity: 0.85;
+        animation-name: di-season-flutter;
+    }
+    .di-season-lane:nth-child(3n) > .di-season-piece--confetti {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+    .di-season-lane:nth-child(3n + 1) > .di-season-piece--confetti {
+        width: 9px;
+        height: 7px;
+        rotate: -35deg;
+    }
+    @keyframes di-season-flutter {
+        from { transform: translateX(-6px) rotate(-40deg) rotateX(0deg); }
+        to { transform: translateX(6px) rotate(70deg) rotateX(540deg); }
+    }
     @keyframes di-season-fall {
         from { transform: translateY(-100%); }
         to { transform: translateY(0); }
@@ -4984,11 +5099,13 @@ const GLOBAL_CSS = `
         from { transform: translateX(-4px) rotate(-25deg); }
         to { transform: translateX(4px) rotate(35deg); }
     }
-    /* A narrow window has no room beside the title for the drawing. */
+    /* A narrow window has no room beside the title for the drawing; the
+       flags stay. */
     @media (max-width: 600px) {
         [data-di-season] > #danbooru-grass-modal-content,
         [data-di-season] > #tag-analytics-content {
-            background-image: none;
+            background-image: none, var(--di-season-garland, none);
+            background-size: auto, 126px 17px;
         }
     }
     /* The theme popovers' switch for it. */
@@ -4996,16 +5113,12 @@ const GLOBAL_CSS = `
         display: flex;
         align-items: center;
         gap: 5px;
-        margin-top: 8px;
+        margin: 0;
         font-weight: bold;
         cursor: pointer;
     }
     .di-season-toggle input {
         margin: 0;
-    }
-    .di-season-toggle-hint {
-        margin-top: 2px;
-        color: var(--di-text-muted, #757575);
     }
 
     /* -- Reduced motion (v10 stage 3) --

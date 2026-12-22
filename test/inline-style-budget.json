@@ -1,7 +1,7 @@
 {
   "apps/tag-analytics-app.ts": 57,
   "apps/tag-analytics-charts.ts": 142,
-  "apps/user-analytics-app.ts": 61,
+  "apps/user-analytics-app.ts": 55,
   "apps/user-widgets/created-tags-render.ts": 3,
   "apps/user-widgets/milestones-render.ts": 5,
   "apps/user-widgets/pie-render.ts": 49,
@@ -14,7 +14,7 @@
   "ui/graph-renderer.ts": 248,
   "ui/grass-month-popover.ts": 4,
   "ui/modal.ts": 3,
-  "ui/popover-utils.ts": 23,
+  "ui/popover-utils.ts": 12,
   "ui/post-hover-card.ts": 32,
   "ui/settings-popover.ts": 172,
   "ui/subtag-breakdown-tooltip.ts": 4,

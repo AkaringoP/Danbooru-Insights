@@ -325,6 +325,33 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
 });
 
 describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
+  // "Open without syncing" above the least slack (10) used to be ignored here:
+  // the header called the rows synced and the click met this view.
+  it.each([
+    {threshold: 50, missing: 50, gate: false},
+    {threshold: 50, missing: 51, gate: true},
+    {threshold: 5, missing: 10, gate: false},
+    {threshold: 5, missing: 11, gate: true},
+    {threshold: 9999, missing: 5000, gate: true},
+  ])(
+    'threshold $threshold, $missing of 5000 missing: gate $gate',
+    async ({threshold, missing, gate}) => {
+      const {app, content} = makeApp();
+      app.settings.setSyncThreshold(threshold);
+      stubDataManager(app.dataManager, {
+        syncStats: {count: 5000 - missing, lastDate: '2026-10-28'},
+        totalCount: 5000,
+      });
+      stopAtDashboardLoad(app);
+
+      await app.renderDashboard().catch(() => {});
+
+      expect(
+        content.textContent!.includes('Data Synchronization Required'),
+      ).toBe(gate);
+    },
+  );
+
   it('shows the resume view from the pre-check, before any dashboard fetch', async () => {
     // A large account left short by a failed sync used to sit through the
     // whole 14-step count load before this view replaced the spinner.
@@ -346,6 +373,27 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
     expect(content.querySelector('#analytics-start-sync')?.textContent).toBe(
       'Resume Sync',
     );
+  });
+
+  it('shows how far the sync it started has come', async () => {
+    const {app, content} = makeApp();
+    stubDataManager(app.dataManager, {
+      syncStats: {count: 41_800, lastDate: '2026-10-28'},
+      totalCount: 46_894,
+    });
+    await app.renderDashboard();
+    let report: (c: number, t: number) => void = () => {};
+    app.dataManager.syncAllPosts = vi.fn((_user, onProgress) => {
+      report = onProgress;
+      return new Promise(() => {});
+    }) as unknown as AnalyticsDataManager['syncAllPosts'];
+
+    (content.querySelector('#analytics-start-sync') as HTMLElement).click();
+    report(43_000, 46_894);
+
+    const text = (id: string) => content.querySelector(id)?.textContent;
+    expect(text('#analytics-main-percent')).toBe('92%');
+    expect(text('#analytics-main-count')).toBe('43,000 / 46,894');
   });
 
   it('tints the Resume Sync bar amber while a 429 has requests paused', async () => {
@@ -426,7 +474,7 @@ describe('UserAnalyticsApp.buildMiniReportButton', () => {
     const btn = priv.buildMiniReportButton();
     expect(btn).not.toBeNull();
     expect(btn!.textContent).toBe('📋');
-    expect(btn!.style.fontSize).toBe('12px');
+    expect(btn!.className).toBe('di-status-btn');
 
     btn!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(show).toHaveBeenCalledWith({pinned: true});
@@ -1055,7 +1103,7 @@ describe('renderDashboard — one data manager per open', () => {
       vi.mocked(fn as Mock).mock.calls[0][index];
     expect(managerArg(renderPieWidget, 3)).toBe(openManager);
     expect(managerArg(renderTopPostsWidget, 5)).toBe(openManager);
-    expect(managerArg(renderMilestonesWidget, 2)).toBe(openManager);
+    expect(managerArg(renderMilestonesWidget, 1)).toBe(openManager);
     expect(managerArg(renderHistoryChart, 1)).toBe(openManager);
     expect(managerArg(renderCreatedTagsWidget, 1)).toBe(openManager);
     const cloud = managerArg(renderTagCloudWidget, 1) as {
@@ -1100,6 +1148,65 @@ describe('showSyncSettingsPopover — saves through the page settings', () => {
     const reloaded = new SettingsManager();
     expect(reloaded.getDarkMode()).toBe('dark');
     expect(reloaded.getSeasonalBackdrop()).toBe(false);
+  });
+
+  it('names each setting, its unit and what it does', () => {
+    const {app} = makeApp();
+    const target = document.createElement('span');
+    document.body.appendChild(target);
+    app.showSyncSettingsPopover(target);
+    const popover = document.getElementById('danbooru-grass-sync-settings')!;
+    const groups = [...popover.querySelectorAll('[role="group"]')].map(g =>
+      g.getAttribute('aria-label'),
+    );
+    expect(groups).toEqual(['Sync', 'Display']);
+    const inputs = [
+      ...popover.querySelectorAll<HTMLInputElement>('input[type="number"]'),
+    ];
+    expect(
+      inputs.map(i => [
+        i.labels![0].textContent,
+        i.parentElement!.textContent!.trim(),
+      ]),
+    ).toEqual([
+      ['Open without syncing', 'uploads'],
+      ['Refresh counts after', 'minutes'],
+    ]);
+    for (const control of popover.querySelectorAll('[aria-describedby]')) {
+      const hint = popover.querySelector(
+        `#${control.getAttribute('aria-describedby')}`,
+      );
+      expect(hint?.textContent).toBeTruthy();
+    }
+  });
+
+  it('gives the focus back to the ⚙ of a status line rebuilt meanwhile', async () => {
+    const {app, dataManager} = makeApp();
+    stubDataManager(dataManager);
+    const line = document.createElement('div');
+    line.id = `${app.modalId}-header-status`;
+    document.body.appendChild(line);
+    const gear = () =>
+      line.querySelector<HTMLElement>('[aria-label="Settings"]')!;
+
+    await app.updateHeaderStatus();
+    const first = gear();
+    first.focus();
+    // A rebuild keeps the focus on the button it was on.
+    await app.updateHeaderStatus();
+    expect(first.isConnected).toBe(false);
+    expect(document.activeElement).toBe(gear());
+
+    // A rebuild while the popover is open: Escape goes to the new ⚙.
+    const opener = gear();
+    app.showSyncSettingsPopover(opener, true);
+    await app.updateHeaderStatus();
+    expect(opener.isConnected).toBe(false);
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(document.getElementById('danbooru-grass-sync-settings')).toBeNull();
+    expect(document.activeElement).toBe(gear());
   });
 
   it('gives way to the layout editor, as the editor gives way to it', () => {

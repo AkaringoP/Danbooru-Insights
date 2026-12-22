@@ -7,6 +7,7 @@
  */
 import type {PostRecord} from '../types';
 import {TAG_FLAG_NAMES} from './post-tag-flags';
+import {tagsOf} from './tag-string';
 
 /** Stored indices of the flags the combined slices below read. */
 const FLAG = {
@@ -190,11 +191,7 @@ class TagFlagTally {
 
 /** Adds one to every distinct tag of a space-separated tag string. */
 export function countTags(into: Map<string, number>, tagString?: string): void {
-  if (!tagString) return;
-  const seen = new Set<string>();
-  for (const tag of tagString.split(/\s+/)) {
-    if (!tag || seen.has(tag)) continue;
-    seen.add(tag);
+  for (const tag of tagsOf(tagString)) {
     into.set(tag, (into.get(tag) ?? 0) + 1);
   }
 }

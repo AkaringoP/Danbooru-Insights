@@ -282,32 +282,83 @@ export function applyPopoverChrome(
   popover.style.width = options.width ?? '220px';
 }
 
+/** One number a settings popover asks for. */
+export interface NumberSetting {
+  /** The input's id. */
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  /** What the number counts, written after the input. */
+  unit: string;
+  /** What it does, in a sentence. */
+  hint: string;
+}
+
+/** A number setting: its name, the input with its unit, and what it does. */
+export function numberSettingHtml(setting: NumberSetting): string {
+  const {id, label, value, min, unit, hint} = setting;
+  return `
+  <div class="di-setting">
+    <div class="di-setting-row">
+      <label class="di-setting-label" for="${id}">${label}</label>
+      <span class="di-setting-value">
+        <input type="number" id="${id}" class="di-setting-input" aria-describedby="${id}-hint" value="${value}" min="${min}" step="1">
+        ${unit}
+      </span>
+    </div>
+    <div class="di-setting-hint" id="${id}-hint">${hint}</div>
+  </div>`;
+}
+
+/** Settings of one kind, under their heading. */
+export function settingsGroupHtml(title: string, body: string): string {
+  return `
+  <div class="di-setting-group" role="group" aria-label="${title}">
+    <div class="di-setting-heading" aria-hidden="true">${title}</div>
+    ${body}
+  </div>`;
+}
+
+/** The count refresh interval, the same setting in both popovers. */
+export function countRefreshSettingHtml(minutes: number): string {
+  return numberSettingHtml({
+    id: 'count-ttl-input',
+    label: 'Refresh counts after',
+    value: minutes,
+    min: 1,
+    unit: 'minutes',
+    hint: 'Opening the dashboard asks Danbooru again for post counts older than this.',
+  });
+}
+
 /**
- * Shared HTML fragment for the "Dashboard Theme" select block used by
- * both settings popovers. Uses inline styles (rather than CSS classes
- * scoped to a specific popover id) so it works as a standalone snippet
- * inside any popover's innerHTML.
+ * The dashboard's look, the same group in both settings popovers.
  *
  * Callers read/write `#dark-mode-select` and `#seasonal-backdrop-toggle`
  * directly — both are part of the deferred Save/Cancel commit batch in
  * both popovers, so a shared "bind change → setDarkMode" helper would be
  * wrong: changes must only apply when the user clicks Save.
  */
-export const DASHBOARD_THEME_SELECT_HTML = `
-  <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--di-border-light, #eee);">
-    <strong id="dark-mode-label">Dashboard Theme</strong>
-    <select id="dark-mode-select" aria-labelledby="dark-mode-label" style="width:100%; margin-top:4px; padding:3px; border:1px solid var(--di-border-input, #ddd); border-radius:3px; background:var(--di-bg, #fff); color:var(--di-text, #333); font-size:11px;">
-      <option value="auto">Auto (follow Danbooru)</option>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
-    </select>
-    <label class="di-season-toggle">
-      <input type="checkbox" id="seasonal-backdrop-toggle">
-      Seasonal backdrop
-    </label>
-    <div class="di-season-toggle-hint">Cherry blossoms, summer fireworks, Halloween and Christmas, two weeks each</div>
-  </div>
-`;
+export const DASHBOARD_THEME_SELECT_HTML = settingsGroupHtml(
+  'Display',
+  `
+    <div class="di-setting">
+      <label class="di-setting-label" for="dark-mode-select">Dashboard theme</label>
+      <select id="dark-mode-select" class="di-setting-select">
+        <option value="auto">Auto (follow Danbooru)</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </div>
+    <div class="di-setting">
+      <label class="di-season-toggle">
+        <input type="checkbox" id="seasonal-backdrop-toggle" aria-describedby="seasonal-backdrop-hint">
+        Seasonal backdrop
+      </label>
+      <div class="di-setting-hint" id="seasonal-backdrop-hint">Two weeks each: cherry blossoms, summer fireworks, Halloween, Christmas. One day each: the user's join day and Danbooru's birthday.</div>
+    </div>`,
+);
 
 /**
  * Idempotent body-attached tooltip element. Sets the four technical base

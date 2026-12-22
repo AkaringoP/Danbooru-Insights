@@ -28,6 +28,7 @@ import {
   type MonthlyCounts,
 } from './monthly-report';
 import type {LocalDistributions} from './local-distributions';
+import {tagsOf} from './tag-string';
 import {fitsViewerTagLimit} from './search-terms';
 
 export type CardRating = 'g' | 's' | 'q' | 'e';
@@ -65,7 +66,7 @@ const SCORE_ROUNDS = 4;
 const WALK_PAGE = 200;
 
 /** Whether `a` ranks above `b`: Danbooru's `order:score`, newer on a tie. */
-function ranksAbove(a: CardCandidate, b: CardCandidate): boolean {
+export function ranksAbove(a: CardCandidate, b: CardCandidate): boolean {
   return a.score !== b.score ? a.score > b.score : a.id > b.id;
 }
 
@@ -105,8 +106,7 @@ export function createBackgroundPicker(): {
       if (!picturable(row)) return;
       const c = {id: row.id, score: row.score || 0};
       keepBest(any, c);
-      for (const tag of (row.chr ?? '').split(/\s+/)) {
-        if (!tag) continue;
+      for (const tag of tagsOf(row.chr)) {
         let list = byCharacter.get(tag);
         if (!list) byCharacter.set(tag, (list = []));
         keepBest(list, c);

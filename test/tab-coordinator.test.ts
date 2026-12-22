@@ -1,4 +1,5 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
+import {CONFIG} from '../src/config';
 import {TabCoordinator} from '../src/core/tab-coordinator';
 
 // Minimal BroadcastChannel mock
@@ -85,9 +86,11 @@ describe('TabCoordinator', () => {
     const tabCounts: number[] = [];
     const coord1 = new TabCoordinator();
     coord1.onTabCountChange = c => tabCounts.push(c);
+    coord1.setBusy(true);
     coord1.start();
 
     const coord2 = new TabCoordinator();
+    coord2.setBusy(true);
     coord2.start();
 
     // coord1 should have seen coord2 join (and coord2's pong)
@@ -100,9 +103,11 @@ describe('TabCoordinator', () => {
 
   it('decrements tabCount when a tab leaves', () => {
     const coord1 = new TabCoordinator();
+    coord1.setBusy(true);
     coord1.start();
 
     const coord2 = new TabCoordinator();
+    coord2.setBusy(true);
     coord2.start();
 
     expect(coord1.getTabCount()).toBe(2);
@@ -115,9 +120,11 @@ describe('TabCoordinator', () => {
 
   it('cleans up stale tabs after timeout', () => {
     const coord1 = new TabCoordinator();
+    coord1.setBusy(true);
     coord1.start();
 
     const coord2 = new TabCoordinator();
+    coord2.setBusy(true);
     coord2.start();
     expect(coord1.getTabCount()).toBe(2);
 
@@ -158,9 +165,11 @@ describe('TabCoordinator', () => {
 
     const coord1 = new TabCoordinator();
     coord1.onTabCountChange = c => counts.push(c);
+    coord1.setBusy(true);
     coord1.start();
 
     const coord2 = new TabCoordinator();
+    coord2.setBusy(true);
     coord2.start();
 
     // join triggers callback (coord2 join + coord1 pong response triggers another update)
@@ -171,6 +180,42 @@ describe('TabCoordinator', () => {
     expect(counts[counts.length - 1]).toBe(1);
 
     coord1.destroy();
+  });
+
+  it('gives an idle tab no share, and takes it back when it sends', () => {
+    const counts: number[] = [];
+    const syncing = new TabCoordinator();
+    syncing.onTabCountChange = c => counts.push(c);
+    syncing.start();
+    const idle = new TabCoordinator();
+    idle.start();
+    syncing.setBusy(true);
+
+    expect(syncing.getTabCount()).toBe(1);
+    // Seen from the idle tab, the other one is sending.
+    expect(idle.getTabCount()).toBe(2);
+
+    idle.setBusy(true);
+    expect(syncing.getTabCount()).toBe(2);
+    idle.setBusy(false);
+    expect(syncing.getTabCount()).toBe(1);
+    // Heartbeats that change nothing tell nobody.
+    vi.advanceTimersByTime(20000);
+    expect(counts).toEqual([2, 1]);
+
+    syncing.destroy();
+    idle.destroy();
+  });
+
+  it('counts a tab of an older script, which does not say, as sending', () => {
+    const coord = new TabCoordinator();
+    coord.start();
+    new MockBroadcastChannel(CONFIG.TAB_COORDINATOR.channelName).postMessage({
+      type: 'join',
+      id: 'old',
+    });
+    expect(coord.getTabCount()).toBe(2);
+    coord.destroy();
   });
 
   it('falls back to single-tab mode when BroadcastChannel is unavailable', () => {

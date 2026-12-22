@@ -121,6 +121,22 @@ describe('createModal — dialog', () => {
     expect(tab().defaultPrevented).toBe(false);
   });
 
+  it('closed twice at once, goes back one entry, not off the page', () => {
+    const {modal} = open();
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+
+    modal.toggle(false);
+    modal.toggle(false);
+    expect(back).toHaveBeenCalledTimes(1);
+
+    // The popstate of that one arrives; opened again, it closes again.
+    history.replaceState(null, '');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    modal.toggle(true);
+    modal.toggle(false);
+    expect(back).toHaveBeenCalledTimes(2);
+  });
+
   it('without `dialog`, leaves the focus where it was', () => {
     const modal = createModal({id: `m${++seq}`, innerHtml: '<div>x</div>'});
     document.getElementById('opener')!.focus();

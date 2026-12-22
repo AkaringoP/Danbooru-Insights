@@ -21,6 +21,7 @@
  */
 import type {Table} from 'dexie';
 import type {Database} from './database';
+import {lastUsedAt, readSyncMeta} from './sync-meta';
 import {createLogger} from './logger';
 
 const log = createLogger('Quota');
@@ -41,6 +42,24 @@ const QUOTA_PRESSURE_THRESHOLD = 0.8;
  *  Keeps amortized cost ≈ 1 estimate() per ~4 bulk writes; the actual
  *  estimate() call is cheap (single-digit ms) but does involve IPC. */
 const SAMPLING_RATE = 0.25;
+
+/** How long the pre-emptive eviction rests after one. The browser's figure
+ *  for the storage used follows a delete late, or stays above the threshold
+ *  for another site's reasons: evicting at every sampled write took one
+ *  user's data after another until none was left. */
+const PREEMPTIVE_REST_MS = 10 * 60 * 1000;
+
+/** When this page last evicted pre-emptively. */
+let lastPreemptiveAt = Number.NEGATIVE_INFINITY;
+
+/** A user whose sync started within this is not evicted: another tab may be
+ *  filling their rows, which have no completion stamp yet. */
+const RECENT_SYNC_MS = 24 * 60 * 60 * 1000;
+
+/** For tests: forget the last pre-emptive eviction. */
+export function resetPreemptiveEviction(): void {
+  lastPreemptiveAt = Number.NEGATIVE_INFINITY;
+}
 
 export interface QuotaSnapshot {
   /** Bytes currently used by this origin (IndexedDB + caches + ...). */
@@ -152,27 +171,53 @@ async function isQuotaExceeded(e: unknown): Promise<boolean> {
 }
 
 /**
- * Wrap a `Table.bulkPut(records)` call with quota-aware retry.
- *
- * Behavior:
- *   1. With probability `SAMPLING_RATE`, run `checkQuota()`. If usage
- *      ratio is above `QUOTA_PRESSURE_THRESHOLD`, run `evictor()` once
- *      pre-emptively (failures here are logged and ignored).
- *   2. Attempt `table.bulkPut(records)`.
- *   3. On a non-quota error, log the unwrapped cause and rethrow.
- *   4. On a quota error, run `evictor()` and retry the bulkPut once.
- *   5. If the retry also fails, propagate the original error class.
- *
- * NOT safe inside `db.transaction(...)` callbacks — see module docstring.
+ * Wrap a `Table.bulkPut(records)` call with quota-aware retry
+ * ({@link writeSafe}).
  */
 export async function bulkPutSafe<T, TKey>(
   table: Table<T, TKey>,
   records: readonly T[],
-  evictor: () => Promise<unknown>,
+  evictor: (() => Promise<unknown>) | null,
 ): Promise<void> {
-  if (Math.random() < SAMPLING_RATE) {
+  return writeSafe(
+    () => table.bulkPut(records as T[]),
+    evictor,
+    records.length,
+  );
+}
+
+/**
+ * Runs a bulk write (or a transaction of its own that makes one) with
+ * quota-aware retry.
+ *
+ * Behavior:
+ *   1. With probability `SAMPLING_RATE`, run `checkQuota()`. If usage
+ *      ratio is above `QUOTA_PRESSURE_THRESHOLD`, run `evictor()` once
+ *      pre-emptively, at most every `PREEMPTIVE_REST_MS` (failures here
+ *      are logged and ignored).
+ *   2. Attempt the write.
+ *   3. On a non-quota error, log the unwrapped cause and rethrow.
+ *   4. On a quota error, run `evictor()` and retry the write once.
+ *   5. If the retry also fails, propagate the original error class.
+ *
+ * Without an evictor (a cache not worth anyone's rows) a failed write only
+ * fails.
+ *
+ * NOT safe inside `db.transaction(...)` callbacks — see module docstring.
+ */
+export async function writeSafe(
+  write: () => PromiseLike<unknown>,
+  evictor: (() => Promise<unknown>) | null,
+  records: number,
+): Promise<void> {
+  if (
+    evictor &&
+    Date.now() - lastPreemptiveAt >= PREEMPTIVE_REST_MS &&
+    Math.random() < SAMPLING_RATE
+  ) {
     const snapshot = await checkQuota();
     if (snapshot.available && snapshot.ratio > QUOTA_PRESSURE_THRESHOLD) {
+      lastPreemptiveAt = Date.now();
       log.warn('Storage quota high — pre-emptive eviction', {
         ratio: Number(snapshot.ratio.toFixed(3)),
         usageMB: Math.round(snapshot.usage / 1024 / 1024),
@@ -187,25 +232,22 @@ export async function bulkPutSafe<T, TKey>(
   }
 
   try {
-    await table.bulkPut(records as T[]);
+    await write();
     return;
   } catch (e) {
-    if (!(await isQuotaExceeded(e))) {
-      log.error('bulkPut failed', {
-        error: unwrapAbortError(e),
-        records: records.length,
-      });
+    if (!evictor || !(await isQuotaExceeded(e))) {
+      log.error('bulkPut failed', {error: unwrapAbortError(e), records});
       throw e;
     }
     log.warn('QuotaExceededError on bulkPut — evicting and retrying', {
-      records: records.length,
+      records,
     });
     await evictor();
   }
 
   // Single retry. Another QuotaExceededError here means eviction did
   // not free enough — surface the failure rather than loop.
-  await table.bulkPut(records as T[]);
+  await write();
 }
 
 /** Ask the browser for persistent storage. Idempotent across calls
@@ -243,10 +285,45 @@ export async function requestPersistence(): Promise<boolean> {
   }
 }
 
+/** Rows deleted per transaction by {@link deleteUserData}. */
+const DELETE_CHUNK = 2000;
+
 /**
- * Evict posts + piestats for the non-current user with the oldest
- * `danbooru_grass_last_sync_<uid>` timestamp. Returns the evicted uid,
- * or `null` if no eligible user was found.
+ * Deletes everything the user dashboard keeps of a user: their rows, cached
+ * pies, sync state (keyed by the number, like the rows) and counters (keyed
+ * by the string id), with their last-sync stamp.
+ *
+ * What vouches for the rows goes first, so a deletion cut off halfway (a
+ * closed tab) leaves rows nothing trusts, not a "synced" account with
+ * holes. The rows go by their keys, a chunk a transaction: one delete over a
+ * large account held the table for seconds, and every read behind it.
+ */
+export async function deleteUserData(
+  db: Database,
+  uploaderId: number,
+): Promise<void> {
+  try {
+    localStorage.removeItem(`${SYNC_KEY_PREFIX}${uploaderId}`);
+  } catch {
+    // localStorage unavailable
+  }
+  await db.sync_meta?.delete(uploaderId);
+  await db.user_stats?.delete(String(uploaderId));
+  await db.piestats.where('userId').equals(uploaderId).delete();
+  const keys = await db.posts
+    .where('uploader_id')
+    .equals(uploaderId)
+    .primaryKeys();
+  for (let i = 0; i < keys.length; i += DELETE_CHUNK) {
+    await db.posts.bulkDelete(keys.slice(i, i + DELETE_CHUNK));
+  }
+}
+
+/**
+ * Evict posts + piestats for the non-current user whose data was used
+ * longest ago (`lastUsedAt`: their last sync, catch-up or visit), leaving
+ * out one whose sync started within a day. Returns the evicted uid, or
+ * `null` if no eligible user was found.
  *
  * Hard guarantee: never deletes data for `currentUserId` — the active
  * profile's analytics correctness must not be sacrificed for the sake
@@ -276,7 +353,9 @@ export async function evictOldestNonCurrentUser(
       } catch {
         // localStorage unavailable — treat as oldest.
       }
-      const t = syncStr ? new Date(syncStr).getTime() : 0;
+      const meta = await readSyncMeta(db, uid);
+      if (Date.now() - (meta?.syncStartedAt ?? 0) < RECENT_SYNC_MS) continue;
+      const t = lastUsedAt(syncStr ? new Date(syncStr).getTime() : null, meta);
       if (t < oldestTime) {
         oldestTime = t;
         oldestUid = uid;
@@ -288,22 +367,11 @@ export async function evictOldestNonCurrentUser(
       return null;
     }
 
-    await db.posts.where('uploader_id').equals(oldestUid).delete();
-    await db.piestats.where('userId').equals(oldestUid).delete();
-    // The rest of what this user left (T-505): its sync state (keyed by the
-    // number, like the rows) and its counters (keyed by the string id).
-    await db.sync_meta?.delete(oldestUid);
-    await db.user_stats?.delete(String(oldestUid));
-
-    try {
-      localStorage.removeItem(`${SYNC_KEY_PREFIX}${oldestUid}`);
-    } catch {
-      // ignore
-    }
+    await deleteUserData(db, oldestUid);
 
     log.info('Evicted oldest non-current user', {
       uid: oldestUid,
-      lastSyncMs: Number.isFinite(oldestTime) ? oldestTime : null,
+      lastUsedMs: Number.isFinite(oldestTime) ? oldestTime : null,
     });
     return oldestUid;
   } catch (e) {

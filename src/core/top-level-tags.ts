@@ -19,7 +19,7 @@
  */
 
 import {createLogger} from './logger';
-import {bulkPutSafe, evictOldestNonCurrentUser} from './quota-manager';
+import {bulkPutSafe} from './quota-manager';
 import type {Database} from './database';
 import type {RateLimitedFetch} from './rate-limiter';
 import type {DanbooruTagImplication, TagImplicationCacheRecord} from '../types';
@@ -142,7 +142,6 @@ async function readImplicationCache(
 async function writeImplicationCache(
   db: Database | null | undefined,
   entries: Map<string, boolean>,
-  currentUserId: number,
 ): Promise<void> {
   if (entries.size === 0) return;
   entries.forEach((isTopLevel, tagName) => {
@@ -161,9 +160,8 @@ async function writeImplicationCache(
         schemaVersion: IMPLICATIONS_CACHE_SCHEMA_VERSION,
       });
     });
-    await bulkPutSafe(db.tag_implications_cache, records, () =>
-      evictOldestNonCurrentUser(db, currentUserId),
-    );
+    // A cache of small answers: never worth evicting a user's posts for.
+    await bulkPutSafe(db.tag_implications_cache, records, null);
   } catch (e) {
     log.warn('Failed to write tag_implications cache', {error: e});
   }
@@ -228,15 +226,11 @@ async function fetchTopLevelTagsBatch(
  * Resolves top-level flags for `tagNames`, cache first. Misses are
  * batch-fetched and persisted; tags still unresolved after a failed batch
  * fall back to `true` (keep the candidate) without being cached.
- *
- * @param currentUserId User whose data must survive a quota eviction while
- *   persisting (0 on tag pages, which have no user context).
  */
 export async function getTopLevelFlags(
   rateLimiter: RateLimitedFetch,
   db: Database | null | undefined,
   tagNames: string[],
-  currentUserId = 0,
 ): Promise<Map<string, boolean>> {
   const unique = [...new Set(tagNames)];
   const flags = await readImplicationCache(db, unique);
@@ -244,7 +238,7 @@ export async function getTopLevelFlags(
   if (missing.length === 0) return flags;
 
   const fetched = await fetchTopLevelTagsBatch(rateLimiter, missing);
-  await writeImplicationCache(db, fetched, currentUserId);
+  await writeImplicationCache(db, fetched);
   for (const name of missing) flags.set(name, fetched.get(name) ?? true);
   return flags;
 }

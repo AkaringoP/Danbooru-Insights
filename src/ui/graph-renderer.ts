@@ -1,4 +1,5 @@
 import * as d3 from 'd3';
+import {keepCalHeatmapDates} from './cal-heatmap-dates';
 import {CONFIG} from '../config';
 import {createLogger} from '../core/logger';
 import type {DataManager} from '../core/data-manager';
@@ -14,7 +15,7 @@ import type {Database} from '../core/database';
 import {SettingsManager} from '../core/settings';
 import {createSettingsPopover, applyPopoverPalette} from './settings-popover';
 import {showApprovalsDetail} from './approval-detail-popover';
-import {computeMonthStats} from '../core/grass-month-stats';
+import {computeMonthStats, percentChange} from '../core/grass-month-stats';
 import {resolvePrevDecemberTotal} from '../core/grass-prev-month';
 import {
   isGrassMonthPopoverHidePending,
@@ -2880,6 +2881,7 @@ export class GraphRenderer {
       }
     }
     win.cal = new win.CalHeatmap();
+    keepCalHeatmapDates(win.cal);
 
     const userName = typeof userInfo === 'string' ? userInfo : userInfo.name;
 
@@ -3123,9 +3125,8 @@ export class GraphRenderer {
    *
    * Owns `monthPopoverGeneration`: every open invalidates whatever the
    * previous one had in flight. Bumping here rather than inside
-   * `patchJanuaryMom` is the point — only January starts a lookup, but *any*
-   * month can be the one that replaces it, and a counter that only moves on
-   * January cannot see that it was superseded by February.
+   * `patchComparisons` is the point — an empty month starts no lookup, but
+   * *any* month can be the one that replaces another.
    */
   private openMonthPopover(args: {
     anchor: Element;
@@ -3134,46 +3135,39 @@ export class GraphRenderer {
   }): void {
     this.monthPopoverGeneration++;
     showGrassMonthPopover(args);
-    this.patchJanuaryMom(args);
+    this.patchComparisons(args);
   }
 
   /**
-   * Fill in January's month-over-month delta once last December's total is
-   * known, re-rendering the popover in place.
+   * Fill in the comparisons that `currentDailyData` cannot answer, each
+   * re-rendering the popover in place once it is known:
+   * - January's month-over-month delta (last December sits in the year
+   *   before, which the heatmap has not loaded). A cached year or a memoised
+   *   total resolves in under a frame; only a genuine lookup is visible.
+   * - The year before: its bars in the months chart and the change against
+   *   its same month, when the browser holds that year. Never a request.
    *
-   * Every other month finds its predecessor inside `currentDailyData`, so
-   * `computeMonthStats` answers synchronously. January's sits in the year
-   * before, which the heatmap has not loaded — the popover therefore opens
-   * without a delta and gains one a moment later. A cached year or a memoised
-   * total resolves in under a frame; only a genuine lookup is visible, and
-   * even then the number the user came for is already on screen.
-   *
-   * A no-op for every other month, for an empty January (the popover collapses
-   * to a "no activity" line, so there is nothing to compare), and whenever the
-   * lookup cannot establish a total.
+   * A no-op for an empty month (the popover collapses to a "no activity"
+   * line, so there is nothing to compare).
    *
    * Call only via {@link openMonthPopover} — the generation read below is
    * meaningless unless that bump already happened.
    */
-  private patchJanuaryMom(args: {
+  private patchComparisons(args: {
     anchor: Element;
     stats: MonthStats;
     themeKey: string;
   }): void {
     const {anchor, stats, themeKey} = args;
     const user = this.currentUserInfo;
-    if (stats.month !== 0 || stats.empty || !user || !this.dataManager) return;
+    const dataManager = this.dataManager;
+    if (stats.empty || !user || !dataManager) return;
 
     const generation = this.monthPopoverGeneration;
-    void resolvePrevDecemberTotal({
-      dataManager: this.dataManager,
-      user,
-      metric: stats.metric,
-      year: stats.year - 1,
-    }).then(prevTotal => {
-      if (prevTotal === null) return;
+    let shown = stats;
+    const patch = (more: Partial<MonthStats>) => {
       // Another label's popover has since opened — patching now would rewrite
-      // its content with January's numbers, under January's anchor.
+      // its content with this month's numbers, under this month's anchor.
       if (generation !== this.monthPopoverGeneration) return;
       if (!isGrassMonthPopoverVisible()) return;
       // The popover is on screen but already dismissing. Re-showing it would
@@ -3181,15 +3175,35 @@ export class GraphRenderer {
       // leave it stuck open, since the mouseout that scheduled the hide is
       // long gone. A delta nobody is looking at is not worth that.
       if (isGrassMonthPopoverHidePending()) return;
+      shown = {...shown, ...more};
+      showGrassMonthPopover({anchor, stats: shown, themeKey});
+    };
+    const {metric, year, month, total} = stats;
 
-      const patched: MonthStats =
-        prevTotal > 0
-          ? {
-              ...stats,
-              momPct: Math.round(((stats.total - prevTotal) / prevTotal) * 100),
-            }
-          : {...stats, momIsNew: true};
-      showGrassMonthPopover({anchor, stats: patched, themeKey});
+    void dataManager
+      .storedMonthTotals(metric, user, year - 1)
+      .then(lastYear => {
+        if (!lastYear?.some(count => count > 0)) return;
+        const before = lastYear[month];
+        patch({
+          lastYearSeries: lastYear,
+          yoyPct: before > 0 ? percentChange(total, before) : undefined,
+        });
+      });
+
+    if (month !== 0) return;
+    void resolvePrevDecemberTotal({
+      dataManager,
+      user,
+      metric,
+      year: year - 1,
+    }).then(december => {
+      if (december === null) return;
+      patch(
+        december > 0
+          ? {momPct: percentChange(total, december)}
+          : {momIsNew: true},
+      );
     });
   }
 

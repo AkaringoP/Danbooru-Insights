@@ -270,6 +270,11 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     const box = await page.locator(WINDOW).boundingBox();
     if (!box) throw new Error('no dashboard window');
     // The pieces stand still under reduced motion, so the picture holds.
+    // Paper cuts are set straight: Chromium smooths a tilted edge a little
+    // differently from run to run.
+    await page.addStyleTag({
+      content: '.di-season-piece--confetti { rotate: none !important; }',
+    });
     await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
     await expect.soft(page).toHaveScreenshot(name, {
       ...EXACT,
@@ -287,6 +292,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     });
     const win = page.locator(WINDOW);
     await expect(win).toHaveAttribute('data-di-season', 'christmas');
+    await expect(page.locator('.di-siteday-link')).toBeHidden();
     expect(await win.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(
       'rgb(241, 246, 242)',
     );
@@ -324,6 +330,74 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
       'sakura',
     );
     await shootTop(page, 'season-sakura-dark.png');
+    expectCleanRun(mock, errors);
+  });
+
+  test("the user's join day, light: a cake, flags and confetti", async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    // Five years after the seed user joined.
+    const {mock, errors} = await openDashboard(page, {
+      time: '2027-01-01T12:00:00Z',
+    });
+    await expect(page.locator(WINDOW)).toHaveAttribute(
+      'data-di-season',
+      'joinday',
+    );
+    await shootTop(page, 'season-joinday.png');
+    expectCleanRun(mock, errors);
+  });
+
+  test("Danbooru's birthday, dark: a staring blob, then a laughing one", async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      theme: 'dark',
+      profile: true,
+      time: '2027-05-24T12:00:00Z',
+    });
+    const win = page.locator(WINDOW);
+    const toggle = (show: boolean) =>
+      page.evaluate(
+        on =>
+          (
+            window as unknown as {
+              __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+            }
+          ).__diUserAnalyticsApp.toggleModal(on),
+        show,
+      );
+    await toggle(true);
+    // Asked again while it is open: still the first open.
+    await toggle(true);
+    await expect(win).toHaveAttribute('data-di-season', 'siteday');
+    await expect(win).toHaveAttribute('data-di-guest', 'woah');
+    await dashboardDrawn(page);
+    await shootTop(page, 'season-siteday-dark.png');
+
+    // The box opens post #1 in a new tab.
+    const box = page.locator('.di-siteday-link');
+    await page
+      .context()
+      .route('**/posts/1', route => route.fulfill({body: 'post #1'}));
+    const opened = page.waitForEvent('popup');
+    await box.click();
+    const post = await opened;
+    await expect(post).toHaveURL(/\/posts\/1$/);
+    await post.close();
+    await expect(box).toHaveAccessibleName(/first post/);
+
+    // Closed and opened again the same day.
+    await toggle(false);
+    await expect(win).toBeHidden();
+    await toggle(true);
+    await expect(win).toHaveAttribute('data-di-guest', 'cheer');
+    await dashboardDrawn(page);
+    await shootTop(page, 'season-siteday-again-dark.png');
     expectCleanRun(mock, errors);
   });
 
@@ -602,7 +676,7 @@ test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
       }
     });
     const pictures = () =>
-      asked.filter(u => /fixture_artist_\w+[ +]order:score/.test(u)).length;
+      asked.filter(u => /tags=id:\d[\d,]*&.*preview_file_url/.test(u)).length;
     const {mock, errors} = await openDashboard(page);
     const opened = pictures();
     expect(opened).toBeGreaterThan(0);

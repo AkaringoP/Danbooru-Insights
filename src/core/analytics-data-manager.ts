@@ -23,6 +23,7 @@ import {
   tallySources,
   withUnknownSources,
 } from './source-sites';
+import {bestPostFor, createBestPostPicker, type BestPosts} from './best-posts';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
@@ -38,7 +39,10 @@ import {
   readSyncMeta,
   responseServerTime,
   viewerTimeZone,
+  lastUsedAt,
+  type SyncMetaPatch,
 } from './sync-meta';
+import {zonedDateString} from './account-time-zone';
 import type {ApiItem} from './data-manager';
 import type {Database} from './database';
 import type {RateLimitedFetch} from './rate-limiter';
@@ -46,9 +50,12 @@ import {perfLogger} from './perf-logger';
 import {createLogger} from './logger';
 import {
   bulkPutSafe,
+  deleteUserData,
   evictOldestNonCurrentUser,
   requestPersistence,
+  writeSafe,
 } from './quota-manager';
+import {syncLockHeld, withSyncLock} from './sync-lock';
 import {getCountCacheTtlMs} from './settings';
 import {
   applyGeneralTagCloudFilter,
@@ -412,23 +419,20 @@ export function shouldCountHttpAsFailure(status: number): boolean {
 }
 
 /**
- * Whether the stale-data cleanup may delete another user's rows (T-404):
- * their last completed sync is missing or older than `threshold`, and no
- * sync of theirs started within it. A first sync that failed leaves no
- * completion stamp; without the started mark, the next cleanup (at the end
- * of any other user's sync) deleted what it had committed.
+ * Whether the stale-data cleanup may delete another user's rows: nothing
+ * of theirs was of use within `threshold` ({@link lastUsedAt}). A sync's
+ * start counts (T-404: a first sync that failed leaves no completion
+ * stamp, and the next cleanup deleted what it had committed), and so do a
+ * change catch-up and a visit: an account opened every day needs no sync
+ * for weeks, and its rows went with the next sync of another user.
  */
 export function isStaleUser(
   lastSyncAt: number | null,
-  syncStartedAt: number | undefined,
+  meta: SyncMetaRecord | undefined,
   now: number,
   threshold: number,
 ): boolean {
-  if (syncStartedAt !== undefined && now - syncStartedAt <= threshold) {
-    return false;
-  }
-  if (lastSyncAt === null || Number.isNaN(lastSyncAt)) return true;
-  return now - lastSyncAt > threshold;
+  return now - lastUsedAt(lastSyncAt, meta) > threshold;
 }
 
 /**
@@ -460,11 +464,108 @@ interface RowSnapshot {
   years: YearTagCounts;
   /** The profile card's picture candidates; used only when they qualify. */
   candidates: BackgroundCandidates;
+  /** The pies' pictures; used only when the rows can count the pie. */
+  best: BestPosts;
   /**
    * Posts per stored source host among those of the last 365 days (at the
    * scan), At a glance's "lately"; used only when the sources qualify.
    */
   recentSourceHosts: Map<string, number>;
+}
+
+/** Which of the rows' best posts picture a pie's slices, by piestats key. */
+const PICTURE_KINDS: Readonly<Record<string, keyof BestPosts | undefined>> = {
+  character_dist: 'characters',
+  copyright_dist: 'copyrights',
+  artist_dist: 'artists',
+  breasts_dist: 'flags',
+  hair_length_dist: 'flags',
+  hair_color_dist: 'flags',
+};
+
+/** Rows per read of a scan ({@link AnalyticsDataManager} `eachRowBatch`). */
+const ROW_BATCH = 1000;
+
+/** Gathers a {@link RowSnapshot} from a user's rows, given one at a time. */
+function createRowScan(): {
+  add: (row: PostRecord) => void;
+  size: () => number;
+  result: () => RowSnapshot;
+} {
+  let size = 0;
+  const points: ScatterDataPoint[] = [];
+  const days: string[] = [];
+  const counter = createLocalDistributionCounter();
+  const years = createYearTagCounter();
+  const picker = createBackgroundPicker();
+  const best = createBestPostPicker();
+  const recentSourceHosts = new Map<string, number>();
+  const yearAgo = Date.now() - 365 * 86_400_000;
+  const add = (row: PostRecord): void => {
+    size++;
+    counter.add(row);
+    years.add(row);
+    picker.add(row);
+    best.add(row);
+    if (!row.created_at) return;
+    // Timestamps plot faster than date strings.
+    const at = new Date(row.created_at).getTime();
+    points.push({
+      id: row.id,
+      d: at,
+      s: row.score || 0,
+      t: row.tag_count_general || 0,
+      r: row.rating,
+      dn: row.down_score,
+      del: row.is_deleted,
+      ban: row.is_banned,
+    });
+    days.push(row.created_at.split('T')[0]);
+    if (at >= yearAgo) {
+      // A row without a stored source is a source not known, as the
+      // lifetime tally counts it (`withUnknownSources`).
+      const host = typeof row.src === 'string' ? row.src : UNKNOWN_SOURCE;
+      recentSourceHosts.set(host, (recentSourceHosts.get(host) ?? 0) + 1);
+    }
+  };
+  return {
+    add,
+    size: () => size,
+    result: () => ({
+      points,
+      days,
+      local: counter.result(),
+      years: years.result(),
+      candidates: picker.result(),
+      best: best.result(),
+      recentSourceHosts,
+    }),
+  };
+}
+
+/** What was read from the users' rows lately, by user. */
+interface RowMemos {
+  snapshots: Map<number, {at: number; value: Promise<RowSnapshot>}>;
+  distributions: Map<
+    number,
+    {at: number; value: Promise<LocalDistributions | null>}
+  >;
+}
+
+const rowMemos = new WeakMap<object, RowMemos>();
+
+/**
+ * The page's one set of {@link RowMemos} for a database, shared by its
+ * managers (the app's and one per dashboard open): a dashboard closed and
+ * opened again reads the rows it already has, and whoever changes the rows
+ * drops them for all.
+ */
+function rowMemosOf(db: object | null | undefined): RowMemos {
+  const known = db && rowMemos.get(db);
+  if (known) return known;
+  const memos: RowMemos = {snapshots: new Map(), distributions: new Map()};
+  if (db) rowMemos.set(db, memos);
+  return memos;
 }
 
 /**
@@ -484,21 +585,28 @@ function tallyUploadDays(
 } {
   const historyAll: Record<string, number> = {};
   const history1Year: Record<string, number> = {};
-  let first: Date | null = null;
-  let last: Date | null = null;
+  const since = oneYearAgo.getTime();
+  let first = Infinity;
+  let last = -Infinity;
   let count1Year = 0;
   for (let i = 0; i < points.length; i++) {
     const day = days[i];
     historyAll[day] = (historyAll[day] || 0) + 1;
-    const d = new Date(points[i].d);
-    if (!first || d < first) first = d;
-    if (!last || d > last) last = d;
-    if (d >= oneYearAgo) {
+    const at = points[i].d;
+    if (at < first) first = at;
+    if (at > last) last = at;
+    if (at >= since) {
       history1Year[day] = (history1Year[day] || 0) + 1;
       count1Year++;
     }
   }
-  return {historyAll, history1Year, first, last, count1Year};
+  return {
+    historyAll,
+    history1Year,
+    first: Number.isFinite(first) ? new Date(first) : null,
+    last: Number.isFinite(last) ? new Date(last) : null,
+    count1Year,
+  };
 }
 
 /** The day with the most uploads; on a tie, the first one met. */
@@ -565,6 +673,17 @@ const LOCAL_TOP_LEVEL_BATCH = 50;
  */
 const LOCAL_TOP_LEVEL_SCAN_LIMIT = 200;
 
+/** The date of the user's last complete sync on this browser, or null. */
+function lastSyncStamp(uploaderId: number): string | null {
+  return localStorage.getItem(`danbooru_grass_last_sync_${uploaderId}`);
+}
+
+/** Whether a sync of the user completed after `at` (ms). */
+function syncedSince(uploaderId: number, at: number): boolean {
+  const stamp = lastSyncStamp(uploaderId);
+  return stamp !== null && Date.parse(stamp) > at;
+}
+
 /** Posts per `order:change` page of the change catch-up (T-407). */
 const CATCH_UP_PAGE_LIMIT = 200;
 
@@ -582,10 +701,42 @@ export function catchUpWatermark(
   if (!meta || meta.changeWatermark === undefined) return null;
   if ((meta.fieldsVersion ?? 0) < LOCAL_PIES_FIELDS_VERSION) return null;
   if (meta.syncStartedAt !== undefined || meta.needsFullSync) return null;
-  if (meta.caughtUpAt !== undefined && now - meta.caughtUpAt < ttlMs) {
+  // A time ahead of the clock (it was set back since) does not hold it.
+  if (
+    meta.caughtUpAt !== undefined &&
+    meta.caughtUpAt <= now &&
+    now - meta.caughtUpAt < ttlMs
+  ) {
     return null;
   }
   return meta.changeWatermark;
+}
+
+/** A patch for a row that must still be there: a reset meanwhile keeps it
+ *  gone. */
+function onRecord(
+  patch: SyncMetaPatch,
+): (current: SyncMetaRecord | undefined) => SyncMetaPatch | null {
+  return current => (current ? patch : null);
+}
+
+/**
+ * What a resume that completed an interrupted first sync puts on record:
+ * the fields version, watermark and zone that sync noted when it began
+ * (`pendingSync`), as long as this run writes the same version in the same
+ * zone. Nothing when there was no such sync.
+ */
+function finishedSyncPatch(current: SyncMetaRecord | undefined): SyncMetaPatch {
+  const pending = current?.pendingSync;
+  if (!pending) return {};
+  if (
+    pending.fieldsVersion !== POST_FIELDS_VERSION ||
+    pending.timeZone !== viewerTimeZone() ||
+    (current.fieldsVersion ?? 0) >= POST_FIELDS_VERSION
+  ) {
+    return {pendingSync: undefined};
+  }
+  return {...pending, pendingSync: undefined, backfill: undefined};
 }
 
 /** Id ranges a fields backfill walks in parallel (T-403). */
@@ -629,6 +780,7 @@ export class BackfillStoppedError extends Error {
 /** A backfill under way in this tab, and who hears its progress. */
 interface BackfillRunEntry {
   promise: Promise<void>;
+  run?: BackfillRun;
   listeners: Set<(current: number, total: number) => void>;
   /** The latest progress report, for a caller that joins later. */
   last?: [current: number, total: number];
@@ -647,8 +799,13 @@ interface BackfillRun {
   failureRecorded: boolean;
   done: number;
   total: number;
-  /** The user's rows at the start, by id. */
-  byId: Map<number, PostRecord>;
+  /** The plan is in `sync_meta`; from then on it must be there. */
+  planned: boolean;
+  /**
+   * Nothing left to do for this run: the user was reset, or a sync from
+   * the start wrote every row at this version, and the plan went with it.
+   */
+  over: boolean;
 }
 
 /**
@@ -759,10 +916,7 @@ export class AnalyticsDataManager extends DataManager {
   >();
 
   /** One scan's local distributions per user ({@link getLocalDistributions}). */
-  private localDistributionsMemo = new Map<
-    number,
-    {at: number; value: Promise<LocalDistributions | null>}
-  >();
+  private localDistributionsMemo: RowMemos['distributions'];
 
   /**
    * Thumbnails a counts-only call left for later ({@link attachThumbs}), and
@@ -774,10 +928,7 @@ export class AnalyticsDataManager extends DataManager {
   >();
 
   /** One scan of a user's rows per dashboard open ({@link getRowSnapshot}). */
-  private rowSnapshotMemo = new Map<
-    number,
-    {at: number; value: Promise<RowSnapshot>}
-  >();
+  private rowSnapshotMemo: RowMemos['snapshots'];
 
   /**
    * @param {Database} db The Dexie database instance.
@@ -785,6 +936,9 @@ export class AnalyticsDataManager extends DataManager {
    */
   constructor(db: Database, rateLimiter: RateLimitedFetch) {
     super(db, rateLimiter);
+    const memos = rowMemosOf(db);
+    this.localDistributionsMemo = memos.distributions;
+    this.rowSnapshotMemo = memos.snapshots;
   }
 
   /**
@@ -926,6 +1080,19 @@ export class AnalyticsDataManager extends DataManager {
     // The pie tooltip shows it at 80×80: the 180×180 preview is enough, so
     // no `media_asset[variants]` here (T-506).
     const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=preview_file_url,rating`;
+    const [post] = await this.fetchThumbnailPosts(url, retries, delay);
+    return post ? getBestThumbnailUrl(post) : '';
+  }
+
+  /**
+   * A thumbnail lookup's posts, asked up to `retries` times. Empty when it
+   * failed: a picture is missing, nothing more.
+   */
+  private async fetchThumbnailPosts(
+    url: string,
+    retries = 3,
+    delay = 2000,
+  ): Promise<DanbooruPost[]> {
     for (let i = 0; i < retries; i++) {
       try {
         const resp = await this.rateLimiter.fetch(url);
@@ -934,25 +1101,22 @@ export class AnalyticsDataManager extends DataManager {
           delay *= 2;
           continue;
         }
-        if (resp.status === 422) return ''; // Unprocessable query — no point retrying
+        if (resp.status === 422) return []; // Unprocessable query — no point retrying
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
-        if (Array.isArray(data) && data.length > 0) {
-          return getBestThumbnailUrl(data[0]);
-        }
-        return '';
+        return Array.isArray(data) ? data : [];
       } catch (e: unknown) {
         if (i === retries - 1) {
           log.warn(`Failed thumb fetch after ${retries} tries`, {
-            tags,
+            url,
             error: e,
           });
-          return '';
+          return [];
         }
         await new Promise(r => setTimeout(r, delay));
       }
     }
-    return '';
+    return [];
   }
 
   /**
@@ -972,7 +1136,7 @@ export class AnalyticsDataManager extends DataManager {
     // full posts table (which also previously risked returning another
     // user's latest created_at).
     const [count, lastEntry] = await Promise.all([
-      this.db.posts.where('uploader_id').equals(uploaderId).count(),
+      this.rowCount(uploaderId),
       this.db.posts
         .where('[uploader_id+created_at]')
         .between([uploaderId, ''], [uploaderId, '\uffff'])
@@ -1208,10 +1372,7 @@ export class AnalyticsDataManager extends DataManager {
     const uploaderId = parseInt(userInfo.id ?? '0');
     if (!uploaderId) return [];
 
-    const total = await this.db.posts
-      .where('uploader_id')
-      .equals(uploaderId)
-      .count();
+    const total = await this.rowCount(uploaderId);
     if (total === 0) return [];
 
     // Cache key includes step and nsfw flag — thumbnails for NSFW posts are
@@ -1437,10 +1598,10 @@ export class AnalyticsDataManager extends DataManager {
       try {
         let tagQuery = `user:${normalizedName} status:${status}`;
         if (startDate) {
+          // A bare date is a day of the viewer's account zone: the UTC day
+          // can be a later one and leave the first uploads out.
           const dateStr =
-            startDate instanceof Date
-              ? startDate.toISOString().split('T')[0]
-              : startDate;
+            startDate instanceof Date ? zonedDateString(startDate) : startDate;
           tagQuery += ` date:>=${dateStr}`;
         }
 
@@ -1511,10 +1672,10 @@ export class AnalyticsDataManager extends DataManager {
       try {
         let tagQuery = `user:${normalizedName} rating:${rating}`;
         if (startDate) {
+          // A bare date is a day of the viewer's account zone: the UTC day
+          // can be a later one and leave the first uploads out.
           const dateStr =
-            startDate instanceof Date
-              ? startDate.toISOString().split('T')[0]
-              : startDate;
+            startDate instanceof Date ? zonedDateString(startDate) : startDate;
           tagQuery += ` date:>=${dateStr}`;
         }
 
@@ -1970,7 +2131,7 @@ export class AnalyticsDataManager extends DataManager {
       // collapse into the base tag's sub-tag breakdown instead of
       // competing for a top-10 slot.
       const filteredCandidates = (
-        await this.filterTopLevelCandidates(rawCandidates, userInfo)
+        await this.filterTopLevelCandidates(rawCandidates)
       ).slice(0, filteredCap);
 
       // Pre-rerank candidate items. `_item` carries the source row so
@@ -2129,7 +2290,7 @@ export class AnalyticsDataManager extends DataManager {
       const rawCandidates: DanbooruRelatedTag[] = tags.slice(0, rawCap);
 
       const filteredCandidates = (
-        await this.filterTopLevelCandidates(rawCandidates, userInfo)
+        await this.filterTopLevelCandidates(rawCandidates)
       ).slice(0, filteredCap);
 
       // _item is a transient prop holding the source DanbooruRelatedTag so
@@ -2401,6 +2562,7 @@ export class AnalyticsDataManager extends DataManager {
   private forgetLocalRows(uploaderId: number): void {
     this.localDistributionsMemo.delete(uploaderId);
     this.rowSnapshotMemo.delete(uploaderId);
+    this.forgetRowCount(uploaderId);
   }
 
   /**
@@ -2436,7 +2598,6 @@ export class AnalyticsDataManager extends DataManager {
         this.rateLimiter,
         this.db,
         batch.map(([tag]) => tag),
-        uploaderId,
       );
       for (const [tag, count] of batch) {
         if (top10.length >= 10) break;
@@ -2644,7 +2805,7 @@ export class AnalyticsDataManager extends DataManager {
       // Implication data is a property of the tag name alone, so the fav tab
       // shares the same cached lookup as the user-scoped tabs.
       const filteredCandidates = (
-        await this.filterTopLevelCandidates(tags.slice(0, rawCap), userInfo)
+        await this.filterTopLevelCandidates(tags.slice(0, rawCap))
       ).slice(0, filteredCap);
 
       const pool: FavCopyPool = {
@@ -3818,15 +3979,10 @@ export class AnalyticsDataManager extends DataManager {
     const {years: counts, points, days} = await this.getRowSnapshot(uploaderId);
     const years = [...counts.posts.keys()];
     const posts = years.map(year => counts.posts.get(year) ?? 0);
-    const flags = await getTopLevelFlags(
-      this.rateLimiter,
-      this.db,
-      [
-        ...tasteCandidates(counts.copyrights),
-        ...tasteCandidates(counts.characters),
-      ],
-      uploaderId,
-    );
+    const flags = await getTopLevelFlags(this.rateLimiter, this.db, [
+      ...tasteCandidates(counts.copyrights),
+      ...tasteCandidates(counts.characters),
+    ]);
     const isTopLevel = (tag: string) => flags.get(tag) !== false;
     return {
       years,
@@ -3865,49 +4021,41 @@ export class AnalyticsDataManager extends DataManager {
 
   /** One pass over the user's rows: {@link RowSnapshot}. */
   private async scanRows(uploaderId: number): Promise<RowSnapshot> {
-    const points: ScatterDataPoint[] = [];
-    const days: string[] = [];
-    const counter = createLocalDistributionCounter();
-    const years = createYearTagCounter();
-    const picker = createBackgroundPicker();
-    const recentSourceHosts = new Map<string, number>();
-    const yearAgo = Date.now() - 365 * 86_400_000;
+    const total = await this.rowCount(uploaderId);
+    const batched = createRowScan();
+    await this.eachRowBatch(uploaderId, rows => rows.forEach(batched.add));
+    if (batched.size() === total) return batched.result();
+    // Rows the numbers do not reach (without one, or two of the same at the
+    // edge of a batch): one by one, whatever the rows hold.
+    const scan = createRowScan();
     await this.db.posts
       .where('uploader_id')
       .equals(uploaderId)
-      .each((row: PostRecord) => {
-        counter.add(row);
-        years.add(row);
-        picker.add(row);
-        if (!row.created_at) return;
-        points.push({
-          id: row.id,
-          // Timestamps plot faster than date strings.
-          d: new Date(row.created_at).getTime(),
-          s: row.score || 0,
-          t: row.tag_count_general || 0,
-          r: row.rating,
-          dn: row.down_score,
-          del: row.is_deleted,
-          ban: row.is_banned,
-        });
-        days.push(row.created_at.split('T')[0]);
-        const at = points[points.length - 1].d;
-        if (at >= yearAgo) {
-          // A row without a stored source is a source not known, as the
-          // lifetime tally counts it (`withUnknownSources`).
-          const host = typeof row.src === 'string' ? row.src : UNKNOWN_SOURCE;
-          recentSourceHosts.set(host, (recentSourceHosts.get(host) ?? 0) + 1);
-        }
-      });
-    return {
-      points,
-      days,
-      local: counter.result(),
-      years: years.result(),
-      candidates: picker.result(),
-      recentSourceHosts,
-    };
+      .each((row: PostRecord) => scan.add(row));
+    return scan.result();
+  }
+
+  /**
+   * The user's rows by their number, {@link ROW_BATCH} at a time. A cursor
+   * hands over one row per event, which cost more than the reading (48,000
+   * rows: 924 ms against 577; a phone about twice as much), and one read
+   * of everything holds the page still. Between two batches it can draw.
+   */
+  private async eachRowBatch(
+    uploaderId: number,
+    take: (rows: PostRecord[]) => void,
+  ): Promise<void> {
+    let last = -Infinity;
+    for (;;) {
+      const rows: PostRecord[] = await this.db.posts
+        .where('[uploader_id+no]')
+        .between([uploaderId, last], [uploaderId, Infinity], false, true)
+        .limit(ROW_BATCH)
+        .toArray();
+      take(rows);
+      if (rows.length < ROW_BATCH) return;
+      last = rows[rows.length - 1].no;
+    }
   }
 
   /**
@@ -3983,11 +4131,7 @@ export class AnalyticsDataManager extends DataManager {
       return false;
     }
 
-    const rows = await this.db.posts
-      .where('uploader_id')
-      .equals(uploaderId)
-      .count();
-    return rows > 0;
+    return (await this.rowCount(uploaderId)) > 0;
   }
 
   /**
@@ -4046,14 +4190,25 @@ export class AnalyticsDataManager extends DataManager {
       promise: Promise.resolve(),
       listeners: new Set(onProgress ? [onProgress] : []),
     };
-    entry.promise = this.runPostMetadataBackfill(
-      userInfo,
+    // One run across the tabs too: a second one waits, then finds the rows
+    // at the current version and sends nothing.
+    entry.promise = withSyncLock(
+      'backfill',
       uploaderId,
-      (current, total) => {
-        entry.last = [current, total];
-        for (const fn of entry.listeners) fn(current, total);
-      },
-    ).finally(() => AnalyticsDataManager.backfillRuns.delete(uploaderId));
+      () =>
+        this.runPostMetadataBackfill(
+          userInfo,
+          uploaderId,
+          entry,
+          (current, total) => {
+            entry.last = [current, total];
+            for (const fn of entry.listeners) fn(current, total);
+          },
+        ),
+      {wait: true},
+    )
+      .then(() => this.forgetLocalRows(uploaderId))
+      .finally(() => AnalyticsDataManager.backfillRuns.delete(uploaderId));
     AnalyticsDataManager.backfillRuns.set(uploaderId, entry);
     return entry.promise;
   }
@@ -4063,18 +4218,20 @@ export class AnalyticsDataManager extends DataManager {
   private async runPostMetadataBackfill(
     userInfo: TargetUser,
     uploaderId: number,
+    entry: BackfillRunEntry,
     onProgress?: (current: number, total: number) => void,
   ): Promise<void> {
     const meta = await readSyncMeta(this.db, uploaderId);
     if ((meta?.fieldsVersion ?? 0) >= POST_FIELDS_VERSION) return;
 
-    const rows: PostRecord[] = await this.db.posts
+    // Ids only: the rows themselves are read page by page as they are
+    // rewritten, so a sync meanwhile keeps the numbers it gave them.
+    const ids = (await this.db.posts
       .where('uploader_id')
       .equals(uploaderId)
-      .toArray();
-    if (rows.length === 0) return;
-
-    const ids = rows.map(r => r.id).sort((a, b) => a - b);
+      .primaryKeys()) as number[];
+    if (ids.length === 0) return;
+    ids.sort((a, b) => a - b);
     // A saved plan is resumed only when it was for this fields version and
     // made in this time zone: the pages it has done wrote those fields, and
     // `created_at` in that zone. Any other plan starts over.
@@ -4093,9 +4250,11 @@ export class AnalyticsDataManager extends DataManager {
       failed: false,
       failureRecorded: false,
       done: 0,
-      byId: new Map(rows.map(r => [r.id, r])),
       total: 0,
+      planned: plan !== undefined,
+      over: false,
     };
+    entry.run = run;
     run.total = ids.filter(id =>
       run.ranges.some(r => id > r.after && id <= r.to),
     ).length;
@@ -4111,14 +4270,20 @@ export class AnalyticsDataManager extends DataManager {
     // update that ended well.
     if (run.failed) throw new BackfillStoppedError();
 
-    await patchSyncMeta(this.db, uploaderId, {
-      fieldsVersion: POST_FIELDS_VERSION,
-      changeWatermark: run.from ?? Date.now(),
-      timeZone: run.zone,
-      backfill: undefined,
-      catchUp: undefined,
-      needsFullSync: undefined,
-    });
+    if (!run.over) {
+      await patchSyncMeta(this.db, uploaderId, current =>
+        run.planned && !current?.backfill
+          ? null
+          : {
+              fieldsVersion: POST_FIELDS_VERSION,
+              changeWatermark: run.from ?? Date.now(),
+              timeZone: run.zone,
+              backfill: undefined,
+              catchUp: undefined,
+              needsFullSync: undefined,
+            },
+      );
+    }
     // Full success: any earlier failure history is stale.
     this.clearBackfillFailureState(uploaderId);
     this.forgetLocalRows(uploaderId);
@@ -4138,7 +4303,7 @@ export class AnalyticsDataManager extends DataManager {
   ): Promise<void> {
     const name = userInfo.name.replace(/ /g, '_');
     const limit = 200;
-    while (!run.failed && range.after < range.to) {
+    while (!run.failed && !run.over && range.after < range.to) {
       const params = new URLSearchParams({
         tags: `user:${name} status:any id:${range.after + 1}..${range.to} order:id`,
         limit: String(limit),
@@ -4154,31 +4319,78 @@ export class AnalyticsDataManager extends DataManager {
         return;
       }
 
-      const updates: PostRecord[] = [];
-      for (const p of batch) {
-        const existing = run.byId.get(p.id);
-        // A post the rows lack is the sync's to add, not ours.
-        if (existing) updates.push(toPostRecord(p, existing.no));
-      }
-      if (updates.length > 0) {
-        await bulkPutSafe(this.db.posts, updates, () =>
-          evictOldestNonCurrentUser(this.db, uploaderId),
-        );
-        run.done += updates.length;
+      if (run.over) return;
+      const written = await this.rewriteRows(uploaderId, batch, () => true);
+      if (written > 0) {
+        run.done += written;
         if (onProgress) onProgress(run.done, run.total);
       }
 
       range.after =
         batch.length < limit ? range.to : batch[batch.length - 1].id;
-      await patchSyncMeta(this.db, uploaderId, {
+      await this.saveBackfillPlan(uploaderId, run);
+    }
+  }
+
+  /**
+   * Saves a backfill's progress. A plan saved before and gone since means
+   * the rows are no longer this run's to update (a reset, or a sync from
+   * the start that finished meanwhile): the run ends there, and writing the
+   * plan back would vouch for rows it did not write.
+   */
+  private async saveBackfillPlan(
+    uploaderId: number,
+    run: BackfillRun,
+  ): Promise<void> {
+    const saved = await patchSyncMeta(this.db, uploaderId, current => {
+      if (run.over || (run.planned && !current?.backfill)) {
+        run.over = true;
+        return null;
+      }
+      return {
         backfill: {
           from: run.from ?? Date.now(),
           ranges: run.ranges,
           version: POST_FIELDS_VERSION,
           timeZone: run.zone,
         },
-      });
-    }
+      };
+    });
+    if (saved) run.planned = true;
+  }
+
+  /**
+   * Rebuilds the user's stored rows from fetched posts, each under the `no`
+   * it has at the moment of writing: rows read and written in one
+   * transaction, so that a sync finishing in between is not given back the
+   * numbers from before it, and rows a reset deleted stay deleted. A post
+   * the rows lack is the sync's to add. Returns how many were written.
+   */
+  private async rewriteRows(
+    uploaderId: number,
+    posts: DanbooruPost[],
+    changed: (post: DanbooruPost, row: PostRecord) => boolean,
+  ): Promise<number> {
+    if (posts.length === 0) return 0;
+    const table = this.db.posts;
+    let written = 0;
+    await writeSafe(
+      () =>
+        this.db.transaction('rw', table, async () => {
+          const stored = await table.bulkGet(posts.map(p => p.id));
+          const rows: PostRecord[] = [];
+          posts.forEach((p, i) => {
+            const row = stored[i];
+            if (!row || row.uploader_id !== uploaderId) return;
+            if (changed(p, row)) rows.push(toPostRecord(p, row.no));
+          });
+          if (rows.length > 0) await table.bulkPut(rows);
+          written = rows.length;
+        }),
+      () => evictOldestNonCurrentUser(this.db, uploaderId),
+      posts.length,
+    );
+    return written;
   }
 
   /**
@@ -4310,25 +4522,37 @@ export class AnalyticsDataManager extends DataManager {
       log.warn('Change catch-up past the page limit, full sync needed', {
         uploaderId,
       });
-      await patchSyncMeta(this.db, uploaderId, {
-        needsFullSync: true,
-        catchUp: undefined,
-      });
+      await patchSyncMeta(
+        this.db,
+        uploaderId,
+        onRecord({
+          needsFullSync: true,
+          catchUp: undefined,
+        }),
+      );
       return null;
     }
     if (step.kind === 'done') {
-      await patchSyncMeta(this.db, uploaderId, {
-        changeWatermark: step.watermark,
-        catchUp: undefined,
-        caughtUpAt: Date.now(),
-      });
+      await patchSyncMeta(
+        this.db,
+        uploaderId,
+        onRecord({
+          changeWatermark: step.watermark,
+          catchUp: undefined,
+          caughtUpAt: Date.now(),
+        }),
+      );
       return null;
     }
     const cursor = step.cursor;
     if (cursor.phase === 'tail') {
-      await patchSyncMeta(this.db, uploaderId, {
-        catchUp: {page: cursor.page, headAt: cursor.headAt ?? watermark},
-      });
+      await patchSyncMeta(
+        this.db,
+        uploaderId,
+        onRecord({
+          catchUp: {page: cursor.page, headAt: cursor.headAt ?? watermark},
+        }),
+      );
     }
     return cursor;
   }
@@ -4367,25 +4591,13 @@ export class AnalyticsDataManager extends DataManager {
     uploaderId: number,
     batch: DanbooruPost[],
   ): Promise<number> {
-    if (batch.length === 0) return 0;
-    const existing = await this.db.posts.bulkGet(batch.map(p => p.id));
-    const rows: PostRecord[] = [];
-    batch.forEach((p, i) => {
-      const row = existing[i];
-      if (!row || row.uploader_id !== uploaderId) return;
-      // The first page is read on every run, changed or not: a row already
-      // as new as its post is left alone (and keeps what the milestone
-      // lookup stored on it).
+    // The first page is read on every run, changed or not: a row already
+    // as new as its post is left alone (and keeps what the milestone lookup
+    // stored on it).
+    return this.rewriteRows(uploaderId, batch, (p, row) => {
       const updatedAt = Date.parse(p.updated_at ?? '');
-      if (!isNaN(updatedAt) && row.upd === updatedAt) return;
-      rows.push(toPostRecord(p, row.no));
+      return isNaN(updatedAt) || row.upd !== updatedAt;
     });
-    if (rows.length > 0) {
-      await bulkPutSafe(this.db.posts, rows, () =>
-        evictOldestNonCurrentUser(this.db, uploaderId),
-      );
-    }
-    return rows.length;
   }
 
   /**
@@ -4668,10 +4880,7 @@ export class AnalyticsDataManager extends DataManager {
     const uploaderId = parseInt(userInfo.id ?? '0');
     if (!uploaderId) return [];
 
-    const total = await this.db.posts
-      .where('uploader_id')
-      .equals(uploaderId)
-      .count();
+    const total = await this.rowCount(uploaderId);
     if (total === 0) return [];
 
     const targets: number[] = [];
@@ -5528,6 +5737,11 @@ export class AnalyticsDataManager extends DataManager {
     });
   }
 
+  /**
+   * Fills in the pictures a pie's slices lack: from the synced rows with one
+   * lookup when they can count the pie ({@link localPictures}), otherwise
+   * with one search by score per slice.
+   */
   async enrichThumbnails(
     cacheKey: string,
     uploaderId: number,
@@ -5536,74 +5750,97 @@ export class AnalyticsDataManager extends DataManager {
     _statusCallback: ((msg: string) => void) | null = null,
     persist = true,
   ): Promise<void> {
-    let hasUpdates = false;
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-
-    // Identify items needing thumbs
-    // Explicitly check for null or empty string, but sometimes empty string means "tried and failed".
-    // Let's assume null means "not yet fetched".
-    const toFetch = items.filter(i => !i.isOther && !i.thumb && !i.unknown);
-
+    const toFetch = items.filter(
+      i => !i.isOther && !i.thumb && !i.unknown && (i.tagName || i.originalTag),
+    );
     if (toFetch.length === 0) return;
 
-    // Process in background
+    const pictures = await this.localPictures(cacheKey, uploaderId);
+    const found = pictures
+      ? await this.lookUpPictures(toFetch, pictures)
+      : await this.searchPictures(cacheKey, toFetch, userInfo);
+    if (!found || !uploaderId) return;
 
-    await this.mapConcurrent(toFetch, 2, async item => {
-      // Re-construct query based on cacheKey or item data?
-      // "item" doesn't have the full query info derived in the parent function (e.g. hair_color map).
-      // But we stored `tagName` or `originalTag` or `color`?
-      // Character/Copyright/Breasts: `tagName` exists.
-      // Hair Length: `originalTag`.
-      // Hair Color: `originalTag`.
+    // Save updated stats — unless `items` is a partial result its caller
+    // declined to cache (see cacheUnlessPartial); the thumbs still reach
+    // the open pie through the event below.
+    if (persist) await this.saveStats(cacheKey, uploaderId, items);
+    window.dispatchEvent(
+      new CustomEvent('DanbooruInsights:DataUpdated', {
+        detail: {contentType: cacheKey, userId: uploaderId, data: items},
+      }),
+    );
+  }
 
-      // We need to standardize or deduce.
-      const tagPart = item.tagName || item.originalTag;
-      if (!tagPart && cacheKey === 'hair_color_dist') {
-        // Infer from name? Vulnerable.
-        // We should have saved originalTag.
-        // In getHairColorDistribution, we updated to save `originalTag`.
-      }
+  /**
+   * The best post per tag of a pie's kind among the synced rows, or null
+   * when they cannot count that pie (the conditions of its own counts), or
+   * it is not of the user's uploads (Fav_Copy).
+   */
+  private async localPictures(
+    cacheKey: string,
+    uploaderId: number,
+  ): Promise<BestPosts[keyof BestPosts] | null> {
+    const kind = PICTURE_KINDS[cacheKey];
+    if (!kind || !uploaderId) return null;
+    const local =
+      kind === 'flags'
+        ? await this.getLocalTagCounts(uploaderId)
+        : kind === 'artists'
+          ? await this.getLocalSourceCounts(uploaderId)
+          : await this.getLocalDistributions(uploaderId);
+    if (!local) return null;
+    return (await this.getRowSnapshot(uploaderId)).best[kind];
+  }
 
-      if (!tagPart) return;
+  /** The slices' best posts, all in one `id:` lookup (a free metatag). */
+  private async lookUpPictures(
+    items: DistributionItem[],
+    pictures: BestPosts[keyof BestPosts],
+  ): Promise<boolean> {
+    const idOf = new Map<DistributionItem, number>();
+    for (const item of items) {
+      const id = bestPostFor(pictures, item.tagName || item.originalTag || '');
+      if (id !== null) idOf.set(item, id);
+    }
+    if (idOf.size === 0) return false;
+    const ids = [...new Set(idOf.values())];
+    const posts = await this.fetchThumbnailPosts(
+      `/posts.json?tags=${encodeURIComponent(`id:${ids.join(',')}`)}` +
+        `&limit=${ids.length}&only=id,preview_file_url`,
+    );
+    const thumbs = new Map(posts.map(p => [p.id, getBestThumbnailUrl(p)]));
+    let found = false;
+    for (const [item, id] of idOf) {
+      const thumb = thumbs.get(id);
+      if (!thumb) continue;
+      item.thumb = thumb;
+      found = true;
+    }
+    return found;
+  }
 
-      // Construct Query
-      // fav_copyright: search from user's favorites; others: from user's uploads
-      let queryTags: string;
-      if (cacheKey === 'fav_copyright_dist') {
-        queryTags = `fav:${normalizedName} ${tagPart} rating:g order:score`;
-      } else {
-        queryTags = `user:${normalizedName} ${tagPart} order:score rating:g`;
-      }
-
+  /** One search by score per slice, two at a time. */
+  private async searchPictures(
+    cacheKey: string,
+    items: DistributionItem[],
+    userInfo: TargetUser,
+  ): Promise<boolean> {
+    const name = userInfo.name.replace(/ /g, '_');
+    const owner = cacheKey === FAV_COPY_KEY ? 'fav' : 'user';
+    let found = false;
+    await this.mapConcurrent(items, 2, async item => {
+      const query = `${owner}:${name} ${item.tagName || item.originalTag} order:score rating:g`;
       // 3 terms (`user:`/`fav:`, the tag, `order:`), 4 for Hair "Bald"'s
       // `~bald ~bald_female`: over the viewer's limit the server answers
       // 422, so the slice goes without a thumbnail and no request is sent.
-      if (!fitsViewerTagLimit(queryTags)) return;
-
-      const thumb = await this.fetchThumbnailWithRetry(queryTags);
-      if (thumb) {
-        item.thumb = thumb;
-        hasUpdates = true;
-        // Optional: Notify UI for incremental update?
-        // For now, let's just save at end or batch?
-      }
+      if (!fitsViewerTagLimit(query)) return;
+      const thumb = await this.fetchThumbnailWithRetry(query);
+      if (!thumb) return;
+      item.thumb = thumb;
+      found = true;
     });
-
-    if (hasUpdates && uploaderId) {
-      // Save updated stats — unless `items` is a partial result its caller
-      // declined to cache (see cacheUnlessPartial); the thumbs still reach
-      // the open pie through the event below.
-      if (persist) await this.saveStats(cacheKey, uploaderId, items);
-
-      // Notify UI
-      // How? We need a global event or callback.
-      // Dispatch a window event? "DanbooruInsights:DataUpdated"
-      window.dispatchEvent(
-        new CustomEvent('DanbooruInsights:DataUpdated', {
-          detail: {contentType: cacheKey, userId: uploaderId, data: items},
-        }),
-      );
-    }
+    return found;
   }
 
   /**
@@ -5619,13 +5856,11 @@ export class AnalyticsDataManager extends DataManager {
    */
   private async filterTopLevelCandidates(
     candidates: DanbooruRelatedTag[],
-    userInfo: TargetUser,
   ): Promise<DanbooruRelatedTag[]> {
     const flags = await getTopLevelFlags(
       this.rateLimiter,
       this.db,
       candidates.map(c => c.tag.name),
-      parseInt(userInfo.id || '0'),
     );
     return candidates.filter(c => flags.get(c.tag.name) !== false);
   }
@@ -5775,7 +6010,7 @@ export class AnalyticsDataManager extends DataManager {
 
     const uploaderId = parseInt(userInfo.id ?? '0');
 
-    // Global Sync Lock
+    // One sync at a time in this tab, and one per user across the tabs.
     if (AnalyticsDataManager.isGlobalSyncing) {
       log.warn('Sync already in progress');
       return {complete: false, started: false};
@@ -5783,7 +6018,26 @@ export class AnalyticsDataManager extends DataManager {
     AnalyticsDataManager.isGlobalSyncing = true;
     AnalyticsDataManager.syncProgress = {current: 0, total: 0, message: ''};
     AnalyticsDataManager.onProgressCallback = onProgress;
+    try {
+      const run = await withSyncLock('sync', uploaderId, () =>
+        this.runFullSync(userInfo, uploaderId, onProgress, options),
+      );
+      if (run.held) return run.value;
+      log.warn('Another tab is syncing this user');
+      return {complete: false, started: false, elsewhere: true};
+    } finally {
+      AnalyticsDataManager.isGlobalSyncing = false;
+      AnalyticsDataManager.onProgressCallback = null;
+    }
+  }
 
+  /** {@link syncAllPosts} once it holds the user's lock. */
+  private async runFullSync(
+    userInfo: TargetUser,
+    uploaderId: number,
+    onProgress: (current: number, total: number, message?: string) => void,
+    options: {pageLimit?: number},
+  ): Promise<SyncOutcome> {
     // Helper to broadcast progress
     const reportProgress = (c: number, t: number, msg: string = '') => {
       AnalyticsDataManager.syncProgress = {current: c, total: t, message: msg};
@@ -5808,6 +6062,7 @@ export class AnalyticsDataManager extends DataManager {
       // Mid-sync until it completes: the stale-data cleanup keeps the rows
       // of a run that fails (T-404).
       await patchSyncMeta(this.db, uploaderId, {syncStartedAt});
+      this.forgetLocalRows(uploaderId);
 
       // 1. Get total count
       const total = await perfLogger.wrap('dbi:db:sync:full:countQuery', () =>
@@ -5822,6 +6077,9 @@ export class AnalyticsDataManager extends DataManager {
       const resume = await this.calculateResumeStartId(uploaderId);
       const {startId} = resume;
       let {currentNo} = resume;
+      if (startId === 0 && !resume.fresh) {
+        await patchSyncMeta(this.db, uploaderId, {renumbering: true});
+      }
       perfStats.startId = startId;
       perfStats.initialCurrentNo = currentNo;
 
@@ -5835,8 +6093,14 @@ export class AnalyticsDataManager extends DataManager {
       // pool runs one segment of SYNC_SEGMENT_PAGES at a time: when a
       // segment runs out of page numbers with posts still coming, the next
       // one searches `id:>` the last post committed and counts from page 1.
-      let pageFailed = false;
+      let stuck = false;
       const seenIds = new Set<number>();
+      // The segment's last page once one came back short or empty, and the
+      // pages lost after their retries: a page claimed past the last one
+      // holds nothing, so losing it is no gap.
+      let lastPage = Infinity;
+      let lostPages: number[] = [];
+      const pageFailed = () => stuck || lostPages.some(p => p <= lastPage);
       let lastSeenId = anchor;
       let segmentStartId = anchor;
       // The server's clock at the first page: the rows reflect Danbooru as
@@ -5847,6 +6111,8 @@ export class AnalyticsDataManager extends DataManager {
         let hasMore = true;
         const buffer = new Map<number, DanbooruPost[]>();
         let nextExpectedPage = 1;
+        lastPage = Infinity;
+        lostPages = [];
 
         const worker = this.createSyncPageWorker({
           userInfo,
@@ -5865,8 +6131,11 @@ export class AnalyticsDataManager extends DataManager {
           setHasMore: v => {
             hasMore = v;
           },
-          markFailed: () => {
-            pageFailed = true;
+          markFailed: page => {
+            lostPages.push(page);
+          },
+          markLast: page => {
+            lastPage = Math.min(lastPage, page);
           },
           markSeen: ids => {
             for (const id of ids) {
@@ -5875,7 +6144,9 @@ export class AnalyticsDataManager extends DataManager {
             }
           },
           noteResponse: resp => {
-            firstResponseAt ??= responseServerTime(resp, Date.now());
+            if (firstResponseAt !== null) return;
+            firstResponseAt = responseServerTime(resp, Date.now());
+            if (resume.fresh) this.notePendingSync(uploaderId, firstResponseAt);
           },
           reportProgress,
           perfStats,
@@ -5890,14 +6161,14 @@ export class AnalyticsDataManager extends DataManager {
         // Still more to fetch only if every page of the segment came back
         // with posts: no empty page (hasMore) and no failure.
         const segmentFull =
-          hasMore && !pageFailed && nextExpectedPage > SYNC_SEGMENT_PAGES;
+          hasMore && !pageFailed() && nextExpectedPage > SYNC_SEGMENT_PAGES;
         if (!segmentFull) break;
         if (lastSeenId <= segmentStartId) {
           // The next segment would repeat this one.
           log.error('Sync segment did not advance, stopping', {
             segmentStartId,
           });
-          pageFailed = true;
+          stuck = true;
           break;
         }
         segmentStartId = lastSeenId;
@@ -5906,7 +6177,8 @@ export class AnalyticsDataManager extends DataManager {
       // Reconcile the re-fetched window before the completion stamps: drop
       // rows the remote no longer returns, so the local DB is a snapshot of
       // the window rather than a union of every sync that ever ran.
-      if (!pageFailed && perfStats.pagesCommitted > 0) {
+      const succeeded = !pageFailed();
+      if (succeeded && perfStats.pagesCommitted > 0) {
         await this.pruneGhostPosts(uploaderId, startId, seenIds);
       }
 
@@ -5917,12 +6189,12 @@ export class AnalyticsDataManager extends DataManager {
         total,
         committed: currentNo,
         reportProgress,
-        succeeded: !pageFailed,
+        succeeded,
         firstResponseAt: firstResponseAt ?? syncStartedAt,
       });
 
       perfStats.finalCurrentNo = currentNo;
-      return {complete: !pageFailed, started: true};
+      return {complete: succeeded, started: true};
     } finally {
       perfLogger.end('dbi:db:sync:full:total', perfStats);
       // The edge's rule is unknown; a long sync is the best sample of it.
@@ -5934,9 +6206,89 @@ export class AnalyticsDataManager extends DataManager {
         pages: perfStats.pagesCommitted,
         elapsedMs: Date.now() - syncStartedAt,
       });
-      AnalyticsDataManager.isGlobalSyncing = false;
-      AnalyticsDataManager.onProgressCallback = null;
     }
+  }
+
+  /**
+   * Notes what a first sync writes (`sync_meta.pendingSync`) from its first
+   * page on: a resume that completes it can then put it on record.
+   */
+  private notePendingSync(uploaderId: number, firstResponseAt: number): void {
+    void patchSyncMeta(this.db, uploaderId, {
+      pendingSync: {
+        fieldsVersion: POST_FIELDS_VERSION,
+        changeWatermark: firstResponseAt,
+        timeZone: viewerTimeZone(),
+      },
+    });
+  }
+
+  /**
+   * Whether the user's rows, though there may be enough of them, need a
+   * sync: one that never completed (its mark is still set or no completion
+   * is on record, and no tab is running it), a gap in their numbering, or
+   * changes past the catch-up's reach. Nothing else repairs those, and
+   * meanwhile the pies count remotely and the change catch-up is off.
+   *
+   * A sync cut off between its last page and its records (a closed tab)
+   * left every row in: when the count is exactly Danbooru's, the records
+   * are written here instead and nothing needs a sync.
+   */
+  async needsRepairSync(
+    userInfo: TargetUser,
+    total: number | null,
+  ): Promise<boolean> {
+    const uploaderId = parseInt(userInfo.id ?? '0');
+    if (!uploaderId || AnalyticsDataManager.isGlobalSyncing) return false;
+    try {
+      const reasons = await this.repairReasons(uploaderId);
+      if (reasons.length === 0) return false;
+      if (await syncLockHeld(uploaderId)) return false;
+      const rows = await this.rowCount(uploaderId);
+      if (reasons.some(r => r !== 'unfinished') || rows !== total) {
+        log.info('Rows need a sync', {uploaderId, reasons});
+        return true;
+      }
+      await this.finishCutOffSync(uploaderId);
+      return false;
+    } catch (e: unknown) {
+      log.debug('Could not check the rows for a repair', {error: e});
+      return false;
+    }
+  }
+
+  /** Why {@link needsRepairSync} would sync the rows; none when they are fine. */
+  private async repairReasons(
+    uploaderId: number,
+  ): Promise<Array<'unfinished' | 'gap' | 'overflow'>> {
+    if ((await this.rowCount(uploaderId)) === 0) return [];
+    const meta = await readSyncMeta(this.db, uploaderId);
+    const reasons: Array<'unfinished' | 'gap' | 'overflow'> = [];
+    if (meta?.syncStartedAt !== undefined || !lastSyncStamp(uploaderId)) {
+      reasons.push('unfinished');
+    }
+    if (meta?.renumbering || !(await this.rowNumberingIntact(uploaderId))) {
+      reasons.push('gap');
+    }
+    if (meta?.needsFullSync) reasons.push('overflow');
+    return reasons;
+  }
+
+  /** Writes the records of a sync whose rows are all in ({@link needsRepairSync}). */
+  private async finishCutOffSync(uploaderId: number): Promise<void> {
+    const meta = await readSyncMeta(this.db, uploaderId);
+    const at = meta?.syncStartedAt ?? Date.now();
+    localStorage.setItem(
+      `danbooru_grass_last_sync_${uploaderId}`,
+      new Date(at).toISOString(),
+    );
+    await patchSyncMeta(this.db, uploaderId, current => ({
+      syncStartedAt: undefined,
+      ...finishedSyncPatch(current),
+    }));
+    await this.dropTimeZoneIfMixed(uploaderId);
+    this.forgetLocalRows(uploaderId);
+    log.info('Finished the records of a sync that was cut off', {uploaderId});
   }
 
   /** The id the sync's search starts after: the resume's, or {@link findFirstPostAnchor}'s. */
@@ -6019,7 +6371,7 @@ export class AnalyticsDataManager extends DataManager {
    */
   private async calculateResumeStartId(
     uploaderId: number,
-  ): Promise<{startId: number; currentNo: number}> {
+  ): Promise<{startId: number; currentNo: number; fresh: boolean}> {
     perfLogger.start('dbi:db:sync:full:resumeCheck');
     const newestArr = await this.db.posts
       .where('uploader_id')
@@ -6030,12 +6382,16 @@ export class AnalyticsDataManager extends DataManager {
     let startId = 0;
     // A catch-up that ran past the page limit (T-407) left changes the rows
     // cannot get any other way: start over too.
-    const overflowed =
-      newestArr.length > 0 &&
-      (await readSyncMeta(this.db, uploaderId))?.needsFullSync === true;
+    const meta =
+      newestArr.length > 0
+        ? await readSyncMeta(this.db, uploaderId)
+        : undefined;
+    const overflowed = meta?.needsFullSync === true;
     const intact =
       newestArr.length === 0 ||
-      (!overflowed && (await this.rowNumberingIntact(uploaderId)));
+      (!overflowed &&
+        !meta?.renumbering &&
+        (await this.rowNumberingIntact(uploaderId)));
     if (!intact) {
       log.warn('Syncing from the start', {
         uploaderId,
@@ -6085,7 +6441,7 @@ export class AnalyticsDataManager extends DataManager {
       hasHistory: newestArr.length > 0,
       intact,
     });
-    return {startId, currentNo};
+    return {startId, currentNo, fresh: newestArr.length === 0};
   }
 
   /**
@@ -6182,7 +6538,10 @@ export class AnalyticsDataManager extends DataManager {
     claimPage: () => number | null;
     getHasMore: () => boolean;
     setHasMore: (v: boolean) => void;
-    markFailed: () => void;
+    /** A page lost after its retries. */
+    markFailed: (page: number) => void;
+    /** A page that came back short or empty: none after it holds posts. */
+    markLast: (page: number) => void;
     markSeen: (ids: number[]) => void;
     /** Called with every successful page response (its `Date` header). */
     noteResponse: (resp: Response) => void;
@@ -6204,6 +6563,7 @@ export class AnalyticsDataManager extends DataManager {
       getHasMore,
       setHasMore,
       markFailed,
+      markLast,
       markSeen,
       noteResponse,
       reportProgress,
@@ -6297,6 +6657,7 @@ export class AnalyticsDataManager extends DataManager {
             pageAttempts = attempts + 1;
 
             if (!items || items.length === 0) {
+              markLast(currentPage);
               setHasMore(false); // Signal end
               return;
             }
@@ -6307,7 +6668,10 @@ export class AnalyticsDataManager extends DataManager {
             buffer.set(currentPage, items);
             // A short page is the last (T-504): claim no more. Pages already
             // in flight past it come back empty.
-            if (items.length < limit) setHasMore(false);
+            if (items.length < limit) {
+              markLast(currentPage);
+              setHasMore(false);
+            }
 
             // 3. Ordered Commit Loop (Check if we can save)
             while (buffer.has(getNextExpectedPage())) {
@@ -6353,7 +6717,7 @@ export class AnalyticsDataManager extends DataManager {
             // so the next sync resumes cleanly — but the run did NOT cover
             // every page. Flag it so the caller skips the "synced" stamp and
             // warns, instead of reporting success over partial data.
-            markFailed();
+            markFailed(currentPage);
             setHasMore(false);
           } finally {
             perfLogger.end(pageLabel, {
@@ -6426,7 +6790,10 @@ export class AnalyticsDataManager extends DataManager {
       if (startId === 0) {
         await this.recordFullSyncMeta(uploaderId, firstResponseAt);
       } else {
-        await patchSyncMeta(this.db, uploaderId, {syncStartedAt: undefined});
+        await patchSyncMeta(this.db, uploaderId, current => ({
+          syncStartedAt: undefined,
+          ...finishedSyncPatch(current),
+        }));
         await this.dropTimeZoneIfMixed(uploaderId);
       }
     }
@@ -6478,6 +6845,8 @@ export class AnalyticsDataManager extends DataManager {
       catchUp: undefined,
       backfill: undefined,
       needsFullSync: undefined,
+      pendingSync: undefined,
+      renumbering: undefined,
     });
   }
 
@@ -6501,7 +6870,36 @@ export class AnalyticsDataManager extends DataManager {
     AnalyticsDataManager.isGlobalSyncing = true;
     AnalyticsDataManager.syncProgress = {current: 0, total: 0, message: ''};
     AnalyticsDataManager.onProgressCallback = onProgress || null;
+    const uploaderId = parseInt(userInfo.id);
+    const askedAt = Date.now();
+    try {
+      // Another tab's sync of this user is waited for (seconds: these are
+      // small accounts) and stands for this one: clearing the rows it is
+      // writing left both short.
+      await withSyncLock(
+        'sync',
+        uploaderId,
+        async () => {
+          if (syncedSince(uploaderId, askedAt)) {
+            this.forgetLocalRows(uploaderId);
+            return;
+          }
+          await this.runQuickSync(userInfo, uploaderId, onProgress);
+        },
+        {wait: true},
+      );
+    } finally {
+      AnalyticsDataManager.isGlobalSyncing = false;
+      AnalyticsDataManager.onProgressCallback = null;
+    }
+  }
 
+  /** {@link quickSyncAllPosts} once it holds the user's lock. */
+  private async runQuickSync(
+    userInfo: TargetUser,
+    uploaderId: number,
+    onProgress?: (current: number, total: number, msg?: string) => void,
+  ): Promise<void> {
     const reportProgress = (c: number, t: number, msg: string = '') => {
       AnalyticsDataManager.syncProgress = {current: c, total: t, message: msg};
       if (AnalyticsDataManager.onProgressCallback) {
@@ -6514,7 +6912,6 @@ export class AnalyticsDataManager extends DataManager {
     perfLogger.start('dbi:db:sync:quick:total');
 
     try {
-      const uploaderId = parseInt(userInfo.id ?? '0');
       const normalizedName = userInfo.name.replace(/ /g, '_');
 
       // 1. Get total count
@@ -6533,6 +6930,7 @@ export class AnalyticsDataManager extends DataManager {
 
       // 2. Clear existing posts for a clean re-fetch
       await this.db.posts.where('uploader_id').equals(uploaderId).delete();
+      this.forgetLocalRows(uploaderId);
 
       // 3. Sequential cursor-based fetch (ascending by ID, 200 per batch)
       const limit = 200;
@@ -6631,8 +7029,6 @@ export class AnalyticsDataManager extends DataManager {
       await requestPersistence();
     } finally {
       perfLogger.end('dbi:db:sync:quick:total', perfStats);
-      AnalyticsDataManager.isGlobalSyncing = false;
-      AnalyticsDataManager.onProgressCallback = null;
     }
   }
 
@@ -6663,30 +7059,15 @@ export class AnalyticsDataManager extends DataManager {
         const lastSyncStr = localStorage.getItem(syncKey);
         const meta = await readSyncMeta(this.db, uid as number);
 
-        // No stamp and no recent sync start: zombie rows. A sync that
-        // started recently but did not complete keeps its rows (T-404).
         const shouldDelete = isStaleUser(
           lastSyncStr ? new Date(lastSyncStr).getTime() : null,
-          meta?.syncStartedAt,
+          meta,
           now,
           THRESHOLD,
         );
 
         if (shouldDelete) {
-          // Keys from the index, then one bulk delete (T-503): a
-          // collection delete walks a cursor over every row.
-          const keys = await this.db.posts
-            .where('uploader_id')
-            .equals(uid)
-            .primaryKeys();
-          await this.db.posts.bulkDelete(keys);
-          await this.db.piestats.where('userId').equals(uid).delete();
-          // The rest of what this user left (T-505): its sync state (keyed
-          // by the number) and its counters (keyed by the string).
-          await this.db.sync_meta?.delete(uid as number);
-          await this.db.user_stats?.delete(String(uid));
-
-          localStorage.removeItem(syncKey);
+          await deleteUserData(this.db, uid as number);
         }
       }
     } catch (e: unknown) {
@@ -6770,34 +7151,28 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * Clears all analytics data for the specified user from local DB.
+   * Clears all analytics data for the specified user from local DB. An
+   * update of the stored rows under way is ended first; it would write its
+   * page and its records back (another tab's finds its plan gone and
+   * ends). False, with nothing deleted, while a sync of the user runs in
+   * some tab.
    * @param {Object} userInfo The user's info object.
-   * @return {Promise<void>}
    */
-  async clearUserData(userInfo: TargetUser): Promise<void> {
-    if (!userInfo.id) return;
-    const uploaderId = parseInt(userInfo.id ?? '0'); // For tables using Integers (API direct)
-
-    // 1. Delete posts (uploader_id is INT)
-    await this.db.posts.where('uploader_id').equals(uploaderId).delete();
-
-    // 2. Delete Pie Stats (userId is INT in updatePieStats)
-    await this.db.piestats.where('userId').equals(uploaderId).delete();
-
-    // 3. Sync state describes the rows just deleted (fields version,
-    // watermark, a backfill plan): left behind, it would vouch for whatever
-    // the next, possibly partial, sync writes.
-    await this.db.sync_meta?.delete(uploaderId);
-    // Its gentags / tagcount counters (T-505); keyed by the string id.
-    await this.db.user_stats?.delete(userInfo.id);
-    this.forgetLocalRows(uploaderId);
-
-    // Clear metadata (Last Sync Time)
-    const lastSyncKey = `danbooru_grass_last_sync_${userInfo.id}`;
-    localStorage.removeItem(lastSyncKey);
+  async clearUserData(userInfo: TargetUser): Promise<boolean> {
+    if (!userInfo.id) return false;
+    if (AnalyticsDataManager.isGlobalSyncing) return false;
+    const uploaderId = parseInt(userInfo.id);
+    const cleared = await withSyncLock('sync', uploaderId, async () => {
+      const backfill = AnalyticsDataManager.backfillRuns.get(uploaderId);
+      if (backfill?.run) backfill.run.over = true;
+      await deleteUserData(this.db, uploaderId);
+      this.forgetLocalRows(uploaderId);
+    });
+    if (!cleared.held) return false;
 
     // The old backfill-complete flag (no longer read since T-403, which
     // keys the backfill on sync_meta.fieldsVersion) is dropped with the rows.
     localStorage.removeItem(`di_post_metadata_v2_${uploaderId}`);
+    return true;
   }
 }

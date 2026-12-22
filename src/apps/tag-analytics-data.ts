@@ -1,4 +1,6 @@
 import {CONFIG, DAY_MS} from '../config';
+import {createLocalDistributionCounter} from '../core/local-distributions';
+import {toPostRecord} from '../core/post-record';
 import {
   buildUntaggedTranslationQueries,
   computeUntaggedTranslation,
@@ -26,7 +28,7 @@ import {
   zonedDayString,
   type MonthlyCounts,
 } from '../core/monthly-report';
-import {bulkPutSafe, evictOldestNonCurrentUser} from '../core/quota-manager';
+import {bulkPutSafe} from '../core/quota-manager';
 import {RateLimitedFetch} from '../core/rate-limiter';
 import {NOT_AN_ARTIST} from '../core/related-tag-rerank';
 import {fitsViewerTagLimit, isAnonymousViewer} from '../core/search-terms';
@@ -43,6 +45,7 @@ import type {
   RankingSlot,
   UserRanking,
   TagAnalyticsMeta,
+  TagAnalyticsReport,
   TagCountMap,
   MonthlyCountRecord,
 } from '../types';
@@ -187,6 +190,8 @@ export type InitialStats = {
   timeToHundred?: number | null;
   meta: DanbooruTag;
   initialPosts?: DanbooruPost[] | null;
+  /** A small tag's counts, from its posts. */
+  smallTagCounts?: SmallTagCounts;
   updatedAt?: number;
   /** Cached first-100 stats for delta sync path. */
   first100Stats?: LocalStats;
@@ -409,13 +414,61 @@ export function keepKnownRankings(
   return out;
 }
 
-/** Whether `data` has a count pie that lost a count. */
-function hasUnknownPie(data: TagAnalyticsMeta): boolean {
-  return COUNT_PIES.some(pie => hasUnknownCount(data[pie]));
-}
-
 /** localStorage: when the tag pages' daily cache sweep last ran (T-309). */
 const TAG_CACHE_SWEEP_KEY = 'di.tagCache.sweptAt';
+
+/** Posts per page of a small tag, and the pages it may take. */
+const SMALL_TAG_PAGE = 200;
+const SMALL_TAG_MAX_PAGES = 10;
+
+const FIRST_POSTS_FIELDS =
+  'id,created_at,uploader_id,approver_id,file_url,preview_file_url,rating,score,tag_string_artist,tag_string_copyright,tag_string_character';
+
+const byId = (a: DanbooruPost, b: DanbooruPost): number => a.id - b.id;
+
+/** What a small tag's posts tell, each a request or more otherwise. */
+export interface SmallTagCounts {
+  /** All but `appealed`. */
+  status: TagCountMap;
+  translation: TagCountMap;
+  /** Uploads of the last 24 hours (`age:..1d`). */
+  newPosts: number;
+}
+
+/** Counts a small tag's posts as the user dashboard counts its rows. */
+export function countSmallTag(
+  posts: DanbooruPost[],
+  now: number,
+): SmallTagCounts {
+  const counter = createLocalDistributionCounter();
+  posts.forEach((p, i) => counter.add(toPostRecord(p, i + 1)));
+  const {status, tagFlags, untranslated} = counter.result();
+  return {
+    status: {...status},
+    translation: {
+      translated: tagFlags.get('translated') ?? 0,
+      requested: tagFlags.get('translation_request') ?? 0,
+      untagged: untranslated,
+    },
+    newPosts: posts.filter(
+      p => now - new Date(p.created_at).getTime() <= DAY_MS,
+    ).length,
+  };
+}
+
+/** A post without the tag strings only {@link countSmallTag} reads. */
+function withoutCountedTags(post: DanbooruPost): DanbooruPost {
+  const kept = {...post};
+  delete kept.tag_string_general;
+  delete kept.tag_string_meta;
+  return kept;
+}
+
+/** Names per `/users.json` search (its page size cap is 1000). */
+const USER_NAMES_PER_REQUEST = 100;
+
+/** A name as the account holds it, from the one a report writes. */
+const accountName = (name: string): string => name.replace(/ /g, '_');
 
 type UserEntry = {name: string; level: string};
 type UserEntryWithId = {id: number; name: string; level: string};
@@ -783,48 +836,52 @@ export class TagAnalyticsDataService {
    * one is whole ({@link keepKnownCounts}, T-308), and a ranking that
    * failed keeps the saved one ({@link keepKnownRankings}).
    * @param {!Object} data The analytics data to cache.
+   * @param options.refreshed Only what changes by the minute (latest and
+   *   trending posts, the 24-hour count, the status counts) was fetched
+   *   again: the saved report keeps its age. Stamping it anew each time let
+   *   a report opened every day never expire, its history, rankings and
+   *   milestones frozen.
    * @return {Promise<void>}
    */
-  async saveToCache(data: TagAnalyticsMeta): Promise<void> {
+  async saveToCache(
+    data: TagAnalyticsMeta,
+    {refreshed = false}: {refreshed?: boolean} = {},
+  ): Promise<void> {
     if (!this.db || !this.db.tag_analytics) return;
     try {
-      // Preserve `lastFullScanAt` and `countsUpdatedAt` across saves:
-      // the lifecycle stash (set by the most recent fresh fetch) wins,
-      // otherwise fall back to whatever the existing record holds so
-      // volatile-data-only saves don't wipe these metadata fields.
-      const needExisting =
-        this._pendingLastFullScanAt === null ||
-        this._pendingCountsUpdatedAt === null ||
-        hasUnknownPie(data) ||
-        Boolean(data.rankingsFailed?.length);
-      const existing = needExisting
-        ? await this.db.tag_analytics.get(this.tagName)
-        : null;
-
-      const lastFullScanAt: number | undefined =
-        this._pendingLastFullScanAt !== null
-          ? this._pendingLastFullScanAt
-          : existing?.lastFullScanAt;
-      const countsUpdatedAt: number | undefined =
-        this._pendingCountsUpdatedAt !== null
-          ? this._pendingCountsUpdatedAt
-          : existing?.countsUpdatedAt;
-
+      const existing = await this.db.tag_analytics.get(this.tagName);
+      // Reset while it was being refreshed: leave it gone.
+      if (refreshed && !existing) return;
+      const kept = refreshed ? existing : undefined;
       await this.db.tag_analytics.put({
+        ...this.scanMarks(existing),
         tagName: this.tagName,
-        updatedAt: Date.now(),
+        updatedAt: kept?.updatedAt ?? Date.now(),
         data: keepKnownRankings(
           keepKnownCounts(data, existing?.data),
           existing?.data,
         ),
-        lastFullScanAt,
-        countsUpdatedAt,
       });
       this._pendingLastFullScanAt = null;
       this._pendingCountsUpdatedAt = null;
     } catch (e) {
       log.warn('Cache save failed', {error: e});
     }
+  }
+
+  /**
+   * The record's marks beside the report itself. The lifecycle stash (set by
+   * the most recent fresh fetch) wins; otherwise the saved record's stay, so
+   * a save of the volatile data alone does not wipe them.
+   */
+  private scanMarks(
+    existing: TagAnalyticsReport | undefined,
+  ): Pick<TagAnalyticsReport, 'lastFullScanAt' | 'countsUpdatedAt'> {
+    return {
+      lastFullScanAt: this._pendingLastFullScanAt ?? existing?.lastFullScanAt,
+      countsUpdatedAt:
+        this._pendingCountsUpdatedAt ?? existing?.countsUpdatedAt,
+    };
   }
 
   /**
@@ -869,11 +926,8 @@ export class TagAnalyticsDataService {
         fetchedAt: now,
         basis,
       }));
-      // Tag pages have no current-user context; pass `0` so the evictor
-      // can pick any user's posts as the LRU victim if quota is hit.
-      await bulkPutSafe(this.db.tag_monthly_counts, records, () =>
-        evictOldestNonCurrentUser(this.db!, 0),
-      );
+      // No evictor: a cache of counts is not worth a user's synced posts.
+      await bulkPutSafe(this.db.tag_monthly_counts, records, null);
     } catch (e) {
       log.warn('Failed to write monthly counts cache', {error: e});
     }
@@ -940,13 +994,31 @@ export class TagAnalyticsDataService {
    * @return {number} Number of new posts (default: 50).
    */
   getSyncThreshold(): number {
+    return this.savedSyncThreshold() ?? 50;
+  }
+
+  /** The threshold the viewer set, or null. */
+  private savedSyncThreshold(): number | null {
     try {
       const val = localStorage.getItem('danbooru_tag_analytics_sync_threshold');
-      if (val) return parseInt(val, 10);
+      return val ? parseInt(val, 10) : null;
     } catch {
-      // Fallback
+      return null;
     }
-    return 50;
+  }
+
+  /**
+   * New posts that make an open analyse again a report of `postCount`
+   * posts: the viewer's threshold when set, else 50 or a thousandth of the
+   * posts, whichever is more. 50 posts alone came in between any two visits
+   * of a busy tag, each time an analysis of 69 requests for a difference no
+   * chart shows. A report is made anew after 24 hours anyway.
+   */
+  reanalysisThreshold(postCount: number): number {
+    return (
+      this.savedSyncThreshold() ??
+      Math.max(this.getSyncThreshold(), Math.ceil(postCount / 1000))
+    );
   }
 
   /**
@@ -1077,9 +1149,6 @@ export class TagAnalyticsDataService {
    *     the tag (`firstPostsDateTerm`).
    * @return {Promise<Object|null>} - Initial stats object or null on failure.
    */
-  // T-26 baseline: complexity 31. Cache/hint/cold-start branches × full vs
-  // delta paths × tag-category routing. Stable critical path.
-  // eslint-disable-next-line complexity
   async fetchInitialStats(
     tagName: string,
     cachedData?: TagAnalyticsMeta | null,
@@ -1113,92 +1182,14 @@ export class TagAnalyticsDataService {
     }
 
     let posts: DanbooruPost[] = [];
-    const MAX_OPTIMIZED_POSTS = CONFIG.MAX_OPTIMIZED_POSTS;
-    const isSmallTag = tagData.post_count <= MAX_OPTIMIZED_POSTS;
-    const targetFetchCount = Math.min(tagData.post_count, MAX_OPTIMIZED_POSTS);
-    const limit = isSmallTag ? 200 : 100; // Small tag = batch up to 200, Large tag = only need first 100
-    let currentPage = 'a0'; // After ID 0 (ascending)
-    let hasMore = true;
-
+    let smallTagCounts: SmallTagCounts | undefined;
     try {
-      // Fetch up to targetCount (max 1200) posts sequentially.
-      while (hasMore && posts.length < targetFetchCount) {
-        const fetchLimit = Math.min(limit, targetFetchCount - posts.length);
-        const params = new URLSearchParams({
-          tags: `${tagName} ${dateFilter}`,
-          limit: String(fetchLimit),
-          page: currentPage,
-          only: 'id,created_at,uploader_id,approver_id,file_url,preview_file_url,rating,score,tag_string_artist,tag_string_copyright,tag_string_character',
-        });
-        const url = `/posts.json?${params.toString()}`;
-
-        const batch = await this.rateLimiter
-          .fetch(url)
-          .then((r: Response) => r.json());
-
-        if (!Array.isArray(batch) || batch.length === 0) {
-          break;
-        }
-
-        if (batch.length > 1) {
-          // Check order. We want Ascending (Oldest First).
-          if (batch[0].id > batch[batch.length - 1].id) {
-            batch.reverse();
-          }
-        }
-
-        posts = posts.concat(batch);
-
-        if (
-          batch.length < fetchLimit ||
-          posts.length >= targetFetchCount ||
-          !isSmallTag
-        ) {
-          hasMore = false; // Stop fetching
-        } else {
-          // Setup for next page
-          currentPage = `a${batch[batch.length - 1].id}`;
-        }
-      }
-
-      // Fix for Small Tags: If optimization failed to get all posts (due to renames/merges filtering by date),
-      // and it's a small tag (<=1200), re-fetch absolute oldest without date filter.
-      if (isSmallTag && posts.length < targetFetchCount) {
-        posts = [];
-        currentPage = 'a0';
-        hasMore = true;
-
-        while (hasMore && posts.length < targetFetchCount) {
-          const fetchLimit = Math.min(limit, targetFetchCount - posts.length);
-          const fbParams = new URLSearchParams({
-            tags: `${tagName}`,
-            limit: String(fetchLimit),
-            page: currentPage,
-            only: 'id,created_at,uploader_id,approver_id,file_url,preview_file_url,rating,score,tag_string_artist,tag_string_copyright,tag_string_character',
-          });
-          const fbBatch = await this.rateLimiter
-            .fetch(`/posts.json?${fbParams.toString()}`)
-            .then((r: Response) => r.json());
-
-          if (!Array.isArray(fbBatch) || fbBatch.length === 0) {
-            break;
-          }
-
-          if (
-            fbBatch.length > 1 &&
-            fbBatch[0].id > fbBatch[fbBatch.length - 1].id
-          ) {
-            fbBatch.reverse();
-          }
-
-          posts = posts.concat(fbBatch);
-
-          if (fbBatch.length < fetchLimit || posts.length >= targetFetchCount) {
-            hasMore = false;
-          } else {
-            currentPage = `a${fbBatch[fbBatch.length - 1].id}`;
-          }
-        }
+      if (tagData.post_count <= CONFIG.MAX_OPTIMIZED_POSTS) {
+        const all = await this.fetchAllPosts(tagName, tagData.post_count);
+        smallTagCounts = countSmallTag(all, Date.now());
+        posts = all.map(withoutCountedTags);
+      } else {
+        posts = await this.fetchFirstPosts(`${tagName} ${dateFilter}`);
       }
     } catch (e) {
       log.warn('Fetch failed for initial stats gather', {error: e});
@@ -1231,7 +1222,72 @@ export class TagAnalyticsDataService {
       timeToHundred,
       meta: tagData,
       initialPosts: posts, // Can be used for ranking if needed
+      smallTagCounts,
     };
+  }
+
+  /** The first hundred posts of a search, oldest first (one request). */
+  private async fetchFirstPosts(tags: string): Promise<DanbooruPost[]> {
+    const params = new URLSearchParams({
+      tags,
+      limit: '100',
+      page: 'a0', // After id 0: the oldest.
+      only: FIRST_POSTS_FIELDS,
+    });
+    const resp = await this.rateLimiter.fetch(`/posts.json?${params}`);
+    const posts = await resp.json();
+    return Array.isArray(posts) ? posts.sort(byId) : [];
+  }
+
+  /**
+   * Every post of a small tag, oldest first, its pages asked together
+   * (they used to wait for one another). No date in the search: a renamed
+   * tag has posts older than itself.
+   */
+  private async fetchAllPosts(
+    tagName: string,
+    postCount: number,
+  ): Promise<DanbooruPost[]> {
+    const pageOf = async (page: number): Promise<DanbooruPost[]> => {
+      const params = new URLSearchParams({
+        tags: tagName,
+        limit: String(SMALL_TAG_PAGE),
+        page: String(page),
+        only: `${FIRST_POSTS_FIELDS},is_deleted,is_pending,is_flagged,is_banned,tag_string_general,tag_string_meta`,
+      });
+      const resp = await this.rateLimiter.fetch(`/posts.json?${params}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const posts = await resp.json();
+      return Array.isArray(posts) ? posts : [];
+    };
+    const count = Math.max(1, Math.ceil(postCount / SMALL_TAG_PAGE));
+    const pages = await Promise.all(
+      Array.from({length: count}, (_, i) => pageOf(i + 1)),
+    );
+    // More posts than the tag's count says: the pages go on.
+    while (
+      pages[pages.length - 1].length >= SMALL_TAG_PAGE &&
+      pages.length < SMALL_TAG_MAX_PAGES
+    ) {
+      pages.push(await pageOf(pages.length + 1));
+    }
+    // An upload between two pages moves a post onto both.
+    const byPostId = new Map(pages.flat().map(p => [p.id, p]));
+    return [...byPostId.values()].sort(byId);
+  }
+
+  /**
+   * The status counts of a small tag: from its posts, but for `appealed`
+   * (an appeal is not on the post), the one count left to ask.
+   */
+  async fetchSmallTagStatus(
+    tagName: string,
+    counts: SmallTagCounts,
+  ): Promise<TagCountMap> {
+    const appealed = await this.fetchCountWithRetry(
+      `${tagName} status:appealed`,
+    );
+    return {...counts.status, appealed};
   }
 
   /**
@@ -2313,8 +2369,13 @@ export class TagAnalyticsDataService {
   }
 
   /**
-   * Fetches a map of user names to user objects.
-   * Fetches individually as batching by name is not reliably supported.
+   * The users of a report's names. A report writes a name with spaces for
+   * its underscores (`User#pretty_name`), so the names are asked with
+   * underscores, a hundred a request (`search[name_comma]`, exact, case
+   * included). One it does not find (a name with two underscores in a row,
+   * which the report writes as one space, or a request that failed) is
+   * asked alone, `search[name]`, which ignores the case. Through v9.13 each
+   * name was a request: 30 to 40 for a first analysis, half its time.
    * @param {!Array<string>} userNames List of user names.
    * @return {Promise<!Map<string, {id: number, name: string, level: string}>>} Map of name to user info.
    */
@@ -2322,51 +2383,59 @@ export class TagAnalyticsDataService {
     userNames: string[],
   ): Promise<Map<string, UserEntryWithId>> {
     const userMap = new Map<string, UserEntryWithId>(); // Key: Name, Value: { id, name, level }
-    if (!userNames || userNames.length === 0) return userMap;
+    const names = [...new Set(userNames ?? [])];
+    const keep = (asked: string, u: DanbooruUser): void => {
+      const entry = {id: u.id, name: u.name, level: u.level_string};
+      userMap.set(asked, entry);
+      userMap.set(u.name, entry);
+    };
 
-    const uniqueNames = Array.from(new Set(userNames));
-    // Batch fetching by name is unreliable (no clear support for comma-separated list in search[name])
-    // Fetch individually for robustness.
-    // RateLimiter handles concurrency.
+    const batches: string[][] = [];
+    for (let i = 0; i < names.length; i += USER_NAMES_PER_REQUEST) {
+      batches.push(names.slice(i, i + USER_NAMES_PER_REQUEST));
+    }
+    await Promise.all(
+      batches.map(async batch => {
+        const users = await this.searchUsers({
+          'search[name_comma]': batch.map(accountName).join(','),
+          limit: String(USER_NAMES_PER_REQUEST),
+        });
+        const byName = new Map(users.map(u => [u.name, u]));
+        for (const name of batch) {
+          const user = byName.get(accountName(name));
+          if (user) keep(name, user);
+        }
+      }),
+    );
 
-    const userPromises = uniqueNames.map(name => {
-      const params = new URLSearchParams({
-        'search[name]': name, // Exact match usually
-        only: 'id,name,level_string',
-      });
-      const url = `/users.json?${params.toString()}`;
-
-      return this.rateLimiter
-        .fetch(url)
-        .then((r: Response) => r.json())
-        .then((users: DanbooruUser[]) => {
-          if (Array.isArray(users) && users.length > 0) {
-            // Should return 1 user if exact match
-            const u = users[0];
-            if (u) {
-              userMap.set(name, {
-                id: u.id,
-                name: u.name,
-                level: u.level_string,
-              });
-              // Also map by returned name just in case case sensitivity differs
-              userMap.set(u.name, {
-                id: u.id,
-                name: u.name,
-                level: u.level_string,
-              });
-            }
-          } else {
-            log.warn(`User not found by name: "${name}"`);
-          }
-        })
-        .catch((e: unknown) =>
-          log.warn(`Failed to fetch user: "${name}"`, {error: e}),
-        );
-    });
-
-    await Promise.all(userPromises);
+    await Promise.all(
+      names
+        .filter(name => !userMap.has(name))
+        .map(async name => {
+          const [user] = await this.searchUsers({'search[name]': name});
+          if (user) keep(name, user);
+          else log.warn(`User not found by name: "${name}"`);
+        }),
+    );
     return userMap;
+  }
+
+  /** One `/users.json` search; empty when it failed. */
+  private async searchUsers(
+    search: Record<string, string>,
+  ): Promise<DanbooruUser[]> {
+    const params = new URLSearchParams({
+      ...search,
+      only: 'id,name,level_string',
+    });
+    try {
+      const resp = await this.rateLimiter.fetch(`/users.json?${params}`);
+      const users = await resp.json();
+      return Array.isArray(users) ? users : [];
+    } catch (e: unknown) {
+      log.warn('Failed to fetch users', {search, error: e});
+      return [];
+    }
   }
 
   /**

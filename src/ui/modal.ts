@@ -64,6 +64,8 @@ export interface ModalOptions {
 export interface ModalHandle {
   overlay: HTMLElement;
   toggle: (show: boolean) => void;
+  /** Whether it is open now (not while it fades out). */
+  isOpen: () => boolean;
 }
 
 const FADE_MS = 200;
@@ -150,8 +152,16 @@ export function createModal(options: ModalOptions): ModalHandle {
       ? overlay.classList.contains('visible')
       : overlay.style.display !== 'none' && overlay.style.display !== '';
 
+  /** `history.back()` was asked for and its popstate has not come yet: a
+   *  second close now would go back once more, off the page. */
+  let leaving = false;
+
+  /** Shown last, not closed since. The `visible` class comes a frame late. */
+  let open = false;
+
   const toggle = (show: boolean): void => {
     if (show) {
+      open = true;
       if (history.state?.diModalOpen !== options.id) {
         history.pushState({diModalOpen: options.id}, '', location.href);
       }
@@ -173,10 +183,13 @@ export function createModal(options: ModalOptions): ModalHandle {
     // Route through history.back() so the URL stays in sync; the
     // popstate listener re-enters this branch with state cleared.
     if (history.state?.diModalOpen === options.id) {
+      if (leaving) return;
+      leaving = true;
       history.back();
       return;
     }
 
+    open = false;
     options.onBeforeClose?.();
 
     if (options.useFadeTransition) {
@@ -207,12 +220,13 @@ export function createModal(options: ModalOptions): ModalHandle {
   });
 
   window.addEventListener('popstate', () => {
+    leaving = false;
     if (isCurrentlyVisible() && history.state?.diModalOpen !== options.id) {
       toggle(false);
     }
   });
 
-  const handle: ModalHandle = {overlay, toggle};
+  const handle: ModalHandle = {overlay, toggle, isOpen: () => open};
   handles.set(overlay, handle);
   return handle;
 }

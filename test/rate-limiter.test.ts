@@ -723,3 +723,81 @@ describe('post-429 recovery', () => {
     expect(rl.tokens).toBe(1);
   });
 });
+
+describe('turns of waiting requests', () => {
+  const realFetch = global.fetch;
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    global.fetch = realFetch;
+  });
+
+  function setUp() {
+    const sent: string[] = [];
+    global.fetch = vi.fn(async (url: string) => {
+      sent.push(url);
+      return {status: 200, ok: true, headers: new Headers()};
+    }) as unknown as typeof fetch;
+    // One token at a time, ten a second, no jitter.
+    return {sent, rl: new RateLimitedFetch(8, [0, 0], 10, 1)};
+  }
+
+  it('sends what was asked for behind a closed popover last', async () => {
+    const {sent, rl} = setUp();
+    const group = rl.group(0);
+    for (const n of [1, 2, 3]) void group.limiter.fetch(`/popover${n}.json`);
+    group.setPriority(2);
+    void rl.fetch('/click1.json');
+    void rl.fetch('/click2.json');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(sent).toEqual([
+      '/popover1.json', // Left before the popover closed.
+      '/click1.json',
+      '/click2.json',
+      '/popover2.json',
+      '/popover3.json',
+    ]);
+  });
+
+  it('applies the turn across lanes, and gives it back', async () => {
+    const {sent, rl} = setUp();
+    void rl.fetch('/first.json');
+    const later = rl.group(1);
+    void later.limiter.fetch('/counts/posts.json?tags=a');
+    void later.limiter.fetch('/b.json');
+    void rl.fetch('/related_tag.json?q=c');
+    await vi.advanceTimersByTimeAsync(110);
+    expect(sent[1]).toBe('/related_tag.json?q=c');
+    later.setPriority(0);
+    void rl.fetch('/d.json');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent.slice(2)).toEqual([
+      '/counts/posts.json?tags=a',
+      '/b.json',
+      '/d.json',
+    ]);
+  });
+
+  it('shares one bucket with its groups', async () => {
+    const {sent, rl} = setUp();
+    const a = rl.group(0).limiter;
+    for (let i = 0; i < 30; i++) void (i % 2 ? a : rl).fetch(`/${i}.json`);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent.length).toBeLessThanOrEqual(11);
+    expect(a.getRequestCount()).toBe(rl.getRequestCount());
+  });
+
+  it('says when it starts sending and when it has nothing left', async () => {
+    const {rl} = setUp();
+    const busy: boolean[] = [];
+    rl.onBusyChange = b => busy.push(b);
+    void rl.fetch('/1.json');
+    await vi.advanceTimersByTimeAsync(1500);
+    // A pause between two pages is not the end.
+    void rl.group(1).limiter.fetch('/2.json');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(busy).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(busy).toEqual([true, false]);
+  });
+});

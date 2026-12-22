@@ -262,10 +262,51 @@ describe('user rows', () => {
   });
 
   it('checks the numbering with index reads', async () => {
-    await db.posts.bulkPut(postsOf(7, 10, 1));
+    await db.posts.bulkPut([...postsOf(7, 10, 1), ...postsOf(8, 10, 101)]);
+    await db.posts.delete(105);
     expect(await manager().rowNumberingIntact(7)).toBe(true);
-    await db.posts.delete(5);
-    expect(await manager().rowNumberingIntact(7)).toBe(false);
+    expect(await manager().rowNumberingIntact(8)).toBe(false);
+  });
+
+  it('scans every row in batches, and rows without a number too', async () => {
+    await db.posts.bulkPut([
+      ...postsOf(7, 2500, 1),
+      ...postsOf(8, 1500, 10_001),
+    ]);
+    const each = vi.spyOn(db.Collection.prototype as Dexie.Collection, 'each');
+    const user = (id: string) => ({id, name: 'u'}) as unknown as TargetUser;
+
+    const seven = await manager().getScatterData(user('7'));
+    expect(seven.map(p => p.id)).toEqual(
+      Array.from({length: 2500}, (_, i) => i + 1),
+    );
+    expect(each).not.toHaveBeenCalled();
+
+    // Two rows of the same number at the edge of a batch, and one without.
+    await db.posts.update(11_001, {no: 1000});
+    const unnumbered: Partial<PostRecord> = {...postsOf(8, 1, 20_000)[0]};
+    delete unnumbered.no;
+    await db.posts.put(unnumbered as PostRecord);
+    const eight = await manager().getScatterData(user('8'));
+    expect(eight).toHaveLength(1501);
+    expect(new Set(eight.map(p => p.id)).size).toBe(1501);
+  });
+
+  it('drops old preview statistics of users without rows, once a day', async () => {
+    await db.posts.bulkPut(postsOf(7, 3, 100));
+    const now = Date.parse('2026-12-22T00:00:00Z');
+    const stat = (userId: number, daysAgo: number) => ({
+      key: 'recent_window',
+      userId,
+      data: [],
+      updated_at: new Date(now - daysAgo * DAY).toISOString(),
+    });
+    await db.piestats.bulkPut([stat(7, 40), stat(8, 40), stat(9, 2)]);
+
+    await manager().sweepGrassCache('9', now);
+
+    const left = (await db.piestats.toArray()).map(r => r.userId).sort();
+    expect(left).toEqual([7, 9]);
   });
 
   it('cleans up stale users only (uniqueKeys + primaryKeys + bulkDelete)', async () => {

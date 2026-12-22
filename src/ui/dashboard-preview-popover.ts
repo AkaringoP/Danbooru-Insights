@@ -915,6 +915,8 @@ export interface DashboardPreviewPopoverOptions {
    * Omit to skip the section.
    */
   fetchSummary?: () => Promise<ProfileSummary>;
+  /** Optional: told when the popover opens and when it has closed. */
+  onVisibleChange?: (visible: boolean) => void;
   /**
    * Optional: a summary tag's card (its uploader ranking, v10), shown on
    * a hover, a keyboard focus or a first tap of the tag's link.
@@ -1201,6 +1203,7 @@ export function createDashboardPreviewPopover(
     cancelHideTimer();
     teardownDismiss();
     viewport.stop();
+    if (visible) options.onVisibleChange?.(false);
     visible = false;
     pinned = false;
     generation++; // void any pending render
@@ -1364,6 +1367,7 @@ export function createDashboardPreviewPopover(
     refs.nsfwToggle.checked = getNsfwEnabled();
     refs.el.style.display = 'block';
     visible = true;
+    options.onVisibleChange?.(true);
     cancelHideTimer();
     // One generation per open guards stale renders for both sections.
     const gen = ++generation;
