@@ -21,6 +21,7 @@
  * names are XSS-safe even though they're sourced from the Danbooru API.
  */
 import {
+  bodyOffset,
   calcPopoverPosition,
   calcPopoverPositionBelowCentered,
   createBodyTooltip,
@@ -142,7 +143,7 @@ export function showSubtagTooltip(opts: SubtagTooltipOptions): void {
     const margin = 8;
     const overflowBottom = rect.bottom + margin - window.innerHeight;
     if (overflowBottom > 0) {
-      const minTopDoc = window.scrollY + margin;
+      const minTopDoc = bodyOffset().top + margin;
       el.style.top = `${Math.max(minTopDoc, top - overflowBottom)}px`;
     }
   };

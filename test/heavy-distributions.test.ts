@@ -93,3 +93,97 @@ describe('fetchHeavyDistributionsSwr — cold cache', () => {
     expect(distributions.fav_copyright).toEqual(ROWS);
   });
 });
+
+describe('fetchHeavyDistributionsSwr — a Fav_Copy pie with counts missing', () => {
+  const ESTIMATED = [
+    {name: 'a', count: 10},
+    {name: 'b', count: 4, estimated: true},
+  ];
+  // The stored pool: `b`'s count did not come back.
+  const MISSING_COUNT = {
+    candidates: [
+      {name: 'a', frequency: 0.5, count: 10},
+      {name: 'b', frequency: 0.2, count: null},
+    ],
+    total: 20,
+  };
+  const COUNTED = {
+    ...MISSING_COUNT,
+    candidates: [
+      {name: 'a', frequency: 0.5, count: 10},
+      {name: 'b', frequency: 0.2, count: 5},
+    ],
+  };
+  const open = async (
+    rows: unknown,
+    forceRevalidate = false,
+    pool: unknown = MISSING_COUNT,
+  ) => {
+    const dm = makeDataManager([]);
+    // Within the count TTL: the same rows with or without a max age.
+    dm.getStats = vi.fn(async (key: string) =>
+      key === 'fav_copyright_dist'
+        ? rows
+        : key === 'fav_copyright_pool'
+          ? pool
+          : null,
+    );
+    const {distributions, revalidators} = await fetchHeavyDistributionsSwr(
+      dm as never,
+      USER,
+      42,
+      () => {},
+      forceRevalidate,
+    );
+    const start = revalidators.find(([k]) => k === 'fav_copyright_dist')?.[1];
+    return {dm, distributions, start};
+  };
+
+  it('is shown as cached and asks only for what is missing', async () => {
+    const {dm, distributions, start} = await open(ESTIMATED);
+    expect(distributions.fav_copyright).toEqual(ESTIMATED);
+    expect(dm.getFavCopyrightDistribution).not.toHaveBeenCalled();
+    expect(start).toBeTypeOf('function');
+
+    const counted = [
+      {name: 'a', count: 10},
+      {name: 'b', count: 5},
+    ];
+    dm.getFavCopyrightDistribution.mockResolvedValue(counted);
+    expect(await start?.()).toEqual(counted);
+    // Not a forced refresh: the stored pool's missing counts only.
+    expect(dm.getFavCopyrightDistribution).toHaveBeenCalledWith(USER, false);
+  });
+
+  it('reports no change when the counts are still missing', async () => {
+    const {dm, start} = await open(ESTIMATED);
+    dm.getFavCopyrightDistribution.mockResolvedValue(ESTIMATED);
+    expect(await start?.()).toBeNull();
+  });
+
+  it('has no revalidate within the TTL when every slice was counted', async () => {
+    const {start} = await open(ROWS, false, COUNTED);
+    expect(start).toBeUndefined();
+  });
+
+  it('asks again when only the total is missing (no Others slice)', async () => {
+    // Every slice is counted, so the slices alone do not show it.
+    const {start} = await open(ROWS, false, {...COUNTED, total: null});
+    expect(start).toBeTypeOf('function');
+  });
+
+  it('has no revalidate for a pie stored without its pool', async () => {
+    const {start} = await open(ESTIMATED, false, null);
+    expect(start).toBeUndefined();
+  });
+
+  it('is counted whole after a sync, as every pie', async () => {
+    const {dm, start} = await open(ESTIMATED, true);
+    await start?.();
+    expect(dm.getFavCopyrightDistribution).toHaveBeenCalledWith(
+      USER,
+      true,
+      expect.any(Function),
+    );
+  });
+});

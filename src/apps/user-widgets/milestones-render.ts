@@ -1,5 +1,5 @@
 import {AnalyticsDataManager} from '../../core/analytics-data-manager';
-import {getBestThumbnailUrl} from '../../utils';
+import {getBestThumbnailUrl, ordinal} from '../../utils';
 import type {Database} from '../../core/database';
 import type {MilestoneEntry} from '../../types';
 import type {ChartContext} from './shared/chart-context';
@@ -96,7 +96,7 @@ export async function renderMilestonesWidget(
          <div>
              <div class="di-milestones-id">#${p.id}</div>
              <div class="di-milestones-type">${m.type}</div>
-             <div class="di-milestones-date">${new Date(p.created_at).toLocaleDateString()}</div>
+             <div class="di-milestones-date">${String(p.created_at).slice(0, 10)}</div>
              <div class="di-milestones-score">Score: ${p.score}</div>
          </div>
          ${showThumb && thumbUrl ? `<div class="di-milestones-thumb"><img src="${thumbUrl}" class="di-milestones-thumb-img" alt=""></div>` : ''}
@@ -127,12 +127,7 @@ export async function renderMilestonesWidget(
         span > 0
           ? Math.max(0, Math.min(100, ((totalPosts - prevTarget) / span) * 100))
           : 0;
-      const nextLabel =
-        nextTarget === 1
-          ? 'First'
-          : nextTarget >= 1000 && nextTarget % 1000 === 0
-            ? `${nextTarget / 1000} k`
-            : nextTarget.toLocaleString();
+      const nextLabel = ordinal(nextTarget);
 
       msHtml += `
       <div class="di-next-milestone-card di-milestones-next">

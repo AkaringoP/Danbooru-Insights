@@ -17,6 +17,7 @@ import {
   TagAnalyticsDataService,
   countArtistsLocally,
   popularPostQuery,
+  popularPostsSearch,
   topArtistsApprox,
 } from '../src/apps/tag-analytics-data';
 import {
@@ -75,13 +76,25 @@ describe('countArtistsLocally', () => {
 describe('popularPostQuery', () => {
   it('uses two counted terms in every mode', () => {
     expect(popularPostQuery('touhou', 'all', false)).toBe(
-      'touhou order:score is:sfw',
+      'touhou order:score is:sfw status:active',
     );
     expect(popularPostQuery('touhou', 'month', true)).toBe(
-      'touhou order:score age:..1mo is:nsfw',
+      'touhou order:score age:..1mo is:nsfw status:active',
     );
+  });
+
+  it('asks a random post by random:1, never by a sort of the whole tag', () => {
+    // `order:random` sorts every post of the tag and times out on a large
+    // one; `random:1` picks by a random md5.
     expect(popularPostQuery('touhou', 'random', false)).toBe(
-      'touhou order:random is:sfw',
+      'touhou random:1 is:sfw status:active',
+    );
+    // The link opens the posts the random one is picked from.
+    expect(popularPostsSearch('touhou', 'random', true)).toBe(
+      'touhou is:nsfw status:active',
+    );
+    expect(popularPostsSearch('touhou', 'month', false)).toBe(
+      popularPostQuery('touhou', 'month', false),
     );
   });
 });
@@ -229,8 +242,49 @@ describe('mountPopularPosts', () => {
       'a.di-tag-popular-icon',
     ) as HTMLAnchorElement;
     expect(decodeURIComponent(more.href)).toContain(
-      'touhou order:random is:sfw',
+      'tags=touhou is:sfw status:active',
     );
+  });
+
+  it('says a post could not be loaded, keeps the month and lets 🔄 retry', async () => {
+    const host = document.createElement('div');
+    const state: PopularPostsState = {mode: 'month', nsfw: false};
+    const fetch = vi
+      .fn<
+        (
+          mode: string,
+          nsfw: boolean,
+          fresh: boolean,
+        ) => Promise<DanbooruPost | null>
+      >()
+      .mockRejectedValueOnce(new Error('HTTP 500'))
+      .mockResolvedValueOnce(post(9));
+    mountPopularPosts(host, {
+      tagName: 'touhou',
+      state,
+      nsfwEnabled: false,
+      fetch,
+    });
+    await tick();
+    await tick();
+    const select = host.querySelector('select') as HTMLSelectElement;
+    const refresh = host.querySelector(
+      'button.di-tag-popular-icon',
+    ) as HTMLButtonElement;
+    // A failure is not a month without posts: no move to the best of all.
+    expect(fetch.mock.calls.map(c => c[0])).toEqual(['month']);
+    expect(select.value).toBe('month');
+    expect(host.textContent).toContain('Could not load the post.');
+    expect(host.textContent).not.toContain('No posts found.');
+    expect(refresh.hidden).toBe(false);
+    expect(refresh.title).toBe('Try again');
+
+    refresh.click();
+    await tick();
+    await tick();
+    expect(fetch).toHaveBeenLastCalledWith('month', false, true);
+    expect(host.textContent).toContain('Post #9');
+    expect(refresh.hidden).toBe(true);
   });
 
   it('moves on to the best of all when the last month has none, unless picked', async () => {
@@ -328,6 +382,11 @@ describe('the tag dashboard row', () => {
     expect(exact).toHaveBeenCalledTimes(1);
     expect(meta.artistCounts).toEqual({a: 31});
     expect(meta.relatedCountsExact).toEqual({artist: true});
+    // The estimates are saved as estimates, whatever the report held.
+    expect(patch).toHaveBeenNthCalledWith(1, {
+      artistCounts: {a: 30},
+      relatedCountsExact: {artist: false},
+    });
     expect(patch).toHaveBeenLastCalledWith({
       artistCounts: {a: 31},
       relatedCountsExact: {artist: true},
@@ -386,5 +445,58 @@ describe('the tag dashboard row', () => {
     await tick();
     expect((await get())?.id).toBe(3);
     expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not keep a popular post that could not be asked', async () => {
+    const {app} = makeApp();
+    const fetch = vi
+      .spyOn(app.dataService, 'fetchPopularPost')
+      .mockRejectedValueOnce(new Error('HTTP 500'))
+      .mockResolvedValueOnce(post(4));
+    const get = () =>
+      (app as unknown as Internals)._popularPost('all', false, false);
+    await expect(get()).rejects.toThrow('HTTP 500');
+    await tick();
+    expect((await get())?.id).toBe(4);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('fetchPopularPost', () => {
+  const failing = (response: unknown) =>
+    new TagAnalyticsDataService(
+      {} as Database,
+      {fetch: vi.fn(async () => response)} as unknown as RateLimitedFetch,
+      'touhou',
+    );
+
+  it('gives the first post, or null for a tag without one', async () => {
+    const some = makeService(() => [post(5)]);
+    expect(
+      (await some.service.fetchPopularPost('touhou', 'all', false))?.id,
+    ).toBe(5);
+    expect(some.urls()[0]).toContain(
+      encodeURIComponent('touhou order:score is:sfw status:active'),
+    );
+    const none = makeService(() => []);
+    expect(
+      await none.service.fetchPopularPost('touhou', 'all', false),
+    ).toBeNull();
+  });
+
+  it('throws on an HTTP error or a reply that is not a list', async () => {
+    // Danbooru's timeout is a 500 with a JSON error body.
+    const timedOut = failing({
+      ok: false,
+      status: 500,
+      json: async () => ({success: false, error: 'QueryCanceled'}),
+    });
+    await expect(
+      timedOut.fetchPopularPost('touhou', 'random', false),
+    ).rejects.toThrow('HTTP 500');
+    const odd = failing({ok: true, status: 200, json: async () => ({})});
+    await expect(
+      odd.fetchPopularPost('touhou', 'all', false),
+    ).rejects.toThrow();
   });
 });

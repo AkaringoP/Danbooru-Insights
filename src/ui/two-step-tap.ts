@@ -1,8 +1,10 @@
 /**
  * Shared two-step tap utility for mobile touch interactions.
  *
- * Pattern: first tap → preview (tooltip/highlight), second tap → navigate.
- * Used by tag cloud, pie chart, and CalHeatmap widgets.
+ * Pattern: first tap → preview (tooltip/highlight), second tap on the same
+ * thing (or a tap on its tooltip) → navigate, a tap elsewhere → close. The
+ * same rule everywhere a tap opens something, with {@link tapAgainHint} in
+ * the tooltip.
  */
 
 /**
@@ -24,6 +26,17 @@ export function isTouchDevice(): boolean {
     return window.matchMedia('(hover: none)').matches;
   }
   return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+}
+
+/** The cue under a tooltip that a first tap showed. */
+const TAP_AGAIN_TEXT = 'Tap again to open';
+
+/** That cue as a line of a tooltip's own markup. */
+export function tapAgainHint(): HTMLElement {
+  const hint = document.createElement('div');
+  hint.className = 'di-tap-hint';
+  hint.textContent = TAP_AGAIN_TEXT;
+  return hint;
 }
 
 /**
@@ -109,7 +122,7 @@ export interface TwoStepTapOptions<T> {
   onSecondTap: (datum: T) => void;
   /** Called when state resets (outside tap, scroll). Hide tooltip/highlight. */
   onReset: () => void;
-  /** Also reset on window scroll. Default: false. */
+  /** Also reset when the page or any box in it scrolls. Default: false. */
   resetOnScroll?: boolean;
   /** Custom equality check. Default: strict reference equality (===). */
   isEqual?: (a: T, b: T) => boolean;
@@ -118,9 +131,8 @@ export interface TwoStepTapOptions<T> {
    * — navigation must come exclusively from `navigateActive()` (typically a
    * tooltip click). Default: true (existing two-step behavior).
    *
-   * Used by widgets that want "tap element → preview, tap tooltip →
-   * navigate" semantics with no double-tap-to-navigate fallback on the
-   * element itself.
+   * For things that open nothing (Grass's hours and its legend), whose
+   * tooltip stays until a tap elsewhere.
    */
   navigateOnSameTap?: boolean;
 }
@@ -187,7 +199,12 @@ export function createTwoStepTap<T>(
   let scrollHandler: (() => void) | null = null;
   if (options.resetOnScroll) {
     scrollHandler = () => reset();
-    window.addEventListener('scroll', scrollHandler, {passive: true});
+    // Captured: a scroll event does not bubble, and a dashboard scrolls its
+    // own box, not the window.
+    window.addEventListener('scroll', scrollHandler, {
+      passive: true,
+      capture: true,
+    });
   }
 
   return {
@@ -228,7 +245,7 @@ export function createTwoStepTap<T>(
       document.removeEventListener('touchstart', outsideTapHandler);
       document.removeEventListener('click', outsideTapHandler);
       if (scrollHandler) {
-        window.removeEventListener('scroll', scrollHandler);
+        window.removeEventListener('scroll', scrollHandler, {capture: true});
       }
       activeDatum = null;
     },

@@ -3,11 +3,21 @@ import {
   allRatings,
   isAllRatings,
   nextRatingSelection,
+  ratingTerm,
 } from '../src/apps/user-widgets/shared/ratings';
 import type {RatingSelection} from '../src/apps/user-widgets/shared/ratings';
 
 const on = (sel: RatingSelection) =>
   (['g', 's', 'q', 'e'] as const).filter(k => sel[k]).join('');
+
+describe('ratingTerm', () => {
+  it('is the search of the ratings shown, nothing while all are', () => {
+    expect(ratingTerm(allRatings())).toBe('');
+    expect(ratingTerm({g: true, s: false, q: true, e: false})).toBe(
+      'rating:g,q',
+    );
+  });
+});
 
 describe('nextRatingSelection', () => {
   it('keeps the clicked rating alone when all four are on', () => {

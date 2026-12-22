@@ -12,6 +12,25 @@ export function escapeHtml(text: string): string {
   return el.innerHTML;
 }
 
+/* --- Helper: dates and numbers as text --- */
+/** `YYYY-MM-DD` in the browser's calendar: the one way a date is written. */
+export function localDateString(date: Date): string {
+  const y = String(date.getFullYear()).padStart(4, '0');
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** "1st", "2nd", "11th", "10,000th". */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13
+      ? 'th'
+      : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n.toLocaleString('en-US')}${suffix}`;
+}
+
 /* --- Helper: Large-array safe min / max / replace --- */
 /*
  * Why loops instead of `Math.min(...xs)` / `xs.push(...ys)`: spreading an

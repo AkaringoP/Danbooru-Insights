@@ -21,13 +21,15 @@ export interface DashboardBackfill {
   readonly started: boolean;
   /**
    * Hears the run without starting it: `onProgress` each progress report,
-   * `onDone` once it has ended well (not after a failure, nor when it had
-   * already ended). Stops listening when `signal` aborts.
+   * `onDone` once it has ended well, `onFailed` once it has stopped short
+   * (when it had already ended, the one that applies at once). Stops listening when `signal`
+   * aborts.
    */
   watch(
     onProgress: (current: number, total: number) => void,
     onDone: () => void,
     signal?: AbortSignal,
+    onFailed?: () => void,
   ): void;
 }
 
@@ -38,8 +40,10 @@ export function createDashboardBackfill(
 ): DashboardBackfill {
   let running: Promise<void> | null = null;
   let ended = false;
+  let failed = false;
   const listeners = new Set<(current: number, total: number) => void>();
   const doneListeners = new Set<() => void>();
+  const failedListeners = new Set<() => void>();
   return {
     run(onProgress) {
       if (onProgress) listeners.add(onProgress);
@@ -54,6 +58,8 @@ export function createDashboardBackfill(
           },
           () => {
             ended = true;
+            failed = true;
+            for (const fn of failedListeners) fn();
           },
         );
       }
@@ -62,13 +68,23 @@ export function createDashboardBackfill(
     get started() {
       return running !== null;
     },
-    watch(onProgress, onDone, signal) {
-      if (ended || signal?.aborted) return;
+    watch(onProgress, onDone, signal, onFailed) {
+      if (signal?.aborted) return;
+      if (ended) {
+        // A widget shown after the run ended (switched on in the layout
+        // editor meanwhile) still hears how: the open's resources were
+        // loaded before the run, so what it read may be the old state.
+        if (failed) onFailed?.();
+        else onDone();
+        return;
+      }
       listeners.add(onProgress);
       doneListeners.add(onDone);
+      if (onFailed) failedListeners.add(onFailed);
       signal?.addEventListener('abort', () => {
         listeners.delete(onProgress);
         doneListeners.delete(onDone);
+        if (onFailed) failedListeners.delete(onFailed);
       });
     },
   };

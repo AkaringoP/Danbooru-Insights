@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
+import {ordinal} from '../src/utils';
 import {describe, expect, it} from 'vitest';
 import type {ProfileCardData} from '../src/core/profile-card';
 import {
   createProfileCard,
-  ordinal,
   percentText,
   type ProfileCardHeader,
 } from '../src/ui/profile-card-view';

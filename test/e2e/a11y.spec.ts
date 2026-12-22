@@ -181,7 +181,7 @@ test.describe('accessibility of the user dashboard', () => {
     expectBaseline('layout-editor', await scan(page, '#di-layout-editor'));
     await page.keyboard.press('Escape');
 
-    await page.locator('span[title="Configure Sync Threshold"]').click();
+    await page.locator('span[title="Settings"]').click();
     await expect(page.locator('#danbooru-grass-sync-settings')).toBeVisible();
     expectBaseline(
       'sync-settings',
@@ -210,7 +210,7 @@ test.describe('accessibility of the user dashboard', () => {
     await page.setViewportSize({width: 1280, height: 3000});
     const {mock, errors} = await openDashboard(page, {profile: true});
     const report = page.locator('.di-analytics-entry-btn');
-    const gear = page.getByRole('button', {name: 'Sync settings'});
+    const gear = page.getByRole('button', {name: 'Settings', exact: true});
 
     // Tab reaches 📊 from the top of the page.
     for (let i = 0; i < 10; i++) {
@@ -242,7 +242,7 @@ test.describe('accessibility of the user dashboard', () => {
     await page.keyboard.press('Tab');
     await expect(gear).toBeFocused();
     await page.keyboard.press('Enter');
-    const settings = page.getByRole('dialog', {name: 'Sync settings'});
+    const settings = page.getByRole('dialog', {name: 'Settings'});
     await expect(settings).toBeVisible();
     await expect(settings.locator('#sync-thresh-input')).toBeFocused();
     await page.keyboard.press('Escape');
@@ -259,8 +259,8 @@ test.describe('accessibility of the user dashboard', () => {
 
     // A rating is a switch: with all four on, Space keeps that one alone;
     // turning the last one off turns all four back on.
-    const rating = page.getByRole('button', {name: 'Rating G'});
-    const other = page.getByRole('button', {name: 'Rating S'});
+    const rating = page.locator('.di-scatter-rating[aria-label="G: General"]');
+    const other = page.locator('.di-scatter-rating[aria-label="S: Sensitive"]');
     await rating.focus();
     await expect(rating).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Space');
@@ -274,7 +274,7 @@ test.describe('accessibility of the user dashboard', () => {
 
     // A grid label's focus counts the posts above it, as the hover does,
     // and keeps the focus through the redraw.
-    const hit = page.getByRole('link', {name: /^Filter posts with score >= /});
+    const hit = page.getByRole('link', {name: /^Uploads with score >= /});
     await hit.first().focus();
     await expect(count).not.toHaveText(all ?? '');
     await expect(hit.first()).toBeFocused();
@@ -288,12 +288,12 @@ test.describe('accessibility of the user dashboard', () => {
     // focus on its first link; Tab stays in it, Escape gives it back.
     await page.getByRole('button', {name: 'Tag Count'}).click();
     const y10 = page.getByRole('button', {
-      name: 'Show posts with less than 10 tags',
+      name: 'Uploads with fewer than 10 tags',
     });
     await y10.focus();
     await page.keyboard.press('Enter');
     const tip = page.getByRole('dialog', {
-      name: 'Posts with less than 10 tags',
+      name: 'Uploads with fewer than 10 tags',
     });
     await expect(tip).toBeVisible();
     const links = tip.getByRole('link');
@@ -377,11 +377,18 @@ test.describe('accessibility of the user dashboard', () => {
     await expect(months.last()).toHaveAttribute('tabindex', '0');
     await months.last().focus();
     await expect(tooltip).toHaveCSS('opacity', '1');
-    // The month and its uploads, then its four ratings' counts.
-    const tipOf = (label: string | null) =>
-      new RegExp(
-        `^${(label ?? '').replace(': ', ' — ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}G [\\d,]+ · S [\\d,]+ · Q [\\d,]+ · E [\\d,]+$`,
+    // The month and its uploads, its four ratings' counts, then the running
+    // total its label ends with ("…, 8,000 in total").
+    const tipOf = (label: string | null) => {
+      const [, head, total] =
+        /^(.*), ([\d,]+) in total$/.exec(label ?? '') ?? [];
+      const month = (head ?? '')
+        .replace(': ', ' — ')
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(
+        `^${month}G [\\d,]+ · S [\\d,]+ · Q [\\d,]+ · E [\\d,]+Cumulative: ${total}$`,
       );
+    };
     await expect(tooltip).toHaveText(
       tipOf(await months.last().getAttribute('aria-label')),
     );

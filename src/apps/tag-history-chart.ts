@@ -14,7 +14,11 @@ import {
   monthPostsQuery,
 } from '../core/monthly-report';
 import {calcTooltipPositionAbove} from '../ui/popover-utils';
-import {createTwoStepTap, isTouchDevice} from '../ui/two-step-tap';
+import {
+  createTwoStepTap,
+  isTouchDevice,
+  tapAgainHint,
+} from '../ui/two-step-tap';
 import type {D3Any, HistoryEntry, MilestoneEntry} from '../types';
 
 /** What the dashboard keeps of a drawn chart, to take it down. */
@@ -122,6 +126,15 @@ function drawSideAxis(
     .call(axis);
 }
 
+/**
+ * A value axis's ticks: about `count` of them, whole numbers only. Posts
+ * are counted in whole numbers, and d3 on a scale to 4 gives 0.5 steps
+ * (the SI format wrote them "500m").
+ */
+export function wholeTicks(scale: D3Any, count: number): number[] {
+  return (scale.ticks(count) as number[]).filter(Number.isInteger);
+}
+
 function drawGrid(svg: D3Any, s: Scales): void {
   svg
     .append('g')
@@ -129,7 +142,7 @@ function drawGrid(svg: D3Any, s: Scales): void {
     .call(
       d3
         .axisLeft(s.y)
-        .ticks(8)
+        .tickValues(wholeTicks(s.y, 8))
         .tickSize(-s.plotWidth)
         .tickFormat(() => ''),
     )
@@ -409,8 +422,8 @@ interface MonthMarks {
  * with it, and what a click does.
  *
  * - Mouse: a month under the pointer shows them; a click opens the month.
- * - Touch: a tap shows them, a tap on the tooltip opens the month, and a
- *   second tap on the month, a tap elsewhere or a page scroll hides them.
+ * - Touch: a tap shows them, a second tap on the month (or a tap on the
+ *   tooltip) opens it, a tap elsewhere or a page scroll hides them.
  */
 function wireMonths(
   data: HistoryEntry[],
@@ -465,6 +478,7 @@ function wireMonths(
       el('div', '', `Posts: ${d.count.toLocaleString('en-US')}`),
       el('div', '', `Cumulative: ${d.cumulative.toLocaleString('en-US')}`),
     );
+    if (touch) tooltip.append(tapAgainHint());
     tooltip.classList.add('di-history-tooltip--shown');
     place();
   };
@@ -492,16 +506,14 @@ function wireMonths(
         },
         onReset: hide,
         resetOnScroll: true,
-        navigateOnSameTap: false,
       })
     : null;
   if (tap) tooltip.addEventListener('click', () => tap.navigateActive());
 
   marks.hits.forEach((hit, i) => {
     hit.addEventListener('click', () => {
-      if (!tap) open(i);
-      else if (tap.active === i) tap.reset();
-      else tap.tap(i);
+      if (tap) tap.tap(i);
+      else open(i);
     });
     if (touch) return;
     hit.addEventListener('mouseenter', () => show(i));
@@ -549,12 +561,21 @@ export function renderTagHistoryChart(
   const viewWidth = frame.clientWidth - AXIS_LEFT - AXIS_RIGHT;
   const s = buildScales(data, viewWidth);
 
-  drawSideAxis(left, AXIS_LEFT, true, d3.axisLeft(s.y).ticks(8));
+  drawSideAxis(
+    left,
+    AXIS_LEFT,
+    true,
+    (d3.axisLeft(s.y) as D3Any)
+      .tickValues(wholeTicks(s.y, 8))
+      .tickFormat(d3.format(',d')),
+  );
   drawSideAxis(
     right,
     AXIS_RIGHT,
     false,
-    (d3.axisRight(s.total) as D3Any).ticks(6).tickFormat(d3.format('~s')),
+    (d3.axisRight(s.total) as D3Any)
+      .tickValues(wholeTicks(s.total, 6))
+      .tickFormat(d3.format('~s')),
   );
 
   const svg = d3

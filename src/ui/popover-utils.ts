@@ -13,6 +13,39 @@
  */
 
 /**
+ * What to add to a viewport coordinate (a `getBoundingClientRect` edge, a
+ * pointer's `clientX` / `clientY`) for the `left` / `top` of an absolutely
+ * positioned child of `<body>`.
+ *
+ * Normally the page's scroll: such a child is placed from the page's
+ * origin. While a dashboard is open the body is `position: fixed` with
+ * `top: -<the scroll at the open>` (`core/scroll-lock.ts`): the body's own
+ * box is then what the child is placed from, and the window's scroll reads
+ * 0, so a tooltip placed by the scroll stood that many px above its
+ * target (a dashboard opened by itself after a sync, the profile scrolled
+ * meanwhile). A positioned body is measured instead, whatever positioned
+ * it. Every position on `<body>` that can show over a dashboard goes
+ * through here, pointer positions included (`pageX` is `clientX` plus the
+ * window's scroll, wrong in the same way).
+ */
+export function bodyOffset(): {top: number; left: number} {
+  const body = document.body;
+  const position = getComputedStyle(body).position;
+  if (position && position !== 'static') {
+    const rect = body.getBoundingClientRect();
+    // `0 - x`, not `-x`: an unmoved edge gives 0, never -0.
+    return {
+      top: 0 - rect.top - body.clientTop,
+      left: 0 - rect.left - body.clientLeft,
+    };
+  }
+  return {
+    top: window.pageYOffset || document.documentElement.scrollTop,
+    left: window.pageXOffset || document.documentElement.scrollLeft,
+  };
+}
+
+/**
  * Document-coordinate position for a popover anchored to the right edge
  * of `target`, with a 10px gap. The returned `top`/`left` already include
  * page scroll offset, so they can be assigned directly to `style.top` /
@@ -23,8 +56,7 @@ export function calcPopoverPosition(target: Element): {
   left: number;
 } {
   const rect = target.getBoundingClientRect();
-  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const {top: scrollTop, left: scrollLeft} = bodyOffset();
   return {
     top: rect.top + scrollTop,
     left: rect.right + scrollLeft + 10,
@@ -46,7 +78,7 @@ export function placePopoverBeside(popover: HTMLElement, target: Element) {
   const beside = calcPopoverPosition(target);
   const viewportWidth =
     document.documentElement.clientWidth || window.innerWidth;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const scrollLeft = bodyOffset().left;
   if (beside.left - scrollLeft + outer <= viewportWidth - 8) {
     popover.style.top = `${beside.top}px`;
     popover.style.left = `${beside.left}px`;
@@ -85,8 +117,7 @@ export function calcPopoverPositionBelowCentered(
   popoverWidth: number,
 ): {top: number; left: number} {
   const rect = target.getBoundingClientRect();
-  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const {top: scrollTop, left: scrollLeft} = bodyOffset();
   const centeredLeft = (window.innerWidth - popoverWidth) / 2;
   return {
     top: rect.bottom + scrollTop + 8,
@@ -125,8 +156,7 @@ export function calcPopoverPositionBelow(
   popoverWidth: number,
 ): {top: number; left: number; caretLeft: number; width: number} {
   const rect = target.getBoundingClientRect();
-  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const {top: scrollTop, left: scrollLeft} = bodyOffset();
 
   const viewportWidth =
     document.documentElement.clientWidth || window.innerWidth;
@@ -163,8 +193,7 @@ export function calcTooltipPositionAbove(
   height: number,
 ): {top: number; left: number} {
   const rect = target.getBoundingClientRect();
-  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const {top: scrollTop, left: scrollLeft} = bodyOffset();
   const viewportWidth =
     document.documentElement.clientWidth || window.innerWidth;
   const margin = 8;

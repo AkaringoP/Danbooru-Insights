@@ -842,7 +842,7 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
     );
   });
 
-  it('keeps the sync status red while fetching normally', async () => {
+  it('keeps the sync status in the running colour while fetching normally', async () => {
     const {app} = makeApp();
     stubForFullSync(app, {complete: true, started: true});
     app.rateLimiter.backoffRemainingMs = vi.fn(() => 0);
@@ -852,7 +852,7 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
 
     expect(status).toHaveBeenCalledWith(
       expect.stringContaining('Synced:'),
-      '#ff4444',
+      'var(--di-status-busy, #005ac3)',
     );
     expect(status).not.toHaveBeenCalledWith(expect.anything(), '#e8950c');
   });
@@ -1040,6 +1040,7 @@ describe('renderDashboard — one data manager per open', () => {
     const getTagCloudData = vi.fn(async () => []);
     const openManager = {
       catchUpChanges: vi.fn(async () => ({changed: 0})),
+      loadFailed: () => false,
       getTagCloudData,
     } as unknown as AnalyticsDataManager;
     vi.spyOn(app.dataService, 'open').mockReturnValue(
@@ -1062,5 +1063,67 @@ describe('renderDashboard — one data manager per open', () => {
     };
     await cloud.fetchData(4);
     expect(getTagCloudData).toHaveBeenCalledWith(TARGET_USER, 4);
+  });
+});
+
+describe('showSyncSettingsPopover — saves through the page settings', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    localStorage.clear();
+  });
+
+  it('a saved theme and backdrop choice are what the app reads next', () => {
+    const {app} = makeApp();
+    const target = document.createElement('span');
+    document.body.appendChild(target);
+    app.showSyncSettingsPopover(target);
+    const popover = document.getElementById('danbooru-grass-sync-settings')!;
+    const theme = popover.querySelector<HTMLSelectElement>('select')!;
+    theme.value = 'dark';
+    theme.dispatchEvent(new Event('change', {bubbles: true}));
+    const season = popover.querySelector<HTMLInputElement>(
+      '#seasonal-backdrop-toggle',
+    )!;
+    season.checked = false;
+    season.dispatchEvent(new Event('change', {bubbles: true}));
+    const save = [...popover.querySelectorAll('button')].find(
+      b => b.textContent === 'Save',
+    )!;
+    save.click();
+
+    // The app's own copy, which the dashboard applies when it opens.
+    expect(app.settings.getDarkMode()).toBe('dark');
+    expect(app.settings.getSeasonalBackdrop()).toBe(false);
+    // A later save through that copy (Grass does one on a metric change)
+    // keeps the choice.
+    app.settings.setLastMode('42', 'uploads');
+    const reloaded = new SettingsManager();
+    expect(reloaded.getDarkMode()).toBe('dark');
+    expect(reloaded.getSeasonalBackdrop()).toBe(false);
+  });
+
+  it('gives way to the layout editor, as the editor gives way to it', () => {
+    const {app} = makeApp();
+    const gear = document.createElement('span');
+    const puzzle = document.createElement('span');
+    document.body.append(gear, puzzle);
+    const toggleEditor = (anchor: HTMLElement) =>
+      (
+        app as unknown as {toggleLayoutEditor(a: HTMLElement): void}
+      ).toggleLayoutEditor(anchor);
+    const settings = () =>
+      document.getElementById('danbooru-grass-sync-settings');
+    const editor = () => document.getElementById('di-layout-editor');
+
+    app.showSyncSettingsPopover(gear);
+    expect(settings()).not.toBeNull();
+    toggleEditor(puzzle);
+    expect(editor()).not.toBeNull();
+    expect(settings()).toBeNull();
+
+    app.showSyncSettingsPopover(gear);
+    expect(settings()).not.toBeNull();
+    expect(editor()).toBeNull();
+    settings()?.remove();
   });
 });

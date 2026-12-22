@@ -1,5 +1,6 @@
 import {getBestThumbnailUrl} from '../utils';
 import type {PostVariant} from '../types';
+import {bodyOffset} from './popover-utils';
 import {isTouchDevice} from './two-step-tap';
 
 /**
@@ -153,12 +154,15 @@ const positionCard = (
   const margin = 8;
   const gap = 10;
 
+  // The card is a child of <body>, whose coordinates are not the page's
+  // while a dashboard holds the body in place.
+  const at = bodyOffset();
   // Vertical: align card top with hovered item, but clamp to viewport
-  let top = anchorRect.top + window.scrollY;
-  if (top + cardRect.height > window.scrollY + vh - margin) {
-    top = window.scrollY + vh - cardRect.height - margin;
+  let top = anchorRect.top + at.top;
+  if (top + cardRect.height > at.top + vh - margin) {
+    top = at.top + vh - cardRect.height - margin;
   }
-  if (top < window.scrollY + margin) top = window.scrollY + margin;
+  if (top < at.top + margin) top = at.top + margin;
 
   // Horizontal: prefer the side of the popover that has more room
   const spaceRight = vw - refRect.right;
@@ -166,22 +170,22 @@ const positionCard = (
   let left: number;
   if (spaceRight >= cardRect.width + gap + margin) {
     // Fit on the right
-    left = refRect.right + window.scrollX + gap;
+    left = refRect.right + at.left + gap;
   } else if (spaceLeft >= cardRect.width + gap + margin) {
     // Fit on the left
-    left = refRect.left + window.scrollX - cardRect.width - gap;
+    left = refRect.left + at.left - cardRect.width - gap;
   } else {
     // Neither side has enough room — pick whichever has more, then clamp
     if (spaceRight >= spaceLeft) {
-      left = refRect.right + window.scrollX + gap;
+      left = refRect.right + at.left + gap;
     } else {
-      left = refRect.left + window.scrollX - cardRect.width - gap;
+      left = refRect.left + at.left - cardRect.width - gap;
     }
   }
 
   // Final clamp so the card never escapes the viewport horizontally
-  const minLeft = window.scrollX + margin;
-  const maxLeft = window.scrollX + vw - cardRect.width - margin;
+  const minLeft = at.left + margin;
+  const maxLeft = at.left + vw - cardRect.width - margin;
   if (left < minLeft) left = minLeft;
   if (left > maxLeft) left = maxLeft;
 

@@ -3,6 +3,7 @@ import type {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import type {TargetUser} from '../../types';
 import {createLogger} from '../../core/logger';
 import {escapeHtml} from '../../utils';
+import {loadFailedView} from '../../ui/load-failed';
 
 const log = createLogger('CreatedTags');
 
@@ -42,7 +43,7 @@ export function renderCreatedTagsWidget(
 
   const titleDiv = document.createElement('div');
   titleDiv.className = 'di-created-tags-title';
-  titleDiv.textContent = `🏷️ Tags created by ${targetUser.name}`;
+  titleDiv.textContent = `🆕 Tags created by ${targetUser.name}`;
 
   // Sorting is driven by per-column header arrows built in renderTable()
   // (each sortable column shows a ▲/▼ pair). No standalone sort control.
@@ -202,13 +203,14 @@ export function renderCreatedTagsWidget(
         return;
       }
 
-      titleDiv.textContent = `🏷️ Tags created by ${targetUser.name} (${items.length})`;
+      titleDiv.textContent = `🆕 Tags created by ${targetUser.name} (${items.length.toLocaleString()})`;
       sortItems();
       renderTable();
     } catch (e) {
       log.debug('Created tags load failed', {error: e});
-      contentDiv.innerHTML =
-        '<div class="di-created-tags-message di-created-tags-message--error">Failed to load created tags.</div>';
+      contentDiv.replaceChildren(
+        loadFailedView('the created tags', () => void loadData()),
+      );
     }
   };
 

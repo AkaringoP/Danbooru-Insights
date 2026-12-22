@@ -4,6 +4,8 @@ import {getCountCacheTtlMs, getNsfwEnabled} from '../core/settings';
 import type {Database} from '../core/database';
 import type {RateLimitedFetch} from '../core/rate-limiter';
 import type {TasteTimeline} from '../core/taste-timeline';
+import {domainsOfSiteSearch} from '../core/source-sites';
+import {favCopyPoolIncomplete, type FavCopyPool} from '../core/fav-copyright';
 import {
   WINDOW_SIZE,
   newestPoints,
@@ -59,12 +61,12 @@ export interface SwrResult<T> {
  * `maxAgeMs` (v9.6.0) — when provided, suppresses the background revalidate
  * if the cached record is younger than the threshold. Used for count-driven
  * caches (`status_dist`, `rating_dist`) so the SWR pathway honours the same
- * "Count Refresh (min)" TTL as the 9 tryGetCachedStats-based distributions.
+ * "Count Refresh (min)" TTL as the 11 tryGetCachedStats-based distributions.
  * Without it, every dashboard open fires a background API call regardless
  * of cache age — wasteful when nothing has changed since the last sync.
  *
  * Cache age and partial-sync trigger interact: a partial sync (via
- * performPartialSync → refreshAllStats with forceRefresh=true) overwrites
+ * performPartialSync → refreshCriticalStats with forceRefresh=true) overwrites
  * the cache with a fresh timestamp, so the next open finds age < TTL and
  * skips revalidate.
  */
@@ -115,7 +117,7 @@ export async function swrStats<T>(
   return {data};
 }
 
-/** The ten heavy tag-distribution keys as they appear on the dashboard
+/** The eleven heavy tag-distribution keys as they appear on the dashboard
  *  `distributions` object. */
 type HeavyDistKey =
   | 'character'
@@ -133,13 +135,14 @@ type HeavyDistKey =
 /**
  * Heavy distributions fetched up front even on a cold cache: the pie opens on
  * copyright, and the at-a-glance card reads copyright and character — both
- * counted from the local rows when they qualify (T-406). The other seven
- * (fav copyright, gender, breasts, hair ×2, commentary, translation) are left
- * out of the blocking cold-cache load; the pie widget fetches a missing tab
- * when it is first opened (its "Loading..." path), and a tab never opened
- * costs nothing. Fav copyright was eager until T-704: its ~37 counts at
- * 1 req/s (a large account) held a cold first open about 30 s for a tab
- * that is not shown.
+ * counted from the local rows when they qualify (T-406). The other nine
+ * (fav copyright, artist, source, gender, breasts, hair ×2, commentary,
+ * translation) are left out of the blocking cold-cache load; the pie widget
+ * fetches a missing tab when it is first opened (its "Loading..." path), and a
+ * tab never opened costs nothing. Artist and source are the exception at
+ * fields version 4: `prepareLocalPieTabs` counts them as the dashboard opens.
+ * Fav copyright was eager until T-704: its ~37 counts at 1 req/s (a large
+ * account) held a cold first open about 30 s for a tab that is not shown.
  */
 const EAGER_HEAVY_DISTS: ReadonlySet<HeavyDistKey> = new Set([
   'copyright',
@@ -260,6 +263,10 @@ async function heavyDistSwr(
     const cached = await dataManager.getStats(def.cacheKey, uploaderId);
     if (cached === null) return {data: undefined};
   }
+  if (def.key === 'fav_copyright' && uploaderId && !forceRevalidate) {
+    const unfinished = await unfinishedFavCopy(dataManager, user, uploaderId);
+    if (unfinished) return unfinished;
+  }
   // After a sync the per-tag counts may have moved (new uploads, deletions),
   // so force a post-paint revalidate regardless of the count-cache TTL — the
   // pie live-patch converges the shown counts to fresh within seconds without
@@ -278,12 +285,49 @@ async function heavyDistSwr(
   );
 }
 
+/**
+ * A Fav_Copy pie cached within the count TTL whose stored pool still lacks
+ * a count Danbooru did not return (a slice `estimated` or `unknown`, or
+ * the total, without which there is no Others): shown as it is, with a
+ * revalidate that counts only what is missing (`forceRefresh` false, the
+ * stored pool). Without it a pie within the TTL has no revalidate at all,
+ * and past it the whole pie is counted again, so the missing counts were
+ * never the only ones asked. Null for a whole pie, or none.
+ */
+async function unfinishedFavCopy(
+  dataManager: AnalyticsDataManager,
+  user: TargetUser,
+  uploaderId: number,
+): Promise<HeavyDistSwr | null> {
+  const cached = (await dataManager.getStats(
+    'fav_copyright_dist',
+    uploaderId,
+    getCountCacheTtlMs(),
+  )) as DistributionItem[] | null;
+  if (!cached) return null;
+  // By the stored pool, not the slices: a lost total leaves every slice
+  // counted and only Others missing.
+  const pool = (await dataManager.getStats(
+    'fav_copyright_pool',
+    uploaderId,
+    getCountCacheTtlMs(),
+  )) as FavCopyPool | null;
+  if (!pool || !favCopyPoolIncomplete(pool)) return null;
+  return {
+    data: cached,
+    startRevalidate: async () => {
+      const next = await dataManager.getFavCopyrightDistribution(user, false);
+      return JSON.stringify(next) === JSON.stringify(cached) ? null : next;
+    },
+  };
+}
+
 function heavyDef(key: HeavyDistKey): HeavyDistDef {
   return HEAVY_DISTS.find(d => d.key === key) as HeavyDistDef;
 }
 
 /**
- * SWR-fetches heavy tag distributions in parallel (all ten unless `only`
+ * SWR-fetches heavy tag distributions in parallel (all eleven unless `only`
  * names some). Each returns its cached value immediately (stale allowed);
  * when the cache is older than the count-cache TTL, `revalidators` carries a
  * starter the caller runs post-paint.
@@ -423,7 +467,11 @@ export interface UserResources {
   copyrightThumbs: true;
   characterThumbs: true;
   artistThumbs: true;
-  /** The pie's other eight tabs, from their cache only. */
+  /**
+   * The pie's other nine tabs, from their cache only; Artist and Source are
+   * counted from the open's row scan (`prepareLocalPieTabs`) at fields
+   * version 4.
+   */
   pieTabs: PieTabs;
   topPosts: SwrResult<Got<'getTopPostsByType'>>;
   recentPopular: SwrResult<Got<'getRecentPopularPosts'>>;
@@ -980,9 +1028,7 @@ export function sourceTallyOfPie(
   const tally: SourceTally = {sites: [], other: 0, none: 0, total: 0};
   for (const item of items) {
     tally.total += item.count;
-    const domains = [
-      ...(item.originalTag ?? '').matchAll(/(?:^|\s)~?source:\*([^*\s]+)\*/g),
-    ].map(m => m[1]);
+    const domains = domainsOfSiteSearch(item.originalTag ?? '');
     if (item.isOther) tally.other += item.count;
     else if (domains.length) {
       tally.sites.push({

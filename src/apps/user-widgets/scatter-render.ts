@@ -6,9 +6,18 @@ import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {TwoStepTapController} from '../../ui/two-step-tap';
 import {getPalette} from '../../ui/theme-palette';
 import {createLogger} from '../../core/logger';
-import {replaceArrayContents} from '../../utils';
+import {localDateString, replaceArrayContents} from '../../utils';
 import {actAsButton} from '../../ui/keyboard-button';
-import {nextRatingSelection} from './shared/ratings';
+import {bodyOffset} from '../../ui/popover-utils';
+import {
+  nextRatingSelection,
+  RATING_COLORS,
+  RATING_KEYS,
+  RATING_LABELS,
+  type RatingKey,
+  type RatingSelection,
+  ratingTerm,
+} from './shared/ratings';
 import {
   bandPeriodFor,
   buildQuantileBuckets,
@@ -45,7 +54,7 @@ export interface ScatterPlotOptions {
 // ============================================================
 
 export type ScatterMode = 'score' | 'tags';
-type ScatterRating = 'g' | 's' | 'q' | 'e';
+type ScatterRating = RatingKey;
 
 /**
  * Derived rendering scale for one render pass. Filled by `renderScatterCanvas`
@@ -98,7 +107,9 @@ interface ScatterState {
   /** Whether the median / quartile band is drawn over the points. */
   showBand: boolean;
 
-  // Backfill UI status (mirrored from options.needsBackfill on init)
+  // The downvote filter's wait for the backfill: on while it runs and some
+  // point has no downvote count yet, failed when it stopped with some
+  // still missing.
   backfillInProgress: boolean;
   backfillFailed: boolean;
 
@@ -130,6 +141,7 @@ interface ScatterLifetime {
     target: Window | Document,
     type: K,
     handler: (e: GlobalEventHandlersEventMap[K]) => void,
+    options?: {capture?: boolean},
   ): void;
   /** Runs once, when the plot is released. */
   onRelease(fn: () => void): void;
@@ -163,7 +175,7 @@ function createScatterLifetime(
     return wasInDocument;
   };
   return {
-    listen(target, type, handler) {
+    listen(target, type, handler, options) {
       target.addEventListener(
         type,
         e => {
@@ -171,7 +183,7 @@ function createScatterLifetime(
             handler(e as GlobalEventHandlersEventMap[typeof type]);
           }
         },
-        {signal: controller.signal},
+        {...options, signal: controller.signal},
       );
     },
     onRelease(fn) {
@@ -236,7 +248,20 @@ interface ScatterDom {
 // State init
 // ============================================================
 
-function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
+/**
+ * Whether some point has no downvote count yet (rows from before fields
+ * version 2): only then does the downvote filter wait for the backfill.
+ * A later update of the stored posts (sources, artist tags) changes
+ * nothing the filter reads.
+ */
+function downvotesMissing(scatterData: readonly ScatterDataPoint[]): boolean {
+  return scatterData.some(p => p.dn === undefined);
+}
+
+function createInitialScatterState(
+  options: ScatterPlotOptions,
+  scatterData: readonly ScatterDataPoint[],
+): ScatterState {
   return {
     mode: 'score',
     selectedYear: null,
@@ -246,7 +271,8 @@ function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
     activeYThreshold: null,
     showBand: true,
 
-    backfillInProgress: options.needsBackfill === true,
+    backfillInProgress:
+      options.needsBackfill === true && downvotesMissing(scatterData),
     backfillFailed: false,
 
     dragStart: null,
@@ -277,12 +303,15 @@ function createInitialScatterState(options: ScatterPlotOptions): ScatterState {
 // for a fundamentally flat structure.
 
 /**
- * Marks a top-bar switch on or off: `aria-pressed` and its colours (a
- * button's background stays inline, see the CSS notes).
+ * Marks a choice (a mode, a downvote threshold) as taken or not:
+ * `aria-pressed` and its colours (a button's background stays inline, see
+ * the CSS notes).
  */
 function paintScatterToggle(btn: HTMLButtonElement, on: boolean): void {
   btn.setAttribute('aria-pressed', String(on));
-  btn.style.background = on ? 'var(--di-link, #007bff)' : 'var(--di-bg, #fff)';
+  btn.style.background = on
+    ? 'var(--di-btn-active-bg, #005ac3)'
+    : 'var(--di-bg, #fff)';
   btn.style.color = on
     ? 'var(--di-btn-active-text, #fff)'
     : 'var(--di-text, #333)';
@@ -342,19 +371,22 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
     toggleButtons.push(btn);
   });
 
-  // The quantile band's switch, after the two modes: it applies to both.
+  // The quantile band's switch, apart from the two modes: it applies to
+  // both, so it looks like the rating switches (a key that is on or off),
+  // not like a third mode.
   const bandButton = document.createElement('button');
-  bandButton.className = 'di-scatter-toggle-btn di-scatter-band-btn';
+  bandButton.className = 'di-scatter-band-btn';
+  bandButton.style.background = 'transparent';
   bandButton.title =
     'The median of each month (each quarter over five years) and its ' +
-    'middle half, Q1 to Q3. Months with fewer than 10 posts are left out.';
+    'middle half, Q1 to Q3. Months with fewer than 10 uploads are left out.';
   const bandSwatch = document.createElement('span');
   bandSwatch.className = 'di-scatter-band-swatch';
   bandSwatch.setAttribute('aria-hidden', 'true');
   const bandLabel = document.createElement('span');
   bandLabel.textContent = 'Median';
   bandButton.append(bandSwatch, bandLabel);
-  paintScatterToggle(bandButton, true);
+  bandButton.setAttribute('aria-pressed', 'true');
   toggleContainer.appendChild(bandButton);
 
   scatterDiv.appendChild(toggleContainer);
@@ -412,15 +444,10 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   countLabel.className = 'di-scatter-count';
   filterContainer.appendChild(countLabel);
 
-  const ratingSpecs: Array<{key: ScatterRating; label: string; color: string}> =
-    [
-      {key: 'g', label: 'G', color: '#4caf50'},
-      {key: 's', label: 'S', color: '#ffb74d'},
-      {key: 'q', label: 'Q', color: '#ab47bc'},
-      {key: 'e', label: 'E', color: '#f44336'},
-    ];
   const ratingButtons: ScatterDom['ratingButtons'] = [];
-  ratingSpecs.forEach(({key, label, color}) => {
+  RATING_KEYS.forEach(key => {
+    const label = key.toUpperCase();
+    const color = RATING_COLORS[key];
     const root = document.createElement('div');
     root.className = 'di-scatter-rating';
 
@@ -435,7 +462,8 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
     root.appendChild(labelEl);
     root.appendChild(circle);
     // A switch: Tab reaches it, Enter or Space turns the rating on or off.
-    actAsButton(root, `Rating ${label}`);
+    root.title = RATING_LABELS[key];
+    actAsButton(root, `${label}: ${RATING_LABELS[key]}`);
     root.setAttribute('aria-pressed', 'true');
 
     filterContainer.appendChild(root);
@@ -471,7 +499,7 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   y10Hit.style.display = 'none';
   // A click opens the tooltip with the count and its link.
   y10Hit.setAttribute('role', 'button');
-  y10Hit.setAttribute('aria-label', 'Show posts with less than 10 tags');
+  y10Hit.setAttribute('aria-label', 'Uploads with fewer than 10 tags');
   actAsButton(y10Hit);
   canvasContainer.appendChild(y10Hit);
 
@@ -489,7 +517,7 @@ function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // display is toggled and read later (the click handlers): stays inline.
   y10Tooltip.style.display = 'none';
   y10Tooltip.setAttribute('role', 'dialog');
-  y10Tooltip.setAttribute('aria-label', 'Posts with less than 10 tags');
+  y10Tooltip.setAttribute('aria-label', 'Uploads with fewer than 10 tags');
   document.body.appendChild(y10Tooltip);
 
   // Drag Selection UI
@@ -712,9 +740,25 @@ export function getEligibleYThresholds(scale: ScatterScale): number[] {
   return out;
 }
 
+/** "1 upload", "8,000 uploads". */
+function uploadsText(n: number): string {
+  return `${n.toLocaleString('en-US')} upload${n === 1 ? '' : 's'}`;
+}
+
+/** What the plot leaves out, as the search of a threshold must too. */
+export interface ThresholdFilters {
+  ratings?: RatingSelection;
+  /** More than this many downvotes (Score mode only). */
+  downvotes?: number | null;
+  /** The year zoomed into. */
+  year?: number | null;
+}
+
 /**
  * Builds the Danbooru posts search URL for the `>= value` filter using the
- * appropriate field for the active mode (`score` or `gentags`).
+ * appropriate field for the active mode (`score` or `gentags`), with the
+ * plot's own filters, so that the page holds the points shown. The filters
+ * are free metatags: they do not count toward the viewer's tag limit.
  *
  * @internal exported for tests
  */
@@ -722,9 +766,28 @@ export function buildPostsUrlForThreshold(
   userName: string,
   mode: ScatterMode,
   value: number,
+  filters: ThresholdFilters = {},
 ): string {
-  const field = mode === 'score' ? 'score' : 'gentags';
-  return `/posts?tags=${encodeURIComponent(`user:${userName} ${field}:>=${value}`)}`;
+  const {ratings, downvotes, year} = filters;
+  const terms = [
+    `user:${userName}`,
+    `${mode === 'score' ? 'score' : 'gentags'}:>=${value}`,
+    ratings ? ratingTerm(ratings) : '',
+    mode === 'score' && downvotes !== null && downvotes !== undefined
+      ? `downvotes:>${downvotes}`
+      : '',
+    year ? `date:${year}-01-01...${year + 1}-01-01` : '',
+  ];
+  return `/posts?tags=${encodeURIComponent(terms.filter(Boolean).join(' '))}`;
+}
+
+/** The plot's filters as {@link buildPostsUrlForThreshold} takes them. */
+function shownFilters(state: ScatterState): ThresholdFilters {
+  return {
+    ratings: state.activeRatingFilters,
+    downvotes: state.activeDownvoteFilter,
+    year: state.selectedYear,
+  };
 }
 
 // ============================================================
@@ -940,11 +1003,7 @@ function drawScatterPoints(
       return;
     }
 
-    let color = '#ccc';
-    if (pt.r === 'g') color = '#4caf50';
-    else if (pt.r === 's') color = '#ffb74d';
-    else if (pt.r === 'q') color = '#ab47bc';
-    else if (pt.r === 'e') color = '#f44336';
+    const color = RATING_COLORS[pt.r as RatingKey] ?? '#ccc';
 
     if (y10Active) {
       ctx.globalAlpha = 0.2;
@@ -1067,7 +1126,7 @@ function drawScatterOverlays(
     addOverlayLine(
       jd,
       '#00E676',
-      `${jd.toLocaleDateString()}: Joined Danbooru`,
+      `${localDateString(jd)}: Joined Danbooru`,
       true,
       '2px',
     );
@@ -1078,7 +1137,7 @@ function drawScatterOverlays(
       addOverlayLine(
         lc.date,
         '#ff5722',
-        `${lc.date.toLocaleDateString()}: ${lc.fromLevel} → ${lc.toLevel}`,
+        `${localDateString(lc.date)}: ${lc.fromLevel} → ${lc.toLevel}`,
         true,
       );
     });
@@ -1137,7 +1196,7 @@ function regenerateYGridHits(
     hit.style.cssText = `width:${scale.padL}px;top:${pixelY - 9}px;`;
     // A click opens the search (on touch, the second tap).
     hit.setAttribute('role', 'link');
-    hit.setAttribute('aria-label', `Filter posts with ${fieldLabel} >= ${val}`);
+    hit.setAttribute('aria-label', `Uploads with ${fieldLabel} >= ${val}`);
     hit.dataset.threshold = String(val);
     // Tab reaches it, Enter opens the search as a click does.
     hit.tabIndex = 0;
@@ -1165,7 +1224,12 @@ function regenerateYGridHits(
       hit.addEventListener('blur', hideLine);
       hit.addEventListener('click', e => {
         e.stopPropagation();
-        const url = buildPostsUrlForThreshold(userName, state.mode, val);
+        const url = buildPostsUrlForThreshold(
+          userName,
+          state.mode,
+          val,
+          shownFilters(state),
+        );
         window.open(url, '_blank');
       });
     } else {
@@ -1241,16 +1305,16 @@ function renderScatterCanvas(
   const visiblePoints = filterVisiblePoints(state, scatterData, state.scale);
 
   // Count label: when a Y-grid threshold is active, show only the matching
-  // count (e.g. "123 items") so the badge reflects the highlighted subset.
+  // count (e.g. "123 uploads") so the badge reflects the highlighted subset.
   if (state.activeYThreshold !== null) {
     const t = state.activeYThreshold;
     const matched = visiblePoints.reduce((acc, d) => {
       const yVal = state.mode === 'tags' ? d.t || 0 : d.s;
       return yVal >= t ? acc + 1 : acc;
     }, 0);
-    dom.countLabel.textContent = `${matched} items`;
+    dom.countLabel.textContent = uploadsText(matched);
   } else {
-    dom.countLabel.textContent = `${visiblePoints.length} items`;
+    dom.countLabel.textContent = uploadsText(visiblePoints.length);
   }
 
   // Draw grid + Y=10 emphasis (tag mode only)
@@ -1301,19 +1365,17 @@ function updateDownvoteButtonStyles(
     const isActive = state.activeDownvoteFilter === t;
     const isDisabled = state.backfillInProgress || state.backfillFailed;
     btn.disabled = isDisabled;
-    btn.setAttribute('aria-pressed', String(isActive));
     btn.style.opacity = isDisabled ? '0.5' : '1';
     btn.style.cursor = isDisabled ? 'not-allowed' : 'pointer';
-    btn.style.background = isActive ? '#d73a49' : 'var(--di-bg, #fff)';
-    btn.style.color = isActive ? '#fff' : 'var(--di-text, #333)';
+    paintScatterToggle(btn, isActive);
     btn.style.borderColor = isActive
-      ? '#d73a49'
+      ? 'var(--di-btn-active-bg, #005ac3)'
       : 'var(--di-border-input, #ddd)';
     btn.title = isDisabled
       ? state.backfillFailed
         ? 'Downvote data unavailable (fetch failed)'
-        : 'Backfilling downvote data...'
-      : `Show only posts with more than ${t} downvotes`;
+        : 'Waiting for the stored posts to be updated…'
+      : `Show only uploads with more than ${t} downvote${t === 1 ? '' : 's'}`;
   });
 }
 
@@ -1360,7 +1422,7 @@ function wireBandToggle(
 ): void {
   dom.bandButton.onclick = () => {
     state.showBand = !state.showBand;
-    paintScatterToggle(dom.bandButton, state.showBand);
+    dom.bandButton.setAttribute('aria-pressed', String(state.showBand));
     rerender();
   };
 }
@@ -1405,7 +1467,9 @@ function wireRatingFilter(
       dom.ratingButtons.forEach(b => {
         const on = state.activeRatingFilters[b.key];
         b.root.setAttribute('aria-pressed', String(on));
-        b.circle.style.background = on ? b.color : '#e0e0e0';
+        b.circle.style.background = on
+          ? b.color
+          : 'var(--di-rating-off, #e0e0e0)';
         b.circle.style.opacity = on ? '1' : '0.7';
       });
       rerender();
@@ -1490,7 +1554,7 @@ function wireY10Tooltip(
     const gentagsUrl = `/posts?tags=${encodeURIComponent(`user:${userName} gentags:<10`)}`;
     const tagcountUrl = `/posts?tags=${encodeURIComponent(`user:${userName} tagcount:<10`)}`;
     dom.y10Tooltip.innerHTML = `
-      <div class="di-scatter-y10-title">Posts with &lt; 10 tags</div>
+      <div class="di-scatter-y10-title">Uploads with &lt; 10 tags</div>
       <div class="di-scatter-y10-row di-scatter-y10-row--spaced">
         <span class="di-scatter-y10-label">General &lt; 10:</span>
         <a href="${gentagsUrl}" target="_blank" class="di-scatter-y10-link">${gentags_lt_10.toLocaleString()} →</a>
@@ -1503,14 +1567,15 @@ function wireY10Tooltip(
     const rect = dom.y10Hit.getBoundingClientRect();
     dom.y10Tooltip.style.display = 'block';
     // Position to the right of the hit area, vertically centered
-    dom.y10Tooltip.style.left = `${rect.right + window.scrollX + 8}px`;
-    dom.y10Tooltip.style.top = `${rect.top + window.scrollY + rect.height / 2 - dom.y10Tooltip.offsetHeight / 2}px`;
+    const at = bodyOffset();
+    dom.y10Tooltip.style.left = `${rect.right + at.left + 8}px`;
+    dom.y10Tooltip.style.top = `${rect.top + at.top + rect.height / 2 - dom.y10Tooltip.offsetHeight / 2}px`;
     // Viewport clamp
     const tt = dom.y10Tooltip.getBoundingClientRect();
     if (tt.right > window.innerWidth - 8) {
-      dom.y10Tooltip.style.left = `${rect.left + window.scrollX - tt.width - 8}px`;
+      dom.y10Tooltip.style.left = `${rect.left + at.left - tt.width - 8}px`;
     }
-    if (tt.top < 8) dom.y10Tooltip.style.top = `${window.scrollY + 8}px`;
+    if (tt.top < 8) dom.y10Tooltip.style.top = `${at.top + 8}px`;
     // A click from the keyboard (Enter / Space) has no click count.
     if (e.detail === 0) dom.y10Tooltip.querySelector('a')?.focus();
   };
@@ -1557,8 +1622,10 @@ function wireBackfillUi(
     .catch(e => {
       log.warn('Backfill failed', {error: e});
       state.backfillInProgress = false;
-      state.backfillFailed = true;
-      progressLabel.textContent = 'failed';
+      state.backfillFailed = downvotesMissing(scatterData);
+      progressLabel.textContent = 'update failed';
+      progressLabel.title =
+        'Stored posts could not be updated; it tries again later.';
       updateDownvoteButtonStyles(state, dom);
     });
 }
@@ -1696,10 +1763,10 @@ function wireDragSelection(
         return d.d >= xMin && d.d <= xMax && yVal >= valMin && yVal <= valMax;
       }).length;
 
-      const d1 = new Date(xMin).toISOString().slice(0, 10);
-      const d2 = new Date(xMax).toISOString().slice(0, 10);
+      const d1 = localDateString(new Date(xMin));
+      const d2 = localDateString(new Date(xMax));
       const valLabel = state.scale.mode === 'tags' ? 'Tags' : 'Score';
-      dom.rangeLabel.innerHTML = `${d1} ~ ${d2}<br>${valLabel}: ${Math.round(valMin)} ~ ${Math.round(valMax)} · ${count.toLocaleString()} posts`;
+      dom.rangeLabel.innerHTML = `${d1} – ${d2}<br>${valLabel}: ${Math.round(valMin)} – ${Math.round(valMax)} · ${uploadsText(count)}`;
       dom.rangeLabel.style.display = 'block';
     }, 50);
   };
@@ -1835,20 +1902,39 @@ function createScatterPopover(
   dom: ScatterDom,
   options: ScatterPlotOptions,
 ): ShowPopoverFn {
+  const close = () => {
+    dom.popover.style.display = 'none';
+    dom.selectionDiv.style.display = 'none';
+    hidePostHoverCard();
+  };
+
+  // Escape closes the list and only it. Caught on the way down (capture):
+  // the dashboard's own Escape listens on the document and would close the
+  // dashboard under it.
+  dom.lifetime.listen(
+    window,
+    'keydown',
+    e => {
+      if (e.key !== 'Escape' || dom.popover.style.display === 'none') return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    },
+    {capture: true},
+  );
+
   // Document-level mousedown handler to dismiss popover when clicking outside
   dom.lifetime.listen(document, 'mousedown', e => {
     if (
       dom.popover.style.display !== 'none' &&
       !dom.popover.contains(e.target as Node)
     ) {
-      dom.popover.style.display = 'none';
-      dom.selectionDiv.style.display = 'none';
-      hidePostHoverCard();
+      close();
     }
   });
 
   return (mx, my, items, dMin, dMax, sMin, sMax) => {
-    const xLabel = `${new Date(dMin).toLocaleDateString()} ~ ${new Date(dMax).toLocaleDateString()}`;
+    const xLabel = `${localDateString(new Date(dMin))} – ${localDateString(new Date(dMax))}`;
     const sm1 = Math.floor(sMin);
     const sm2 = Math.ceil(sMax);
     const totalCount = items.length;
@@ -1860,17 +1946,13 @@ function createScatterPopover(
       const slice = items.slice(start, start + limit);
 
       slice.forEach((it: ScatterDataPoint) => {
-        const itDate = new Date(it.d).toLocaleDateString();
+        const itDate = localDateString(new Date(it.d));
         const val = isTags ? it.t || 0 : it.s;
         // Deleted or banned posts show a gray dot regardless of rating
         const isRemoved = it.del === true || it.ban === true;
-        let color = '#ccc';
-        if (isRemoved) {
-          color = '#9ca3af';
-        } else if (it.r === 'g') color = '#4caf50';
-        else if (it.r === 's') color = '#ffb74d';
-        else if (it.r === 'q') color = '#ab47bc';
-        else if (it.r === 'e') color = '#f44336';
+        const color = isRemoved
+          ? '#9ca3af'
+          : (RATING_COLORS[it.r as RatingKey] ?? '#ccc');
 
         const statusTitle =
           it.ban === true ? 'Banned' : it.del === true ? 'Deleted' : '';
@@ -1892,11 +1974,11 @@ function createScatterPopover(
      <div class="di-scatter-pop-head">
        <div class="di-scatter-pop-head-col">
           <span class="di-scatter-pop-range">${xLabel}</span>
-          <span class="di-scatter-pop-sub">${isTags ? 'Tag Count' : 'Score'}: ${sm1} ~ ${sm2}</span>
+          <span class="di-scatter-pop-sub">${isTags ? 'Tag Count' : 'Score'}: ${sm1} – ${sm2}</span>
        </div>
        <div class="di-scatter-pop-head-side">
-         <span id="pop-count-label" class="di-scatter-pop-count">${Math.min(visibleLimit, totalCount)} / ${totalCount} items</span>
-         <button id="scatter-pop-close" class="di-scatter-pop-close" style="background:none;">&times;</button>
+         <span id="pop-count-label" class="di-scatter-pop-count">${Math.min(visibleLimit, totalCount)} / ${uploadsText(totalCount)}</span>
+         <button id="scatter-pop-close" class="di-scatter-pop-close" aria-label="Close" style="background:none;">&times;</button>
        </div>
      </div>
      <div id="pop-list-container" class="di-scatter-pop-list">
@@ -1913,7 +1995,8 @@ function createScatterPopover(
       if (!parent) return;
       parent.querySelectorAll('.pop-item').forEach(el => {
         const htmlEl = el as HTMLElement;
-        htmlEl.onmouseover = () => (htmlEl.style.backgroundColor = '#f5f9ff');
+        htmlEl.onmouseover = () =>
+          (htmlEl.style.backgroundColor = 'var(--di-bg-tertiary, #f0f0f0)');
         htmlEl.onmouseout = () =>
           (htmlEl.style.backgroundColor = 'transparent');
         htmlEl.onclick = () =>
@@ -1942,9 +2025,7 @@ function createScatterPopover(
     if (closeBtn) {
       closeBtn.onclick = e => {
         e.stopPropagation();
-        dom.popover.style.display = 'none';
-        dom.selectionDiv.style.display = 'none';
-        hidePostHoverCard();
+        close();
       };
     }
 
@@ -1970,7 +2051,7 @@ function createScatterPopover(
         listContainer.insertAdjacentHTML('beforeend', newHtml);
         attachEvents(listContainer);
 
-        popCountLabel.textContent = `${Math.min(visibleLimit, totalCount)} / ${totalCount} items`;
+        popCountLabel.textContent = `${Math.min(visibleLimit, totalCount)} / ${uploadsText(totalCount)}`;
 
         if (visibleLimit >= totalCount) {
           loadMoreContainer.style.display = 'none';
@@ -2034,7 +2115,7 @@ export function renderScatterPlot(
   options: ScatterPlotOptions = {},
 ): void {
   const dom = buildScatterDom(options.signal);
-  const state = createInitialScatterState(options);
+  const state = createInitialScatterState(options, scatterData);
   const userName = context.targetUser?.normalizedName ?? '';
 
   // Two-step tap controller for Y-grid threshold on touch devices.
@@ -2049,7 +2130,12 @@ export function renderScatterPlot(
     onSecondTap: val => {
       // Read state.mode live so a (hypothetical) mode switch between taps is
       // honored. Mode toggles also trigger clearYThreshold so this is academic.
-      const url = buildPostsUrlForThreshold(userName, state.mode, val);
+      const url = buildPostsUrlForThreshold(
+        userName,
+        state.mode,
+        val,
+        shownFilters(state),
+      );
       // Clear highlight before navigating: the controller's internal
       // activeDatum is already null at this point, but the widget's own
       // activeYThreshold needs an explicit reset so the dim/line UI doesn't

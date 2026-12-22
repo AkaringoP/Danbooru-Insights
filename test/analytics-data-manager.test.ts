@@ -253,7 +253,10 @@ vi.mock('../src/core/quota-manager', () => ({
   evictOldestNonCurrentUser: vi.fn(async () => undefined),
 }));
 
-import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
+import {
+  AnalyticsDataManager,
+  BackfillStoppedError,
+} from '../src/core/analytics-data-manager';
 import {
   UserAnalyticsDataService,
   type UserResourceKey,
@@ -4253,6 +4256,24 @@ describe('fields backfill (T-403)', () => {
     expect(asked).toHaveLength(3);
   });
 
+  it('a call that joins a run hears where it stands and its later progress', async () => {
+    const {rl} = serveRemote([10, 20, 30]);
+    const {adm} = setUp(oldRows([10, 20, 30]), rl);
+    const other = setUp(oldRows([10, 20, 30]), rl).adm;
+    const first = vi.fn();
+    const joined = vi.fn();
+
+    const run = adm.backfillPostMetadata(user, first);
+    // The run's first report (0 of 3) is out before it awaits a page.
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    await other.backfillPostMetadata(user, joined);
+    await run;
+
+    // Where the run stood when it joined, then every report to the end.
+    expect(first.mock.calls).toContainEqual(joined.mock.calls[0]);
+    expect(joined).toHaveBeenLastCalledWith(3, 3);
+  });
+
   it('the manager that joined a run forgets the rows it had read', async () => {
     const {rl} = serveRemote([10, 20, 30]);
     const {adm} = setUp(oldRows([10, 20, 30]), rl);
@@ -4272,7 +4293,10 @@ describe('fields backfill (T-403)', () => {
     const {rl} = serveRemote([10, 20, 30], from => (from === 21 ? 500 : null));
     const {adm, metaRows} = setUp(oldRows([10, 20, 30]), rl);
 
-    await adm.backfillPostMetadata(user);
+    // The caller hears it as a failure, not as an update that ended well.
+    await expect(adm.backfillPostMetadata(user)).rejects.toBeInstanceOf(
+      BackfillStoppedError,
+    );
 
     const meta = metaRows.get(42)!;
     expect(meta.fieldsVersion).toBeUndefined();
@@ -4290,7 +4314,9 @@ describe('fields backfill (T-403)', () => {
     const {rl} = serveRemote([10, 20, 30], () => 500);
     const {adm} = setUp(oldRows([10, 20, 30]), rl);
 
-    await adm.backfillPostMetadata(user);
+    await expect(adm.backfillPostMetadata(user)).rejects.toBeInstanceOf(
+      BackfillStoppedError,
+    );
 
     // The three ranges were in flight together and all failed.
     expect(rl.fetch).toHaveBeenCalledTimes(3);
@@ -4302,7 +4328,9 @@ describe('fields backfill (T-403)', () => {
     const {rl} = serveRemote([10, 20, 30], () => 429);
     const {adm, metaRows} = setUp(oldRows([10, 20, 30]), rl);
 
-    await adm.backfillPostMetadata(user);
+    await expect(adm.backfillPostMetadata(user)).rejects.toBeInstanceOf(
+      BackfillStoppedError,
+    );
 
     expect(metaRows.get(42)?.fieldsVersion).toBeUndefined();
     expect(storage.has(backfillFailureStorageKey(42))).toBe(false);
@@ -4824,12 +4852,49 @@ describe('pies from the local rows (T-406)', () => {
       // page: no limit known).
       expect(source.map(s => s.originalTag)).toEqual([
         '~source:*pixiv.net* ~source:*pximg.net*',
-        '~source:*twimg.com* ~source:*x.com*',
+        '~source:*twimg.com* ~source:*/x.com/*',
         undefined,
         'source:none',
       ]);
       expect(source[2].isOther).toBe(true);
       expect(asked).toEqual([]);
+    });
+
+    it('counts a row left without a source at version 4 as Others', async () => {
+      // A row the backfill could not rewrite (its post is gone from
+      // Danbooru's search), or one an older copy of the script wrote:
+      // nothing would add its source later, so the pies do not wait.
+      const {adm, user, asked} = setUp(v4, [...sourced(), v2({})]);
+
+      const source = await adm.getSourceDistribution(user, true);
+      expect(byName(source)).toEqual({
+        Pixiv: 3,
+        Twitter: 2,
+        Others: 3,
+        'No source': 1,
+      });
+      const artist = await adm.getArtistDistribution(user, true);
+      expect(artist.find(i => i.isOther)?.count).toBe(1);
+      expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(false);
+    });
+
+    it("counts such a row in At a glance's last 12 months too", async () => {
+      // Else "lately" would be a share of the sourced rows only, while
+      // the lifetime share counts every row.
+      const recent = new Date(Date.now() - 86_400_000).toISOString();
+      const {adm, user} = setUp(v4, [
+        v2({src: 'pixiv.net', art: 'foo', created_at: recent}),
+        v2({created_at: recent}),
+        v2({src: 'x.com', art: 'foo'}),
+      ]);
+
+      const {sources} = await adm.getGlanceHabits(user);
+
+      expect(sources?.lately).toMatchObject({total: 2, other: 1});
+      expect(sources?.lately.sites.map(s => [s.site, s.count])).toEqual([
+        ['Pixiv', 1],
+      ]);
+      expect(sources?.life).toMatchObject({total: 3, other: 1});
     });
 
     it('leaves the Source pie empty and uncached below version 4', async () => {
@@ -4924,8 +4989,11 @@ describe('pies from the local rows (T-406)', () => {
       expect(await adm.prepareLocalPieTabs(user)).toBeNull();
     });
 
-    it('counts the Artist pie remotely while a row lacks its source', async () => {
-      const {adm, user, asked} = setUp(v4, [...sourced(), v2({})]);
+    it('counts the Artist pie remotely below version 4', async () => {
+      const {adm, user, asked} = setUp({fieldsVersion: 3}, [
+        ...sourced(),
+        v2({}),
+      ]);
 
       await adm.getArtistDistribution(user, true);
 
@@ -5693,5 +5761,64 @@ describe('sync from the first post (T-508)', () => {
     await makeAdm(rl).quickSyncAllPosts(user);
 
     expect(pageParam(0, 'page')).toBe('a6730461');
+  });
+});
+
+describe('getProfileCard — a card cached while logged out', () => {
+  const LOCKED = {
+    character: null,
+    copyright: null,
+    background: null,
+    trend: {state: 'locked'},
+    ratings: null,
+    deleted: null,
+  };
+  const user = makeSyncUser();
+  const atLevel = (level: string) =>
+    vi.stubGlobal('document', {body: {dataset: {currentUserLevel: level}}});
+
+  function setUp() {
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      makeSyncRateLimiter() as never,
+    );
+    vi.spyOn(adm, 'getStats').mockImplementation(async (key: string) =>
+      key === 'profile_card' ? LOCKED : null,
+    );
+    // Where a card that is not reused starts being made.
+    const made = vi
+      .spyOn(adm, 'getLocalDistributions')
+      .mockRejectedValue(new Error('making a new card'));
+    return {adm, made};
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('is kept for a viewer still logged out', async () => {
+    atLevel('0');
+    const {adm, made} = setUp();
+    expect(await adm.getProfileCard(user, 100)).toBe(LOCKED);
+    expect(made).not.toHaveBeenCalled();
+  });
+
+  it('is made again for a viewer who has logged in since', async () => {
+    // Its monthly line says "needs a login" for the rest of the count TTL.
+    atLevel('20');
+    const {adm, made} = setUp();
+    await expect(adm.getProfileCard(user, 100)).rejects.toThrow(
+      'making a new card',
+    );
+    expect(made).toHaveBeenCalled();
   });
 });

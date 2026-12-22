@@ -16,7 +16,7 @@
  * Built with DOM nodes, never HTML strings.
  */
 import type {RankLine, TagRankCardData} from '../core/tag-uploader-rank';
-import {isTouchDevice} from './two-step-tap';
+import {isTouchDevice, tapAgainHint} from './two-step-tap';
 
 const CARD_ID = 'di-tag-rank-card';
 /** The attribute that marks a link as a tag with a card. */
@@ -210,6 +210,16 @@ export function attachTagRankCards(
     return card;
   };
 
+  /** Draws the card's state; a touch screen learns what the next tap does. */
+  const draw = (
+    node: HTMLElement,
+    title: string,
+    data: TagRankCardData | 'loading' | 'error',
+  ) => {
+    renderTagRankCard(node, title, data);
+    if (touch) node.append(tapAgainHint());
+  };
+
   const open = (link: HTMLAnchorElement) => {
     clearTimers();
     if (anchor === link && card) return;
@@ -222,19 +232,19 @@ export function attachTagRankCards(
     } else node.removeAttribute('data-di-theme');
     const tag = link.getAttribute(RANK_TAG_ATTR) ?? '';
     const title = link.textContent ?? tag;
-    renderTagRankCard(node, title, 'loading');
+    draw(node, title, 'loading');
     host.appendChild(node);
     placeCard(node, link);
     link.setAttribute('aria-describedby', CARD_ID);
     options.load(tag).then(
       data => {
         if (anchor !== link || !card) return;
-        renderTagRankCard(card, title, data);
+        draw(card, title, data);
         placeCard(card, link);
       },
       () => {
         if (anchor !== link || !card) return;
-        renderTagRankCard(card, title, 'error');
+        draw(card, title, 'error');
       },
     );
   };
@@ -312,12 +322,17 @@ export function attachTagRankCards(
     },
     opts,
   );
+  // In the capture phase, and the key stops here: the dashboard and the
+  // pinned preview popover close on Escape too (listeners on `document`),
+  // and the key that dismisses a card must not also close what it is in.
   document.addEventListener(
     'keydown',
     e => {
-      if (e.key === 'Escape' && card) close();
+      if (e.key !== 'Escape' || !card) return;
+      e.stopPropagation();
+      close();
     },
-    opts,
+    {signal, capture: true},
   );
   window.addEventListener(
     'scroll',

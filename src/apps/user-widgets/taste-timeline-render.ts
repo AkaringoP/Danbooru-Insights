@@ -1,6 +1,6 @@
 /**
  * Taste Timeline's drawing: one column a year, filled to 100% with the
- * shares of the works (or characters) that led some year, Others on top;
+ * shares of the copyrights (or characters) that led some year, Others on top;
  * the years as buttons under the columns, a legend, and the chosen year's
  * detail.
  */
@@ -58,7 +58,21 @@ export interface TasteTimelineOptions {
   signal: AbortSignal;
   listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
   fetchPostDetails(postId: number): Promise<DanbooruPost | null>;
+  /**
+   * The stored posts are being updated in this open (the fields backfill):
+   * without data the widget says it waits for that, not for a sync.
+   */
+  updating?: boolean;
 }
+
+/** Without data while the stored posts' update runs: it is drawn after. */
+const TASTE_UPDATING_NOTE = 'Shown once the stored posts are updated.';
+/**
+ * Without data otherwise: a sync under way or stopped short, a gap in the
+ * stored posts, an update of them that is waiting to be tried again.
+ */
+const TASTE_INCOMPLETE_NOTE =
+  'Shown once the stored posts are complete and up to date.';
 
 /** A segment of a column: a series' (or Others') share of the year. */
 interface Segment {
@@ -436,7 +450,7 @@ function detailTags(
     a.target = '_blank';
     a.textContent = tagLabel(tag);
     // The count shows why shares can pass 100% together: a crossover counts
-    // for each of its works. A no-break space keeps the two on one line.
+    // for each of its copyrights. A no-break space keeps the two on one line.
     box.append(
       a,
       ` ${count.toLocaleString()}\u00a0(${sharePercent(count, posts)})`,
@@ -474,7 +488,7 @@ function drawDetail(
   box.append(
     head,
     detailTags(
-      'Top works',
+      'Top copyrights',
       data.copyright.top[i],
       posts,
       options.userName,
@@ -551,8 +565,9 @@ function drawHeader(
 }
 
 /**
- * Draws the widget into `host`. `data` null: the rows cannot stand for the
- * uploads yet (a sync under way, rows before fields version 2).
+ * Draws the widget into `host`, in place of what it held. `data` null: the
+ * rows cannot stand for the uploads yet (a sync under way, rows before
+ * fields version 2).
  */
 export function renderTasteTimeline(
   host: HTMLElement,
@@ -560,10 +575,11 @@ export function renderTasteTimeline(
   options: TasteTimelineOptions,
 ): void {
   host.classList.add('di-taste');
+  host.replaceChildren();
   options.signal.addEventListener('abort', hidePostHoverCard);
   if (!data) {
     host.append(drawHeader('copyright', null));
-    note(host, 'Shown once every upload is synced.');
+    note(host, options.updating ? TASTE_UPDATING_NOTE : TASTE_INCOMPLETE_NOTE);
     return;
   }
   if (data.years.length < 2) {
@@ -606,7 +622,7 @@ export function renderTasteTimeline(
     frame.className = 'di-taste-frame';
     const sub = document.createElement('p');
     sub.className = 'di-taste-sub';
-    sub.textContent = `Share of each year's uploads · a ${kind === 'copyright' ? 'work' : 'character'} is drawn when it was in some year's top ${TASTE_TOP_PER_YEAR}`;
+    sub.textContent = `Share of each year's uploads · a ${kind} is drawn when it was in some year's top ${TASTE_TOP_PER_YEAR}`;
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
     const plot = drawPlot(data, series, column, selected, pick);

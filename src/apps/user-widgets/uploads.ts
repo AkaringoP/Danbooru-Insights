@@ -33,8 +33,8 @@ function allTimeDetails(data: UploadsInput, daysSinceFirst: number): string {
   if (daysSinceFirst > 0) {
     avgUploads = (stats.count / daysSinceFirst).toFixed(2);
   }
-  return detailColumn(`<div>📈 <strong>Average:</strong> ${avgUploads} posts / day</div>
-           <div>🔥 <strong>Max:</strong> ${summaryStats.maxUploads} posts ${muted(`(${summaryStats.maxDate})`)}</div>`);
+  return detailColumn(`<div>📈 <strong>Average:</strong> ${avgUploads} uploads / day</div>
+           <div>🔥 <strong>Max:</strong> ${summaryStats.maxUploads.toLocaleString('en-US')} uploads ${muted(`(${summaryStats.maxDate})`)}</div>`);
 }
 
 function lastYearDetails(data: UploadsInput, daysSinceFirst: number): string {
@@ -44,8 +44,8 @@ function lastYearDetails(data: UploadsInput, daysSinceFirst: number): string {
   if (days > 0) {
     avgUploads1Year = ((count1Year || 0) / days).toFixed(2);
   }
-  return detailColumn(`<div>📈 <strong>Average:</strong> ${avgUploads1Year} posts / day</div>
-           <div>🔥 <strong>Max:</strong> ${maxUploads1Year || 0} posts ${muted(`(${maxDate1Year || 'N/A'})`)}</div>`);
+  return detailColumn(`<div>📈 <strong>Average:</strong> ${avgUploads1Year} uploads / day</div>
+           <div>🔥 <strong>Max:</strong> ${(maxUploads1Year || 0).toLocaleString('en-US')} uploads ${muted(`(${maxDate1Year || 'N/A'})`)}</div>`);
 }
 
 function habitsDetails(data: UploadsInput, daysSinceFirst: number): string {
@@ -65,12 +65,12 @@ function habitsDetails(data: UploadsInput, daysSinceFirst: number): string {
 
   const streakPeriod =
     maxStreakStart && maxStreakEnd
-      ? ` ${muted(`(${maxStreakStart} ~ ${maxStreakEnd})`)}`
+      ? ` ${muted(`(${maxStreakStart} – ${maxStreakEnd})`)}`
       : '';
 
-  return detailColumn(`<div>🏃‍♂️ <strong>Max Streak:</strong> ${maxStreak} days${streakPeriod}</div>
-           <div>🌟 <strong>Active Ratio:</strong> ${activeRatio}% ${muted(`(${activeDays}/${daysSinceFirst.toLocaleString()} days)`)}</div>
-           <div>🎯 <strong>Active Avg:</strong> ${activeAvg} posts/day</div>`);
+  return detailColumn(`<div>🏃‍♂️ <strong>Max Streak:</strong> ${maxStreak.toLocaleString('en-US')} day${maxStreak === 1 ? '' : 's'}${streakPeriod}</div>
+           <div>🌟 <strong>Active Ratio:</strong> ${activeRatio}% ${muted(`(${activeDays.toLocaleString('en-US')} / ${daysSinceFirst.toLocaleString('en-US')} days)`)}</div>
+           <div>🎯 <strong>Active Avg:</strong> ${activeAvg} uploads / day</div>`);
 }
 
 /**
@@ -146,7 +146,7 @@ function renderUploadsCard(
 
                  <div class="di-uploads-stack">
                      ${pane('a', 'TOTAL UPLOADS', data.stats.count.toLocaleString(), allTimeDetails(data, daysSinceFirst))}
-                     ${pane('b', 'LAST 1 YEAR', count1Year.toLocaleString(), lastYearDetails(data, daysSinceFirst))}
+                     ${pane('b', 'LAST 12 MONTHS', count1Year.toLocaleString(), lastYearDetails(data, daysSinceFirst))}
                      ${pane('c', 'UPLOAD HABITS', null, habitsDetails(data, daysSinceFirst))}
                  </div>
 

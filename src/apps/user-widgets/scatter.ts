@@ -1,5 +1,5 @@
 /**
- * Score Distribution: one point per upload, by date and score or tag count.
+ * Post Performance: one point per upload, by date and score or tag count.
  */
 import {renderScatterPlot} from './scatter-render';
 import {SCATTER_MIN_UPLOADS} from '../widget-gates';
@@ -9,7 +9,7 @@ import scatterLight from './shared/previews/scatter-light.webp?inline';
 
 export const scatterWidget: UserWidgetDef = {
   id: 'scatter',
-  title: 'Score Distribution',
+  title: 'Post Performance',
   icon: '📊',
   description:
     "Every upload as a dot by date and score (or general tag count), coloured by rating, with each month's median and middle half as a band, and rating and downvote filters.",
@@ -18,7 +18,7 @@ export const scatterWidget: UserWidgetDef = {
   lock: {
     minUploads: SCATTER_MIN_UPLOADS,
     message:
-      'Score distribution unlocks at 300 uploads so the scatter plot has enough points to reveal patterns.',
+      'Post Performance unlocks at 300 uploads so the scatter plot has enough points to reveal patterns.',
   },
   needs: ['scatter', 'levelChanges', 'userStats'],
   mount(host, ctx) {

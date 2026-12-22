@@ -4,15 +4,15 @@
  * `npm run previews:update` (test/e2e/widget-previews.spec.ts).
  */
 export const PREVIEW_HEIGHTS: Readonly<Record<string, number>> = {
-  glance: 97,
-  uploads: 138,
-  history: 138,
-  pie: 298,
-  popular: 298,
-  milestones: 152,
-  monthly: 255,
-  tasteTimeline: 456,
+  glance: 114,
+  uploads: 176,
+  history: 176,
+  pie: 325,
+  popular: 325,
+  milestones: 151,
+  monthly: 252,
+  tasteTimeline: 453,
   createdTags: 149,
   tagCloud: 378,
-  scatter: 381,
+  scatter: 378,
 };

@@ -1,7 +1,7 @@
 import * as d3 from 'd3';
 import {createLogger} from '../../core/logger';
 import {AnalyticsDataManager} from '../../core/analytics-data-manager';
-import {createBodyTooltip} from '../../ui/popover-utils';
+import {bodyOffset, createBodyTooltip} from '../../ui/popover-utils';
 import {motionMs} from '../../ui/motion';
 import {
   cancelSubtagTooltipHide,
@@ -24,12 +24,15 @@ import type {D3Any, DistributionItem, TargetUser} from '../../types';
 import {
   isTouchDevice,
   createTwoStepTap,
+  tapAgainHint,
   TapTracker,
   type TwoStepTapController,
 } from '../../ui/two-step-tap';
 import type {PieDetails, PieSlice} from '../user-analytics-data';
 import type {ChartContext} from './shared/chart-context';
 import {RATING_COLORS, RATING_LABELS} from './shared/ratings';
+import {STATUS_COLORS} from './shared/status-colors';
+import {loadFailedView} from '../../ui/load-failed';
 
 /**
  * Union type for pie chart tab data. The `status` and `rating` tabs return
@@ -89,16 +92,7 @@ const PIE_PALETTE = [
   '#ff5722',
   '#795548',
 ];
-/** Override colors for the status tab; overlaid by fetchDistributionForTab
- *  before slices are processed. */
-const STATUS_COLORS: Record<string, string> = {
-  active: '#2da44e',
-  deleted: '#d73a49',
-  pending: '#0969da',
-  flagged: '#cf222e',
-  banned: '#6e7781',
-  appealed: '#bf3989',
-};
+/** The Status pie's colours, by status (`processSlices`). */
 /** Per-tab legend header. Falls back to 'DIST.' for unknown tabs. */
 const LEGEND_TITLES: Record<string, string> = {
   copyright: 'COPYRIGHTS',
@@ -120,8 +114,12 @@ const LEGEND_TITLES: Record<string, string> = {
  * them only, it waits for a sync or the fields backfill to add them.
  */
 const SOURCE_WAITING_MESSAGE =
-  'Shown once the stored uploads hold their sources: the update of stored ' +
-  'posts adds them.';
+  'Waiting for the stored posts to be updated with their sources.';
+/** Under it when that update stopped short in this open. */
+const SOURCE_UPDATE_FAILED_MESSAGE =
+  'The update could not finish; it is tried again later.';
+/** The stored posts' update as the Source tab's wait shows it. */
+type SourcesUpdate = number | 'failed' | null;
 /** What the pie widget's caller can tell it after it is drawn. */
 export interface PieWidgetHandle {
   onNsfwChange: (enabled: boolean) => void;
@@ -129,17 +127,22 @@ export interface PieWidgetHandle {
   onStoredPostsProgress: (current: number, total: number) => void;
   /** That update ended well: an empty Source tab is asked again. */
   onStoredPostsUpdated: () => void;
+  /** That update stopped short: a waiting Source tab says so. */
+  onStoredPostsFailed: () => void;
 }
 
 /**
  * The Source tab before the stored posts hold their sources, with the
  * update's progress while it runs (the tab is drawn again when it ends).
  */
-function sourceWaitingHtml(progress: number | null): string {
-  const line =
-    progress === null
+function sourceWaitingHtml(update: SourcesUpdate): string {
+  const text =
+    update === null
       ? ''
-      : `<div class="di-pie-message-progress">Updating stored posts · ${Math.floor(progress)}%</div>`;
+      : update === 'failed'
+        ? SOURCE_UPDATE_FAILED_MESSAGE
+        : `Updating stored posts · ${Math.floor(update)}%`;
+  const line = text ? `<div class="di-pie-message-progress">${text}</div>` : '';
   return `<div class="di-pie-message">${SOURCE_WAITING_MESSAGE}${line}</div>`;
 }
 /** Legend tooltip of a slice whose count could not be had (`unknown`). */
@@ -287,6 +290,9 @@ export function processSlices(
             : currentPieTab === 'hair_color' && item.color
               ? item.color
               : item.color ||
+                (currentPieTab === 'status' && item.name
+                  ? STATUS_COLORS[item.name.toLowerCase()]
+                  : '') ||
                 (item.isOther
                   ? '#bdbdbd'
                   : PIE_PALETTE[i % PIE_PALETTE.length]),
@@ -607,7 +613,6 @@ function buildChartScaffolding(
 
   const legendDiv = document.createElement('div');
   legendDiv.className = 'danbooru-grass-legend-scroll di-pie-legend';
-  legendDiv.style.maxHeight = `${PIE_SVG_SIZE}px`;
 
   const scrollbarStyle = document.createElement('style');
   scrollbarStyle.innerHTML = `
@@ -727,16 +732,16 @@ function bindDesktopPieInteractions(args: {
         // gap before the first mousemove event.
         tooltip
           .html(html)
-          .style('left', event.pageX + 15 + 'px')
-          .style('top', event.pageY + 15 + 'px')
+          .style('left', event.clientX + bodyOffset().left + 15 + 'px')
+          .style('top', event.clientY + bodyOffset().top + 15 + 'px')
           .style('opacity', 1);
       },
     )
     .on('mousemove', (event: MouseEvent) => {
       if (isTouch) return;
       tooltip
-        .style('left', event.pageX + 15 + 'px')
-        .style('top', event.pageY + 15 + 'px');
+        .style('left', event.clientX + bodyOffset().left + 15 + 'px')
+        .style('top', event.clientY + bodyOffset().top + 15 + 'px');
     })
     .on('mouseout', function (this: SVGPathElement) {
       if (isTouch) return;
@@ -756,7 +761,7 @@ function bindDesktopPieInteractions(args: {
 
 /**
  * Wire up the touch-only interaction model: tap slice → preview
- * (highlight + tooltip), tap tooltip → navigate. Uses createTwoStepTap +
+ * (highlight + tooltip), tap it again (or the tooltip) → navigate. Uses createTwoStepTap +
  * TapTracker so synthetic click after touchend doesn't double-fire, and
  * captures the slice datum at touchstart (elementFromPoint is unreliable
  * on the 3D-rotated SVG and was silently no-op-ing many taps before
@@ -772,6 +777,8 @@ function bindTouchPieInteractions(args: {
   currentPieTab: string;
   pctFor: (label: string) => string;
   handlePieClick: (d: d3.PieArcDatum<PieSlice>) => void;
+  /** Whether a slice has a search of its own (Others has none). */
+  canOpen: (d: d3.PieArcDatum<PieSlice>) => boolean;
   hideTooltip: () => void;
 }): void {
   const {
@@ -784,6 +791,7 @@ function bindTouchPieInteractions(args: {
     currentPieTab,
     pctFor,
     handlePieClick,
+    canOpen,
     hideTooltip,
   } = args;
 
@@ -799,10 +807,7 @@ function bindTouchPieInteractions(args: {
   };
 
   // Mobile interaction model: tap slice → preview (highlight + tooltip),
-  // tap tooltip → navigate. A second tap on the same slice is a no-op
-  // (preview persists) — navigateOnSameTap:false suppresses the shared
-  // util's default double-tap-to-navigate behavior, so the only path to
-  // navigation is the tooltip click below.
+  // tap the same slice again, or the tooltip → navigate.
   const pieTap: TwoStepTapController<d3.PieArcDatum<PieSlice>> =
     createTwoStepTap({
       insideElements: () => [
@@ -828,7 +833,8 @@ function bindTouchPieInteractions(args: {
         hideTooltip();
         resetSlices();
       },
-      navigateOnSameTap: false,
+      resetOnScroll: true,
+      isEqual: (a, b) => a.data.label === b.data.label,
     });
 
   // Helper to handle a completed tap on a slice. The caller passes the
@@ -854,7 +860,8 @@ function bindTouchPieInteractions(args: {
 
     // Reset all slices, then enlarge touched slice
     resetSlices();
-    pieTap.tap(datum);
+    // The second tap opened the slice's search.
+    if (pieTap.tap(datum)) return;
 
     d3.select(target)
       .transition()
@@ -880,6 +887,7 @@ function bindTouchPieInteractions(args: {
     // because offsetWidth/offsetHeight reads below force a render
     // before the new style.left / style.top take effect ("ghost flash").
     tooltip.html(html);
+    if (canOpen(datum)) tooltip.node()?.append(tapAgainHint());
 
     // Pick the first candidate position that fits the tooltip's
     // natural size entirely inside (card-horizontal × wrapper-vertical
@@ -897,46 +905,45 @@ function bindTouchPieInteractions(args: {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const margin = 8;
+    // The touch and the edges in the tooltip's own coordinates (<body>'s:
+    // not the page's while the dashboard holds the body in place).
+    const at = bodyOffset();
+    const touchX = touch.clientX + at.left;
+    const touchY = touch.clientY + at.top;
     const cardRect = container.getBoundingClientRect();
     const wrapperRect = chartWrapper.getBoundingClientRect();
     const bounds = {
-      minLeft: Math.max(
-        cardRect.left + window.scrollX + margin,
-        window.scrollX + margin,
-      ),
+      minLeft: Math.max(cardRect.left + at.left + margin, at.left + margin),
       maxRight: Math.min(
-        cardRect.right + window.scrollX - margin,
-        window.scrollX + vw - margin,
+        cardRect.right + at.left - margin,
+        at.left + vw - margin,
       ),
-      minTop: Math.max(
-        wrapperRect.top + window.scrollY + margin,
-        window.scrollY + margin,
-      ),
+      minTop: Math.max(wrapperRect.top + at.top + margin, at.top + margin),
       maxBottom: Math.min(
-        wrapperRect.bottom + window.scrollY - margin,
-        window.scrollY + vh - margin,
+        wrapperRect.bottom + at.top - margin,
+        at.top + vh - margin,
       ),
     };
     // Far side of the card relative to the touch — this is where the
     // tooltip goes when no touch-relative quadrant has room.
-    const cardCenterDocX = cardRect.left + cardRect.width / 2 + window.scrollX;
+    const cardCenterDocX = cardRect.left + cardRect.width / 2 + at.left;
     const farSideLeft =
-      touch.pageX > cardCenterDocX ? bounds.minLeft : bounds.maxRight - tw;
+      touchX > cardCenterDocX ? bounds.minLeft : bounds.maxRight - tw;
     const candidates = [
       // Touch-relative quadrants (priority: away from modal edge).
-      {left: touch.pageX - tw - 15, top: touch.pageY - th - 15},
-      {left: touch.pageX + 15, top: touch.pageY - th - 15},
-      {left: touch.pageX - tw - 15, top: touch.pageY + 15},
-      {left: touch.pageX + 15, top: touch.pageY + 15},
+      {left: touchX - tw - 15, top: touchY - th - 15},
+      {left: touchX + 15, top: touchY - th - 15},
+      {left: touchX - tw - 15, top: touchY + 15},
+      {left: touchX + 15, top: touchY + 15},
       // Far-side anchors — used when an edge slice prevents any of the
       // four touch-relative candidates from fitting (typical: long
       // copyright/character label on a narrow phone). All four place
       // the tooltip at the card's opposite horizontal edge with
       // varying vertical positions, picking the one closest to the
       // touch.
-      {left: farSideLeft, top: touch.pageY - th / 2},
-      {left: farSideLeft, top: touch.pageY + 15},
-      {left: farSideLeft, top: touch.pageY - th - 15},
+      {left: farSideLeft, top: touchY - th / 2},
+      {left: farSideLeft, top: touchY + 15},
+      {left: farSideLeft, top: touchY - th - 15},
       {left: farSideLeft, top: bounds.maxBottom - th},
       {left: farSideLeft, top: bounds.minTop},
     ];
@@ -950,7 +957,7 @@ function bindTouchPieInteractions(args: {
       ),
       top: Math.max(
         bounds.minTop,
-        Math.min(bounds.maxBottom - th, touch.pageY + 15),
+        Math.min(bounds.maxBottom - th, touchY + 15),
       ),
     };
     tooltip
@@ -1439,11 +1446,7 @@ async function fetchDistributionForTab(
     return dataManager.getRatingDistribution(user, firstUploadDate);
   }
   if (tabName === 'status') {
-    const data = await dataManager.getStatusDistribution(user, firstUploadDate);
-    return data.map((d: PieTabItem) => ({
-      ...d,
-      color: STATUS_COLORS[d.name as keyof typeof STATUS_COLORS] || '#888',
-    }));
+    return dataManager.getStatusDistribution(user, firstUploadDate);
   }
   if (tabName === 'character') {
     return dataManager.getCharacterDistribution(user);
@@ -1602,8 +1605,12 @@ function renderPieFrame(args: {
    * single-slice view snaps back to the full pie mid-interaction.
    */
   setSubChartActive?: (active: boolean) => void;
-  /** The stored posts' update, in %, while it runs (the Source tab's wait). */
-  sourcesProgress?: number | null;
+  /** The stored posts' update, in % while it runs (the Source tab's wait). */
+  sourcesProgress?: SourcesUpdate;
+  /** Whether the tab is empty because its last load failed. */
+  loadFailed: () => boolean;
+  /** Loads the tab again after a failure. */
+  retry: () => void;
 }): void {
   const {
     container,
@@ -1613,6 +1620,8 @@ function renderPieFrame(args: {
     handlePieClick,
     setSubChartActive,
     sourcesProgress,
+    loadFailed,
+    retry,
   } = args;
   const isTouch = isTouchDevice();
   const contextUser = context.targetUser;
@@ -1624,11 +1633,18 @@ function renderPieFrame(args: {
     return;
   }
 
+  const showEmpty = () => {
+    if (loadFailed()) {
+      pieContent.replaceChildren(loadFailedView('this chart', retry));
+    } else if (currentPieTab === 'source') {
+      pieContent.innerHTML = sourceWaitingHtml(sourcesProgress ?? null);
+    } else {
+      pieContent.innerHTML =
+        '<div class="di-pie-message">Nothing to show here</div>';
+    }
+  };
   if (data.length === 0) {
-    pieContent.innerHTML =
-      currentPieTab === 'source'
-        ? sourceWaitingHtml(sourcesProgress ?? null)
-        : '<div class="di-pie-message">No data available</div>';
+    showEmpty();
     return;
   }
 
@@ -1668,8 +1684,7 @@ function renderPieFrame(args: {
   );
 
   if (validData.length === 0 || totalValue === 0) {
-    pieContent.innerHTML =
-      '<div class="di-pie-message">No data available (Total count is 0)</div>';
+    showEmpty();
     return;
   }
 
@@ -1754,6 +1769,13 @@ function renderPieFrame(args: {
         currentPieTab,
         pctFor: localPctFor,
         handlePieClick,
+        canOpen: d =>
+          !!buildSearchQuery(
+            d.data.details,
+            d.data.label,
+            context.targetUser.normalizedName,
+            currentPieTab,
+          ),
         hideTooltip,
       });
     }
@@ -1962,7 +1984,7 @@ export function renderPieWidget(
   let renderPending = false;
   let isNsfwEnabled = initialNsfwEnabled;
   // The stored posts' update while it runs, for the Source tab's wait.
-  let sourcesProgress: number | null = null;
+  let sourcesProgress: SourcesUpdate = null;
 
   // Pre-process special distributions (count-based → frequency/value).
   // Same normalization that fetchDistributionForTab applies on the lazy
@@ -2002,7 +2024,7 @@ export function renderPieWidget(
   // fetch fires DanbooruInsights:DataUpdated carrying the tab's fresh full
   // data. We replace that tab's slice data — proportions, counts AND thumbs —
   // so a background refresh lands on the open dashboard without a reopen
-  // (audit R2 follow-up). The 12 pie tabs are covered; the app dispatches for
+  // (audit R2 follow-up). The 13 pie tabs are covered; the app dispatches for
   // status/rating/gender/commentary/translation (no thumbnails, so
   // enrichThumbnails never fires for them) and the thumb-bearing tabs get a
   // (coalesced) event from both enrichThumbnails and the app.
@@ -2179,6 +2201,12 @@ export function renderPieWidget(
       context,
       handlePieClick,
       sourcesProgress,
+      loadFailed: () => dataManager.loadFailed(`${currentPieTab}_dist`),
+      retry: () => {
+        const tab = currentPieTab;
+        delete pieData[tab];
+        void loadTab(tab);
+      },
       setSubChartActive: active => {
         subChartIsActive = active;
         // Sub-chart just closed and a live-patch arrived while it was open →
@@ -2199,8 +2227,8 @@ export function renderPieWidget(
       const mode = el.getAttribute('data-mode');
       el.setAttribute('aria-pressed', String(mode === currentPieTab));
       if (mode === currentPieTab) {
-        el.style.background = 'var(--di-text-secondary, #666)';
-        el.style.color = 'var(--di-bg, #fff)';
+        el.style.background = 'var(--di-btn-active-bg, #005ac3)';
+        el.style.color = 'var(--di-btn-active-text, #fff)';
         el.style.boxShadow =
           '0 1px 3px var(--di-shadow-light, rgba(0,0,0,0.1))';
       } else {
@@ -2217,21 +2245,21 @@ export function renderPieWidget(
          <div class="di-pie-header">
              <div class="di-pie-tabs">
                  <div class="di-pie-tabs-row">
-                     <button class="di-pie-tab" data-mode="copyright" title="Copyright">Copy</button>
-                     <button class="di-pie-tab" data-mode="character" title="Character">Char</button>
-                     <button class="di-pie-tab" data-mode="artist" title="Artist">Artist</button>
-                     <button class="di-pie-tab" data-mode="fav_copyright" title="Favorite Copyright">Fav_Copy</button>
-                     <button class="di-pie-tab" data-mode="status" title="Post Status">Status</button>
-                     <button class="di-pie-tab" data-mode="rating" title="Content Rating">Rate</button>
-                     <button class="di-pie-tab" data-mode="commentary" title="Commentary">Cmnt</button>
+                     <button class="di-pie-tab" data-mode="copyright" title="Uploads by copyright">Copyright</button>
+                     <button class="di-pie-tab" data-mode="character" title="Uploads by character">Character</button>
+                     <button class="di-pie-tab" data-mode="artist" title="Uploads by artist">Artist</button>
+                     <button class="di-pie-tab" data-mode="fav_copyright" title="The user's favorites by copyright">Favorites</button>
+                     <button class="di-pie-tab" data-mode="status" title="Uploads by status">Status</button>
+                     <button class="di-pie-tab" data-mode="rating" title="Uploads by rating">Rating</button>
                  </div>
                  <div class="di-pie-tabs-row">
-                     <button class="di-pie-tab" data-mode="translation" title="Translation">Tran</button>
-                     <button class="di-pie-tab" data-mode="source" title="Source site">Source</button>
-                     <button class="di-pie-tab" data-mode="gender" title="Gender Distribution">Gender</button>
-                     <button class="di-pie-tab" data-mode="breasts" style="display:${isNsfwEnabled ? 'block' : 'none'};" title="Breast Size">Boobs</button>
-                     <button class="di-pie-tab" data-mode="hair_length" title="Hair Length">Hair_L</button>
-                     <button class="di-pie-tab" data-mode="hair_color" title="Hair Color">Hair_C</button>
+                     <button class="di-pie-tab" data-mode="commentary" title="Uploads by commentary">Commentary</button>
+                     <button class="di-pie-tab" data-mode="translation" title="Uploads by translation">Translation</button>
+                     <button class="di-pie-tab" data-mode="source" title="Uploads by source site">Source</button>
+                     <button class="di-pie-tab" data-mode="gender" title="Uploads by gender">Gender</button>
+                     <button class="di-pie-tab" data-mode="breasts" style="display:${isNsfwEnabled ? 'block' : 'none'};" title="Uploads by breast size">Breasts</button>
+                     <button class="di-pie-tab" data-mode="hair_length" title="Uploads by hair length">Hair length</button>
+                     <button class="di-pie-tab" data-mode="hair_color" title="Uploads by hair color">Hair color</button>
                  </div>
              </div>
              <span class="di-pie-updating-badge" title="Refreshing this tab's counts in the background">
@@ -2310,8 +2338,13 @@ export function renderPieWidget(
       }
     } catch (e) {
       log.error('Failed to load pie chart data', {error: e});
-      const pieContent = container.querySelector('.pie-content');
-      if (pieContent) pieContent.innerHTML = 'Error loading data.';
+      if (currentPieTab === tabName) {
+        container
+          .querySelector('.pie-content')
+          ?.replaceChildren(
+            loadFailedView('this chart', () => void loadTab(tabName)),
+          );
+      }
     } finally {
       countingTabs.delete(tabName);
       updatePieUpdatingBadge();
@@ -2374,6 +2407,10 @@ export function renderPieWidget(
       } else {
         renderPieContent();
       }
+    },
+    onStoredPostsFailed: () => {
+      sourcesProgress = 'failed';
+      if (waitingForSources()) renderPieContent();
     },
     onStoredPostsUpdated: () => {
       sourcesProgress = null;

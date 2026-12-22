@@ -2,7 +2,7 @@
  * User History card: a scrollable timeline of the account's join date, first
  * post, round-numbered posts, level changes and latest post.
  */
-import {getLevelClass} from '../../utils';
+import {getLevelClass, localDateString, ordinal} from '../../utils';
 import type {TargetUser} from '../../types';
 import type {UserResources} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';
@@ -23,13 +23,16 @@ interface TimelineEvent {
   html: string;
 }
 
-function isoDay(date: Date): string {
-  return date.toISOString().split('T')[0];
+/** "today", "1 day ago", "1,545 days ago". */
+function daysAgo(date: Date, today: Date): string {
+  const days = daysSince(date, today);
+  if (days <= 0) return 'today';
+  return `${days.toLocaleString('en-US')} day${days === 1 ? '' : 's'} ago`;
 }
 
 /** `<icon> <label> N days ago (YYYY-MM-DD)`. */
 function eventLine(label: string, date: Date, today: Date): string {
-  return `${label} ${daysSince(date, today).toLocaleString()} days ago <span class="di-card-muted">(${isoDay(date)})</span>`;
+  return `${label} ${daysAgo(date, today)} <span class="di-card-muted">(${localDateString(date)})</span>`;
 }
 
 /** Every event of the timeline, oldest first. */
@@ -53,7 +56,11 @@ export function collectTimelineEvents(
   if (firstUploadDate) {
     events.push({
       date: firstUploadDate,
-      html: eventLine('🚀 <strong>1st Post:</strong>', firstUploadDate, today),
+      html: eventLine(
+        '🚀 <strong>1st upload:</strong>',
+        firstUploadDate,
+        today,
+      ),
     });
   }
 
@@ -61,7 +68,7 @@ export function collectTimelineEvents(
   const milestoneIcons: Record<number, string> = {100: '💯'};
   for (const m of timelineMilestones) {
     const icon = milestoneIcons[m.index] ?? '🏅';
-    const label = `${m.index.toLocaleString()}th Post`;
+    const label = `${ordinal(m.index)} upload`;
     events.push({
       date: m.date,
       html: eventLine(`${icon} <strong>${label}:</strong>`, m.date, today),
@@ -81,7 +88,7 @@ export function collectTimelineEvents(
   // Latest post, numbered by the total post count.
   if (lastUploadDate) {
     const latestLabel =
-      total > 0 ? `${total.toLocaleString()}th Post` : 'Latest Post';
+      total > 0 ? `${ordinal(total)} upload` : 'Latest upload';
     events.push({
       date: lastUploadDate,
       html: eventLine(
@@ -153,7 +160,7 @@ export const historyWidget: UserWidgetDef = {
   title: 'User History',
   icon: '📅',
   description:
-    'When the user joined, their first and 100th posts, and every level change since.',
+    'When the user joined, their first and 100th uploads, and every level change since.',
   preview: {light: historyLight, dark: historyDark},
   width: 'half',
   needs: ['total', 'summaryStats', 'timeline', 'levelChanges'],

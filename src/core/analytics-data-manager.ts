@@ -17,7 +17,12 @@ import {
   TAG_FLAGS_FIELDS_VERSION,
   toPostRecord,
 } from './post-record';
-import {siteSearchTerms, tallySources} from './source-sites';
+import {
+  UNKNOWN_SOURCE,
+  siteSearchTerms,
+  tallySources,
+  withUnknownSources,
+} from './source-sites';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
@@ -128,7 +133,7 @@ const FAV_COPY_POOL_KEY = 'fav_copyright_pool';
 function distributionItemKey(item: DistributionItem): string {
   return item.tagName || item.originalTag || item.name || '';
 }
-import {getBestThumbnailUrl} from '../utils';
+import {getBestThumbnailUrl, ordinal} from '../utils';
 import {getTopLevelFlags, pruneImplicationCache} from './top-level-tags';
 import {
   bestPostByYear,
@@ -610,6 +615,25 @@ export function splitIdRanges(
   return ranges;
 }
 
+/**
+ * A fields backfill that stopped before its end (an HTTP error, a 429, a
+ * network failure): its progress is saved and a later run goes on from it.
+ */
+export class BackfillStoppedError extends Error {
+  constructor() {
+    super('The update of the stored posts stopped before its end');
+    this.name = 'BackfillStoppedError';
+  }
+}
+
+/** A backfill under way in this tab, and who hears its progress. */
+interface BackfillRunEntry {
+  promise: Promise<void>;
+  listeners: Set<(current: number, total: number) => void>;
+  /** The latest progress report, for a caller that joins later. */
+  last?: [current: number, total: number];
+}
+
 /** One run of the fields backfill, shared by its parallel ranges. */
 interface BackfillRun {
   /** Server time of the first response (the watermark), once known. */
@@ -699,6 +723,13 @@ interface CountBatch {
   readonly failed: boolean;
 }
 
+/** A `/tags.json` row as Created Tags reads it. */
+interface TagStatusRow {
+  name: string;
+  post_count?: number;
+  is_deprecated?: boolean;
+}
+
 /**
  * AnalyticsDataManager: Handles heavy data fetching for full history.
  */
@@ -733,7 +764,10 @@ export class AnalyticsDataManager extends DataManager {
     {at: number; value: Promise<LocalDistributions | null>}
   >();
 
-  /** Thumbnails a counts-only call left for later ({@link attachThumbs}). */
+  /**
+   * Thumbnails a counts-only call left for later ({@link attachThumbs}), and
+   * those of the Artist pie counted by {@link prepareLocalPieTabs}.
+   */
   private deferredThumbs = new Map<
     string,
     {items: DistributionItem[]; persist: boolean}
@@ -796,7 +830,36 @@ export class AnalyticsDataManager extends DataManager {
     }
     log.warn('Partial fetch not cached', {cacheKey});
     const previous = (await this.getStats(cacheKey, uploaderId)) as T | null;
+    if (previous === null) this.failedLoads.add(cacheKey);
     return previous ?? result;
+  }
+
+  /**
+   * The statistics (by cache key) whose last run failed with nothing saved
+   * to show instead. Their loaders answer with an empty list, which alone
+   * reads as "there is none"; a later run that saves clears the mark.
+   */
+  private readonly failedLoads = new Set<string>();
+
+  /** Whether an empty `cacheKey` result means "could not load", not "none". */
+  loadFailed(cacheKey: string): boolean {
+    return this.failedLoads.has(cacheKey);
+  }
+
+  /** Saves a statistic: a run that got this far did not fail. */
+  override async saveStats(
+    key: string,
+    userId: string | number,
+    data: unknown,
+  ): Promise<void> {
+    this.failedLoads.delete(key);
+    await super.saveStats(key, userId, data);
+  }
+
+  /** An empty result of a run that failed ({@link loadFailed}). */
+  private failedLoad(cacheKey: string): never[] {
+    this.failedLoads.add(cacheKey);
+    return [];
   }
 
   /**
@@ -1218,16 +1281,7 @@ export class AnalyticsDataManager extends DataManager {
       // Just push specific targets
       const p = map.get(t);
       if (p) {
-        // Label logic
-        let label = `#${t.toLocaleString()}`;
-        if (t >= 1000 && t % 1000 === 0) label = `${t / 1000} k`;
-        // Repdigit label: show the number itself (e.g. "111", "2222")
-        const tStr = String(t);
-        if (tStr.length >= 3 && tStr.split('').every(c => c === tStr[0]))
-          label = tStr;
-        if (t === 1) label = 'First';
-
-        results.push({type: label, post: p, milestone: t});
+        results.push({type: ordinal(t), post: p, milestone: t});
       }
     });
 
@@ -1482,7 +1536,7 @@ export class AnalyticsDataManager extends DataManager {
       );
     } catch (e: unknown) {
       log.error('Failed to fetch rating distribution', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -1542,7 +1596,7 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(cacheKey);
 
       const queryPostCount: number = resp.post_count || 0;
       let entries: TagCloudFilterEntry[] = (
@@ -1583,7 +1637,7 @@ export class AnalyticsDataManager extends DataManager {
       return items;
     } catch (e: unknown) {
       log.debug('Failed to fetch tag cloud data', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -1646,7 +1700,8 @@ export class AnalyticsDataManager extends DataManager {
    *
    * @param userInfo The target user.
    * @param onProgress Optional progress callback for UI updates.
-   * @return Created tag items sorted by post count descending.
+   * @return Created tag items sorted by post count descending. Rejects when
+   *     Danbooru did not return the reports or the tags.
    */
   // T-26 baseline: complexity 33. Multi-stage pipeline (page fetch ×
   // implication batching × tag-status enrichment × NSFW filter × cache
@@ -1673,6 +1728,15 @@ export class AnalyticsDataManager extends DataManager {
     }
 
     const report = onProgress || (() => {});
+    // An error reply is not a list: thrown, so that the widget says it
+    // failed instead of "no created tags", and nothing is cached.
+    const fetchList = async <T>(url: string): Promise<T[]> => {
+      const r = await this.rateLimiter.fetch(url);
+      if (r.ok === false) throw new Error(`HTTP ${r.status}`);
+      const list: unknown = await r.json();
+      if (!Array.isArray(list)) throw new Error('The reply is not a list');
+      return list as T[];
+    };
 
     try {
       // Step 0: Collect all usernames (current + previous)
@@ -1708,9 +1772,9 @@ export class AnalyticsDataManager extends DataManager {
 
         const searchQuery = `tag report ${name}`;
         const url = `/forum_posts.json?search[body_matches]=${encodeURIComponent(searchQuery)}&limit=500`;
-        const posts = await this.rateLimiter.fetch(url).then(r => r.json());
-
-        if (!Array.isArray(posts)) continue;
+        const posts = await fetchList<{body?: string; created_at?: string}>(
+          url,
+        );
 
         for (const post of posts) {
           const body: string = post.body || '';
@@ -1750,16 +1814,11 @@ export class AnalyticsDataManager extends DataManager {
           `Fetching tag status... (${Math.min(i + 100, tagNames.length)}/${tagNames.length})`,
         );
         const tagsUrl = `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}&only=name,post_count,is_deprecated&limit=500`;
-        const tagsResp = await this.rateLimiter
-          .fetch(tagsUrl)
-          .then(r => r.json());
-        if (Array.isArray(tagsResp)) {
-          for (const t of tagsResp) {
-            tagStatusMap.set(t.name, {
-              postCount: t.post_count || 0,
-              isDeprecated: t.is_deprecated || false,
-            });
-          }
+        for (const t of await fetchList<TagStatusRow>(tagsUrl)) {
+          tagStatusMap.set(t.name, {
+            postCount: t.post_count || 0,
+            isDeprecated: t.is_deprecated || false,
+          });
         }
       }
 
@@ -1802,13 +1861,8 @@ export class AnalyticsDataManager extends DataManager {
         for (let i = 0; i < aliasedNames.length; i += 100) {
           const batch = aliasedNames.slice(i, i + 100);
           const tagsUrl = `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}&only=name,post_count&limit=500`;
-          const tagsResp = await this.rateLimiter
-            .fetch(tagsUrl)
-            .then(r => r.json());
-          if (Array.isArray(tagsResp)) {
-            for (const t of tagsResp) {
-              aliasPostCounts.set(t.name, t.post_count || 0);
-            }
+          for (const t of await fetchList<TagStatusRow>(tagsUrl)) {
+            aliasPostCounts.set(t.name, t.post_count || 0);
           }
         }
       }
@@ -1839,8 +1893,8 @@ export class AnalyticsDataManager extends DataManager {
       if (uploaderId) await this.saveStats(cacheKey, uploaderId, items);
       return items;
     } catch (e: unknown) {
-      log.debug('Failed to fetch created tags', {error: e});
-      return [];
+      log.warn('Failed to fetch created tags', {error: e});
+      throw e;
     }
   }
 
@@ -1895,7 +1949,7 @@ export class AnalyticsDataManager extends DataManager {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
 
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(cacheKey);
 
       const tags: DanbooruRelatedTag[] = resp.related_tags;
 
@@ -2012,7 +2066,7 @@ export class AnalyticsDataManager extends DataManager {
       return shown;
     } catch (e: unknown) {
       log.warn('Failed to fetch character distribution', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -2062,7 +2116,7 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(cacheKey);
 
       const tags: DanbooruRelatedTag[] = resp.related_tags;
 
@@ -2161,7 +2215,7 @@ export class AnalyticsDataManager extends DataManager {
       return shown;
     } catch (e: unknown) {
       log.warn('Failed to fetch copyright distribution', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -2283,11 +2337,18 @@ export class AnalyticsDataManager extends DataManager {
 
   /**
    * The local counts when they can serve the Source pie and the Artist pie
-   * too: {@link getLocalDistributions}' conditions, and every row holding
-   * the source's host and the artist tags (`sync_meta.fieldsVersion` at
-   * {@link SOURCE_FIELDS_VERSION}, no row without them). Otherwise the
-   * Source pie waits for the fields backfill and the Artist pie counts
-   * remotely.
+   * too: {@link getLocalDistributions}' conditions, and the rows written
+   * with the source's host and the artist tags (`sync_meta.fieldsVersion` at
+   * {@link SOURCE_FIELDS_VERSION}). Below it the Source pie waits for the
+   * fields backfill and the Artist pie counts remotely.
+   *
+   * At that version a row can still lack them: the backfill rewrites only
+   * the posts Danbooru returns, so a row whose post is gone from its search
+   * (expunged, no longer this uploader's) keeps its old shape, and a copy
+   * of the script from before v10 open in another tab writes rows without
+   * them. Nothing would ever add them (the backfill runs once per version),
+   * so such rows are counted as a source that is not a known site (Others)
+   * and without an artist, rather than holding both pies back for good.
    */
   async getLocalSourceCounts(
     uploaderId: number,
@@ -2295,17 +2356,25 @@ export class AnalyticsDataManager extends DataManager {
     const local = await this.getLocalDistributions(uploaderId);
     if (!local) return null;
     const meta = await readSyncMeta(this.db, uploaderId);
-    if (
-      (meta?.fieldsVersion ?? 0) < SOURCE_FIELDS_VERSION ||
-      local.sourcedRows !== local.rows
-    ) {
+    if ((meta?.fieldsVersion ?? 0) < SOURCE_FIELDS_VERSION) {
       log.debug('Source and artist pies not local', {
         uploaderId,
-        reason: 'sources not on every row (fields version below 4)',
+        reason: 'fields version below 4',
       });
       return null;
     }
-    return local;
+    const unsourced = local.rows - local.sourcedRows;
+    if (unsourced <= 0) return local;
+    log.debug('Rows without a stored source counted as Others', {
+      uploaderId,
+      unsourced,
+      rows: local.rows,
+    });
+    return {
+      ...local,
+      sourcedRows: local.rows,
+      sourceHosts: withUnknownSources(local.sourceHosts, unsourced),
+    };
   }
 
   /**
@@ -2561,7 +2630,7 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(FAV_COPY_KEY);
 
       const tags: DanbooruRelatedTag[] = resp.related_tags;
 
@@ -2594,7 +2663,7 @@ export class AnalyticsDataManager extends DataManager {
       );
     } catch (e: unknown) {
       log.warn('Failed to fetch fav copyright distribution', {error: e});
-      return [];
+      return this.failedLoad(FAV_COPY_KEY);
     }
   }
 
@@ -2740,7 +2809,11 @@ export class AnalyticsDataManager extends DataManager {
       forceRefresh,
       getCountCacheTtlMs(),
     );
-    if (cached) return cached;
+    // A card made while logged out has no monthly line ("needs a login"):
+    // not shown to a viewer who has logged in since.
+    const lockedForAnother =
+      cached?.trend.state === 'locked' && !isAnonymousViewer();
+    if (cached && !lockedForAnother) return cached;
 
     const local =
       uploaderId && (await this.getLocalDistributions(uploaderId))
@@ -2798,10 +2871,13 @@ export class AnalyticsDataManager extends DataManager {
    * candidates, then one `user:<name> <artist>` count each (2 terms, fine for
    * a logged-out viewer), reranked by count. The counts take a second each,
    * so the sample's estimates go to `onEstimate` before the first one; a
-   * count that never comes keeps its estimate, marked. Lazy: the pie loads it
-   * when its tab is first opened. No top-level filter and no sub-tag
-   * breakdown: an artist tag implies nothing. The slices' thumbnails follow
-   * on their own ({@link followWithThumbnails}).
+   * count that never comes keeps its estimate, marked. At fields version 4
+   * the pie is counted while the dashboard opens ({@link prepareLocalPieTabs})
+   * and its first thumbnails come through the `artistThumbs` resource. Only
+   * below version 4, or when that preparation failed, is it lazy: the pie
+   * loads it when its tab is first opened, and the slices' thumbnails follow
+   * on their own ({@link followWithThumbnails}). No top-level filter and no
+   * sub-tag breakdown: an artist tag implies nothing.
    * @param {Object} userInfo The user's info object.
    * @param {boolean} [forceRefresh=false] Whether to bypass cache.
    * @return {Promise<Array>}
@@ -2840,7 +2916,7 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(cacheKey);
 
       const tags: DanbooruRelatedTag[] = resp.related_tags;
       const N = await this.getTotalPostCount(userInfo);
@@ -2904,7 +2980,7 @@ export class AnalyticsDataManager extends DataManager {
       return shown;
     } catch (e: unknown) {
       log.warn('Failed to fetch artist distribution', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -3075,6 +3151,8 @@ export class AnalyticsDataManager extends DataManager {
     s: DanbooruPost | null;
     q: DanbooruPost | null;
     e: DanbooruPost | null;
+    /** Some request failed: a `null` may be a post that was not got. */
+    failed?: boolean;
   }> {
     if (!userInfo.name) return {g: null, s: null, q: null, e: null};
 
@@ -3123,7 +3201,12 @@ export class AnalyticsDataManager extends DataManager {
       fetchTop('e'),
     ]);
 
-    return this.cacheUnlessPartial(cacheKey, uploaderId, {g, s, q, e}, failed);
+    return this.cacheUnlessPartial(
+      cacheKey,
+      uploaderId,
+      failed ? {g, s, q, e, failed} : {g, s, q, e},
+      failed,
+    );
   }
 
   /**
@@ -3137,7 +3220,11 @@ export class AnalyticsDataManager extends DataManager {
   async getRecentPopularPosts(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
-  ): Promise<{sfw: DanbooruPost | null; nsfw: DanbooruPost | null}> {
+  ): Promise<{
+    sfw: DanbooruPost | null;
+    nsfw: DanbooruPost | null;
+    failed?: boolean;
+  }> {
     if (!userInfo.name) return {sfw: null, nsfw: null};
 
     const uploaderId = parseInt(userInfo.id || '0');
@@ -3177,7 +3264,12 @@ export class AnalyticsDataManager extends DataManager {
       fetchTop('is:nsfw'),
     ]);
 
-    return this.cacheUnlessPartial(cacheKey, uploaderId, {sfw, nsfw}, failed);
+    return this.cacheUnlessPartial(
+      cacheKey,
+      uploaderId,
+      failed ? {sfw, nsfw, failed} : {sfw, nsfw},
+      failed,
+    );
   }
 
   /**
@@ -3620,10 +3712,13 @@ export class AnalyticsDataManager extends DataManager {
    * @param {!Object} userInfo The user's info object.
    * @return {!Promise<{sfw: ?Object, nsfw: ?Object}>} Random post per SFW/NSFW.
    */
-  async getRandomPosts(
-    userInfo: TargetUser,
-  ): Promise<{sfw: DanbooruPost | null; nsfw: DanbooruPost | null}> {
+  async getRandomPosts(userInfo: TargetUser): Promise<{
+    sfw: DanbooruPost | null;
+    nsfw: DanbooruPost | null;
+    failed?: boolean;
+  }> {
     if (!userInfo.name) return {sfw: null, nsfw: null};
+    let failed = false;
 
     const fetchRandom = async (
       ratingTag: string,
@@ -3634,12 +3729,17 @@ export class AnalyticsDataManager extends DataManager {
         // could land on a banned post and render an empty card (user report).
         const query = `user:${normalizedName} ${ratingTag} status:active`;
         const url = `/posts/random.json?tags=${encodeURIComponent(query)}&only=id,preview_file_url,file_url,media_asset[variants],rating,score,fav_count,created_at,tag_string_artist,tag_string_copyright,tag_string_character`;
-        const resp = await this.rateLimiter.fetch(url).then(r => r.json());
+        const r = await this.rateLimiter.fetch(url);
+        // No post matches: Danbooru's answer for "none", not a failure.
+        if (r.status === 404) return null;
+        if (r.ok === false) throw new Error(`HTTP ${r.status}`);
+        const resp = await r.json();
         if (resp && resp.id) {
           return resp;
         }
       } catch (e: unknown) {
         log.warn('Failed to fetch random post', {ratingTag, error: e});
+        failed = true;
       }
       return null;
     };
@@ -3649,7 +3749,7 @@ export class AnalyticsDataManager extends DataManager {
       fetchRandom('is:nsfw'),
     ]);
 
-    return {sfw, nsfw};
+    return failed ? {sfw, nsfw, failed} : {sfw, nsfw};
   }
 
   /**
@@ -3793,11 +3893,11 @@ export class AnalyticsDataManager extends DataManager {
         });
         days.push(row.created_at.split('T')[0]);
         const at = points[points.length - 1].d;
-        if (typeof row.src === 'string' && at >= yearAgo) {
-          recentSourceHosts.set(
-            row.src,
-            (recentSourceHosts.get(row.src) ?? 0) + 1,
-          );
+        if (at >= yearAgo) {
+          // A row without a stored source is a source not known, as the
+          // lifetime tally counts it (`withUnknownSources`).
+          const host = typeof row.src === 'string' ? row.src : UNKNOWN_SOURCE;
+          recentSourceHosts.set(host, (recentSourceHosts.get(host) ?? 0) + 1);
         }
       });
     return {
@@ -3860,8 +3960,8 @@ export class AnalyticsDataManager extends DataManager {
   /**
    * Whether to run {@link backfillPostMetadata} now: the user has rows but
    * `sync_meta` does not say they hold the current fields version
-   * (`POST_FIELDS_VERSION`: 2 from T-403, 3 from T-703), and the backfill is
-   * not in failure cooldown.
+   * (`POST_FIELDS_VERSION`: 2 from T-403, 3 from T-703, 4 from the v10
+   * sources), and the backfill is not in failure cooldown.
    *
    * Version 2 includes the v9.x metadata (down_score / is_deleted /
    * is_banned) this backfill was first written for, so the old
@@ -3907,12 +4007,15 @@ export class AnalyticsDataManager extends DataManager {
    * for a logged-out viewer). The plan and each range's progress are kept
    * in `sync_meta.backfill`, so an interrupted run resumes where it stopped
    * with the same watermark. Rows a sync adds meanwhile fall outside the
-   * ranges and need nothing: the sync wrote them with version 2, after it.
+   * ranges and need nothing: the sync wrote them with the current version,
+   * after it.
    *
    * Failures: an HTTP error (except 429) or a network error counts toward
    * the cooldown; a 429 only stops this run (the rate limiter is already
-   * pausing). Meanwhile the dashboard counts what the rows cannot give yet:
-   * every pie below version 2, the secondary pies below 3 (T-406, T-703).
+   * pausing). A run stopped by either rejects with
+   * {@link BackfillStoppedError}, its progress saved. Meanwhile the dashboard counts what the rows cannot give yet:
+   * every pie below version 2, the secondary pies below 3 (T-406, T-703);
+   * below 4 the Source pie waits and the Artist pie is counted remotely.
    *
    * @param userInfo Target user
    * @param onProgress Optional progress callback (current, total)
@@ -3929,19 +4032,33 @@ export class AnalyticsDataManager extends DataManager {
     // second one over the same ranges (twice the requests, and two runs
     // saving their progress over each other).
     const running = AnalyticsDataManager.backfillRuns.get(uploaderId);
-    // A run another open's manager started rewrites the rows this one has
-    // read too.
-    if (running) return running.then(() => this.forgetLocalRows(uploaderId));
-    const started = this.runPostMetadataBackfill(
+    if (running) {
+      // The run's later progress, and where it stands now.
+      if (onProgress) {
+        running.listeners.add(onProgress);
+        if (running.last) onProgress(...running.last);
+      }
+      // A run another open's manager started rewrites the rows this one
+      // has read too.
+      return running.promise.then(() => this.forgetLocalRows(uploaderId));
+    }
+    const entry: BackfillRunEntry = {
+      promise: Promise.resolve(),
+      listeners: new Set(onProgress ? [onProgress] : []),
+    };
+    entry.promise = this.runPostMetadataBackfill(
       userInfo,
       uploaderId,
-      onProgress,
+      (current, total) => {
+        entry.last = [current, total];
+        for (const fn of entry.listeners) fn(current, total);
+      },
     ).finally(() => AnalyticsDataManager.backfillRuns.delete(uploaderId));
-    AnalyticsDataManager.backfillRuns.set(uploaderId, started);
-    return started;
+    AnalyticsDataManager.backfillRuns.set(uploaderId, entry);
+    return entry.promise;
   }
 
-  private static backfillRuns = new Map<number, Promise<void>>();
+  private static backfillRuns = new Map<number, BackfillRunEntry>();
 
   private async runPostMetadataBackfill(
     userInfo: TargetUser,
@@ -3989,7 +4106,10 @@ export class AnalyticsDataManager extends DataManager {
         this.backfillRange(userInfo, uploaderId, range, run, onProgress),
       ),
     );
-    if (run.failed) return;
+    // Stopped short: the plan is kept and a later open goes on from it.
+    // The caller hears it as a failure, so that it does not report an
+    // update that ended well.
+    if (run.failed) throw new BackfillStoppedError();
 
     await patchSyncMeta(this.db, uploaderId, {
       fieldsVersion: POST_FIELDS_VERSION,
@@ -5361,7 +5481,8 @@ export class AnalyticsDataManager extends DataManager {
 
   /**
    * Fetches the thumbnails a counts-only call left for later
-   * ({@link attachThumbs}) on the same items, so whoever holds them sees the
+   * ({@link attachThumbs}; {@link prepareLocalPieTabs} registers the Artist
+   * pie's here too) on the same items, so whoever holds them sees the
    * pictures. Nothing to do when the pie came from the cache (its thumbs
    * are those it was saved with) or was already done.
    */
@@ -6298,9 +6419,10 @@ export class AnalyticsDataManager extends DataManager {
       const lastSyncKey = `danbooru_grass_last_sync_${userInfo.id}`;
       localStorage.setItem(lastSyncKey, new Date().toISOString());
 
-      // A fresh (startId 0) run wrote every row with fields version 2. An
-      // incremental one touched only the last month: older rows may still
-      // lack the fields, and the backfill brings them up (T-403).
+      // A fresh (startId 0) run wrote every row with the current fields
+      // version (`POST_FIELDS_VERSION`). An incremental one touched only the
+      // last month: older rows may still lack the fields, and the backfill
+      // brings them up (T-403).
       if (startId === 0) {
         await this.recordFullSyncMeta(uploaderId, firstResponseAt);
       } else {
@@ -6336,11 +6458,11 @@ export class AnalyticsDataManager extends DataManager {
 
   /**
    * After a sync that wrote every one of the user's rows from the first
-   * post on (T-402): the rows hold fields version 2, reflect Danbooru as of
-   * the run's first response, and carry `created_at` strings in the
-   * viewer's current time zone. A resume sync, which re-fetches only the
-   * last month, changes none of the three. The sync is over: its
-   * in-progress mark goes (T-404).
+   * post on (T-402): the rows hold the current fields version
+   * (`POST_FIELDS_VERSION`), reflect Danbooru as of the run's first response,
+   * and carry `created_at` strings in the viewer's current time zone. A resume
+   * sync, which re-fetches only the last month, changes none of the three. The
+   * sync is over: its in-progress mark goes (T-404).
    */
   private async recordFullSyncMeta(
     uploaderId: number,
@@ -6490,8 +6612,8 @@ export class AnalyticsDataManager extends DataManager {
       const lastSyncKey = `danbooru_grass_last_sync_${userInfo.id}`;
       localStorage.setItem(lastSyncKey, new Date().toISOString());
 
-      // 4b. Every row was rewritten from the first post on, with fields
-      // version 2 (T-402): no backfill needed.
+      // 4b. Every row was rewritten from the first post on, with the current
+      // fields version (`POST_FIELDS_VERSION`, T-402): no backfill needed.
       await this.recordFullSyncMeta(uploaderId, firstResponseAt ?? Date.now());
 
       // 5. Other users' stale data: the app cleans it after the dashboard

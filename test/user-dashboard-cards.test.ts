@@ -66,15 +66,15 @@ describe('collectTimelineEvents', () => {
     const lines = collectTimelineEvents(data(), user, TODAY).map(e => e.html);
     expect(lines).toHaveLength(5);
     expect(lines[0]).toContain('<strong>Join:</strong> 1,626 days ago');
-    expect(lines[1]).toContain('<strong>1st Post:</strong>');
-    expect(lines[2]).toContain('💯 <strong>100th Post:</strong>');
+    expect(lines[1]).toContain('<strong>1st upload:</strong>');
+    expect(lines[2]).toContain('💯 <strong>100th upload:</strong>');
     expect(lines[3]).toMatch(/⬆️ <strong class="[^"]*">Member<\/strong> → /);
-    expect(lines[4]).toContain('📌 <strong>2,000th Post:</strong> 1 days ago');
+    expect(lines[4]).toContain('📌 <strong>2,000th upload:</strong> 1 day ago');
   });
 
   it('calls the latest post just that when the total is unknown', () => {
     const lines = collectTimelineEvents(data({total: 0}), user, TODAY);
-    expect(lines.at(-1)?.html).toContain('<strong>Latest Post:</strong>');
+    expect(lines.at(-1)?.html).toContain('<strong>Latest upload:</strong>');
   });
 });
 
@@ -104,7 +104,7 @@ describe('uploadsWidget', () => {
     expect(host.id).toBe('danbooru-insights-upload-card');
     expect(host.querySelectorAll('.di-upload-card-pane')).toHaveLength(3);
     expect(host.textContent).toContain('2,000');
-    expect(host.textContent).toContain('LAST 1 YEAR');
+    expect(host.textContent).toContain('LAST 12 MONTHS');
   });
 
   it('pauses and plays the panes', () => {
@@ -174,10 +174,13 @@ describe('createDashboardBackfill', () => {
     await Promise.resolve();
     expect(done).toHaveBeenCalledTimes(1);
 
-    // A watcher that comes after the end hears nothing.
+    // A watcher that comes after the end hears it at once: what it read
+    // before may be from before the run.
     const late = vi.fn();
-    backfill.watch(vi.fn(), late);
-    expect(late).not.toHaveBeenCalled();
+    const lateFailed = vi.fn();
+    backfill.watch(vi.fn(), late, undefined, lateFailed);
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(lateFailed).not.toHaveBeenCalled();
   });
 
   it('watch stops with its signal and hears no failed end', async () => {
@@ -200,5 +203,32 @@ describe('createDashboardBackfill', () => {
     await Promise.resolve();
     expect(done).not.toHaveBeenCalled();
     expect(stopped).not.toHaveBeenCalled();
+  });
+
+  it('watch hears a run that stopped short as failed, not as done', async () => {
+    let fail: (e: Error) => void = () => {};
+    const backfill = createDashboardBackfill(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const done = vi.fn();
+    const failed = vi.fn();
+    backfill.watch(vi.fn(), done, undefined, failed);
+    const run = backfill.run();
+    fail(new Error('stopped'));
+    await expect(run).rejects.toThrow('stopped');
+    await Promise.resolve();
+    expect(done).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledTimes(1);
+
+    // A widget switched on afterwards is told at once, and not that the
+    // update is done.
+    const late = vi.fn();
+    const lateDone = vi.fn();
+    backfill.watch(vi.fn(), lateDone, undefined, late);
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(lateDone).not.toHaveBeenCalled();
   });
 });

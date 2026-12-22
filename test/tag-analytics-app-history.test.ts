@@ -14,6 +14,7 @@ import type {
   DanbooruPost,
   DanbooruTag,
   HistoryEntry,
+  MilestoneEntry,
   TagAnalyticsMeta,
 } from '../src/types';
 
@@ -471,5 +472,54 @@ describe("loadFromCache and the time zone's mark", () => {
     expect(await loggedIn.service.loadFromCache()).toBeNull();
     // Its months were never asked for: nothing to drop.
     expect(loggedIn.del).not.toHaveBeenCalled();
+  });
+});
+
+describe('an analysis that did not finish', () => {
+  it('says so beside the button and lets the next click try again', async () => {
+    const {app} = makeApp();
+    const label = vi.spyOn(app, 'injectAnalyticsButton');
+    vi.spyOn(app.dataService, 'cleanupOldCache').mockResolvedValue();
+    vi.spyOn(app.dataService, 'loadFromCache').mockResolvedValue(null);
+    const initial = vi
+      .spyOn(app.dataService, 'fetchInitialStats')
+      .mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const run = () =>
+      (app as unknown as {_fetchAndRender(): Promise<void>})._fetchAndRender();
+    await run();
+    expect(label).toHaveBeenLastCalledWith(
+      null,
+      undefined,
+      'Could not load the report. Click the button to try again.',
+    );
+    await run();
+    expect(initial).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('milestone cards', () => {
+  it("give the day of the account's zone, not of UTC", () => {
+    document.body.innerHTML =
+      '<div id="tag-analytics-milestones"><div class="milestones-grid"></div></div>';
+    const {app} = makeApp();
+    app.chartRenderer.renderMilestones(
+      [
+        {
+          milestone: 1000,
+          // Danbooru writes the account's offset: still the 31st there.
+          post: {
+            ...post(7, '2024-12-31T22:30:00.000-05:00'),
+            uploader_id: 1,
+            rating: 'g',
+          } as MilestoneEntry['post'],
+        },
+      ],
+      () => {},
+    );
+    const text = document.body.textContent!;
+    expect(text).toContain('2024-12-31');
+    expect(text).not.toContain('2025-01-01');
+    expect(text).toContain('1,000th');
   });
 });

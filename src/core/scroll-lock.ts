@@ -18,6 +18,7 @@ let savedBody: {
   position: string;
   top: string;
   width: string;
+  height: string;
   overflow: string;
 } | null = null;
 let savedHtml: {overflow: string} | null = null;
@@ -29,12 +30,17 @@ export function lockBodyScroll(): void {
     position: document.body.style.position,
     top: document.body.style.top,
     width: document.body.style.width,
+    height: document.body.style.height,
     overflow: document.body.style.overflow,
   };
   savedHtml = {overflow: document.documentElement.style.overflow};
   document.body.style.position = 'fixed';
   document.body.style.top = `-${savedScrollY}px`;
   document.body.style.width = '100%';
+  // Danbooru gives the body `height: 100%`. Moved up by the scroll it would
+  // end that far above the window's bottom, and `overflow: hidden` would cut
+  // off every popover and tooltip of ours below that line.
+  document.body.style.height = `calc(100% + ${savedScrollY}px)`;
   document.body.style.overflow = 'hidden';
   document.documentElement.style.overflow = 'hidden';
 }
@@ -46,6 +52,7 @@ export function unlockBodyScroll(): void {
     document.body.style.position = savedBody.position;
     document.body.style.top = savedBody.top;
     document.body.style.width = savedBody.width;
+    document.body.style.height = savedBody.height;
     document.body.style.overflow = savedBody.overflow;
   }
   if (savedHtml) {

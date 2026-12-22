@@ -36,7 +36,7 @@ const timeline = (): TasteTimeline => ({
   },
 });
 
-function draw(data: TasteTimeline | null) {
+function draw(data: TasteTimeline | null, updating = false) {
   const host = document.createElement('div');
   document.body.append(host);
   const controller = new AbortController();
@@ -45,6 +45,7 @@ function draw(data: TasteTimeline | null) {
     signal: controller.signal,
     listen: vi.fn(),
     fetchPostDetails: async () => null,
+    updating,
   });
   return host;
 }
@@ -96,10 +97,29 @@ describe('sharePercent', () => {
 describe('renderTasteTimeline', () => {
   it('says why it is empty while the rows cannot stand for the uploads', () => {
     const host = draw(null);
-    expect(host.querySelector('.di-taste-note')?.textContent).toContain(
-      'synced',
+    expect(host.querySelector('.di-taste-note')?.textContent).toBe(
+      'Shown once the stored posts are complete and up to date.',
     );
     expect(host.querySelector('svg')).toBeNull();
+  });
+
+  it('says it waits for the update of the stored posts while that runs', () => {
+    const host = draw(null, true);
+    expect(host.querySelector('.di-taste-note')?.textContent).toBe(
+      'Shown once the stored posts are updated.',
+    );
+  });
+
+  it('a second draw replaces the first', () => {
+    const host = draw(null, true);
+    renderTasteTimeline(host, null, {
+      userName: 'some_user',
+      signal: new AbortController().signal,
+      listen: vi.fn(),
+      fetchPostDetails: async () => null,
+    });
+    expect(host.querySelectorAll('.di-taste-note')).toHaveLength(1);
+    expect(host.querySelectorAll('.di-taste-head')).toHaveLength(1);
   });
 
   it('needs two years', () => {

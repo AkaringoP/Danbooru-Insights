@@ -8,7 +8,8 @@
  */
 import {accountDayOf} from '../../core/monthly-report';
 import {getBestThumbnailUrl} from '../../utils';
-import {popularPostQuery, type PopularPostMode} from '../tag-analytics-data';
+import {THUMB_FALLBACK_CLASS} from '../../ui/thumb-fallback';
+import {popularPostsSearch, type PopularPostMode} from '../tag-analytics-data';
 import type {DanbooruPost} from '../../types';
 
 /** The card's choices, kept by the app across redraws of the dashboard. */
@@ -23,7 +24,10 @@ export interface PopularPostsOptions {
   tagName: string;
   state: PopularPostsState;
   nsfwEnabled: boolean;
-  /** One post; `fresh` asks again instead of reusing the open's answer. */
+  /**
+   * One post, `null` when there is none; rejects when it could not be
+   * asked. `fresh` asks again instead of reusing the open's answer.
+   */
   fetch: (
     mode: PopularPostMode,
     nsfw: boolean,
@@ -33,7 +37,7 @@ export interface PopularPostsOptions {
 
 const MODES: Array<{value: PopularPostMode; label: string}> = [
   {value: 'month', label: '📅 Popular this month'},
-  {value: 'all', label: '🏆 Most popular'},
+  {value: 'all', label: '🏆 Most popular of all'},
   {value: 'random', label: '🎲 Random'},
 ];
 
@@ -71,10 +75,22 @@ function detailLine(icon: string, label: string, value: string): HTMLElement {
   return line;
 }
 
-function drawPost(content: HTMLElement, post: DanbooruPost | null): void {
+/** `post` null: the tag has none; `'failed'`: it could not be asked. */
+function drawPost(
+  content: HTMLElement,
+  post: DanbooruPost | null | 'failed',
+): void {
   content.replaceChildren();
-  if (!post) {
-    content.append(el('div', 'di-popular-empty', 'No posts found.'));
+  if (!post || post === 'failed') {
+    content.append(
+      el(
+        'div',
+        'di-popular-empty',
+        post === 'failed'
+          ? 'Could not load the post. 🔄 tries again.'
+          : 'No posts found.',
+      ),
+    );
     return;
   }
   const link = `/posts/${post.id}`;
@@ -83,7 +99,8 @@ function drawPost(content: HTMLElement, post: DanbooruPost | null): void {
   thumb.href = link;
   thumb.target = '_blank';
   thumb.dataset.rating = post.rating;
-  const img = el('img', 'di-popular-thumb-img');
+  // A post whose picture this viewer may not see comes without one.
+  const img = el('img', `di-popular-thumb-img ${THUMB_FALLBACK_CLASS}`);
   img.src = getBestThumbnailUrl(post);
   img.alt = `Post #${post.id}`;
   thumb.append(img);
@@ -104,8 +121,8 @@ function drawPost(content: HTMLElement, post: DanbooruPost | null): void {
   const tags = el('div', 'di-popular-tags');
   tags.append(
     ...tagLine('🎨', 'Artist', post.tag_string_artist),
-    ...tagLine('©️', 'Copy', post.tag_string_copyright),
-    ...tagLine('👤', 'Char', post.tag_string_character),
+    ...tagLine('©️', 'Copyright', post.tag_string_copyright),
+    ...tagLine('👤', 'Character', post.tag_string_character),
   );
   if (tags.childElementCount > 0) details.append(tags);
   info.append(title, details);
@@ -166,13 +183,19 @@ export function mountPopularPosts(
   card.append(head, content);
   host.replaceChildren(card);
 
+  // The last answer could not be had: 🔄 asks again, whatever the mode.
+  let failed = false;
   const sync = (nsfwOn: boolean) => {
-    refresh.hidden = state.mode !== 'random';
+    const random = state.mode === 'random';
+    refresh.hidden = !random && !failed;
+    const label = random ? 'Another random post' : 'Try again';
+    refresh.title = label;
+    refresh.setAttribute('aria-label', label);
     nsfwBtn.hidden = !nsfwOn;
     sfwBtn.setAttribute('aria-pressed', String(!state.nsfw));
     nsfwBtn.setAttribute('aria-pressed', String(state.nsfw));
     more.href = `/posts?tags=${encodeURIComponent(
-      popularPostQuery(opts.tagName, state.mode, state.nsfw),
+      popularPostsSearch(opts.tagName, state.mode, state.nsfw),
     )}`;
   };
 
@@ -182,8 +205,12 @@ export function mountPopularPosts(
     if (!content.firstChild) {
       content.append(el('div', 'di-popular-loading', 'Loading…'));
     }
-    const post = await opts.fetch(state.mode, state.nsfw, fresh);
+    const post = await opts
+      .fetch(state.mode, state.nsfw, fresh)
+      .catch(() => 'failed' as const);
     if (mine !== generation) return;
+    // Only a month that has no post gives way; one that could not be asked
+    // stays the choice and is asked again.
     if (!post && state.mode === 'month' && !state.picked) {
       state.mode = select.value = 'all';
       sync(nsfwOn);
@@ -191,6 +218,8 @@ export function mountPopularPosts(
       return;
     }
     content.classList.remove('di-tag-popular-content--loading');
+    failed = post === 'failed';
+    sync(nsfwOn);
     drawPost(content, post);
   };
 

@@ -1,6 +1,7 @@
 /**
  * The colours and names of Danbooru's four ratings, shared by the widgets
- * that split uploads by rating (the Rating pie, the monthly chart).
+ * that split uploads by rating (the Rating pie, the monthly chart, the
+ * scatter plot).
  */
 
 export type RatingKey = 'g' | 's' | 'q' | 'e';
@@ -8,11 +9,14 @@ export type RatingKey = 'g' | 's' | 'q' | 'e';
 /** The four ratings, from the mildest. */
 export const RATING_KEYS: readonly RatingKey[] = ['g', 's', 'q', 'e'];
 
-/** Slice and segment colours. */
+/**
+ * The ratings' colours, in every chart of both dashboards. Each stands at
+ * 3:1 or so against both themes' charts, since some are drawn as points.
+ */
 export const RATING_COLORS: Record<RatingKey, string> = {
   g: '#28a745',
   s: '#fd7e14',
-  q: '#6f42c1',
+  q: '#8250df',
   e: '#dc3545',
 };
 
@@ -26,6 +30,12 @@ export const RATING_LABELS: Record<RatingKey, string> = {
 
 /** Which ratings a rating filter lets through. */
 export type RatingSelection = Record<RatingKey, boolean>;
+
+/** The search term for the ratings chosen: `''` with every one on. */
+export function ratingTerm(sel: RatingSelection): string {
+  if (isAllRatings(sel)) return '';
+  return `rating:${RATING_KEYS.filter(k => sel[k]).join(',')}`;
+}
 
 /** Every rating on: a filter's starting state. */
 export function allRatings(): RatingSelection {

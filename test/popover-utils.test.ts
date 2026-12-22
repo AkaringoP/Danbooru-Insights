@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import {describe, it, expect} from 'vitest';
+import {afterEach, describe, it, expect, vi} from 'vitest';
 import {
+  bodyOffset,
   calcTooltipPositionAbove,
   placePopoverBeside,
 } from '../src/ui/popover-utils';
@@ -40,6 +41,47 @@ describe('calcTooltipPositionAbove', () => {
     expect(calcTooltipPositionAbove(left, 100, 30).left).toBe(8);
     const right = anchorWithRect({left: 1015, top: 100, width: 10});
     expect(calcTooltipPositionAbove(right, 100, 30).left).toBe(1024 - 108);
+  });
+});
+
+/**
+ * A dashboard holds the page still by fixing `<body>` at minus the scroll
+ * (`core/scroll-lock.ts`). A tooltip on `<body>` is then placed from the
+ * body's box, and the window's scroll reads 0.
+ */
+describe('bodyOffset', () => {
+  const realRect = document.body.getBoundingClientRect;
+  afterEach(() => {
+    document.body.style.position = '';
+    document.body.getBoundingClientRect = realRect;
+    vi.unstubAllGlobals();
+  });
+  /** The page as the scroll lock leaves it, opened `scrolled` px down. */
+  const lockAt = (scrolled: number) => {
+    document.body.style.position = 'fixed';
+    document.body.getBoundingClientRect = () =>
+      ({left: 0, top: -scrolled, right: 1024, bottom: 2000}) as DOMRect;
+  };
+
+  it('is the page scroll while the body is not positioned', () => {
+    vi.stubGlobal('pageYOffset', 300);
+    vi.stubGlobal('pageXOffset', 12);
+    expect(bodyOffset()).toEqual({top: 300, left: 12});
+  });
+
+  it("is the body's own displacement while the scroll lock holds it", () => {
+    lockAt(300);
+    expect(bodyOffset()).toEqual({top: 300, left: 0});
+  });
+
+  it('keeps a tooltip over its target in a dashboard opened 300px down', () => {
+    lockAt(300);
+    const month = anchorWithRect({left: 300, top: 200, width: 20});
+    // In the body's coordinates: 300 below the viewport's.
+    expect(calcTooltipPositionAbove(month, 100, 30)).toEqual({
+      top: 200 + 300 - 30 - 8,
+      left: 310 - 50,
+    });
   });
 });
 

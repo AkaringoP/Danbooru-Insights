@@ -53,6 +53,7 @@ import {
 import {TagAnalyticsChartRenderer, rankingFailed} from './tag-analytics-charts';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {showToast} from '../ui/toast';
+import {actAsButton} from '../ui/keyboard-button';
 import type {
   TagAnalyticsMeta,
   TagCountMap,
@@ -61,6 +62,12 @@ import type {
   HistoryEntry,
   MilestoneEntry,
 } from '../types';
+
+/** Colours of the status label beside the button, on Danbooru's page. */
+const STATUS_OK = 'var(--di-status-ok, #006e19)';
+const STATUS_BUSY = 'var(--di-status-busy, #005ac3)';
+const STATUS_ERROR = 'var(--di-status-error, #c00004)';
+const STATUS_IDLE = 'var(--di-text-muted, #888)';
 
 const log = createLogger('TagAnalytics');
 
@@ -230,14 +237,14 @@ export class TagAnalyticsApp {
 
         if (isStale) {
           statusLabel.textContent = `Updated: ${date} · Sync needed`;
-          statusLabel.style.color = '#d73a49';
+          statusLabel.style.color = STATUS_BUSY;
         } else {
           statusLabel.textContent = `Updated: ${date}`;
-          statusLabel.style.color = 'var(--di-status-ok, #006e19)';
+          statusLabel.style.color = STATUS_OK;
         }
       } else {
-        statusLabel.textContent = 'Sync needed';
-        statusLabel.style.color = '#d73a49';
+        statusLabel.textContent = 'Not analyzed yet';
+        statusLabel.style.color = STATUS_IDLE;
       }
       statusLabel.style.display = 'inline';
     } catch {
@@ -255,8 +262,23 @@ export class TagAnalyticsApp {
     if (!statusLabel) return;
     const date = accountDayOf(updatedAt) ?? 'N/A';
     statusLabel.textContent = `Updated: ${date}`;
-    statusLabel.style.color = 'var(--di-status-ok, #006e19)';
+    statusLabel.style.color = STATUS_OK;
     statusLabel.style.display = 'inline';
+  }
+
+  /**
+   * Says beside the button that the analysis did not finish, and hands the
+   * button back: while fetching it only answers that the report is on its
+   * way.
+   */
+  private _showFailedStatus(): void {
+    this.injectAnalyticsButton(
+      null,
+      undefined,
+      'Could not load the report. Click the button to try again.',
+    );
+    const statusLabel = document.getElementById('tag-analytics-status');
+    if (statusLabel) statusLabel.style.color = STATUS_ERROR;
   }
 
   /**
@@ -273,6 +295,7 @@ export class TagAnalyticsApp {
     if (!tagName || this.isFetching) return;
 
     this.isFetching = true;
+    let failed = false;
 
     try {
       this.injectAnalyticsButton(null, 0, 'Waiting...');
@@ -292,6 +315,7 @@ export class TagAnalyticsApp {
       );
       if (!initialStats) {
         log.warn(`Could not fetch initial stats for tag: "${tagName}"`);
+        failed = true;
         return;
       }
 
@@ -337,8 +361,12 @@ export class TagAnalyticsApp {
           initialPosts,
         );
       }
+    } catch (e) {
+      log.error(`Analysis of "${tagName}" failed`, {error: e});
+      failed = true;
     } finally {
       this.isFetching = false;
+      if (failed) this._showFailedStatus();
     }
   }
 
@@ -383,7 +411,7 @@ export class TagAnalyticsApp {
     // Cache is fresh — update volatile data and render
     cachedData._isCached = true;
     try {
-      this.injectAnalyticsButton(null, 50, 'Refreshing volatile data...');
+      this.injectAnalyticsButton(null, 50, 'Refreshing...');
       const newPostCount24h = await this.dataService.fetchNewPostCount(tagName);
       const [latestPost, trendingPost, trendingPostNSFW] = await Promise.all([
         this.dataService.fetchLatestPost(tagName),
@@ -436,7 +464,7 @@ export class TagAnalyticsApp {
     );
     const startDate =
       cachedData.historyData && cachedData.historyData.length > 0
-        ? new Date(cachedData.historyData[0].date).toISOString().split('T')[0]
+        ? cachedData.historyData[0].date.slice(0, 10)
         : null;
     const [freshStatus, freshRating] = await Promise.all([
       this.dataService.fetchStatusCounts(this.tagName),
@@ -481,17 +509,11 @@ export class TagAnalyticsApp {
       3: 'Copyright',
       4: 'Character',
     };
-    const colorMap: Record<number, string> = {
-      1: '#c00004',
-      3: '#a800aa',
-      4: '#00ab2c',
-    };
     const categoryLabel = categoryMap[meta.category] || 'Tag';
-    const titleColor = colorMap[meta.category] || 'var(--di-text, #333)';
 
     content.innerHTML = `
       <div style="margin-bottom:25px;">
-        <h2 style="margin-top:0; color:${titleColor}; margin-bottom:4px;">${escapeHtml(tagName)}</h2>
+        <h2 class="di-tag-title" data-category="${meta.category}">${escapeHtml(tagName.replace(/_/g, ' '))}</h2>
         <p style="color:var(--di-text-secondary, #666); margin:0;">${categoryLabel} analytics</p>
       </div>
       <div style="text-align:center; padding:60px 20px; color:var(--di-text-secondary, #666);">
@@ -784,9 +806,10 @@ export class TagAnalyticsApp {
       });
     };
 
-    // Progress tracker (Phase 1: 8 tasks, Phase 2: 4 tasks = 12 total)
+    // Progress: every task of both phases counts itself in when it is
+    // tracked, before any has finished. The last 5% are the ratings'.
     let completedCount = 0;
-    const totalEstimatedTasks = 12;
+    let trackedCount = 0;
     this.injectAnalyticsButton(null, 0, 'Initializing...');
 
     const trackProgress = <T>(task: {
@@ -794,9 +817,10 @@ export class TagAnalyticsApp {
       label: string;
       promise: Promise<T>;
     }): Promise<T> => {
+      trackedCount++;
       return task.promise.then((res: T) => {
         completedCount++;
-        const pct = Math.round((completedCount / totalEstimatedTasks) * 100);
+        const pct = Math.round((completedCount / trackedCount) * 95);
         this.injectAnalyticsButton(null, pct, `${task.label} ${pct}%`);
         return res;
       });
@@ -981,7 +1005,7 @@ export class TagAnalyticsApp {
     log.debug(
       `[Phase 3] Starting Deferred Counts (Rating) with startDate: ${minDateStr}`,
     );
-    this.injectAnalyticsButton(null, 95, 'Fetching rating counts... (95%)');
+    this.injectAnalyticsButton(null, 95, 'Fetching rating counts... 95%');
     const ratingCounts = await measure(
       'Rating Counts',
       this.dataService.fetchRatingCounts(tagName, minDateStr),
@@ -1059,6 +1083,7 @@ export class TagAnalyticsApp {
 
     // --- Finalize ---
     this.injectAnalyticsButton(meta, 100, '');
+    this._showUpdatedStatus(meta.updatedAt);
     if (monthlyHistory.partial) {
       // Some month's count was lost and shows as 0. Keep the previous
       // report instead of saving this one for a day (G-4); the next open
@@ -1412,12 +1437,10 @@ export class TagAnalyticsApp {
     // 1. Settings Button (Gear)
     const settingsBtn = document.createElement('span');
     settingsBtn.id = 'tag-analytics-settings-btn';
-    settingsBtn.innerHTML = '⚙️';
-    settingsBtn.style.cursor = 'pointer';
-    settingsBtn.style.marginLeft = '6px';
-    settingsBtn.style.fontSize = '12px';
-    settingsBtn.style.verticalAlign = 'middle';
-    settingsBtn.title = 'Configure Data Retention';
+    settingsBtn.className = 'di-tag-control di-status-btn';
+    settingsBtn.textContent = '⚙️';
+    settingsBtn.title = 'Settings';
+    actAsButton(settingsBtn, 'Settings');
 
     settingsBtn.onclick = e => {
       e.stopPropagation();
@@ -1430,12 +1453,10 @@ export class TagAnalyticsApp {
     // 2. Reset Button (Trash)
     const resetBtn = document.createElement('span');
     resetBtn.id = 'tag-analytics-reset-btn';
-    resetBtn.innerHTML = '🗑️';
-    resetBtn.style.cursor = 'pointer';
-    resetBtn.style.marginLeft = '8px';
-    resetBtn.style.fontSize = '12px';
-    resetBtn.style.verticalAlign = 'middle';
-    resetBtn.title = 'Reset Data & Re-fetch';
+    resetBtn.className = 'di-tag-control di-status-btn';
+    resetBtn.textContent = '🗑️';
+    resetBtn.title = "Reset this tag's data";
+    actAsButton(resetBtn, "Reset this tag's data");
 
     resetBtn.onclick = async e => {
       e.stopPropagation();
@@ -1456,7 +1477,7 @@ export class TagAnalyticsApp {
         // instead of triggering a fresh sync.
         this.injectAnalyticsButton(null, undefined, 'Sync needed');
         const statusLabel = document.getElementById('tag-analytics-status');
-        if (statusLabel) statusLabel.style.color = '#d73a49';
+        if (statusLabel) statusLabel.style.color = STATUS_BUSY;
         showToast({
           type: 'success',
           message: `"${this.tagName}" analytics cleared. Click the analytics button to re-sync.`,
@@ -1713,6 +1734,7 @@ export class TagAnalyticsApp {
 
     if (statusText) {
       statusLabel.textContent = statusText;
+      if (this.isFetching) statusLabel.style.color = STATUS_BUSY;
       statusLabel.style.display = 'inline';
     } else {
       statusLabel.textContent = '';
@@ -1729,12 +1751,12 @@ export class TagAnalyticsApp {
         tagData.statusCounts &&
         tagData.ratingCounts
       );
-    const iconContainer = btn.querySelector('.icon-container');
+    const iconContainer = btn.querySelector('.di-tag-analytics-icon');
 
     if (isReady) {
       // Ready: data is available, open modal on click
       btn.style.cursor = 'pointer';
-      btn.title = 'View Tag Analytics';
+      btn.title = 'View tag analytics';
       if (iconContainer) {
         (iconContainer as HTMLElement).style.opacity = '1';
         (iconContainer as HTMLElement).style.filter = 'none';
@@ -1746,7 +1768,8 @@ export class TagAnalyticsApp {
     } else if (this.isFetching) {
       // Loading: fetch in progress, block interaction
       btn.style.cursor = 'wait';
-      btn.title = `Analytics Data is loading... ${(progress ?? 0) > 0 ? progress + '%' : 'Please wait.'}`;
+      btn.title =
+        `The report is being prepared… ${(progress ?? 0) > 0 ? progress + '%' : ''}`.trim();
       if (iconContainer) {
         (iconContainer as HTMLElement).style.opacity = '0.5';
         (iconContainer as HTMLElement).style.filter = 'grayscale(1)';
@@ -1754,13 +1777,13 @@ export class TagAnalyticsApp {
       btn.onclick = () => {
         showToast({
           type: 'warn',
-          message: `Report data is still being calculated (${progress ?? 0}%). It will be ready in a few seconds.`,
+          message: `The report is still being prepared (${progress ?? 0}%). It opens when it is ready.`,
         });
       };
     } else {
       // Idle: not yet fetched, click to start
       btn.style.cursor = 'pointer';
-      btn.title = 'Load Tag Analytics (Click to start)';
+      btn.title = 'Analyze this tag';
       if (iconContainer) {
         (iconContainer as HTMLElement).style.opacity = '1';
         (iconContainer as HTMLElement).style.filter = 'none';
@@ -1891,13 +1914,12 @@ export class TagAnalyticsApp {
    */
   private buildDashboardHeader(
     tagData: TagAnalyticsMeta,
-    titleColor: string,
     categoryLabel: string,
   ): string {
     return `
       <div class="di-tag-header">
           <div>
-              <h2 style="color: ${titleColor};">${escapeHtml(tagData.name.replace(/_/g, ' '))}</h2>
+              <h2 class="di-tag-title" data-category="${tagData.category}">${escapeHtml(tagData.name.replace(/_/g, ' '))}</h2>
               <div class="di-tag-header-meta">
                   <span class="di-category-badge">${categoryLabel}</span>
                   <span class="di-tag-header-date">Created: ${(tagData.created_at && accountDayOf(tagData.created_at)) || 'N/A'}</span>
@@ -1922,12 +1944,16 @@ export class TagAnalyticsApp {
    * Distribution card (pie chart tabs).
    */
   private buildMainGrid(tagData: TagAnalyticsMeta): string {
-    const totalUploads =
+    // Without a history (a logged-out viewer's report has none) the tag's
+    // own post count stands in for its sum.
+    const totalUploads = (
       tagData.historyData && tagData.historyData.length > 0
-        ? tagData.historyData
-            .reduce((a: number, b: HistoryEntry) => a + b.count, 0)
-            .toLocaleString()
-        : '0';
+        ? tagData.historyData.reduce(
+            (a: number, b: HistoryEntry) => a + b.count,
+            0,
+          )
+        : (tagData.post_count ?? 0)
+    ).toLocaleString();
 
     const latestPostHtml = tagData.latestPost
       ? `
@@ -1951,7 +1977,7 @@ export class TagAnalyticsApp {
                   <img src="${getBestThumbnailUrl(tagData.trendingPost)}" class="${THUMB_FALLBACK_CLASS}">
             </a>
          </div>
-         <div class="di-nsfw-monitor-label-trending">Trending(3d)</div>
+         <div class="di-nsfw-monitor-label-trending">Trending (3d)</div>
          <div class="di-nsfw-monitor-sublabel">Score: ${tagData.trendingPost.score}</div>
       </div>
     `
@@ -1965,15 +1991,15 @@ export class TagAnalyticsApp {
                   <img src="${getBestThumbnailUrl(tagData.trendingPostNSFW)}" class="${THUMB_FALLBACK_CLASS}">
             </a>
          </div>
-         <div class="di-nsfw-monitor-label-trending-nsfw">Trending(NSFW)</div>
+         <div class="di-nsfw-monitor-label-trending-nsfw">Trending (NSFW)</div>
          <div class="di-nsfw-monitor-sublabel">Score: ${tagData.trendingPostNSFW.score}</div>
       </div>
     `
       : '';
 
     const topRowPieTabsHtml = `
-      ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" title="Copyright" aria-pressed="false">Copy</button>' : ''}
-      ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" title="Character" aria-pressed="false">Char</button>' : ''}
+      ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" aria-pressed="false">Copyright</button>' : ''}
+      ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" aria-pressed="false">Character</button>' : ''}
       <button class="di-pie-tab active" data-type="status" aria-pressed="true">Status</button>
       <button class="di-pie-tab" data-type="rating" aria-pressed="false">Rating</button>
     `;
@@ -1992,7 +2018,7 @@ export class TagAnalyticsApp {
                       <div class="di-summary-stat-label">Total Uploads</div>
                       <div class="di-summary-stat-value">${totalUploads}</div>
                       <div class="di-summary-stat-trend">
-                          +${tagData.newPostCount || 0} <span class="di-summary-stat-trend-meta">(24h)</span>
+                          +${(tagData.newPostCount || 0).toLocaleString()} <span class="di-summary-stat-trend-meta">(24h)</span>
                       </div>
                   </div>
                   <!-- Right Side: Latest & Trending -->
@@ -2007,7 +2033,7 @@ export class TagAnalyticsApp {
            <!-- Distribution Card -->
            <div class="di-distribution-card">
               <div class="di-distribution-header">
-                 <div class="di-distribution-title">Distribution</div>
+                 <div class="di-distribution-title">Distribution <span id="di-tag-pie-counting" class="di-tag-pie-counting" role="status"></span></div>
                  <div class="pie-tabs">
                     <div class="pie-tabs-row">${topRowPieTabsHtml}</div>
                     <div class="pie-tabs-row">${bottomRowPieTabsHtml}</div>
@@ -2054,14 +2080,14 @@ export class TagAnalyticsApp {
            <div class="di-rankings-header">
               <h3 class="di-rankings-title">User Rankings</h3>
               <div class="di-rank-tabs">
-                  <button class="rank-tab active" data-role="uploader">Uploaders</button>
-                  <button class="rank-tab" data-role="approver">Approvers</button>
+                  <button class="rank-tab active" data-role="uploader" aria-pressed="true">Uploaders</button>
+                  <button class="rank-tab" data-role="approver" aria-pressed="false">Approvers</button>
               </div>
            </div>
            <div id="ranking-container">
               ${this.chartRenderer.renderRankingColumn('All-time', tagData.rankings.uploader.allTime, 'uploader', tagData.name, this.dataService.userNames, null, rankingFailed(tagData, 'uploader', 'All'))}
-              ${this.chartRenderer.renderRankingColumn('Last 1 Year', tagData.rankings.uploader.year, 'uploader', tagData.name, this.dataService.userNames, null, rankingFailed(tagData, 'uploader', 'Year'))}
-              ${this.chartRenderer.renderRankingColumn('First 100 Post', tagData.rankings.uploader.first100, 'uploader', tagData.name, this.dataService.userNames, hundredthPostId)}
+              ${this.chartRenderer.renderRankingColumn('Last 12 months', tagData.rankings.uploader.year, 'uploader', tagData.name, this.dataService.userNames, null, rankingFailed(tagData, 'uploader', 'Year'))}
+              ${this.chartRenderer.renderRankingColumn('First 100 posts', tagData.rankings.uploader.first100, 'uploader', tagData.name, this.dataService.userNames, hundredthPostId)}
            </div>
       </div>
     `;
@@ -2119,17 +2145,10 @@ export class TagAnalyticsApp {
     };
     const categoryLabel = categoryMap[tagData.category] || 'Unknown';
 
-    const colorMap: Record<number, string> = {
-      1: '#c00004', // Artist - Red
-      3: '#a800aa', // Copyright - Purple/Magenta
-      4: '#00ab2c', // Character - Green
-    };
-    const titleColor = colorMap[tagData.category] || 'var(--di-text, #333)';
-
     installThumbFallback(content);
     this._destroyTagWidgets();
     content.innerHTML = `
-      ${this.buildDashboardHeader(tagData, titleColor, categoryLabel)}
+      ${this.buildDashboardHeader(tagData, categoryLabel)}
       ${this.buildMainGrid(tagData)}
       ${this.buildRankingsSection(tagData)}
       <div id="di-tag-widget-row" class="di-tag-widget-row"></div>
@@ -2239,7 +2258,13 @@ export class TagAnalyticsApp {
       );
       if (!counts) return null;
       meta.artistCounts = counts;
-      await this.dataService.patchCachedReport({artistCounts: counts});
+      // The saved report's own mark goes with its counts: these are
+      // estimates, whatever an earlier analysis counted.
+      meta.relatedCountsExact = {...meta.relatedCountsExact, artist: false};
+      await this.dataService.patchCachedReport({
+        artistCounts: counts,
+        relatedCountsExact: meta.relatedCountsExact,
+      });
       return {counts, exact: false};
     })();
     this._artists = {meta, load};
@@ -2286,11 +2311,12 @@ export class TagAnalyticsApp {
     const post = this.dataService.fetchPopularPost(this.tagName, mode, nsfw);
     this._popularPosts.set(key, post);
     // A failed or empty answer is asked again next time.
+    const forget = () => {
+      if (this._popularPosts.get(key) === post) this._popularPosts.delete(key);
+    };
     void post.then(p => {
-      if (!p && this._popularPosts.get(key) === post) {
-        this._popularPosts.delete(key);
-      }
-    });
+      if (!p) forget();
+    }, forget);
     return post;
   }
 
@@ -2379,6 +2405,7 @@ export class TagAnalyticsApp {
         if (newType === 'copyright' || newType === 'character') {
           void this._refineRelatedCountsOnce(tagData, newType);
         }
+        this._showPieCounting();
       };
     });
   }
@@ -2406,22 +2433,36 @@ export class TagAnalyticsApp {
     if (!approx || meta.relatedCountsExact?.[type]) return;
     if (this._refiningRelated.has(type)) return;
     this._refiningRelated.add(type);
+    this._showPieCounting();
     try {
       const {counts, complete} = await this.dataService.fetchExactRelatedCounts(
         this.tagName,
         approx,
       );
       meta[field] = counts;
+      // Marked before the pie is drawn again, which drops its "≈".
+      if (complete) {
+        meta.relatedCountsExact = {...meta.relatedCountsExact, [type]: true};
+      }
       this._rerenderPieIfActive(meta, type);
       if (!complete) return;
-      meta.relatedCountsExact = {...meta.relatedCountsExact, [type]: true};
       await this.dataService.patchCachedReport({
         [field]: counts,
         relatedCountsExact: meta.relatedCountsExact,
       });
     } finally {
       this._refiningRelated.delete(type);
+      this._showPieCounting();
     }
+  }
+
+  /** "Counting…" beside the pie's title while the open tab's estimates are counted. */
+  private _showPieCounting(): void {
+    const note = document.getElementById('di-tag-pie-counting');
+    if (!note) return;
+    const open = document.querySelector('.di-pie-tab.active');
+    const type = open?.getAttribute('data-type') as 'copyright' | 'character';
+    note.textContent = this._refiningRelated.has(type) ? '· Counting…' : '';
   }
 
   /** Binds click handlers to the uploader/approver rank tabs. */
@@ -2432,12 +2473,10 @@ export class TagAnalyticsApp {
         const role = tab.getAttribute('data-role');
         rankTabs.forEach(t => {
           t.classList.remove('active');
-          (t as HTMLElement).style.fontWeight = 'normal';
-          (t as HTMLElement).style.color = 'var(--di-text-muted, #888)';
+          t.setAttribute('aria-pressed', 'false');
         });
         tab.classList.add('active');
-        (tab as HTMLElement).style.fontWeight = 'bold';
-        (tab as HTMLElement).style.color = 'var(--di-link, #007bff)';
+        tab.setAttribute('aria-pressed', 'true');
 
         this.chartRenderer.updateRankingTabs(
           role ?? 'uploader',

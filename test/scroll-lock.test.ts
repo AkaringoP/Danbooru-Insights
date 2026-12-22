@@ -10,6 +10,7 @@ const makeStyle = () => ({
   top: '',
   width: '',
   overflow: '',
+  height: '',
 });
 
 beforeEach(() => {
@@ -40,6 +41,9 @@ describe('scroll-lock', () => {
     expect(document.body.style.position).toBe('fixed');
     expect(document.body.style.top).toBe('-432px');
     expect(document.body.style.width).toBe('100%');
+    // As tall as the window plus the part scrolled above it: with the page's
+    // `overflow: hidden` a 100% body cut everything below it.
+    expect(document.body.style.height).toBe('calc(100% + 432px)');
     expect(document.body.style.overflow).toBe('hidden');
     expect(document.documentElement.style.overflow).toBe('hidden');
   });
@@ -56,6 +60,7 @@ describe('scroll-lock', () => {
     expect(document.body.style.position).toBe('relative');
     expect(document.body.style.top).toBe('');
     expect(document.body.style.width).toBe('');
+    expect(document.body.style.height).toBe('');
     expect(document.body.style.overflow).toBe('visible');
     expect(document.documentElement.style.overflow).toBe('auto');
     expect(window.scrollTo).toHaveBeenCalledWith(0, 250);

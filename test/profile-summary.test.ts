@@ -189,7 +189,7 @@ describe('line 1 — anchor + recent health', () => {
 
   it('flags essentially-untagged uploads from 5%', () => {
     expect(line1(input({window: some(9, {gentags: 3})}))).toContain(
-      '9 thinly tagged',
+      '9 under-tagged',
     );
     const s = buildProfileSummary(input({window: some(10, {gentags: 3})}), NOW);
     const part = s.lines[0].find(p => p.href && p.severity);
@@ -401,7 +401,7 @@ describe('line 2 — recent vs usual', () => {
   it('describes spread-out recent uploads', () => {
     const w = win(i => ({copyrights: [`series_${i}`]}));
     expect(line2(input({window: w}))).toContain(
-      'spread across 200 series lately',
+      'spread across 200 copyrights lately',
     );
   });
 
@@ -594,7 +594,7 @@ describe('lifetime focus (dashboard line 1)', () => {
 
   it('calls a top series under 15% spread', () => {
     expect(head(focus([['touhou', 149]]))).toBe(
-      'Uploading since 2021-03, spread across many series (top: touhou 15%).',
+      'Uploading since 2021-03, spread across many copyrights (top: touhou 15%).',
     );
   });
 
@@ -664,7 +664,7 @@ describe('lifetime habits (dashboard, v10)', () => {
     );
     const t = text(s, 0);
     expect(t).toContain(
-      'mainly blue archive (60%), across about 400 series and 1,900 characters.',
+      'mainly blue archive (60%), across about 400 copyrights and 1,900 characters.',
     );
     const part = s.lines[0].find(p => p.text.startsWith('across'));
     expect(part?.title).toMatch(/sub-series/);
@@ -677,7 +677,7 @@ describe('lifetime habits (dashboard, v10)', () => {
     // A small number is exact: no "about".
     expect(
       life(input({breadth: {copyrights: 24, characters: 250}}), 0),
-    ).toContain('across 24 series and about 250 characters');
+    ).toContain('across 24 copyrights and about 250 characters');
     expect(
       life(input({breadth: {copyrights: 2, characters: 5}}), 0),
     ).not.toContain('across about');
@@ -702,7 +702,7 @@ describe('lifetime habits (dashboard, v10)', () => {
       1,
     );
     expect(t).toContain(
-      'their top series went from touhou (2021–2022) to blue archive (since 2023)',
+      'their top copyright went from touhou (2021–2022) to blue archive (since 2023)',
     );
     expect(t).toContain('50% on weekends');
   });

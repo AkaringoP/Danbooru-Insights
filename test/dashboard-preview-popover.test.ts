@@ -417,7 +417,7 @@ describe('createDashboardPreviewPopover', () => {
     pop.show();
     await flush();
     expect(document.querySelector('.di-preview-msg')?.textContent).toMatch(
-      /failed/i,
+      /could not load/i,
     );
     pop.destroy();
   });
