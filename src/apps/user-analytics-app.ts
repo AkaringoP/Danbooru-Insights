@@ -1228,6 +1228,8 @@ export class UserAnalyticsApp {
     if (targetElement) {
       // Container for button + status
       const container = document.createElement('span');
+      container.className = 'di-profile-status';
+      // Inline: Danbooru Profile Customizer finds the span by it.
       container.style.display = 'inline-flex';
       container.style.alignItems = 'center';
       container.style.marginLeft = '10px';
