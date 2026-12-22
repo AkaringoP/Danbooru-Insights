@@ -16,7 +16,7 @@ GitHub repository: `AkaringoP/Danbooru-Insights`
 - **Report the changed files for every task**: say clearly which files changed and how
 - **One task at a time**: do not mix several tasks in one session
 - **Keep the UserScript header**: never edit the metadata block (`@version`, `@match`, `@grant`, …) by hand — the monkey plugin in `vite.config.ts` manages it
-- **Repository documents are in English**: everything written into tracked files (this file, `.claude/rules/`, `docs/`, CHANGELOG, code comments) is English
+- **Repository documents are in English**: everything written into tracked files (this file, `.claude/rules/`, `docs/`, CHANGELOG, code comments) is English. The one exception is `.archive/v<version>.md`, the record of a major release's work, written in Korean (as Mobile Note Assist keeps its own); everything else in `.archive/` stays local
 
 ## Core rules (not mechanically enforced — the agent applies them)
 - A DB schema change → bump the version number in `database.ts` (a Dexie.js migration requirement)
@@ -260,6 +260,7 @@ The baseline images are **per platform** (`…-chromium-win32.png`, `…-chromiu
 - [docs/audit-remediation.md](docs/audit-remediation.md) — retrospective of the v9.6 audit's 6 phases (why the Phase 1–6 helpers and guardrails exist)
 - [docs/recap-plan.md](docs/recap-plan.md) — plan for the December Recap (a v10 minor release, first shown December 2027; no code yet)
 - [CHANGELOG.md](CHANGELOG.md) — release history & version context
+- [.archive/v10.0.0.md](.archive/v10.0.0.md) — the record of the v10 work (Korean): why the dashboard became widgets, the order of the stages, what changed from the plan, the pre-release reviews, what was not checked
 - **User manual**: the repository's [GitHub wiki](https://github.com/AkaringoP/Danbooru-Insights/wiki) (a separate `.wiki.git` repository, not reachable from a cloud session: hand the changed pages to the user as files). Pages are grouped as GrassApp / UserAnalyticsApp / TagAnalyticsApp / Common; its footer names the version it describes. The README is the short entry (install, quick start, links to the wiki and CHANGELOG), so a change users can see goes into the CHANGELOG and the wiki page for it, not into the README
 
 ## Current release state

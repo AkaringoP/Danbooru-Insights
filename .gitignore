@@ -34,8 +34,10 @@ TASK.md
 context.md
 checklist.md
 
-# Task archive (local-only translated TASK.md snapshots)
-.archive/
+# Task archive: translated TASK.md snapshots stay local; the record of a
+# release (.archive/v<version>.md) is tracked.
+.archive/*
+!.archive/v*.md
 
 # v10 design docs (Korean drafts kept local until translated to English for
 # push). Code references under src/ point here as a future-work pointer;
