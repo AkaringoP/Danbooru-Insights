@@ -4,7 +4,7 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
-## Unreleased
+## v10.0.2 — The status line keeps its size beside Profile Customizer
 
 ### Fixed
 - **The 📊 button and the sync status keep their usual size on a profile
