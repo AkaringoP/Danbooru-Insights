@@ -2,10 +2,12 @@
  * The user dashboard's count-based distributions, computed from the local
  * `posts` rows instead of `/counts/posts.json` (T-405, used by T-406).
  * Pure: one pass over a user's rows of fields version 2 (`core/post-record`);
- * the tag-flag counts (T-703) need version 3.
+ * the tag-flag counts (T-703) need version 3, the source and artist counts
+ * version 4.
  */
 import type {PostRecord} from '../types';
 import {TAG_FLAG_NAMES} from './post-tag-flags';
+import {tagsOf} from './tag-string';
 
 /** Stored indices of the flags the combined slices below read. */
 const FLAG = {
@@ -59,6 +61,14 @@ export interface LocalDistributions {
    * (the counted path estimates it by inclusion-exclusion).
    */
   untranslated: number;
+
+  // Fields version 4.
+  /** Rows holding the source's host (`src`); the counts below stand only when it is `rows`. */
+  sourcedRows: number;
+  /** Posts per stored source host (`''` no source, `'?'` not a URL). */
+  sourceHosts: Map<string, number>;
+  /** Posts per artist tag (`art`). */
+  artists: Map<string, number>;
 }
 
 /** Collects {@link LocalDistributions} one row at a time. */
@@ -87,10 +97,13 @@ export function createLocalDistributionCounter(): LocalDistributionCounter {
   };
   const characters = new Map<string, number>();
   const copyrights = new Map<string, number>();
+  const artists = new Map<string, number>();
+  const sourceHosts = new Map<string, number>();
   const flags = new TagFlagTally();
   let rows = 0;
   let gentagsUnder10 = 0;
   let tagcountUnder10 = 0;
+  let sourcedRows = 0;
 
   return {
     add(row: PostRecord): void {
@@ -109,6 +122,11 @@ export function createLocalDistributionCounter(): LocalDistributionCounter {
 
       countTags(characters, row.chr);
       countTags(copyrights, row.cpy);
+      countTags(artists, row.art);
+      if (typeof row.src === 'string') {
+        sourcedRows++;
+        sourceHosts.set(row.src, (sourceHosts.get(row.src) ?? 0) + 1);
+      }
 
       if (row.tag_count_general < 10) gentagsUnder10++;
       if (typeof row.tc === 'number' && row.tc < 10) tagcountUnder10++;
@@ -123,6 +141,9 @@ export function createLocalDistributionCounter(): LocalDistributionCounter {
         gentagsUnder10,
         tagcountUnder10,
         ...flags.result(),
+        sourcedRows,
+        sourceHosts: new Map(sourceHosts),
+        artists: new Map(artists),
       };
     },
   };
@@ -169,12 +190,8 @@ class TagFlagTally {
 }
 
 /** Adds one to every distinct tag of a space-separated tag string. */
-function countTags(into: Map<string, number>, tagString?: string): void {
-  if (!tagString) return;
-  const seen = new Set<string>();
-  for (const tag of tagString.split(/\s+/)) {
-    if (!tag || seen.has(tag)) continue;
-    seen.add(tag);
+export function countTags(into: Map<string, number>, tagString?: string): void {
+  for (const tag of tagsOf(tagString)) {
     into.set(tag, (into.get(tag) ?? 0) + 1);
   }
 }

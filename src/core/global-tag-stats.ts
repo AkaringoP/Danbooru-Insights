@@ -130,9 +130,6 @@ export function _clearGlobalTagStatsCache(): void {
 
 /**
  * Tag Cloud General-tab Lift filter thresholds (v9.6.0 constants).
- *
- * v10 work will surface these via a settings UI — see
- * `docs/v10/DanbooruInsights v10: 위젯별 설정 Customizing 설계 보고서.md`.
  */
 export const LIFT_THRESHOLD = 2.0;
 export const USER_COUNT_FLOOR = 3;

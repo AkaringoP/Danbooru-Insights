@@ -253,6 +253,22 @@ describe('saving a report with a lost count', () => {
     expect(saved().commentaryCounts).toEqual(fresh);
   });
 
+  it('a report only refreshed keeps the date of its analysis', async () => {
+    const {db} = makeDb({});
+    const put = vi.mocked(db.tag_analytics.put);
+    const {service} = makeService({}, db);
+    const pie = {total: 9, translated: 1, requested: 3};
+
+    // Opened every day, it used to start its 24 hours again each time.
+    await service.saveToCache(report(pie), {refreshed: true});
+    expect(put.mock.calls[0][0]).toMatchObject({updatedAt: 1});
+
+    await service.saveToCache(report(pie));
+    expect(
+      (put.mock.calls[1][0] as unknown as {updatedAt: number}).updatedAt,
+    ).toBeGreaterThan(1);
+  });
+
   it('keeps each pie on its own', () => {
     const previous = {
       statusCounts: {active: 90, deleted: 4},

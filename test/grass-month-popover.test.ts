@@ -9,7 +9,7 @@ import {
   scheduleHideGrassMonthPopover,
   showGrassMonthPopover,
   sparklineSvg,
-  yearTrendSvg,
+  yearBarsHtml,
 } from '../src/ui/grass-month-popover';
 import type {MonthStats} from '../src/types';
 
@@ -127,88 +127,66 @@ describe('momFragment', () => {
   });
 });
 
-describe('yearTrendSvg', () => {
-  const ringCount = (svg: string) =>
-    (svg.match(/di-gmp-trend-now/g) ?? []).length;
-  const dotCount = (svg: string) =>
-    (svg.match(/di-gmp-trend-dot/g) ?? []).length;
+describe('yearBarsHtml', () => {
+  /** The bars of a class: [x, height] in the chart's units. */
+  const bars = (html: string, cls: string) => {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    return [...box.querySelectorAll(`rect.${cls}`)].map(r => [
+      Number(r.getAttribute('x')),
+      Number(r.getAttribute('height')),
+    ]);
+  };
+  const text = (html: string) => {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    return box.textContent!.replace(/\s+/g, ' ').trim();
+  };
+  const year = (value: number) => new Array<number>(12).fill(value);
 
-  it('draws a line through every month with a vertex on each', () => {
-    const svg = yearTrendSvg(
-      stats({month: 2, yearSeries: [10, 20, 30, 40], momPct: null}),
+  it('draws a bar a month against the busiest, and names all twelve', () => {
+    const html = yearBarsHtml(stats({month: 2, yearSeries: [10, 0, 40]}));
+    // February had nothing: a gap, not a bar.
+    expect(bars(html, 'di-gmp-year-bar').map(b => b[1])).toEqual([11, 44]);
+    expect(bars(html, 'di-gmp-year-bar--now')).toHaveLength(1);
+    expect(text(html)).toBe('By month JFMAMJJASOND');
+    expect(html).not.toContain('NaN');
+  });
+
+  it('stands a year begun beside the whole year before', () => {
+    const html = yearBarsHtml(
+      stats({
+        month: 4,
+        yearSeries: [5, 5, 5, 5, 5],
+        lastYearSeries: year(10),
+      }),
     );
-    expect(svg).toContain('<polyline');
-    expect(dotCount(svg)).toBe(4);
-    // Exactly one month is emphasised.
-    expect(ringCount(svg)).toBe(1);
+    const now = bars(html, 'di-gmp-year-bar');
+    const before = bars(html, 'di-gmp-year-before');
+    expect(now).toHaveLength(5);
+    expect(before).toHaveLength(12);
+    // One scale for both years, and no bar over another.
+    expect([now[0][1], before[0][1]]).toEqual([22, 44]);
+    now.forEach(([x], m) => expect(x).toBeGreaterThanOrEqual(before[m][0] + 7));
+    expect(text(html)).toContain('By month20262025');
   });
 
-  it('spreads months evenly and inverts the value axis', () => {
-    // Two months, peak 100: the taller one sits at the top inset, the half
-    // -height one halfway down the 22px inner band.
-    const svg = yearTrendSvg(stats({month: 0, yearSeries: [50, 100]}));
-    expect(svg).toContain('points="4.0,15.0 92.0,4.0"');
-  });
-
-  it('centres a lone month instead of pinning it to the left edge', () => {
-    const svg = yearTrendSvg(stats({month: 0, yearSeries: [7]}));
-    expect(svg).toContain('points="48.0,4.0"');
-  });
-
-  it('tints the marker with the same colour as the percentage text', () => {
-    const up = yearTrendSvg(stats({month: 1, yearSeries: [5, 9], momPct: 27}));
-    expect(up).toContain('di-gmp-trend-up');
-    expect(up).not.toContain('di-gmp-trend-down');
-
-    const down = yearTrendSvg(
-      stats({month: 1, yearSeries: [9, 5], momPct: -51}),
+  it('keeps every bar inside the chart', () => {
+    const html = yearBarsHtml(
+      stats({month: 11, yearSeries: year(3), lastYearSeries: year(3)}),
     );
-    expect(down).toContain('di-gmp-trend-down');
-    expect(down).not.toContain('di-gmp-trend-up');
+    for (const [x] of [
+      ...bars(html, 'di-gmp-year-bar'),
+      ...bars(html, 'di-gmp-year-before'),
+    ]) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + 7).toBeLessThanOrEqual(246);
+    }
   });
 
-  it('treats a "new" month as an increase', () => {
-    const svg = yearTrendSvg(
-      stats({month: 1, yearSeries: [0, 9], momIsNew: true}),
-    );
-    expect(svg).toContain('di-gmp-trend-up');
-  });
-
-  it('falls back to a neutral marker with no comparison', () => {
-    // January before its December lookup resolves.
-    const svg = yearTrendSvg(
-      stats({month: 0, yearSeries: [9, 4], momPct: null}),
-    );
-    expect(svg).toContain('di-gmp-trend-current');
-    expect(svg).not.toContain('di-gmp-trend-up');
-    expect(svg).not.toContain('di-gmp-trend-down');
-  });
-
-  it('marks a hovered month that has no activity, down on the baseline', () => {
-    // The line passes through zero; "you are here" must still be visible.
-    const svg = yearTrendSvg(stats({month: 1, yearSeries: [10, 0, 8]}));
-    expect(ringCount(svg)).toBe(1);
-    // Baseline = top inset + inner height. r pins the solid marker's size —
-    // its hollow predecessor was r=3 with a 2px stroke (8px visually), and
-    // the solid version is ~10% smaller at 7.2px.
-    expect(svg).toContain('cy="26.0" r="3.6"');
-  });
-
-  it('omits the marker when the hovered month is outside the drawn span', () => {
-    // Hovering December of the current year, where only July has elapsed.
-    const svg = yearTrendSvg(stats({month: 11, yearSeries: [5, 9]}));
-    expect(svg).toContain('<polyline');
-    expect(ringCount(svg)).toBe(0);
-  });
-
-  it('draws nothing for a year with no activity', () => {
-    expect(yearTrendSvg(stats({yearSeries: []}))).toBe('');
-    expect(yearTrendSvg(stats({month: 0, yearSeries: [0, 0]}))).toBe('');
-  });
-
-  it('produces no NaN coordinates', () => {
-    const svg = yearTrendSvg(stats({month: 3, yearSeries: [0, 5, 0, 9, 2]}));
-    expect(svg).not.toContain('NaN');
+  it('draws nothing without any activity', () => {
+    expect(yearBarsHtml(stats({yearSeries: []}))).toBe('');
+    expect(yearBarsHtml(stats({month: 0, yearSeries: [0, 0]}))).toBe('');
   });
 });
 

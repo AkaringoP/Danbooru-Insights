@@ -155,7 +155,10 @@ describe('getMetricData — integrity check', () => {
 
   it('skips integrity check when year is already marked complete', async () => {
     const completedYears = makeTable();
-    completedYears.get.mockResolvedValue({id: '42_uploads_2023'} as never);
+    completedYears.get.mockResolvedValue({
+      id: '42_uploads_2023',
+      rule: 2,
+    } as never);
 
     const hourlyStats = makeTable();
     const uploadsTable = makeTable();
@@ -237,7 +240,9 @@ describe('getMetricData — integrity check', () => {
     ];
     const uploadsTable = makeTable(localRows);
     const completedYears = makeTable();
-    const hourlyStats = makeTable();
+    const hourlyStats = makeTable([
+      {id: '42_uploads_2023_10', hour: 10, count: 7, until: 1},
+    ]);
 
     const db = makeDb({
       uploads: uploadsTable,
@@ -299,7 +304,9 @@ describe('getMetricData — integrity check', () => {
     const db = makeDb({
       uploads: uploadsTable,
       completed_years: makeTable(),
-      hourly_stats: makeTable(),
+      hourly_stats: makeTable([
+        {id: '42_uploads_2023_10', hour: 10, count: 5, until: 1},
+      ]),
     });
     const rl = makeRateLimiter(async (url: string) => {
       if (url.includes('/counts/posts.json')) {
@@ -688,12 +695,25 @@ describe('clearCache', () => {
 describe('checkYearCompletion', () => {
   it('returns true when record exists', async () => {
     const completedYears = makeTable();
-    completedYears.get.mockResolvedValue({id: '42_uploads_2023'} as never);
+    completedYears.get.mockResolvedValue({
+      id: '42_uploads_2023',
+      rule: 2,
+    } as never);
 
     const db = makeDb({completed_years: completedYears});
     const dm = new DataManager(db, makeRateLimiter() as never);
 
     expect(await dm.checkYearCompletion('42', 'uploads', 2023)).toBe(true);
+  });
+
+  it('does not trust a year completed before v10 (no rule)', async () => {
+    const completedYears = makeTable();
+    completedYears.get.mockResolvedValue({id: '42_notes_2023'} as never);
+    const dm = new DataManager(
+      makeDb({completed_years: completedYears}),
+      makeRateLimiter() as never,
+    );
+    expect(await dm.checkYearCompletion('42', 'notes', 2023)).toBe(false);
   });
 
   it('returns false when record does not exist', async () => {
@@ -1491,7 +1511,10 @@ describe('getMetricData — hourly stats accumulation', () => {
 
   it('loads existing hourly stats from DB when year is already complete', async () => {
     const completedYears = makeTable();
-    completedYears.get.mockResolvedValue({id: '42_uploads_2022'} as never);
+    completedYears.get.mockResolvedValue({
+      id: '42_uploads_2022',
+      rule: 2,
+    } as never);
 
     const existingHourly = Array.from({length: 24}, (_, h) => ({
       id: `42_uploads_2022_${String(h).padStart(2, '0')}`,

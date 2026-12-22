@@ -2,7 +2,7 @@
  * Sanity tests for v9.6.0 widget-gate constants.
  *
  * The actual gating *behaviour* is covered indirectly:
- *  - placeholder DOM rendering: `test/widget-locked-placeholder.test.ts`
+ *  - locked widgets left off the dashboard: `test/dashboard-widget.test.ts`
  *  - Lift filter integration:   `test/global-tag-stats.test.ts`
  *
  * This file pins the two constants so that an accidental change (e.g. a

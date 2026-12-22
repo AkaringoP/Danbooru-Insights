@@ -9,6 +9,7 @@
  * tag names and titles cannot inject markup.
  */
 import type {ProfileSummary, SummaryPart} from '../types';
+import {RANK_TAG_ATTR} from './tag-rank-card';
 
 const CARD_CLASS = 'di-ps-card';
 
@@ -23,6 +24,7 @@ function renderPart(part: SummaryPart): Node {
     el.setAttribute('href', part.href);
     el.setAttribute('target', '_blank');
     el.setAttribute('rel', 'noopener');
+    if (part.tag) el.setAttribute(RANK_TAG_ATTR, part.tag);
     el.className = part.severity
       ? `di-ps-flag di-ps-tone--${part.severity}`
       : part.category

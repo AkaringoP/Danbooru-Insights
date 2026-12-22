@@ -9,6 +9,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:update": "playwright test --update-snapshots",
+    "previews:update": "DI_UPDATE_PREVIEWS=1 playwright test widget-previews",
     "lint": "gts lint",
     "clean": "gts clean",
     "compile": "tsc",
@@ -17,6 +18,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.60.0",
     "@types/d3": "^7.4.3",
     "@types/node": "^22.7.5",

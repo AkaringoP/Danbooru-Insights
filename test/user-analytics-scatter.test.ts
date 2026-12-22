@@ -4,7 +4,7 @@ import {
   getEligibleYThresholds,
   niceStepForCount,
   type ScatterScale,
-} from '../src/apps/user-analytics-scatter';
+} from '../src/apps/user-widgets/scatter-render';
 
 const baseScale = (overrides: Partial<ScatterScale> = {}): ScatterScale => ({
   minDate: 0,
@@ -37,6 +37,24 @@ describe('buildPostsUrlForThreshold', () => {
     expect(() => buildPostsUrlForThreshold('', 'score', 50)).not.toThrow();
     expect(buildPostsUrlForThreshold('', 'score', 50)).toBe(
       `/posts?tags=${encodeURIComponent('user: score:>=50')}`,
+    );
+  });
+
+  it('leaves out what the plot leaves out', () => {
+    const url = (mode: 'score' | 'tags') =>
+      decodeURIComponent(
+        buildPostsUrlForThreshold('bob', mode, 50, {
+          ratings: {g: true, s: true, q: false, e: false},
+          downvotes: 2,
+          year: 2024,
+        }),
+      );
+    expect(url('score')).toBe(
+      '/posts?tags=user:bob score:>=50 rating:g,s downvotes:>2 date:2024-01-01...2025-01-01',
+    );
+    // The downvote filter is of the Score mode alone.
+    expect(url('tags')).toBe(
+      '/posts?tags=user:bob gentags:>=50 rating:g,s date:2024-01-01...2025-01-01',
     );
   });
 

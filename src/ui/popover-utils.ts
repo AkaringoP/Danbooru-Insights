@@ -13,6 +13,39 @@
  */
 
 /**
+ * What to add to a viewport coordinate (a `getBoundingClientRect` edge, a
+ * pointer's `clientX` / `clientY`) for the `left` / `top` of an absolutely
+ * positioned child of `<body>`.
+ *
+ * Normally the page's scroll: such a child is placed from the page's
+ * origin. While a dashboard is open the body is `position: fixed` with
+ * `top: -<the scroll at the open>` (`core/scroll-lock.ts`): the body's own
+ * box is then what the child is placed from, and the window's scroll reads
+ * 0, so a tooltip placed by the scroll stood that many px above its
+ * target (a dashboard opened by itself after a sync, the profile scrolled
+ * meanwhile). A positioned body is measured instead, whatever positioned
+ * it. Every position on `<body>` that can show over a dashboard goes
+ * through here, pointer positions included (`pageX` is `clientX` plus the
+ * window's scroll, wrong in the same way).
+ */
+export function bodyOffset(): {top: number; left: number} {
+  const body = document.body;
+  const position = getComputedStyle(body).position;
+  if (position && position !== 'static') {
+    const rect = body.getBoundingClientRect();
+    // `0 - x`, not `-x`: an unmoved edge gives 0, never -0.
+    return {
+      top: 0 - rect.top - body.clientTop,
+      left: 0 - rect.left - body.clientLeft,
+    };
+  }
+  return {
+    top: window.pageYOffset || document.documentElement.scrollTop,
+    left: window.pageXOffset || document.documentElement.scrollLeft,
+  };
+}
+
+/**
  * Document-coordinate position for a popover anchored to the right edge
  * of `target`, with a 10px gap. The returned `top`/`left` already include
  * page scroll offset, so they can be assigned directly to `style.top` /
@@ -23,12 +56,47 @@ export function calcPopoverPosition(target: Element): {
   left: number;
 } {
   const rect = target.getBoundingClientRect();
-  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const {top: scrollTop, left: scrollLeft} = bodyOffset();
   return {
     top: rect.top + scrollTop,
     left: rect.right + scrollLeft + 10,
   };
+}
+
+/**
+ * Places a popover already in the document to the right of `target`
+ * ({@link calcPopoverPosition}) when it fits in the window there, and
+ * otherwise below it, clamped to the window and narrowed to it when wider
+ * ({@link calcPopoverPositionBelow}): the settings popovers open by a ⚙
+ * that sits halfway across a phone's screen, and to its right they ran
+ * past the edge, where the page does not scroll. Reads the popover's
+ * width as drawn (padding and border included) and sets its `top`,
+ * `left` and, when narrowed, `width` (content-box: the frame taken off).
+ */
+export function placePopoverBeside(popover: HTMLElement, target: Element) {
+  const outer = popover.offsetWidth;
+  const beside = calcPopoverPosition(target);
+  const viewportWidth =
+    document.documentElement.clientWidth || window.innerWidth;
+  const scrollLeft = bodyOffset().left;
+  if (beside.left - scrollLeft + outer <= viewportWidth - 8) {
+    popover.style.top = `${beside.top}px`;
+    popover.style.left = `${beside.left}px`;
+    return;
+  }
+  const below = calcPopoverPositionBelow(target, outer);
+  popover.style.top = `${below.top}px`;
+  popover.style.left = `${below.left}px`;
+  if (below.width < outer) {
+    // Border (offset − client width) and padding come on top of `width`.
+    const style = getComputedStyle(popover);
+    const frame =
+      outer -
+      popover.clientWidth +
+      (parseFloat(style.paddingLeft) || 0) +
+      (parseFloat(style.paddingRight) || 0);
+    popover.style.width = `${Math.max(0, below.width - frame)}px`;
+  }
 }
 
 /**
@@ -49,8 +117,7 @@ export function calcPopoverPositionBelowCentered(
   popoverWidth: number,
 ): {top: number; left: number} {
   const rect = target.getBoundingClientRect();
-  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const {top: scrollTop, left: scrollLeft} = bodyOffset();
   const centeredLeft = (window.innerWidth - popoverWidth) / 2;
   return {
     top: rect.bottom + scrollTop + 8,
@@ -89,8 +156,7 @@ export function calcPopoverPositionBelow(
   popoverWidth: number,
 ): {top: number; left: number; caretLeft: number; width: number} {
   const rect = target.getBoundingClientRect();
-  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-  const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+  const {top: scrollTop, left: scrollLeft} = bodyOffset();
 
   const viewportWidth =
     document.documentElement.clientWidth || window.innerWidth;
@@ -112,6 +178,31 @@ export function calcPopoverPositionBelow(
   );
 
   return {top, left, caretLeft, width};
+}
+
+/**
+ * Document-coordinate position for a tooltip placed **above** `target`
+ * (8px gap) and centred on it, clamped so a `width`-wide tooltip keeps 8px
+ * from either side of the viewport. `width` and `height` are the tooltip's
+ * measured size. Used by the user dashboard's monthly chart, whose tooltip
+ * stands over the month's bar.
+ */
+export function calcTooltipPositionAbove(
+  target: Element,
+  width: number,
+  height: number,
+): {top: number; left: number} {
+  const rect = target.getBoundingClientRect();
+  const {top: scrollTop, left: scrollLeft} = bodyOffset();
+  const viewportWidth =
+    document.documentElement.clientWidth || window.innerWidth;
+  const margin = 8;
+  const centred = rect.left + rect.width / 2 - width / 2;
+  const maxLeft = Math.max(margin, viewportWidth - width - margin);
+  return {
+    top: rect.top + scrollTop - height - margin,
+    left: Math.min(Math.max(margin, centred), maxLeft) + scrollLeft,
+  };
 }
 
 export interface ClickOutsideOptions {
@@ -191,27 +282,83 @@ export function applyPopoverChrome(
   popover.style.width = options.width ?? '220px';
 }
 
+/** One number a settings popover asks for. */
+export interface NumberSetting {
+  /** The input's id. */
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  /** What the number counts, written after the input. */
+  unit: string;
+  /** What it does, in a sentence. */
+  hint: string;
+}
+
+/** A number setting: its name, the input with its unit, and what it does. */
+export function numberSettingHtml(setting: NumberSetting): string {
+  const {id, label, value, min, unit, hint} = setting;
+  return `
+  <div class="di-setting">
+    <div class="di-setting-row">
+      <label class="di-setting-label" for="${id}">${label}</label>
+      <span class="di-setting-value">
+        <input type="number" id="${id}" class="di-setting-input" aria-describedby="${id}-hint" value="${value}" min="${min}" step="1">
+        ${unit}
+      </span>
+    </div>
+    <div class="di-setting-hint" id="${id}-hint">${hint}</div>
+  </div>`;
+}
+
+/** Settings of one kind, under their heading. */
+export function settingsGroupHtml(title: string, body: string): string {
+  return `
+  <div class="di-setting-group" role="group" aria-label="${title}">
+    <div class="di-setting-heading" aria-hidden="true">${title}</div>
+    ${body}
+  </div>`;
+}
+
+/** The count refresh interval, the same setting in both popovers. */
+export function countRefreshSettingHtml(minutes: number): string {
+  return numberSettingHtml({
+    id: 'count-ttl-input',
+    label: 'Refresh counts after',
+    value: minutes,
+    min: 1,
+    unit: 'minutes',
+    hint: 'Opening the dashboard asks Danbooru again for post counts older than this.',
+  });
+}
+
 /**
- * Shared HTML fragment for the "Dashboard Theme" select block used by
- * both settings popovers. Uses inline styles (rather than CSS classes
- * scoped to a specific popover id) so it works as a standalone snippet
- * inside any popover's innerHTML.
+ * The dashboard's look, the same group in both settings popovers.
  *
- * Callers read/write `#dark-mode-select` directly — the select is part of
- * the deferred Save/Cancel commit batch in both popovers, so a shared
- * "bind change → setDarkMode" helper would be wrong: changes must only
- * apply when the user clicks Save.
+ * Callers read/write `#dark-mode-select` and `#seasonal-backdrop-toggle`
+ * directly — both are part of the deferred Save/Cancel commit batch in
+ * both popovers, so a shared "bind change → setDarkMode" helper would be
+ * wrong: changes must only apply when the user clicks Save.
  */
-export const DASHBOARD_THEME_SELECT_HTML = `
-  <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--di-border-light, #eee);">
-    <strong>Dashboard Theme</strong>
-    <select id="dark-mode-select" style="width:100%; margin-top:4px; padding:3px; border:1px solid var(--di-border-input, #ddd); border-radius:3px; background:var(--di-bg, #fff); color:var(--di-text, #333); font-size:11px;">
-      <option value="auto">Auto (follow Danbooru)</option>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
-    </select>
-  </div>
-`;
+export const DASHBOARD_THEME_SELECT_HTML = settingsGroupHtml(
+  'Display',
+  `
+    <div class="di-setting">
+      <label class="di-setting-label" for="dark-mode-select">Dashboard theme</label>
+      <select id="dark-mode-select" class="di-setting-select">
+        <option value="auto">Auto (follow Danbooru)</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </div>
+    <div class="di-setting">
+      <label class="di-season-toggle">
+        <input type="checkbox" id="seasonal-backdrop-toggle" aria-describedby="seasonal-backdrop-hint">
+        Seasonal backdrop
+      </label>
+      <div class="di-setting-hint" id="seasonal-backdrop-hint">Two weeks each: cherry blossoms, summer fireworks, Halloween, Christmas. One day each: the user's join day and Danbooru's birthday.</div>
+    </div>`,
+);
 
 /**
  * Idempotent body-attached tooltip element. Sets the four technical base

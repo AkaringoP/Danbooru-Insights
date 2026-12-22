@@ -1,10 +1,23 @@
 import {CONFIG} from '../config';
+import {siteDayLinkHtml} from '../ui/seasonal-backdrop';
 import {
   applyDashboardTheme,
+  bindDashboardThemeChoice,
   resolveEffectiveDashboardTheme,
 } from '../ui/theme-palette';
 import {AnalyticsDataManager} from '../core/analytics-data-manager';
 import {GrassLoadGate} from '../core/grass-load-gate';
+import {
+  loadDashboardLayout,
+  saveDashboardLayout,
+  watchDashboardLayout,
+} from '../core/dashboard-layout';
+import {type BackfillRun, showBackfillStatus} from '../ui/backfill-status';
+import {
+  closeLayoutEditor,
+  type LayoutEditorState,
+  toggleLayoutEditor,
+} from '../ui/dashboard-layout-editor';
 import type {RateLimitedFetch} from '../core/rate-limiter';
 import {
   SettingsManager,
@@ -17,35 +30,41 @@ import {perfLogger} from '../core/perf-logger';
 import {
   UserAnalyticsDataService,
   buildRecentSummaryInput,
-  deletedCount,
-  statusTriple,
+  type UserDashboardOpen,
+  type UserResources,
 } from './user-analytics-data';
+import {ResourceLoadError, type ResourceStore} from './dashboard-resources';
 import {buildProfileSummary} from '../core/profile-summary';
-import {
-  mountProfileSummaryCard,
-  updateProfileSummaryCard,
-} from '../ui/profile-summary-view';
 import type {ProgressState, ReportProgress} from './progress-tracker';
-import {escapeHtml, getLevelClass} from '../utils';
+import {escapeHtml, getLevelClass, localDateString} from '../utils';
 import {
-  renderPieWidget,
-  renderTopPostsWidget,
-  renderMilestonesWidget,
-  renderHistoryChart,
-} from './user-analytics-charts';
-import {renderScatterPlot} from './user-analytics-scatter';
-import {renderTagCloudWidget} from '../ui/tag-cloud-widget';
-import {renderWidgetLockedPlaceholder} from '../ui/widget-locked-placeholder';
-import {TAG_CLOUD_MIN_UPLOADS, SCATTER_MIN_UPLOADS} from './widget-gates';
-import {renderCreatedTagsWidget} from './created-tags-widget';
+  createWidgetLifetime,
+  isWidgetLocked,
+  mountWidgets,
+  sameWidgets,
+  widgetsInLayout,
+  type MountedDashboard,
+  type WidgetLifetime,
+} from './dashboard-widget';
+import {USER_WIDGETS} from './user-widgets/registry';
+import {PREVIEW_HEIGHTS} from './user-widgets/shared/previews/heights';
+import {
+  createDashboardBackfill,
+  type UserWidgetContext,
+  type UserWidgetDef,
+} from './user-widgets/shared/context';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {createModal, type ModalHandle} from '../ui/modal';
 import {
   applyPopoverChrome,
-  calcPopoverPosition,
+  placePopoverBeside,
   createClickOutsideHandler,
   DASHBOARD_THEME_SELECT_HTML,
+  countRefreshSettingHtml,
+  numberSettingHtml,
+  settingsGroupHtml,
 } from '../ui/popover-utils';
+import type {ProfileCardHeader} from '../ui/profile-card-view';
 import {
   createDashboardPreviewPopover,
   RECENT_POSTS_LIMIT,
@@ -58,9 +77,13 @@ import {
 import {createLogger} from '../core/logger';
 import {isTouchDevice} from '../ui/two-step-tap';
 import {showToast} from '../ui/toast';
+import {actAsButton} from '../ui/keyboard-button';
 import type {Database} from '../core/database';
 import type {ProfileContext} from '../core/profile-context';
-import type {ProfileSummaryInput, SyncOutcome, TargetUser} from '../types';
+import type {SyncOutcome, TargetUser} from '../types';
+
+/** Turns of the preview popover's requests (`RequestGroup`). */
+const PREVIEW_TURN = {main: 0, feed: 1, closed: 2};
 
 const log = createLogger('UserAnalytics');
 
@@ -73,7 +96,7 @@ const GRASS_LOCK_DELAY_MS = 400;
 /** Class on the report button while it waits for Grass. */
 const GRASS_LOCK_CLASS = 'di-grass-locked';
 const GRASS_LOCK_MESSAGE =
-  'The contribution graph is still loading; the report opens after it';
+  'The contribution graph is still loading. Try again in a moment';
 
 /**
  * How long the pointer must rest on 📊 before the preview popover opens
@@ -100,15 +123,15 @@ type ValidatedProfileContext = ProfileContext & {
  * Returns a `ReportProgress` callback so the orchestrator (or just a
  * caller that knows what's happening) can swap the headline/detail text
  * as work progresses. The returned callback is a no-op if the spinner
- * DOM has been replaced (e.g. by `renderDashboardWidgets`) — that's the
+ * DOM has been replaced (e.g. by the mounted widgets) — that's the
  * usual "fetch settled, dashboard rendered" race and is safe.
  */
 function paintLoadingSpinner(content: HTMLElement): ReportProgress {
   content.innerHTML = `
-        <div id="analytics-loading-report" style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:100px 0; color:var(--di-text-secondary, #666);">
+        <div id="analytics-loading-report" class="di-dash-center-view">
            <div class="di-spinner"></div>
-           <div id="analytics-loading-label" style="font-size:1.2em; font-weight:600; margin-top: 20px;">Generating Report...</div>
-           <div id="analytics-loading-detail" style="font-size:0.9em; color:var(--di-text-muted, #888); margin-top:10px; min-height:1.2em;">Analyzing contributions and trends</div>
+           <div id="analytics-loading-label" class="di-dash-center-label">Generating Report...</div>
+           <div id="analytics-loading-detail" class="di-dash-center-detail di-dash-center-detail--tall">Analyzing contributions and trends</div>
         </div>
       `;
   return (state: ProgressState) => {
@@ -159,29 +182,58 @@ function renderZeroUploadsView(
 ): void {
   content.innerHTML = '';
   const header = document.createElement('div');
-  header.style.marginBottom = '25px';
+  header.classList.add('di-dash-zero-header');
   header.innerHTML = `
-          <h2 style="margin-top:0; color:var(--di-text, #333); margin-bottom:4px;">Analytics Dashboard</h2>
-          <p style="color:var(--di-text-secondary, #666); margin:0;">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
+          <h2 class="di-dash-title">Analytics Dashboard</h2>
+          <p class="di-dash-subtitle">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
         `;
   content.appendChild(header);
 
   const empty = document.createElement('div');
-  empty.style.cssText =
-    'text-align:center; padding:60px 20px; color:var(--di-text-secondary, #666);';
+  empty.classList.add('di-dash-empty');
   empty.innerHTML = `
-          <div style="font-size:48px; margin-bottom:20px;">📭</div>
-          <h3 style="margin-top:0;">No uploads to analyze</h3>
+          <div class="di-dash-emoji">📭</div>
+          <h3 class="di-dash-view-title">No uploads to analyze</h3>
           <p>This user has not uploaded any posts yet, so there is nothing to report.</p>
         `;
   content.appendChild(empty);
   content.insertAdjacentHTML('beforeend', dashboardFooterHtml());
 }
 
-/** Awaited shape of `UserAnalyticsDataService.fetchDashboardData`. */
-type DashboardData = Awaited<
-  ReturnType<UserAnalyticsDataService['fetchDashboardData']>
->;
+/**
+ * What stands in the window when the report could not be drawn: what failed
+ * and a button that tries again.
+ */
+function renderFailedView(
+  content: HTMLElement,
+  title: string,
+  retry: () => void,
+  note = '',
+): void {
+  content.innerHTML = `
+          <div class="di-dash-header"><div>
+            <h2 class="di-dash-title">Analytics Dashboard</h2>
+          </div></div>
+          <div class="di-dash-empty" role="alert">
+            <div class="di-dash-emoji">⚠️</div>
+            <h3 class="di-dash-view-title">${title}</h3>
+            <p>Danbooru did not answer, or refused a request.${note}</p>
+            <button type="button" class="di-dash-start-btn di-dash-retry">Try again</button>
+          </div>
+        `;
+  content.querySelector('button')?.addEventListener('click', retry);
+}
+
+/** A small account whose posts are not all stored: fetched in one go. */
+function needsQuickSync(stored: number, total: number): boolean {
+  return total > 0 && total <= CONFIG.MAX_OPTIMIZED_POSTS && stored < total;
+}
+
+/** The day of the user's last complete sync on this browser. */
+function lastSyncDay(userId: string | null | undefined): string {
+  const at = localStorage.getItem(`danbooru_grass_last_sync_${userId}`);
+  return at ? localDateString(new Date(at)) : 'never';
+}
 
 /**
  * Surface a partial sync. A worker that exhausts its retries stops quietly, so
@@ -195,6 +247,14 @@ type DashboardData = Awaited<
  * telling the user "some posts could not be fetched" would be plainly untrue.
  */
 function warnIfSyncIncomplete(outcome: SyncOutcome): void {
+  if (outcome.elsewhere) {
+    showToast({
+      type: 'warn',
+      message:
+        'Another tab is fetching this user’s posts. Open the report again when it is done.',
+    });
+    return;
+  }
   if (!outcome.started || outcome.complete) return;
   showToast({
     type: 'warn',
@@ -233,6 +293,7 @@ function scheduleRevalidateAll(
 function scheduleChangeCatchUp(
   dataManager: AnalyticsDataManager,
   user: TargetUser,
+  resources: ResourceStore<UserResources>,
 ): void {
   setTimeout(() => {
     void (async () => {
@@ -241,37 +302,187 @@ function scheduleChangeCatchUp(
         if (changed === 0) return;
         const uploaderId = parseInt(user.id || '0');
         if (!(await dataManager.getLocalDistributions(uploaderId))) return;
-        const recount: Array<[string, () => Promise<unknown>]> = [
+        // Only what this open built: a pie or a card that is not drawn has
+        // nothing to patch, and its next open counts afresh.
+        const recount: Array<
+          [UserResourceKeyOf, string, () => Promise<unknown>]
+        > = [
           [
+            'status',
             'status_dist',
             () => dataManager.getStatusDistribution(user, null, true),
           ],
           [
+            'rating',
             'rating_dist',
             () => dataManager.getRatingDistribution(user, null, true),
           ],
           [
+            'character',
             'character_dist',
             () => dataManager.getCharacterDistribution(user, true),
           ],
           [
+            'copyright',
             'copyright_dist',
             () => dataManager.getCopyrightDistribution(user, true),
           ],
         ];
-        for (const [contentType, run] of recount) {
-          const data = await run();
+        const patch = (contentType: string, data: unknown) =>
           window.dispatchEvent(
             new CustomEvent('DanbooruInsights:DataUpdated', {
               detail: {contentType, data},
             }),
           );
+        for (const [key, contentType, run] of recount) {
+          if (resources.peek(key) === undefined) continue;
+          patch(contentType, await run());
         }
+        if (resources.peek('pieTabs') === undefined) return;
+        const tabs = await dataManager.prepareLocalPieTabs(user);
+        if (!tabs) return;
+        patch('artist_dist', tabs.artist);
+        patch('source_dist', tabs.source);
       } catch (e: unknown) {
         log.warn('Change catch-up failed', {error: e});
       }
     })();
   }, 0);
+}
+
+type UserResourceKeyOf = keyof UserResources & string;
+
+/**
+ * Asks for what the dashboard and every widget it will draw need — a locked
+ * widget is not drawn and needs nothing — and waits for it.
+ * False when some failed: each failure is logged where it happened, the
+ * load as a whole with its trace (`dashboard-resources.ts`).
+ */
+async function loadDashboardResources(
+  resources: ResourceStore<UserResources>,
+  widgets: readonly UserWidgetDef[],
+  totalUploads: number,
+): Promise<boolean> {
+  const requests: Array<[string, readonly UserResourceKeyOf[]]> = [
+    ['dashboard', ['syncStats', 'total', 'needsBackfill']],
+    ...widgets
+      .filter(w => !isWidgetLocked(w, totalUploads))
+      .map((w): [string, readonly UserResourceKeyOf[]] => [w.id, w.needs]),
+  ];
+  try {
+    await resources.load(requests);
+    return true;
+  } catch (e: unknown) {
+    if (e instanceof ResourceLoadError) return false;
+    throw e;
+  }
+}
+
+type Starter = (() => Promise<unknown>) | undefined;
+
+/**
+ * The post-paint revalidates of the resources this open built: the pie's
+ * (status, rating and the heavy distributions, by piestats key) and the rest.
+ * A resource that was not built has none, so a widget that is not drawn
+ * costs nothing after paint either.
+ */
+function builtRevalidators(resources: ResourceStore<UserResources>): {
+  pie: Array<[string, Starter]>;
+  other: Array<[string, Starter]>;
+} {
+  return {
+    pie: [
+      ['status_dist', resources.peek('status')?.startRevalidate],
+      ['rating_dist', resources.peek('rating')?.startRevalidate],
+      ['copyright_dist', resources.peek('copyright')?.startRevalidate],
+      ['character_dist', resources.peek('character')?.startRevalidate],
+      ...(resources.peek('pieTabs')?.revalidators ?? []),
+    ],
+    other: [
+      ['topPosts', resources.peek('topPosts')?.startRevalidate],
+      ['recentPopular', resources.peek('recentPopular')?.startRevalidate],
+      ['milestones1k', resources.peek('milestones1k')?.startRevalidate],
+      ['levelChanges', resources.peek('levelChanges')?.startRevalidate],
+      ['tagCloudGeneral', resources.peek('tagCloud')?.startRevalidate],
+    ],
+  };
+}
+
+/** Names of the revalidates `resources` can start now. */
+function startableRevalidates(
+  resources: ResourceStore<UserResources>,
+): Set<string> {
+  const {pie, other} = builtRevalidators(resources);
+  return new Set(
+    [...pie, ...other].filter(([, start]) => start).map(([name]) => name),
+  );
+}
+
+/**
+ * Loads what a widget shown on the open dashboard needs (the layout editor
+ * turned it on), then schedules the revalidates of the resources that load
+ * built, as the first paint does for the rest: the pie's visible tab now and
+ * its other tabs when opened, the others at once.
+ */
+async function prepareShownWidget(
+  resources: ResourceStore<UserResources>,
+  def: UserWidgetDef,
+  signal: AbortSignal,
+): Promise<void> {
+  const before = startableRevalidates(resources);
+  await resources.load([[def.id, def.needs]]);
+  const isNew = ([name, start]: [string, Starter]) =>
+    start !== undefined && !before.has(name);
+  const {pie, other} = builtRevalidators(resources);
+  const newPie = pie.filter(isNew);
+  if (newPie.length > 0) {
+    schedulePieRevalidate(newPie, 'copyright_dist', signal);
+  }
+  scheduleRevalidateAll(other.filter(isNew));
+}
+
+/**
+ * What runs once the dashboard is painted: the SWR revalidates of the
+ * resources this open built, the change catch-up and, after a sync, the
+ * other users' stale rows.
+ */
+function schedulePostPaint(
+  open: UserDashboardOpen,
+  user: TargetUser,
+  signal: AbortSignal,
+  syncJustRan: boolean,
+): void {
+  // Fire SWR revalidations only now that the dashboard is painted — the
+  // cached values are already on screen, so this no longer blocks
+  // render.total. Starters are undefined when the cache was within TTL
+  // (nothing to do) or the resource was not built, so a fresh open costs
+  // nothing here.
+  //
+  // Pie-relevant distributions go through schedulePieRevalidate: only the
+  // visible (copyright) tab revalidates on open; the rest revalidate lazily
+  // when the user switches to them. When a revalidate returns changed data
+  // it dispatches DataUpdated and the open pie live-patches that tab's
+  // proportions/counts/thumbs in place (no reopen needed — audit R2).
+  const revalidators = builtRevalidators(open.resources);
+  schedulePieRevalidate(
+    revalidators.pie,
+    // The pie opens on the copyright tab (renderPieWidget's default), so
+    // it is the only tab converged eagerly.
+    'copyright_dist',
+    signal,
+  );
+  // The rest only warm piestats for the next open (top/recent posts,
+  // milestones, level history render from their own widgets; the tag cloud
+  // widget refreshes on tab switch).
+  scheduleRevalidateAll(revalidators.other);
+  // Changed posts since the last catch-up, then the local pies (T-407).
+  // On this open's manager: the rows it changes must drop that
+  // manager's scan of them (T-501), which the pies here read.
+  scheduleChangeCatchUp(open.dataManager, user, open.resources);
+  // After a sync: other users' stale rows, now that this is painted.
+  if (syncJustRan) {
+    scheduleStaleCleanup(open.dataManager, user);
+  }
 }
 
 /**
@@ -290,60 +501,6 @@ function scheduleStaleCleanup(
   }, 0);
 }
 
-/** Same single-slot pattern as {@link lazyPieRevalidateListener}. */
-let summaryCardListener: ((e: Event) => void) | null = null;
-
-/**
- * Mounts the dashboard's "At a glance" card (every synced upload) above the
- * summary grid and keeps it live: a status-pie revalidate (lifetime deleted /
- * pending / flagged / banned counts) re-renders it in place. Any builder
- * failure only drops the card — the dashboard keeps rendering.
- */
-export function wireSummaryCard(
-  parent: HTMLElement,
-  input: ProfileSummaryInput,
-): void {
-  let current = input;
-  const build = () => buildProfileSummary(current, Date.now(), 'lifetime');
-  try {
-    if (!mountProfileSummaryCard(parent, build())) return;
-  } catch (e: unknown) {
-    log.warn('At a glance card failed to build', {error: e});
-    return;
-  }
-  if (summaryCardListener) {
-    window.removeEventListener(
-      'DanbooruInsights:DataUpdated',
-      summaryCardListener,
-    );
-  }
-  summaryCardListener = (e: Event) => {
-    const {contentType, data} = ((e as CustomEvent).detail ?? {}) as {
-      contentType?: string;
-      data?: unknown;
-    };
-    if (contentType !== 'status_dist' || !Array.isArray(data)) return;
-    current = {
-      ...current,
-      lifetimeDeleted: deletedCount(data),
-      lifetimeStatus: statusTriple(data),
-    };
-    try {
-      updateProfileSummaryCard(parent, build());
-    } catch (err: unknown) {
-      log.warn('At a glance card failed to update', {error: err});
-    }
-  };
-  window.addEventListener('DanbooruInsights:DataUpdated', summaryCardListener);
-}
-
-/**
- * Module-scoped so re-opening the dashboard replaces the previous open's lazy
- * listener rather than stacking a new one every renderDashboard. The modal is
- * a singleton — only one pie is live at a time — so a single slot is enough.
- */
-let lazyPieRevalidateListener: ((e: Event) => void) | null = null;
-
 /**
  * Like scheduleRevalidateAll but for pie-relevant distributions. Each entry is
  * `[cacheKey, starter]`; when a starter resolves with data that differs from
@@ -352,19 +509,21 @@ let lazyPieRevalidateListener: ((e: Event) => void) | null = null;
  * needed (audit R2 follow-up). `null` (unchanged) or an absent starter (cache
  * within TTL) dispatch nothing, so a fresh open costs no repaint.
  *
- * Only the visible tab (`priorityCacheKey`) revalidates on open. The other
- * eight heavy distributions each fetch N per-tag counts on the shared limiter,
- * so firing all nine on every post-sync open floods the queue (~250 calls for
- * a 46k-post user) to converge tabs the user may never open. Instead each
- * non-priority starter is registered *lazily*: the pie dispatches
+ * Only the visible tab (`priorityCacheKey`) revalidates on open. Most of the
+ * eleven heavy distributions fetch N per-tag counts each on the shared
+ * limiter, so firing them all on every post-sync open floods the queue (~250
+ * calls for a 46k-post user) to converge tabs the user may never open.
+ * Instead each non-priority starter is registered *lazily*: the pie dispatches
  * `PieTabActivated` on a tab switch and we revalidate that tab then — once,
  * with its "Updating…" badge. A tab that is never viewed never revalidates.
+ * The lazy listener lives as long as the dashboard (`signal`).
  *
  * Exported for the eager/lazy split's regression tests.
  */
 export function schedulePieRevalidate(
   entries: Array<[string, (() => Promise<unknown>) | undefined]>,
   priorityCacheKey: string,
+  signal: AbortSignal,
 ): void {
   const fire = (cacheKey: string, starter: () => Promise<unknown>) => {
     // Announce refresh start/end so the pie can show an "Updating…" badge on
@@ -403,12 +562,6 @@ export function schedulePieRevalidate(
     if (!starter || cacheKey === priorityCacheKey) continue;
     pending.set(cacheKey, starter);
   }
-  if (lazyPieRevalidateListener) {
-    window.removeEventListener(
-      'DanbooruInsights:PieTabActivated',
-      lazyPieRevalidateListener,
-    );
-  }
   const listener = (e: Event) => {
     const detail = (e as CustomEvent).detail as
       | {contentType?: string}
@@ -420,12 +573,14 @@ export function schedulePieRevalidate(
     pending.delete(cacheKey);
     void fire(cacheKey, starter);
   };
-  lazyPieRevalidateListener = listener;
-  window.addEventListener('DanbooruInsights:PieTabActivated', listener);
+  // Goes with the dashboard: the next open's pie has its own starters.
+  window.addEventListener('DanbooruInsights:PieTabActivated', listener, {
+    signal,
+  });
 
   // Fire only the *visible* tab's revalidate on open. The pie shows one tab at
   // a time; converging just the tab the user is looking at (default: copyright)
-  // keeps the post-paint burst to that one distribution instead of nine.
+  // keeps the post-paint burst to that one distribution instead of all of them.
   setTimeout(() => {
     const priority = entries.find(
       ([k, s]) => k === priorityCacheKey && s !== undefined,
@@ -435,555 +590,9 @@ export function schedulePieRevalidate(
 }
 
 /**
- * Renders the three summary cards (animated upload-stats pane, user
- * history with scrollable timeline, plus the per-card play/pause /
- * overflow-gradient wiring).
- *
- * The function appends a `.di-summary-grid` wrapper to `parent`; the
- * caller is responsible for appending `parent` (the dashboardDiv) to the
- * modal content.
- */
-// T-26 baseline: 250 LOC / complexity 26 (T-22 archive flagged this; the
-// per-card builders — uploadCard / userHistoryCard / timeline event
-// collector — are the natural next split). Punted from Phase 5c because
-// the body decomposition target was met by other helpers.
-// eslint-disable-next-line max-lines-per-function, complexity
-function renderSummaryCards(
-  parent: HTMLElement,
-  data: DashboardData,
-  user: ValidatedProfileContext['targetUser'],
-): void {
-  const {stats, total, summaryStats, timelineMilestones, levelChanges} = data;
-  const {maxUploads, maxDate, firstUploadDate, lastUploadDate} = summaryStats;
-  const today = new Date();
-  const oneDay = 1000 * 60 * 60 * 24;
-
-  const summaryWrapper = document.createElement('div');
-  summaryWrapper.className = 'di-summary-grid';
-  summaryWrapper.style.display = 'grid';
-  summaryWrapper.style.gridTemplateColumns =
-    'repeat(auto-fit, minmax(300px, 1fr))';
-  summaryWrapper.style.gap = '15px';
-  summaryWrapper.style.marginBottom = '35px';
-
-  /** Creates a summary card HTML string. */
-  const makeCard = (
-    title: string,
-    val: string | number,
-    icon: string,
-    details: string = '',
-  ) => `
-          <div style="background:var(--di-bg, #fff); border:1px solid var(--di-border-light, #eee); border-radius:8px; padding:15px; display:flex; align-items:flex-start;">
-             <div style="font-size:2em; margin-right:15px; margin-top:5px;">${icon}</div>
-             <div style="flex:1; min-width:0;">
-                <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">${title}</div>
-                ${val ? `<div style="font-size:1.5em; font-weight:bold; color:var(--di-text, #333);">${val}</div>` : ''}
-                ${details ? `<div style="font-size:0.85em; color:var(--di-text-secondary, #666);">${details}</div>` : ''}
-             </div>
-          </div>
-       `;
-
-  // Calculations for Card 1 (Uploads) All-Time
-  let avgUploads: number | string = 0;
-  let daysSinceFirst = 0;
-  if (firstUploadDate) {
-    daysSinceFirst = Math.floor(
-      (today.getTime() - firstUploadDate.getTime()) / oneDay,
-    );
-    if (daysSinceFirst > 0) {
-      avgUploads = (stats.count / daysSinceFirst).toFixed(2);
-    }
-  }
-
-  const uploadDetailsAll = `
-       <div style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px;">
-           <div>📈 <strong>Average:</strong> ${avgUploads} posts / day</div>
-           <div>🔥 <strong>Max:</strong> ${maxUploads} posts <span style="color:var(--di-text-muted, #888);">(${maxDate})</span></div>
-       </div>
-    `;
-
-  // Calculations for Card 1 (Uploads) 1-Year
-  const {count1Year, maxUploads1Year, maxDate1Year} = summaryStats;
-  let avgUploads1Year: number | string = 0;
-  const daysSinceFirst1Year = Math.min(daysSinceFirst, 365);
-  if (daysSinceFirst1Year > 0) {
-    avgUploads1Year = ((count1Year || 0) / daysSinceFirst1Year).toFixed(2);
-  }
-
-  const uploadDetails1Year = `
-       <div style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px;">
-           <div>📈 <strong>Average:</strong> ${avgUploads1Year} posts / day</div>
-           <div>🔥 <strong>Max:</strong> ${maxUploads1Year || 0} posts <span style="color:var(--di-text-muted, #888);">(${maxDate1Year || 'N/A'})</span></div>
-       </div>
-    `;
-
-  // Calculations for Card 1 (Uploads) 3rd Pane (Consistency)
-  const {maxStreak, maxStreakStart, maxStreakEnd, activeDays} = summaryStats;
-  let activeRatio = '0.0';
-  if (daysSinceFirst > 0) {
-    activeRatio = ((activeDays / daysSinceFirst) * 100).toFixed(1);
-  } else if (activeDays > 0) {
-    activeRatio = '100.0';
-  }
-
-  let activeAvg = '0.0';
-  if (activeDays > 0) {
-    activeAvg = (stats.count / activeDays).toFixed(1);
-  }
-
-  const streakPeriod =
-    maxStreakStart && maxStreakEnd
-      ? ` <span style="color:var(--di-text-muted, #888);">(${maxStreakStart} ~ ${maxStreakEnd})</span>`
-      : '';
-
-  const consistencyDetails = `
-       <div style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px;">
-           <div>🏃‍♂️ <strong>Max Streak:</strong> ${maxStreak} days${streakPeriod}</div>
-           <div>🌟 <strong>Active Ratio:</strong> ${activeRatio}% <span style="color:var(--di-text-muted, #888);">(${activeDays}/${daysSinceFirst.toLocaleString()} days)</span></div>
-           <div>🎯 <strong>Active Avg:</strong> ${activeAvg} posts/day</div>
-       </div>
-    `;
-
-  // Animated Slide Card for Uploads (Static Icon, Slide Out Left, Slide In Right, 3 Panes)
-  const uploadCardHtml = `
-          <div id="danbooru-insights-upload-card" style="background:var(--di-bg, #fff); border:1px solid var(--di-border-light, #eee); border-radius:8px; padding:15px; display:flex; align-items:flex-start; overflow:hidden; position:relative; min-height:106px;">
-                 <div style="font-size:2em; margin-right:15px; margin-top:5px; flex-shrink:0;">🖼️</div>
-
-                 <div style="position:relative; flex-grow:1; display:grid; height:100%;">
-                     <!-- All Time Pane -->
-                     <div class="di-upload-card-pane" style="grid-area: 1 / 1; animation-name: di-slide-in-out-a;">
-                        <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">TOTAL UPLOADS</div>
-                        <div class="di-upload-card-inner" style="display:flex; align-items:center; gap:12px;">
-                            <div style="font-size:1.5em; font-weight:bold; color:var(--di-text, #333);">${stats.count.toLocaleString()}</div>
-                            <div style="font-size:0.85em; color:var(--di-text-secondary, #666);">${uploadDetailsAll}</div>
-                        </div>
-                     </div>
-
-                     <!-- Last 1 Year Pane -->
-                     <div class="di-upload-card-pane" style="grid-area: 1 / 1; animation-name: di-slide-in-out-b;">
-                        <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">LAST 1 YEAR</div>
-                        <div class="di-upload-card-inner" style="display:flex; align-items:center; gap:12px;">
-                            <div style="font-size:1.5em; font-weight:bold; color:var(--di-text, #333);">${(count1Year || 0).toLocaleString()}</div>
-                            <div style="font-size:0.85em; color:var(--di-text-secondary, #666);">${uploadDetails1Year}</div>
-                        </div>
-                     </div>
-
-                     <!-- Consistency Pane -->
-                     <div class="di-upload-card-pane" style="grid-area: 1 / 1; animation-name: di-slide-in-out-c;">
-                        <div style="font-size:0.85em; color:var(--di-text-secondary, #666); text-transform:uppercase; letter-spacing:0.5px;">UPLOAD HABITS</div>
-                        <div class="di-upload-card-inner" style="display:flex; align-items:center; gap:12px;">
-                            <div style="font-size:0.85em; color:var(--di-text-secondary, #666); margin-left: -12px;">${consistencyDetails}</div>
-                        </div>
-                     </div>
-                 </div>
-
-                 <button id="analytics-upload-btn-play-pause" class="di-play-pause-btn" title="Pause Animation">
-                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                         <rect x="5" y="4" width="4" height="16"></rect>
-                         <rect x="15" y="4" width="4" height="16"></rect>
-                     </svg>
-                 </button>
-          </div>
-      `;
-  summaryWrapper.innerHTML += uploadCardHtml;
-
-  // Calculations for Card 2 (Latest Post & Days)
-  const lastDate = lastUploadDate
-    ? lastUploadDate.toISOString().split('T')[0]
-    : 'N/A';
-
-  let daysSinceJoin = 0;
-  let joinDateStr = '';
-  if (user.created_at) {
-    const joinDate = new Date(user.created_at);
-    daysSinceJoin = Math.floor((today.getTime() - joinDate.getTime()) / oneDay);
-    joinDateStr = joinDate.toISOString().split('T')[0];
-  }
-
-  const firstUploadDateStr = firstUploadDate
-    ? firstUploadDate.toISOString().split('T')[0]
-    : '';
-
-  // Build timeline events (all types merged, sorted by date ASC)
-  interface TimelineEvent {
-    date: Date;
-    icon: string;
-    html: string;
-  }
-  const tlEvents: TimelineEvent[] = [];
-
-  // Join
-  if (user.created_at) {
-    const joinDate = new Date(user.created_at);
-    tlEvents.push({
-      date: joinDate,
-      icon: '🎊',
-      html: `🎊 <strong>Join:</strong> ${daysSinceJoin.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${joinDateStr})</span>`,
-    });
-  }
-
-  // 1st Post
-  if (firstUploadDate) {
-    tlEvents.push({
-      date: firstUploadDate,
-      icon: '🚀',
-      html: `🚀 <strong>1st Post:</strong> ${daysSinceFirst.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${firstUploadDateStr})</span>`,
-    });
-  }
-
-  // Timeline milestones (100th, 1000th, 10000th, ...)
-  const milestoneIcons: Record<number, string> = {100: '💯'};
-  timelineMilestones.forEach(m => {
-    const icon = milestoneIcons[m.index] ?? '🏅';
-    const label = `${m.index.toLocaleString()}th Post`;
-    const dateStr = m.date.toISOString().split('T')[0];
-    const daysAgo = Math.floor((today.getTime() - m.date.getTime()) / oneDay);
-    tlEvents.push({
-      date: m.date,
-      icon,
-      html: `${icon} <strong>${label}:</strong> ${daysAgo.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${dateStr})</span>`,
-    });
-  });
-
-  // Level changes
-  levelChanges.forEach(lc => {
-    const icon = lc.isPromotion ? '⬆️' : '⬇️';
-    const dateStr = lc.date.toISOString().split('T')[0];
-    const daysAgo = Math.floor((today.getTime() - lc.date.getTime()) / oneDay);
-    const fromLevelClass = getLevelClass(lc.fromLevel);
-    const toLevelClass = getLevelClass(lc.toLevel);
-    tlEvents.push({
-      date: lc.date,
-      icon,
-      html: `${icon} <strong class="${fromLevelClass}">${lc.fromLevel}</strong> → <strong class="${toLevelClass}">${lc.toLevel}</strong> ${daysAgo.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${dateStr})</span>`,
-    });
-  });
-
-  // Latest Post (with total post count as Nth)
-  if (lastUploadDate) {
-    const daysAgoLast = Math.floor(
-      (today.getTime() - lastUploadDate.getTime()) / oneDay,
-    );
-    const latestLabel =
-      total > 0 ? `${total.toLocaleString()}th Post` : 'Latest Post';
-    tlEvents.push({
-      date: lastUploadDate,
-      icon: '📌',
-      html: `📌 <strong>${latestLabel}:</strong> ${daysAgoLast.toLocaleString()} days ago <span style="color:var(--di-text-muted, #888);">(${lastDate})</span>`,
-    });
-  }
-
-  // Sort by date ASC
-  tlEvents.sort((a, b) => a.date.getTime() - b.date.getTime());
-
-  const timelineRows = tlEvents
-    .map(
-      ev =>
-        `<div class="di-timeline-row" style="white-space:nowrap;">${ev.html}</div>`,
-    )
-    .join('');
-
-  // Details for Card 2 — scrollable timeline (3 rows visible by default).
-  // Discoverability for overflowing rows uses two layers:
-  //   1. `di-user-history-timeline` — slim custom scrollbar (Chrome/Firefox).
-  //   2. `di-user-history-wrap` + `has-overflow` class — bottom fade gradient
-  //      for macOS Safari where overlay scrollbars auto-hide regardless of
-  //      custom ::-webkit-scrollbar styles.
-  const dateDetails = `
-       <div class="di-user-history-wrap">
-         <div class="di-user-history-timeline" style="display:flex; flex-direction:column; gap:4px; border-left:2px solid var(--di-border-light, #eee); padding-left:12px; max-height:66px; overflow-y:auto;">
-             ${timelineRows}
-         </div>
-       </div>
-    `;
-
-  summaryWrapper.innerHTML += makeCard('User History', '', '📅', dateDetails);
-
-  parent.appendChild(summaryWrapper);
-
-  // Toggle `.has-overflow` on the wrap so the bottom fade gradient only
-  // shows when there's actually more content below the fold. Also hide
-  // the fade when the user has scrolled to the bottom.
-  const historyTimeline = parent.querySelector(
-    '.di-user-history-timeline',
-  ) as HTMLElement | null;
-  const historyWrap = historyTimeline?.parentElement as HTMLElement | null;
-  if (historyTimeline && historyWrap) {
-    if (historyTimeline.scrollHeight > historyTimeline.clientHeight + 1) {
-      historyWrap.classList.add('has-overflow');
-      historyTimeline.addEventListener('scroll', () => {
-        const atBottom =
-          historyTimeline.scrollTop + historyTimeline.clientHeight >=
-          historyTimeline.scrollHeight - 1;
-        historyWrap.classList.toggle('scrolled-to-bottom', atBottom);
-      });
-    }
-  }
-
-  // Bind Play/Pause Button Logic
-  const btnPlayPause = parent.querySelector(
-    '#analytics-upload-btn-play-pause',
-  ) as HTMLElement;
-  const uploadCard = parent.querySelector(
-    '#danbooru-insights-upload-card',
-  ) as HTMLElement;
-  if (btnPlayPause && uploadCard) {
-    let isPaused = false;
-    btnPlayPause.addEventListener('click', () => {
-      isPaused = !isPaused;
-      if (isPaused) {
-        uploadCard.classList.add('paused');
-        btnPlayPause.title = 'Play Animation';
-        btnPlayPause.innerHTML = `
-                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                         <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                     </svg>
-                  `;
-      } else {
-        uploadCard.classList.remove('paused');
-        btnPlayPause.title = 'Pause Animation';
-        btnPlayPause.innerHTML = `
-                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                         <rect x="5" y="4" width="4" height="16"></rect>
-                         <rect x="15" y="4" width="4" height="16"></rect>
-                     </svg>
-                  `;
-      }
-    });
-  }
-}
-
-/**
- * Renders the post-summary widget row: pie chart, top posts, milestones,
- * monthly activity, created tags, tag cloud, scatter plot. Each widget
- * carries its own perfLogger span; the NSFW fan-out callback is wired
- * onto the shared `nsfw` bus once all three NSFW-aware widgets have
- * built their `onNsfwChange` handlers.
- *
- * Every widget gets the open's manager (`data.dataManager`), the one
- * `fetchDashboardData` read the rows with: it holds their one scan (T-501)
- * and drops it when the catch-up or a backfill changes them. The app's own
- * manager would read the rows again for the monthly chart, and count a pie
- * tab opened after a catch-up from a scan made before it.
- *
- * Footer is appended last (caller used to do it; now lives here for
- * locality with the widget chain).
- */
-async function renderDashboardWidgets(
-  parent: HTMLElement,
-  content: HTMLElement,
-  data: DashboardData,
-  app: UserAnalyticsApp,
-  nsfw: NsfwBus,
-  firstUploadDate: Date | null,
-  totalUploads: number,
-): Promise<void> {
-  const {
-    distributions,
-    topPosts,
-    recentPopularPosts,
-    randomPostsPromise,
-    milestones1k,
-    scatterData,
-    levelChanges,
-    tagCloudGeneral,
-    userStats,
-    needsBackfill,
-    dataManager,
-  } = data;
-
-  // --- ROW 2: Top Stats (Pie + Top Post) ---
-  const topStatsRow = document.createElement('div');
-  topStatsRow.style.display = 'grid';
-  topStatsRow.style.gridTemplateColumns =
-    'repeat(auto-fit, minmax(300px, 1fr))'; // Responsive
-  topStatsRow.style.gap = '15px';
-  topStatsRow.style.marginBottom = '35px';
-
-  const pieContainer = document.createElement('div');
-  pieContainer.style.background = 'var(--di-bg, #fff)';
-  pieContainer.style.border = '1px solid var(--di-border-light, #eee)';
-  pieContainer.style.borderRadius = '8px';
-  pieContainer.style.padding = '15px';
-  pieContainer.style.display = 'flex';
-  pieContainer.style.flexDirection = 'column';
-  pieContainer.style.color = 'var(--di-text-muted, #888)';
-
-  const topPostContainer = document.createElement('div');
-  topPostContainer.style.background = 'var(--di-bg, #fff)';
-  topPostContainer.style.border = '1px solid var(--di-border-light, #eee)';
-  topPostContainer.style.borderRadius = '8px';
-  topPostContainer.style.padding = '15px';
-  topPostContainer.style.display = 'flex';
-  topPostContainer.style.flexDirection = 'column';
-
-  // --- PIE CHART WIDGET ---
-  perfLogger.start('dbi:render:widget:pie');
-  const pieResult = renderPieWidget(
-    pieContainer,
-    distributions,
-    nsfw.enabled,
-    dataManager,
-    app.context,
-    firstUploadDate,
-  );
-  perfLogger.end('dbi:render:widget:pie');
-
-  // --- TOP POSTS WIDGET ---
-  // Random posts are passed as a Promise so the widget renders now with
-  // a placeholder and swaps in the real post when the fetch resolves —
-  // keeps Random (the only uncached source) off the blocking path.
-  perfLogger.start('dbi:render:widget:topPosts');
-  const topPostsResult = renderTopPostsWidget(
-    topPostContainer,
-    topPosts,
-    recentPopularPosts,
-    randomPostsPromise,
-    nsfw.enabled,
-    dataManager,
-    app.context,
-  );
-  perfLogger.end('dbi:render:widget:topPosts');
-
-  topStatsRow.appendChild(pieContainer);
-  topStatsRow.appendChild(topPostContainer);
-  parent.appendChild(topStatsRow);
-  content.appendChild(parent);
-
-  // 3. Milestones Widget
-  const milestonesDiv = document.createElement('div');
-  milestonesDiv.style.marginTop = '20px';
-  parent.appendChild(milestonesDiv);
-
-  const milestonesResult = await perfLogger.wrap(
-    'dbi:render:widget:milestones',
-    () =>
-      renderMilestonesWidget(
-        milestonesDiv,
-        app.db,
-        dataManager,
-        app.context,
-        nsfw.enabled,
-      ),
-  );
-
-  // Wire the NSFW fan-out — the header's onchange handler reads
-  // `nsfw.apply` lazily so the apply fn is in place by the time the
-  // checkbox is clickable (widgets are built before the user can see
-  // the dashboard).
-  nsfw.apply = async () => {
-    pieResult.onNsfwChange(nsfw.enabled);
-    topPostsResult.onNsfwChange(nsfw.enabled);
-    await milestonesResult.onNsfwChange(nsfw.enabled);
-  };
-
-  // 4. Monthly Activity Chart
-  await perfLogger.wrap('dbi:render:widget:history', () =>
-    renderHistoryChart(
-      parent,
-      dataManager,
-      app.context,
-      milestones1k,
-      levelChanges,
-    ),
-  );
-
-  // 5. Created Tags Widget (lazy load) — after Monthly Activity
-  const createdTagsContainer = document.createElement('div');
-  createdTagsContainer.style.marginTop = '35px';
-  parent.appendChild(createdTagsContainer);
-  perfLogger.start('dbi:render:widget:createdTags');
-  renderCreatedTagsWidget(
-    createdTagsContainer,
-    dataManager,
-    app.context.targetUser,
-  );
-  perfLogger.end('dbi:render:widget:createdTags');
-
-  // 6. Tag Cloud Widget — gated by upload count (v9.6.0).
-  const tagCloudContainer = document.createElement('div');
-  tagCloudContainer.style.marginTop = '35px';
-  parent.appendChild(tagCloudContainer);
-  perfLogger.start('dbi:render:widget:tagCloud');
-  if (totalUploads < TAG_CLOUD_MIN_UPLOADS) {
-    renderWidgetLockedPlaceholder(tagCloudContainer, {
-      widgetTitle: 'Tag Cloud',
-      icon: '🏷️',
-      currentCount: totalUploads,
-      requiredCount: TAG_CLOUD_MIN_UPLOADS,
-      unlockMessage:
-        'Tag cloud unlocks at 100 uploads to ensure the analysis has enough data to be useful.',
-    });
-  } else {
-    renderTagCloudWidget(tagCloudContainer, {
-      initialData: tagCloudGeneral,
-      fetchData: (catId: number) =>
-        dataManager.getTagCloudData(app.context.targetUser, catId),
-      userName: app.context.targetUser.normalizedName,
-      categories: [
-        {id: 0, label: 'General', color: '#0075f8'},
-        {id: 1, label: 'Artist', color: '#a00'},
-        {id: 3, label: 'Copy', color: '#a800aa'},
-        {id: 4, label: 'Char', color: '#00ab2c'},
-      ],
-    });
-  }
-  perfLogger.end('dbi:render:widget:tagCloud');
-
-  // 7. Scatter Plot Widget — gated by upload count (v9.6.0).
-  perfLogger.start('dbi:render:widget:scatter');
-  if (totalUploads < SCATTER_MIN_UPLOADS) {
-    const scatterContainer = document.createElement('div');
-    scatterContainer.style.marginTop = '35px';
-    parent.appendChild(scatterContainer);
-    renderWidgetLockedPlaceholder(scatterContainer, {
-      widgetTitle: 'Score Distribution',
-      icon: '📊',
-      currentCount: totalUploads,
-      requiredCount: SCATTER_MIN_UPLOADS,
-      unlockMessage:
-        'Score distribution unlocks at 300 uploads so the scatter plot has enough points to reveal patterns.',
-    });
-  } else if (scatterData.length > 0) {
-    renderScatterPlot(parent, scatterData, app.context, levelChanges, {
-      userStats,
-      needsBackfill,
-      runBackfill: needsBackfill
-        ? onProgress =>
-            dataManager.backfillPostMetadata(app.context.targetUser, onProgress)
-        : undefined,
-
-      refreshScatterData: () =>
-        dataManager.getScatterData(app.context.targetUser),
-      fetchPostDetails: (postId: number) =>
-        dataManager.fetchPostDetails(postId),
-    });
-  }
-  perfLogger.end('dbi:render:widget:scatter', {
-    points: scatterData.length,
-    gated: totalUploads < SCATTER_MIN_UPLOADS,
-  });
-
-  // The scatter runs the fields backfill and shows its progress. Without a
-  // scatter (under SCATTER_MIN_UPLOADS, a page or two of posts, or with no
-  // points) it still has to run for the local pies (T-403), unseen.
-  const scatterRanBackfill =
-    totalUploads >= SCATTER_MIN_UPLOADS && scatterData.length > 0;
-  if (needsBackfill && !scatterRanBackfill) {
-    void dataManager
-      .backfillPostMetadata(app.context.targetUser)
-      .catch((e: unknown) => log.warn('Fields backfill failed', {error: e}));
-  }
-
-  // 8. Footer credit (always last)
-  parent.insertAdjacentHTML('beforeend', dashboardFooterHtml());
-}
-
-/**
  * Mutable NSFW bridge between the header (which owns the toggle UI) and
- * the widget bundle (which owns the fan-out `apply()` callback that
- * recomputes pie/topPosts/milestones from the new flag). The header writes
- * `enabled`; renderDashboardWidgets writes `apply` after widget construction.
+ * the mounted widgets. The header writes `enabled`; renderDashboard sets
+ * `apply` to pass the change on to every widget mounted so far.
  */
 interface NsfwBus {
   enabled: boolean;
@@ -1006,28 +615,22 @@ function buildDashboardHeader(
   nsfw: NsfwBus,
 ): HTMLElement {
   const header = document.createElement('div');
-  header.style.display = 'flex';
-  header.style.justifyContent = 'space-between';
-  header.style.alignItems = 'flex-start';
-  header.style.marginBottom = '25px';
+  header.classList.add('di-dash-header');
   header.innerHTML = `
       <div>
-         <h2 style="margin-top:0; color:var(--di-text, #333); margin-bottom:4px;">Analytics Dashboard</h2>
-         <p style="color:var(--di-text-secondary, #666); margin:0;">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
+         <h2 class="di-dash-title">Analytics Dashboard</h2>
+         <p class="di-dash-subtitle">Detailed statistics and history for <span class="${getLevelClass(user.level_string)}">${escapeHtml(user.name)}</span></p>
+         <p class="di-dash-backfill" role="status" hidden></p>
       </div>
-       <div id="analytics-header-controls" style="display:none; align-items:center;">
-         <label style="display:flex; align-items:center; margin-right:15px; font-size:13px; color:var(--di-text-secondary, #666); cursor:pointer; user-select:none;">
-            <input type="checkbox" id="user-analytics-nsfw-toggle" ${nsfw.enabled ? 'checked' : ''} style="margin-right:6px;">
+      ${siteDayLinkHtml()}
+       <div id="analytics-header-controls" class="di-dash-header-controls" style="display:none;">
+         <label class="di-dash-nsfw-label">
+            <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
             Enable NSFW
          </label>
-          <button id="analytics-reset-btn" title="Full Reset (Delete All Data)" style="
+          <button id="analytics-reset-btn" class="di-dash-reset-btn" title="Full Reset (Delete All Data)" style="
              background: none;
              border: 1px solid var(--di-border-light, #eee);
-             border-radius: 6px;
-             padding: 6px 10px;
-             cursor: pointer;
-             color: #d73a49;
-             transition: all 0.2s;
           ">🗑️</button>
        </div>
     `;
@@ -1047,8 +650,8 @@ function buildDashboardHeader(
       nsfwToggle.onchange = e => {
         nsfw.enabled = (e.target as HTMLInputElement).checked;
         setNsfwEnabled(nsfw.enabled);
-        // Delegate the actual widget refresh to the apply callback that
-        // renderDashboardWidgets installs after widget construction.
+        // Pass the change on to the mounted widgets (renderDashboard sets
+        // the callback before it mounts them).
         if (nsfw.apply) void nsfw.apply();
       };
     }
@@ -1060,8 +663,17 @@ function buildDashboardHeader(
             '⚠ FULL RESET WARNING ⚠\n\nThis will DELETE all local analytics data for this user and require a full re-sync.\n\nContinue?',
           )
         ) {
+          const label = dBtn.innerHTML;
           dBtn.innerHTML = '⌛';
-          await app.dataManager.clearUserData(app.context.targetUser);
+          if (!(await app.dataManager.clearUserData(app.context.targetUser))) {
+            dBtn.innerHTML = label;
+            showToast({
+              type: 'warn',
+              message:
+                'This user’s posts are being fetched right now. Reset again when that is done.',
+            });
+            return;
+          }
           showToast({type: 'success', message: 'Data cleared.'});
           app.toggleModal(false);
         }
@@ -1092,31 +704,10 @@ function buildDashboardHeader(
       if (diffDays > CONFIG.FULL_REFRESH_HINT_DAYS && dBtn) {
         const bubble = document.createElement('div');
         bubble.innerHTML = 'Full data refresh recommended';
-        bubble.style.cssText = `
-              position: absolute;
-              top: -45px;
-              right: 0px;
-              background: #ffeb3b;
-              color: var(--di-text, #333);
-              padding: 8px 12px;
-              border-radius: 6px;
-              font-size: 12px;
-              z-index: 10001;
-              white-space: nowrap;
-              box-shadow: 0 2px 8px var(--di-shadow, rgba(0,0,0,0.2));
-            `;
+        bubble.classList.add('di-dash-stale-bubble');
 
         const arrow = document.createElement('div');
-        arrow.style.cssText = `
-              position: absolute;
-              bottom: -6px;
-              right: 12px;
-              width: 0;
-              height: 0;
-              border-left: 6px solid transparent;
-              border-right: 6px solid transparent;
-              border-top: 6px solid #ffeb3b;
-            `;
+        arrow.classList.add('di-dash-stale-arrow');
         bubble.appendChild(arrow);
 
         (dBtn.parentNode as HTMLElement).style.position = 'relative';
@@ -1139,6 +730,13 @@ function buildDashboardHeader(
  * and dark themes.
  */
 const RATE_LIMIT_WAIT_COLOR = '#e8950c';
+/** The status line's colours, on Danbooru's own page (see styles.ts). Red is
+ *  for a sync that failed or stopped short, not for one that is running or
+ *  has not been made yet. */
+const STATUS_OK = 'var(--di-status-ok, #006e19)';
+const STATUS_DUE = 'var(--di-status-due, #8d4f00)';
+const STATUS_BUSY = 'var(--di-status-busy, #005ac3)';
+const STATUS_ERROR = 'var(--di-status-error, #c00004)';
 /** Normal colour of the Resume Sync progress bar. */
 const SYNC_BAR_COLOR = '#2da44e';
 
@@ -1165,17 +763,28 @@ function tintBarWhileRateLimited(
   }, 500);
 }
 
-/** Local-vs-remote slack before the dashboard insists on a resume sync. */
+/**
+ * The least slack, in uploads, before the dashboard insists on a resume sync:
+ * a sync that ended a few posts short of Danbooru's count still opens.
+ */
 const RESUME_SYNC_TOLERANCE = 10;
 
 /**
  * Whether the local DB is too far behind the remote total to paint the
- * dashboard. `total === 0 && count === 0` (nothing known at all) also lands
- * here; the zero-uploads view normally catches a real zero-upload user first.
+ * dashboard. `threshold` is the viewer's "Open without syncing", which goes
+ * before the least slack when it is more. `total === 0 && count === 0`
+ * (nothing known at all) also lands here; the zero-uploads view normally
+ * catches a real zero-upload user first.
  */
-function needsResumeSync(count: number, total: number): boolean {
+function needsResumeSync(
+  count: number,
+  total: number,
+  threshold: number,
+): boolean {
+  const slack = Math.max(RESUME_SYNC_TOLERANCE, threshold);
+  // With nothing stored there is no report to open, whatever the threshold.
   return (
-    (total > 0 && count < total - RESUME_SYNC_TOLERANCE) ||
+    (total > 0 && (count === 0 || count < total - slack)) ||
     (total === 0 && count === 0)
   );
 }
@@ -1214,39 +823,36 @@ function renderResumeSyncView(
   app: UserAnalyticsApp,
 ): void {
   const syncDiv = document.createElement('div');
-  syncDiv.style.textAlign = 'center';
-  syncDiv.style.padding = '40px 20px';
-  syncDiv.style.color = 'var(--di-text-secondary, #666)';
+  syncDiv.classList.add('di-dash-resume');
 
-  let msg = `We have <strong>${stats.count}</strong> posts synced, but the user has <strong>${total || 'more'}</strong>.`;
+  let msg = `We have <strong>${stats.count.toLocaleString()}</strong> uploads synced, but the user has <strong>${total?.toLocaleString() || 'more'}</strong>.`;
   if (total === 0 && stats.count > 0)
-    msg = `We have <strong>${stats.count}</strong> posts synced. Total count unavailable.`;
+    msg = `We have <strong>${stats.count.toLocaleString()}</strong> uploads synced. The total could not be loaded.`;
   if (stats.count === 0)
     msg = `To generate the report, we need to fetch all post metadata for <strong>${escapeHtml(app.context.targetUser.name)}</strong>.`;
 
   syncDiv.innerHTML = `
-        <div style="font-size:48px; margin-bottom:20px;">💾</div>
-        <h3 style="margin-top:0;">Data Synchronization Required</h3>
+        <div class="di-dash-emoji">💾</div>
+        <h3 class="di-dash-view-title">Data Synchronization Required</h3>
         <p>${msg}</p>
-        <p style="font-size:0.9em; color:var(--di-text-muted, #888); margin-bottom:30px;">
+        <p class="di-dash-resume-note">
            This one-time process might take a while depending on the post count.<br>
-           You can close this window - data collection will continue in the background.
+           You can close this report and it goes on, as long as this page stays open.
         </p>
-        <button id="analytics-start-sync" style="
-          background-color: var(--di-link, #007bff); color: white; border: none; padding: 10px 20px;
-          font-size: 16px; font-weight: 600; border-radius: 6px; cursor: pointer;
-          box-shadow: 0 1px 3px var(--di-shadow-light, rgba(0,0,0,0.1)); transition: background 0.2s;
+        <button id="analytics-start-sync" class="di-dash-start-btn" style="
+          background-color: var(--di-link, #007bff); color: white; cursor: pointer;
+          box-shadow: 0 1px 3px var(--di-shadow-light, rgba(0,0,0,0.1));
         ">${stats.count > 0 ? 'Resume Sync' : 'Start Data Fetch'}</button>
 
-        <div id="analytics-main-progress" style="margin-top:25px; display:none; max-width:400px; margin-left:auto; margin-right:auto;">
-           <div style="display:flex; justify-content:space-between; font-size:0.85em; margin-bottom:5px; color:var(--di-text-secondary, #666);">
+        <div id="analytics-main-progress" class="di-dash-progress" style="display:none;">
+           <div class="di-dash-progress-row">
               <span>Fetching metadata...</span>
               <span id="analytics-main-percent">0%</span>
            </div>
-           <div style="width:100%; height:8px; background:var(--di-border-light, #eee); border-radius:4px; overflow:hidden;">
-              <div id="analytics-main-bar" style="width:0%; height:100%; background:${SYNC_BAR_COLOR}; transition: width 0.2s, background 0.3s;"></div>
+           <div class="di-dash-main-track">
+              <div id="analytics-main-bar" class="di-dash-main-bar" style="width:0%; background:${SYNC_BAR_COLOR};"></div>
            </div>
-           <div id="analytics-main-count" style="font-size:0.8em; color:var(--di-text-secondary, #666); margin-top:5px; text-align:right;"></div>
+           <div id="analytics-main-count" class="di-dash-progress-count"></div>
         </div>
       `;
 
@@ -1266,6 +872,14 @@ function renderResumeSyncView(
     percent: syncDiv.querySelector('#analytics-main-percent') as HTMLElement,
     countText: syncDiv.querySelector('#analytics-main-count') as HTMLElement,
   });
+
+  const showProgress = (c: number, max: number) => {
+    const {bar, percent, countText} = progressEls();
+    const p = max > 0 ? Math.round((c / max) * 100) : 0;
+    bar.style.width = `${p}%`;
+    percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
+    countText.textContent = `${c.toLocaleString()} / ${max > 0 ? max.toLocaleString() : '?'}`;
+  };
 
   // If a sync is already running (e.g. user opened the modal during a
   // background sync), restore the progress UI and subscribe to the global
@@ -1287,12 +901,7 @@ function renderResumeSyncView(
       countText.textContent = `${current} / ${progressTotal}`;
     }
 
-    AnalyticsDataManager.onProgressCallback = (c, max) => {
-      const p = max > 0 ? Math.round((c / max) * 100) : 0;
-      bar.style.width = `${p}%`;
-      percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
-      countText.textContent = `${c} / ${max > 0 ? max : '?'}`;
-    };
+    AnalyticsDataManager.onProgressCallback = showProgress;
     tintBarWhileRateLimited(bar, app);
   }
 
@@ -1300,23 +909,14 @@ function renderResumeSyncView(
     btn.innerHTML = 'Fetching...';
     btn.disabled = true;
     btn.style.opacity = '0.7';
-    const {progressDiv, bar, percent, countText} = progressEls();
+    const {progressDiv, bar} = progressEls();
     progressDiv.style.display = 'block';
 
-    // Subscribe locally immediately
-    AnalyticsDataManager.onProgressCallback = (c, max) => {
-      const p = max > 0 ? Math.round((c / max) * 100) : 0;
-      bar.style.width = `${p}%`;
-      percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
-      countText.textContent = `${c} / ${max > 0 ? max : '?'}`;
-    };
-
-    // No-op progress callback — internal broadcast above handles UI updates.
-    // syncAllPosts takes the global lock synchronously, so the tint loop
-    // started right after it sees the sync as running.
+    // syncAllPosts marks the sync as running at once, so the tint loop
+    // started right after it sees it.
     const pending = app.dataManager.syncAllPosts(
       app.context.targetUser,
-      () => {},
+      showProgress,
     );
     tintBarWhileRateLimited(bar, app);
     const outcome = await pending;
@@ -1334,7 +934,7 @@ function renderResumeSyncView(
  * Quick-sync view + execution. Replaces `content`'s spinner with a progress
  * bar, drives `dataManager.quickSyncAllPosts` to completion, then leaves
  * the caller to restore the generic "Generating Report..." spinner before
- * the heavier fetchDashboardData call.
+ * the heavier resource load.
  */
 async function runQuickSync(
   content: HTMLElement,
@@ -1342,12 +942,12 @@ async function runQuickSync(
   user: ValidatedProfileContext['targetUser'],
 ): Promise<void> {
   content.innerHTML = `
-          <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:100px 0; color:var(--di-text-secondary, #666);">
+          <div class="di-dash-center-view">
             <div class="di-spinner"></div>
-            <div style="font-size:1.2em; font-weight:600; margin-top:20px;">Syncing Data...</div>
-            <div id="analytics-quick-sync-msg" style="font-size:0.9em; color:var(--di-text-muted, #888); margin-top:10px;">Fetching posts...</div>
-            <div style="width:300px; height:8px; background:var(--di-border-light, #eee); border-radius:4px; overflow:hidden; margin-top:15px;">
-              <div id="analytics-quick-sync-bar" style="width:0%; height:100%; background:#2da44e; transition:width 0.2s;"></div>
+            <div class="di-dash-center-label">Syncing Data...</div>
+            <div id="analytics-quick-sync-msg" class="di-dash-center-detail">Fetching posts...</div>
+            <div class="di-dash-quick-track">
+              <div id="analytics-quick-sync-bar" class="di-dash-quick-bar" style="width:0%;"></div>
             </div>
           </div>
         `;
@@ -1366,6 +966,36 @@ async function runQuickSync(
       if (qMsg && msg && msg !== 'PREPARING') qMsg.textContent = msg;
     },
   );
+}
+
+/**
+ * For a line about to be rebuilt: the returned function puts the focus back
+ * on the new copy of the button that had it, found by its name.
+ */
+function keepButtonFocus(line: HTMLElement): () => void {
+  const active = document.activeElement;
+  const name = line.contains(active) && active?.getAttribute('aria-label');
+  return () => {
+    if (!name) return;
+    line
+      .querySelector<HTMLElement>(`[aria-label="${name}"]`)
+      ?.focus({preventScroll: true});
+  };
+}
+
+/**
+ * A widget's mount inside its `dbi:render:widget:<id>` perf span, held until
+ * a mount that returns a promise settles.
+ */
+function widgetSpan<T>(id: string, run: () => T): T {
+  const label = `dbi:render:widget:${id}`;
+  perfLogger.start(label);
+  const result = run();
+  if (result instanceof Promise) {
+    return result.finally(() => perfLogger.end(label)) as T;
+  }
+  perfLogger.end(label);
+  return result;
 }
 
 export class UserAnalyticsApp {
@@ -1394,6 +1024,11 @@ export class UserAnalyticsApp {
    *  count-cache TTL, so their per-tag counts converge to fresh after a sync
    *  (they are no longer force-refreshed on the blocking path — audit R2). */
   private syncJustRan = false;
+  /** The open dashboard's widgets, destroyed when the next render starts. */
+  private dashboard: MountedDashboard<UserWidgetContext, UserWidgetDef> | null =
+    null;
+  /** The widgets the open dashboard was last given, in order. */
+  private shownWidgets: readonly UserWidgetDef[] = [];
 
   /** The dashboard hover/pinned preview popover, created once in
    *  injectButton(). Hoisted to an instance field so updateHeaderStatus()
@@ -1401,6 +1036,9 @@ export class UserAnalyticsApp {
   private previewPopover: ReturnType<
     typeof createDashboardPreviewPopover
   > | null = null;
+
+  /** The status line's ⚙ now: a rebuilt line has a new one. */
+  private settingBtn: HTMLElement | null = null;
 
   /** Grass's loading state; the report waits for it (G-7). */
   private readonly grassGate: GrassLoadGate;
@@ -1445,6 +1083,8 @@ export class UserAnalyticsApp {
   run(): void {
     this.createModal(); // Create hidden modal
     this.injectButton(); // Add entry button
+    // For the page's life: the app is never torn down.
+    watchDashboardLayout(() => this.followLayoutChange());
   }
 
   /**
@@ -1459,14 +1099,15 @@ export class UserAnalyticsApp {
     this.modal = createModal({
       id: overlayId,
       useFadeTransition: true,
+      dialog: {windowId, label: 'User analytics report'},
       resolveTheme: () =>
         resolveEffectiveDashboardTheme(this.settings.getDarkMode()),
       innerHtml: `
         <div id="${windowId}">
-          <div id="${closeId}">&times;</div>
+          <button type="button" id="${closeId}" aria-label="Close">&times;</button>
           <div id="${contentId}">
-            <h1 style="margin-top:0; color:var(--di-text, #333);">Analytics Dashboard</h1>
-            <p style="color:var(--di-text-secondary, #666);">Select a metric to view detailed reports.</p>
+            <h1 class="di-dash-placeholder-title">Analytics Dashboard</h1>
+            <p class="di-dash-placeholder-text">Select a metric to view detailed reports.</p>
             <!-- Placeholder for future charts -->
           </div>
         </div>
@@ -1480,6 +1121,11 @@ export class UserAnalyticsApp {
     if (closeBtn) {
       closeBtn.onclick = () => this.toggleModal(false);
     }
+    // The seasonal backdrop needs the window, which exists from here, and
+    // the user's join date, whose anniversary has a backdrop.
+    const win = document.getElementById(windowId);
+    if (win) win.dataset.diJoined = this.context.targetUser.created_at;
+    applyDashboardTheme(this.settings);
   }
 
   /**
@@ -1538,6 +1184,26 @@ export class UserAnalyticsApp {
   }
 
   /**
+   * The preview popover's own managers, their requests taking their turn by
+   * what is on screen: the sections on top first, the activity strip and the
+   * abandoned check after them, and, once it is closed, all of them after
+   * whatever else the page asks for (a click on the 📊 used to wait behind
+   * some fifteen requests of the popover it closed).
+   */
+  private previewManagers() {
+    const main = this.rateLimiter.group(PREVIEW_TURN.main);
+    const feed = this.rateLimiter.group(PREVIEW_TURN.feed);
+    return {
+      main: new AnalyticsDataManager(this.db, main.limiter),
+      feed: new AnalyticsDataManager(this.db, feed.limiter),
+      onVisibleChange: (visible: boolean) => {
+        main.setPriority(visible ? PREVIEW_TURN.main : PREVIEW_TURN.closed);
+        feed.setPriority(visible ? PREVIEW_TURN.feed : PREVIEW_TURN.closed);
+      },
+    };
+  }
+
+  /**
    * Injects the entry button next to the username.
    * Tries multiple heuristics to find the correct location.
    */
@@ -1570,23 +1236,23 @@ export class UserAnalyticsApp {
       // Button
       const btn = document.createElement('span');
       btn.className = 'di-analytics-entry-btn';
-      btn.setAttribute('role', 'button');
-      btn.setAttribute('aria-label', 'Open user analytics report');
+      actAsButton(btn, 'Open user analytics report');
       btn.innerHTML = '📊';
       btn.style.margin = '0'; // Reset margin since container has it
 
       // Hover/click preview popover. Replaces the old `title` tooltip: data
       // (recent uploads + activity distribution) is fetched real-time via the
       // injected callbacks. Section B (activity) loads in the background.
+      const preview = this.previewManagers();
       const previewPopover = createDashboardPreviewPopover({
         anchor: btn,
         fetchPosts: () =>
-          this.dataManager.getRecentPostsPreview(
+          preview.main.getRecentPostsPreview(
             this.context.targetUser,
             RECENT_POSTS_LIMIT,
           ),
         fetchActivity: () =>
-          this.dataManager.getActivityDistribution(
+          preview.feed.getActivityDistribution(
             this.context.targetUser,
             ACTIVITY_SEGMENT_LIMIT,
           ),
@@ -1606,11 +1272,26 @@ export class UserAnalyticsApp {
               ),
         // Background pass: escalate mintagged (orange) → abandoned (red) for
         // uploads whose v2 landed well after v1 (left under-tagged).
-        fetchAbandoned: postIds =>
-          this.dataManager.getAbandonedPostIds(postIds),
+        fetchAbandoned: postIds => preview.feed.getAbandonedPostIds(postIds),
         // Newest-200 "At a glance" (1 piestats-cached request; the dashboard
         // card shows the lifetime view instead).
-        fetchSummary: () => this.buildRecentSummary(),
+        fetchSummary: () => this.buildRecentSummary(preview.main),
+        // A summary tag's uploader ranking (one report, cached per page).
+        loadTagRank: tag =>
+          preview.main.getTagRankCard(this.context.targetUser.name, tag),
+        // The profile card on top (v10 stage 4): the page's facts at once,
+        // the rest from the rows, three reports or five counts.
+        onVisibleChange: preview.onVisibleChange,
+        profileCard: {
+          header: () => this.profileCardHeader(),
+          load: async () => {
+            const user = this.context.targetUser;
+            const total =
+              this.totalPostCount ??
+              (await this.dataManager.getTotalPostCount(user));
+            return preview.main.getProfileCard(user, total);
+          },
+        },
       });
       // Hoist so updateHeaderStatus() can attach the touch 📋 next to the gear.
       this.previewPopover = previewPopover;
@@ -1766,7 +1447,7 @@ export class UserAnalyticsApp {
 
       let headerHtml = '';
       let subHtml = '';
-      let containerColor = '#ff4444';
+      let containerColor = STATUS_BUSY;
       // Amber while a 429 has the shared limiter paused: waiting, not failing.
       const waiting = this.rateLimiter.backoffRemainingMs() > 0;
 
@@ -1777,14 +1458,14 @@ export class UserAnalyticsApp {
         const countColor = waiting
           ? RATE_LIMIT_WAIT_COLOR
           : state.current >= state.total
-            ? '#00ba7c'
-            : '#d73a49';
+            ? STATUS_OK
+            : STATUS_ERROR;
         headerHtml = `<div style="color:${countColor}; font-weight:bold;">Synced: ${state.current.toLocaleString()} / ${state.total.toLocaleString()} (${percent}%)</div>`;
-        subHtml = `<div style="font-size:0.8em; color:#ffeb3b; margin-top:2px;">${state.message || 'Preparing Report'}${dotStr}</div>`;
+        subHtml = `<div style="font-size:0.8em; margin-top:2px;">${state.message && state.message !== 'PREPARING' ? state.message : 'Preparing report'}${dotStr}</div>`;
       } else {
-        containerColor = waiting ? RATE_LIMIT_WAIT_COLOR : '#ff4444';
+        containerColor = waiting ? RATE_LIMIT_WAIT_COLOR : STATUS_BUSY;
         headerHtml = `<div style="font-weight:bold;">Synced: ${state.current.toLocaleString()} / ${state.total.toLocaleString()} (${percent}%)</div>`;
-        subHtml = `<div style="font-size:0.8em; color:var(--di-text-muted, #888); margin-top:2px;">${state.message || `Fetching data${dotStr}`}</div>`;
+        subHtml = `<div style="font-size:0.8em; color:var(--di-text-muted, #888); margin-top:2px;">${waiting ? `Waiting for Danbooru's rate limit${dotStr}` : state.message || `Fetching data${dotStr}`}</div>`;
       }
 
       void this.updateHeaderStatus(headerHtml + subHtml, containerColor);
@@ -1862,7 +1543,7 @@ export class UserAnalyticsApp {
           );
           void this.updateHeaderStatus(
             `Synced: ${finalStats.count.toLocaleString()} / ${finalStats.count.toLocaleString()}`,
-            '#00ba7c',
+            STATUS_OK,
           );
         } else {
           void this.updateHeaderStatus();
@@ -1892,7 +1573,10 @@ export class UserAnalyticsApp {
           if (btn?.innerHTML === 'ERR') btn.innerHTML = originalText;
         }, 2000);
       }
-      void this.updateHeaderStatus('Sync Failed', '#ff4444');
+      void this.updateHeaderStatus(
+        'Sync failed. Click 📊 to try again.',
+        STATUS_ERROR,
+      );
     }
   }
 
@@ -1919,7 +1603,7 @@ export class UserAnalyticsApp {
     if (progressText) {
       // Real-time update during sync
       el.innerHTML = progressText;
-      el.style.color = customColor || '#d73a49'; // Use custom or default warning color
+      el.style.color = customColor || STATUS_BUSY;
       return;
     }
 
@@ -1936,26 +1620,21 @@ export class UserAnalyticsApp {
     this.totalPostCount = total;
 
     const count = stats.count;
-    const lastSyncKey = `danbooru_grass_last_sync_${this.context.targetUser.id}`;
-    const lastSync = localStorage.getItem(lastSyncKey);
-    const lastSyncText = lastSync
-      ? new Date(lastSync).toLocaleDateString()
-      : 'Never';
 
     // Dynamic Sync Threshold
-    const settingsManager = new SettingsManager();
-    const tolerance = settingsManager.getSyncThreshold();
+    const tolerance = this.settings.getSyncThreshold();
     // total === 0: user has never uploaded — vacuously fully synced.
     // Suppresses auto-sync on menu click (would otherwise 404 on /random).
-    const isSynced = total === 0 || count >= total - tolerance;
+    const isSynced = total === 0 || (await this.rowsCurrent(count, tolerance));
     this.isFullySynced = isSynced; // Store state for auto-sync check
 
     // Update UI
     const statusColor =
-      total === 0 || (stats.lastSync && isSynced) ? '#28a745' : '#d73a49';
+      total === 0 || (stats.lastSync && isSynced) ? STATUS_OK : STATUS_DUE;
+    const refocus = keepButtonFocus(el);
     el.innerHTML = '';
     el.style.color = statusColor;
-    el.title = `Last synced: ${lastSyncText}`;
+    el.title = `Last synced: ${lastSyncDay(this.context.targetUser.id)}`;
 
     // Row 1: Synced Count + Settings Button
     const row1 = document.createElement('div');
@@ -1974,38 +1653,75 @@ export class UserAnalyticsApp {
     // Settings Button (Gear)
     const settingBtn = document.createElement('span');
     settingBtn.innerHTML = '⚙️';
-    settingBtn.style.cursor = 'pointer';
-    settingBtn.style.marginLeft = '6px';
-    settingBtn.style.fontSize = '12px';
-    settingBtn.title = 'Configure Sync Threshold';
+    settingBtn.className = 'di-status-btn';
+    settingBtn.title = 'Settings';
+    actAsButton(settingBtn, 'Settings');
+    settingBtn.setAttribute('aria-haspopup', 'dialog');
     settingBtn.onclick = e => {
       e.stopPropagation();
       e.preventDefault();
-      this.showSyncSettingsPopover(settingBtn);
+      // A click from the keyboard (Enter / Space) has no click count.
+      this.showSyncSettingsPopover(settingBtn, e.detail === 0);
     };
     row1.appendChild(settingBtn);
+    this.settingBtn = settingBtn;
+    // A rebuilt line drops the 🧩 the editor hangs from.
+    closeLayoutEditor();
+    row1.appendChild(this.buildLayoutButton());
 
     const miniReport = this.buildMiniReportButton();
     if (miniReport) row1.appendChild(miniReport);
 
     el.appendChild(row1);
+    refocus();
 
     // Row 2: Date / Status Text
     const row2 = document.createElement('div');
     if (stats.lastSync && isSynced) {
-      row2.innerHTML = `<span style="font-size:1em; font-weight:normal; color:#28a745;">${lastSyncText}</span>`;
+      row2.innerHTML = `<span style="font-size:1em; font-weight:normal; color:${STATUS_OK};">Last sync: ${lastSyncDay(this.context.targetUser.id)}</span>`;
     } else {
-      row2.textContent = 'Not fully synced';
+      row2.textContent =
+        count === 0 ? 'Not synced yet · click 📊' : 'Not fully synced';
     }
     el.appendChild(row2);
   }
 
+  /**
+   * Whether the stored rows are the user's uploads, but for `tolerance`.
+   * Enough of them may still be ones no finished sync stands behind; the
+   * next 📊 click then syncs first, as for missing ones.
+   */
+  private async rowsCurrent(
+    count: number,
+    tolerance: number,
+  ): Promise<boolean> {
+    const total = this.totalPostCount ?? 0;
+    if (count < total - tolerance) return false;
+    const user = this.context.targetUser;
+    return !(await this.dataManager.needsRepairSync(user, total));
+  }
+
   /** The popover's newest-200 summary (see {@link buildRecentSummaryInput}). */
-  private async buildRecentSummary() {
+  /** What the profile card draws before it loads: the page's facts. */
+  private profileCardHeader(): ProfileCardHeader {
+    const user = this.context.targetUser;
+    const total = this.totalPostCount;
+    return {
+      name: user.name.replace(/_/g, ' '),
+      searchName: user.name.replace(/ /g, '_'),
+      total,
+      nextMilestone:
+        total === null
+          ? null
+          : this.dataManager.getNextMilestone(total, 'auto'),
+    };
+  }
+
+  private async buildRecentSummary(dataManager: AnalyticsDataManager) {
     const user = this.context.targetUser;
     const total =
       this.totalPostCount ?? (await this.dataManager.getTotalPostCount(user));
-    const input = await buildRecentSummaryInput(this.dataManager, user, total);
+    const input = await buildRecentSummaryInput(dataManager, user, total);
     return buildProfileSummary(input, Date.now(), 'recent');
   }
 
@@ -2019,13 +1735,11 @@ export class UserAnalyticsApp {
   private buildMiniReportButton(): HTMLSpanElement | null {
     if (!isTouchDevice() || !this.previewPopover) return null;
     const reportBtn = document.createElement('span');
+    reportBtn.className = 'di-status-btn';
     reportBtn.setAttribute('role', 'button');
     reportBtn.setAttribute('aria-label', 'Open quick mini-report');
     reportBtn.title = 'Quick mini-report';
     reportBtn.textContent = '📋';
-    reportBtn.style.cursor = 'pointer';
-    reportBtn.style.marginLeft = '6px';
-    reportBtn.style.fontSize = '12px';
     reportBtn.onclick = e => {
       e.stopPropagation();
       e.preventDefault();
@@ -2034,54 +1748,179 @@ export class UserAnalyticsApp {
     return reportBtn;
   }
 
+  /** The widgets the saved layout shows, in its order. */
+  private layoutWidgets(): UserWidgetDef[] {
+    return widgetsInLayout(
+      USER_WIDGETS,
+      loadDashboardLayout(USER_WIDGETS.map(w => w.id)),
+    );
+  }
+
+  /**
+   * Gives the open dashboard the saved layout's widgets when they differ
+   * from the ones it was given: widgets switched off go, widgets switched on
+   * load and mount, the others move.
+   */
+  private followLayout(): void {
+    const dashboard = this.dashboard;
+    if (!dashboard) return;
+    const next = this.layoutWidgets();
+    if (sameWidgets(next, this.shownWidgets)) return;
+    this.shownWidgets = next;
+    void dashboard.setWidgets(next);
+  }
+
+  /**
+   * Another tab saved the layout. An editor open here shows the layout from
+   * before, so it closes; the 🧩's dot follows what is now seen; a dashboard
+   * on screen follows the layout at once. A closed one is left as it is: the
+   * next open reads the layout again, and one still loading checks it again
+   * once mounted ({@link mountDashboard}).
+   */
+  private followLayoutChange(): void {
+    closeLayoutEditor();
+    const btn = document.querySelector<HTMLElement>('.di-status-layout-btn');
+    if (btn) this.syncLayoutDot(btn);
+    if (this.modal?.overlay.style.display === 'flex') this.followLayout();
+  }
+
+  /** The 🧩's red dot, while a widget a release added is not yet seen. */
+  private syncLayoutDot(btn: HTMLElement): void {
+    const fresh =
+      loadDashboardLayout(USER_WIDGETS.map(w => w.id)).fresh.size > 0;
+    const dot = btn.querySelector('.di-status-layout-dot');
+    if (!fresh) {
+      dot?.remove();
+    } else if (!dot) {
+      const added = document.createElement('span');
+      added.className = 'di-status-layout-dot';
+      added.setAttribute('aria-hidden', 'true');
+      btn.append(added);
+    }
+  }
+
+  /**
+   * Opens the dashboard layout editor below `anchor` (the status line's 🧩),
+   * or closes it. It is set before the dashboard opens, so the next open
+   * loads only the widgets shown. Opening it marks every widget seen (no NEW
+   * mark next time) and saves the layout as it stands; a change is saved at
+   * once.
+   *
+   * A widget is shown locked by the upload count the status line last had;
+   * before the first status check, none is.
+   */
+  private toggleLayoutEditor(anchor: HTMLElement): void {
+    // One popover of the status line at a time, as ⚙ closes the editor:
+    // 🧩's click stops before their outside-click handlers hear it.
+    document.getElementById('danbooru-grass-sync-settings')?.remove();
+    this.previewPopover?.hide();
+    const ids = USER_WIDGETS.map(w => w.id);
+    const layout = loadDashboardLayout(ids);
+    const total = this.totalPostCount;
+    const save = (state: LayoutEditorState) =>
+      saveDashboardLayout({
+        order: state.order,
+        hidden: state.hidden,
+        seen: ids,
+      });
+    save(layout);
+    const dark =
+      resolveEffectiveDashboardTheme(this.settings.getDarkMode()) === 'dark';
+    toggleLayoutEditor({
+      anchor,
+      items: USER_WIDGETS.map(w => ({
+        id: w.id,
+        title: w.title,
+        icon: w.icon,
+        description: w.description,
+        picture: dark ? w.preview.dark : w.preview.light,
+        width: w.width,
+        height: PREVIEW_HEIGHTS[w.id],
+        lockedMessage:
+          total !== null && isWidgetLocked(w, total)
+            ? w.lock?.message
+            : undefined,
+      })),
+      state: layout,
+      fresh: layout.fresh,
+      dark,
+      onChange: save,
+    });
+  }
+
+  /**
+   * The status line's 🧩, beside ⚙: opens the layout editor. A red dot
+   * while a widget a release added is unseen.
+   */
+  private buildLayoutButton(): HTMLElement {
+    const btn = document.createElement('span');
+    btn.className = 'di-status-btn di-status-layout-btn';
+    btn.textContent = '🧩';
+    btn.title = 'Dashboard widgets';
+    actAsButton(btn, 'Choose dashboard widgets');
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.setAttribute('aria-expanded', 'false');
+    this.syncLayoutDot(btn);
+    const open = (e: Event) => {
+      // As the gear's: the status line sits by the 📊 entry button.
+      e.stopPropagation();
+      e.preventDefault();
+      btn.querySelector('.di-status-layout-dot')?.remove();
+      this.toggleLayoutEditor(btn);
+    };
+    btn.addEventListener('click', open);
+    return btn;
+  }
+
   /**
    * Shows the Sync Settings Popover.
    * @param {HTMLElement} target The settings button element.
+   * @param {boolean} byKeyboard Opened with Enter / Space: the focus moves
+   *     into the popover, and back to the button when it closes. A mouse
+   *     open leaves the focus alone (an input given the focus draws its
+   *     ring).
    */
-  showSyncSettingsPopover(target: HTMLElement) {
+  showSyncSettingsPopover(target: HTMLElement, byKeyboard = false) {
     // Toggle: if already open, close and return
     const existing = document.getElementById('danbooru-grass-sync-settings');
     if (existing) {
       existing.remove();
       return;
     }
+    closeLayoutEditor();
 
-    const settingsManager = new SettingsManager();
+    // The page's own settings, not a second copy: the dashboard reads this
+    // one when it opens, and a save through another would be undone by the
+    // next save through this one (each writes the whole object).
+    const settingsManager = this.settings;
     const currentVal = settingsManager.getSyncThreshold();
     const currentCountTtl = getCountCacheTtlMin();
 
     const popover = document.createElement('div');
     popover.id = 'danbooru-grass-sync-settings';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Settings');
     // Sync dashboard theme (popover is appended to body, outside dashboard containers)
     if (
       resolveEffectiveDashboardTheme(settingsManager.getDarkMode()) === 'dark'
     ) {
       popover.setAttribute('data-di-theme', 'dark');
     }
-    applyPopoverChrome(popover, {width: '220px'});
+    applyPopoverChrome(popover, {width: '260px'});
 
-    const {top, left} = calcPopoverPosition(target);
-    popover.style.top = `${top}px`;
-    popover.style.left = `${left}px`;
-
-    const originalDarkMode = settingsManager.getDarkMode();
-
+    const syncSettings = settingsGroupHtml(
+      'Sync',
+      numberSettingHtml({
+        id: 'sync-thresh-input',
+        label: 'Open without syncing',
+        value: currentVal,
+        min: 0,
+        unit: 'uploads',
+        hint: 'The report opens at once while no more than this many uploads are missing. With more missing, it syncs first; an account of 1,200 uploads or fewer always does.',
+      }) + countRefreshSettingHtml(currentCountTtl),
+    );
     popover.innerHTML = `
-      <div style="margin-bottom:8px; line-height:1.4;">
-        <strong>Partial Sync Threshold</strong><br>
-        Allow report view without sync if: <br>
-        (Total - Synced) <= Threshold
-      </div>
-      <div>
-         <input type="number" id="sync-thresh-input" value="${currentVal}" min="0" style="width:60px; padding:3px; border:1px solid var(--di-border-input, #ddd); border-radius:3px; background:var(--di-bg, #fff); color:var(--di-text, #333);">
-      </div>
-      <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--di-border-light, #eee); line-height:1.4;">
-        <strong>Count Refresh (min)</strong><br>
-        Refresh post-count values older than this on dashboard open.
-      </div>
-      <div style="margin-top:4px;">
-         <input type="number" id="count-ttl-input" value="${currentCountTtl}" min="1" style="width:60px; padding:3px; border:1px solid var(--di-border-input, #ddd); border-radius:3px; background:var(--di-bg, #fff); color:var(--di-text, #333);">
-      </div>
+      ${syncSettings}
       ${DASHBOARD_THEME_SELECT_HTML}
       <div class="di-popover-actions">
         <button id="popover-cancel-btn" class="di-popover-btn di-popover-btn-cancel">Cancel</button>
@@ -2090,6 +1929,7 @@ export class UserAnalyticsApp {
     `;
 
     document.body.appendChild(popover);
+    placePopoverBeside(popover, target);
 
     const syncThreshInput = popover.querySelector(
       '#sync-thresh-input',
@@ -2097,10 +1937,6 @@ export class UserAnalyticsApp {
     const countTtlInput = popover.querySelector(
       '#count-ttl-input',
     ) as HTMLInputElement;
-    const darkModeSelect = popover.querySelector(
-      '#dark-mode-select',
-    ) as HTMLSelectElement;
-    darkModeSelect.value = originalDarkMode;
 
     const saveBtn = popover.querySelector(
       '#popover-save-btn',
@@ -2113,12 +1949,16 @@ export class UserAnalyticsApp {
       const isDirty =
         syncThreshInput.value !== String(currentVal) ||
         countTtlInput.value !== String(currentCountTtl) ||
-        darkModeSelect.value !== originalDarkMode;
+        themeChoice.changed();
       saveBtn.disabled = !isDirty;
     };
     syncThreshInput.addEventListener('input', checkDirty);
     countTtlInput.addEventListener('input', checkDirty);
-    darkModeSelect.addEventListener('change', checkDirty);
+    const themeChoice = bindDashboardThemeChoice(
+      popover,
+      settingsManager,
+      checkDirty,
+    );
 
     const closeHandler = createClickOutsideHandler(
       popover,
@@ -2128,9 +1968,20 @@ export class UserAnalyticsApp {
     setTimeout(() => document.addEventListener('click', closeHandler), 0);
 
     const closePopover = (): void => {
+      const hadFocus = popover.contains(document.activeElement);
       popover.remove();
       document.removeEventListener('click', closeHandler);
+      // The status line may have been rebuilt meanwhile, with a new ⚙.
+      if (hadFocus) (target.isConnected ? target : this.settingBtn)?.focus();
     };
+    popover.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      // The dashboard's Escape (ui/modal.ts) is not open under it, but the
+      // page may have its own.
+      e.stopPropagation();
+      closePopover();
+    });
+    if (byKeyboard) syncThreshInput.focus();
 
     cancelBtn.onclick = closePopover;
 
@@ -2140,14 +1991,14 @@ export class UserAnalyticsApp {
       if (isNaN(syncThreshVal) || syncThreshVal < 0) {
         showToast({
           type: 'warn',
-          message: 'Partial Sync Threshold must be a non-negative number.',
+          message: '“Open without syncing” must be 0 or more.',
         });
         return;
       }
       if (isNaN(countTtlVal) || countTtlVal < 1) {
         showToast({
           type: 'warn',
-          message: 'Count Refresh must be ≥ 1 minute.',
+          message: '“Refresh counts after” must be 1 minute or more.',
         });
         return;
       }
@@ -2160,12 +2011,7 @@ export class UserAnalyticsApp {
       if (countTtlVal !== currentCountTtl) {
         setCountCacheTtlMin(countTtlVal);
       }
-      if (darkModeSelect.value !== originalDarkMode) {
-        settingsManager.setDarkMode(
-          darkModeSelect.value as 'auto' | 'light' | 'dark',
-        );
-        applyDashboardTheme(settingsManager);
-      }
+      themeChoice.save();
 
       closePopover();
       if (needsHeaderRefresh) {
@@ -2180,6 +2026,13 @@ export class UserAnalyticsApp {
    */
   toggleModal(show: boolean) {
     if (!this.modal) return;
+    // The theme and the day's seasonal backdrop, as of this open.
+    if (show) {
+      applyDashboardTheme(
+        this.settings,
+        this.modal.isOpen() ? undefined : 'danbooru-grass-modal-window',
+      );
+    }
     this.modal.toggle(show);
     if (show) {
       // Fire-and-forget: dashboard render should not block the open animation.
@@ -2258,7 +2111,7 @@ export class UserAnalyticsApp {
     const titleWrapper = document.createElement('div');
     titleWrapper.style.display = 'flex';
     titleWrapper.style.alignItems = 'center';
-    titleWrapper.innerHTML = `<h3 style="margin:0; font-size:1.2em; color:var(--di-text, #333);">${title}</h3>`;
+    titleWrapper.innerHTML = `<h3 class="di-dash-submodal-title">${title}</h3>`;
 
     // Help Button if helpHtml exists
     if (helpHtml) {
@@ -2351,9 +2204,106 @@ export class UserAnalyticsApp {
    * Handles sync checks, header controls, and widget initialization.
    * @return {Promise<void>}
    */
+  /**
+   * Draws `widgets` (the viewer's layout of `USER_WIDGETS`) under the header
+   * and the footer after them. Every widget reads the open's resources, loaded
+   * before this, and gets the open's manager, the one the resources read the
+   * rows with: it holds their one scan (T-501) and drops it when the catch-up
+   * or a backfill changes them.
+   *
+   * The fields backfill (T-403) belongs to the dashboard: the scatter plot
+   * starts it and shows its progress; without one (hidden, locked or with
+   * no points) it starts once every widget is mounted, and the header's
+   * line shows its progress.
+   *
+   * Returns the dashboard's lifetime, for what the app schedules after paint.
+   */
+  private async mountDashboard(
+    content: HTMLElement,
+    open: UserDashboardOpen,
+    nsfw: NsfwBus,
+    totalUploads: number,
+    widgets: readonly UserWidgetDef[],
+  ): Promise<WidgetLifetime> {
+    const {resources, dataManager} = open;
+    const user = this.context.targetUser;
+    const dashboardDiv = document.createElement('div');
+    content.appendChild(dashboardDiv);
+
+    const lifetime = createWidgetLifetime();
+    const backfill = resources.value('needsBackfill')
+      ? createDashboardBackfill(onProgress =>
+          dataManager.backfillPostMetadata(user, onProgress),
+        )
+      : null;
+    const ctx: UserWidgetContext = {
+      signal: lifetime.signal,
+      listen: lifetime.listen,
+      totalUploads,
+      user,
+      resource: key => resources.value(key),
+      dataManager,
+      db: this.db,
+      nsfwEnabled: () => nsfw.enabled,
+      backfill,
+    };
+    const {dashboard, mounted} = mountWidgets(
+      dashboardDiv,
+      widgets,
+      ctx,
+      lifetime,
+      {
+        span: widgetSpan,
+        prepare: def => prepareShownWidget(resources, def, lifetime.signal),
+      },
+    );
+    this.dashboard = dashboard;
+    this.shownWidgets = widgets;
+    // Another tab may have saved a layout while this open loaded.
+    this.followLayout();
+    nsfw.apply = () => dashboard.applyNsfw(nsfw.enabled);
+    await mounted;
+
+    if (backfill && !backfill.started) {
+      // No scatter plot to show it: the header's line does.
+      const run: BackfillRun = onProgress =>
+        backfill.run(onProgress).catch((e: unknown) => {
+          log.warn('Fields backfill failed', {error: e});
+          throw e;
+        });
+      const line = content.querySelector<HTMLElement>('.di-dash-backfill');
+      void (line
+        ? showBackfillStatus(line, run)
+        : run(() => {}).catch(() => {}));
+    }
+    dashboardDiv.insertAdjacentHTML('beforeend', dashboardFooterHtml());
+    return lifetime;
+  }
+
+  /** Runs the Quick Sync; one that failed says so, with a retry, and is false. */
+  private async quickSyncOrSayWhy(
+    content: HTMLElement,
+    retry: () => void,
+  ): Promise<boolean> {
+    try {
+      await runQuickSync(content, this.dataManager, this.context.targetUser);
+      return true;
+    } catch (e: unknown) {
+      log.error('Quick sync failed', {error: e});
+      renderFailedView(content, "Could not fetch this user's posts", retry);
+      void this.updateHeaderStatus();
+      return false;
+    }
+  }
+
   async renderDashboard() {
     if (this.isRendering) return;
     this.isRendering = true;
+    // The previous open's widgets let go of their listeners (and the
+    // scatter of its popover on <body>) before this one replaces them.
+    this.dashboard?.destroy();
+    this.dashboard = null;
+    closeLayoutEditor();
 
     const perfMeta = {
       path: 'unknown' as 'quickSync' | 'syncSkipped' | 'resumeSync' | 'unknown',
@@ -2365,9 +2315,11 @@ export class UserAnalyticsApp {
       const content = document.getElementById(`${this.modalId}-content`);
       if (!content) return;
 
+      const retry = () => void this.renderDashboard();
+
       // Show Loading State Immediately. The returned callback is the
       // live updater for the spinner's headline + detail lines — wired
-      // into fetchDashboardData below so the user sees real phases as
+      // into the resource load below so the user sees real phases as
       // they happen instead of a static "Analyzing contributions" line.
       let reportProgress = paintLoadingSpinner(content);
 
@@ -2380,7 +2332,7 @@ export class UserAnalyticsApp {
       );
       perfMeta.preTotal = preTotal;
 
-      // Zero-upload user: short-circuit before fetchDashboardData. Several
+      // Zero-upload user: short-circuit before the resource load. Several
       // distribution fetchers (random, hair, fav-copyright) hit
       // /posts/random.json which 404s on a user with no posts.
       if (preTotal === 0 && preStats.count === 0) {
@@ -2391,41 +2343,38 @@ export class UserAnalyticsApp {
       }
 
       let didQuickSync = false;
-      if (
-        preTotal > 0 &&
-        preTotal <= CONFIG.MAX_OPTIMIZED_POSTS &&
-        preStats.count < preTotal
-      ) {
+      if (needsQuickSync(preStats.count, preTotal)) {
         perfMeta.path = 'quickSync';
         didQuickSync = true;
-        await runQuickSync(content, this.dataManager, this.context.targetUser);
+        if (!(await this.quickSyncOrSayWhy(content, retry))) return;
         this.isFullySynced = true;
         // A sync ran → force deferred distributions to revalidate (see below).
         this.syncJustRan = true;
         void this.updateHeaderStatus();
         // Restore the generic "Generating Report..." spinner before heavy
         // data fetch. The Quick Sync inner UI replaced the DOM, so capture
-        // a fresh updater for the post-sync fetchDashboardData call.
+        // a fresh updater for the post-sync resource load.
         reportProgress = paintLoadingSpinner(content);
       } else {
         perfMeta.path = 'syncSkipped';
       }
 
       // Resume gate, decided from the pre-check alone. It used to run after
-      // fetchDashboardData, so a user left short by a failed sync sat through
-      // the whole 14-step count load before the "Data Synchronization
+      // the data load, so a user left short by a failed sync sat through
+      // the whole count load before the "Data Synchronization
       // Required" view replaced it. Quick Sync just rewrote the DB, so its
       // pre-check numbers are stale — that path keeps the post-fetch check.
-      if (!didQuickSync && needsResumeSync(preStats.count, preTotal)) {
+      const threshold = this.settings.getSyncThreshold();
+      if (
+        !didQuickSync &&
+        needsResumeSync(preStats.count, preTotal, threshold)
+      ) {
         perfMeta.path = 'resumeSync';
         showResumeSyncGate(content, preStats, preTotal, this);
         return;
       }
 
-      // Pre-fetch all data! If we did a Quick Sync the syncStats/totalCount
-      // values have changed since the pre-check, so we skip the shortcut and
-      // let fetchDashboardData re-query them. On the no-sync path the values
-      // are still fresh and we hand them through.
+      // The pre-check's values, unless a Quick Sync has changed them since.
       const prefetched = didQuickSync
         ? undefined
         : {syncStats: preStats, totalCount: preTotal};
@@ -2435,42 +2384,40 @@ export class UserAnalyticsApp {
       // regardless of the count-cache TTL.
       const forceDistRevalidate = this.syncJustRan;
       this.syncJustRan = false;
-      const dashboardData = await perfLogger.wrap(
-        'dbi:net:fetchData:total',
-        () =>
-          this.dataService.fetchDashboardData(
-            this.context,
-            prefetched,
-            reportProgress,
-            forceDistRevalidate,
-          ),
+      const user = this.context.targetUser;
+      const open = this.dataService.open(user, {
+        prefetched,
+        forceDistRevalidate,
+        report: reportProgress,
+      });
+      const {resources} = open;
+      // The viewer's layout, read once for this open: the widgets it shows,
+      // in its order. Nothing saved is the default order, every widget on.
+      const widgets = this.layoutWidgets();
+      // What the dashboard and its widgets need, traced resource by resource
+      // (the spinner counts them). A failure is logged with what asked for it
+      // and what was still loading; the window then says so and can retry.
+      const loaded = await perfLogger.wrap('dbi:net:fetchData:total', () =>
+        loadDashboardResources(resources, widgets, preTotal),
       );
-      // Only the values the main flow still touches — needsSync gate,
-      // summaryStats.firstUploadDate (passed to pie widget), and the SWR
-      // starters scheduled after paint. The rest stay on `dashboardData`
-      // and flow through renderSummaryCards / renderDashboardWidgets.
-      const {
-        stats,
-        total,
-        summaryStats,
-        statusStartRevalidate,
-        ratingStartRevalidate,
-        topPostsStartRevalidate,
-        recentPopularStartRevalidate,
-        milestones1kStartRevalidate,
-        levelChangesStartRevalidate,
-        distributionRevalidators,
-        tagCloudGeneralStartRevalidate,
-      } = dashboardData;
-
-      const {firstUploadDate} = summaryStats;
+      if (!loaded) {
+        renderFailedView(
+          content,
+          'Could not load the report',
+          retry,
+          ' What was already synced is kept.',
+        );
+        return;
+      }
+      const stats = resources.value('syncStats');
+      const total = resources.value('total');
 
       // 1. Header (title + NSFW toggle + reset btn + stale-data bubble).
       // NSFW state lives in a shared bus so the header can flip `enabled`
       // and the widget bundle (rendered below) can register the fan-out
       // `apply` callback.
       const nsfw: NsfwBus = {enabled: getNsfwEnabled(), apply: null};
-      const header = buildDashboardHeader(this.context.targetUser, this, nsfw);
+      const header = buildDashboardHeader(user, this, nsfw);
       content.appendChild(header);
 
       // Now clear content and append new data
@@ -2479,8 +2426,8 @@ export class UserAnalyticsApp {
 
       // Condition: Show Dashboard if Synced OR if we have data and total is
       // unknown. Only reachable as a resume case after Quick Sync (the
-      // no-sync path was gated before fetchDashboardData).
-      if (needsResumeSync(stats.count, total)) {
+      // no-sync path was gated before the load).
+      if (needsResumeSync(stats.count, total, threshold)) {
         renderResumeSyncView(content, stats, total, this);
         return; // Stop here, don't render dashboard
       }
@@ -2492,64 +2439,18 @@ export class UserAnalyticsApp {
       ) as HTMLElement;
       if (headerControls) headerControls.style.display = 'flex';
 
-      const dashboardDiv = document.createElement('div');
-      renderSummaryCards(dashboardDiv, dashboardData, this.context.targetUser);
-      wireSummaryCard(dashboardDiv, dashboardData.profileSummaryInput);
-
-      await renderDashboardWidgets(
-        dashboardDiv,
+      const lifetime = await this.mountDashboard(
         content,
-        dashboardData,
-        this,
+        open,
         nsfw,
-        firstUploadDate,
         preTotal,
+        widgets,
       );
 
       // Update header status (ensure it's green if ready)
       void this.updateHeaderStatus();
 
-      // Fire SWR revalidations only now that the dashboard is painted — the
-      // cached values are already on screen, so this no longer blocks
-      // render.total. Starters are undefined when the cache was within TTL
-      // (nothing to do), so a fresh open costs nothing here.
-      //
-      // Pie-relevant distributions go through schedulePieRevalidate: only the
-      // visible (copyright) tab revalidates on open; the rest revalidate lazily
-      // when the user switches to them. When a revalidate returns changed data
-      // it dispatches DataUpdated and the open pie live-patches that tab's
-      // proportions/counts/thumbs in place (no reopen needed — audit R2).
-      schedulePieRevalidate(
-        [
-          ['status_dist', statusStartRevalidate],
-          ['rating_dist', ratingStartRevalidate],
-          ...distributionRevalidators,
-        ],
-        // The pie opens on the copyright tab (renderPieWidget's default), so
-        // it is the only tab converged eagerly.
-        'copyright_dist',
-      );
-      // The rest only warm piestats for the next open (top/recent posts,
-      // milestones, level history render from their own widgets; the tag cloud
-      // widget refreshes on tab switch).
-      scheduleRevalidateAll([
-        ['topPosts', topPostsStartRevalidate],
-        ['recentPopular', recentPopularStartRevalidate],
-        ['milestones1k', milestones1kStartRevalidate],
-        ['levelChanges', levelChangesStartRevalidate],
-        ['tagCloudGeneral', tagCloudGeneralStartRevalidate],
-      ]);
-      // Changed posts since the last catch-up, then the local pies (T-407).
-      // On this open's manager: the rows it changes must drop that
-      // manager's scan of them (T-501), which the pies here read.
-      scheduleChangeCatchUp(dashboardData.dataManager, this.context.targetUser);
-      // After a sync: other users' stale rows, now that this is painted.
-      if (forceDistRevalidate) {
-        scheduleStaleCleanup(
-          dashboardData.dataManager,
-          this.context.targetUser,
-        );
-      }
+      schedulePostPaint(open, user, lifetime.signal, forceDistRevalidate);
     } finally {
       perfLogger.end('dbi:render:total', perfMeta);
       this.isRendering = false;

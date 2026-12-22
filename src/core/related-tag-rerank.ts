@@ -18,6 +18,16 @@
  */
 
 /**
+ * Artist-category tags that name no artist. The tag dashboard's Top Artists
+ * and the user dashboard's Artist pie leave them out.
+ */
+export const NOT_AN_ARTIST: ReadonlySet<string> = new Set([
+  'banned_artist',
+  'unknown_artist',
+  'anonymous_artist',
+]);
+
+/**
  * Candidate carrying both the frequency hint from `/related_tag.json`
  * (md5-ordered 5,000-row sample) and the accurate `/counts/posts.json`
  * count. `count === 0` means the count fetch failed — callers should

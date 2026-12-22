@@ -17,7 +17,7 @@ import {describe, it, expect} from 'vitest';
 import {
   buildSubChartSlices,
   subSlicesToTooltipItems,
-} from '../src/apps/user-analytics-charts';
+} from '../src/apps/user-widgets/pie-render';
 import type {DistributionItem} from '../src/types';
 
 function parentWith(

@@ -1,0 +1,176 @@
+/**
+ * User History card: a scrollable timeline of the account's join date, first
+ * post, round-numbered posts, level changes and latest post.
+ */
+import {getLevelClass, localDateString, ordinal} from '../../utils';
+import type {TargetUser} from '../../types';
+import type {UserResources} from '../user-analytics-data';
+import type {UserWidgetDef} from './shared/context';
+import {daysSince} from './shared/dates';
+import historyDark from './shared/previews/history-dark.webp?inline';
+import historyLight from './shared/previews/history-light.webp?inline';
+
+/** What the timeline is built from. */
+interface HistoryInput {
+  total: number;
+  summaryStats: UserResources['summaryStats'];
+  timelineMilestones: UserResources['timeline'];
+  levelChanges: UserResources['levelChanges']['data'];
+}
+
+interface TimelineEvent {
+  date: Date;
+  html: string;
+}
+
+/** "today", "1 day ago", "1,545 days ago". */
+function daysAgo(date: Date, today: Date): string {
+  const days = daysSince(date, today);
+  if (days <= 0) return 'today';
+  return `${days.toLocaleString('en-US')} day${days === 1 ? '' : 's'} ago`;
+}
+
+/** `<icon> <label> N days ago (YYYY-MM-DD)`. */
+function eventLine(label: string, date: Date, today: Date): string {
+  return `${label} ${daysAgo(date, today)} <span class="di-card-muted">(${localDateString(date)})</span>`;
+}
+
+/** Every event of the timeline, oldest first. */
+export function collectTimelineEvents(
+  data: HistoryInput,
+  user: TargetUser,
+  today: Date,
+): TimelineEvent[] {
+  const {total, summaryStats, timelineMilestones, levelChanges} = data;
+  const {firstUploadDate, lastUploadDate} = summaryStats;
+  const events: TimelineEvent[] = [];
+
+  if (user.created_at) {
+    const joinDate = new Date(user.created_at);
+    events.push({
+      date: joinDate,
+      html: eventLine('🎊 <strong>Join:</strong>', joinDate, today),
+    });
+  }
+
+  if (firstUploadDate) {
+    events.push({
+      date: firstUploadDate,
+      html: eventLine(
+        '🚀 <strong>1st upload:</strong>',
+        firstUploadDate,
+        today,
+      ),
+    });
+  }
+
+  // Round-numbered posts (100th, 1000th, 10000th, ...)
+  const milestoneIcons: Record<number, string> = {100: '💯'};
+  for (const m of timelineMilestones) {
+    const icon = milestoneIcons[m.index] ?? '🏅';
+    const label = `${ordinal(m.index)} upload`;
+    events.push({
+      date: m.date,
+      html: eventLine(`${icon} <strong>${label}:</strong>`, m.date, today),
+    });
+  }
+
+  for (const lc of levelChanges) {
+    const icon = lc.isPromotion ? '⬆️' : '⬇️';
+    const from = `<strong class="${getLevelClass(lc.fromLevel)}">${lc.fromLevel}</strong>`;
+    const to = `<strong class="${getLevelClass(lc.toLevel)}">${lc.toLevel}</strong>`;
+    events.push({
+      date: lc.date,
+      html: eventLine(`${icon} ${from} → ${to}`, lc.date, today),
+    });
+  }
+
+  // Latest post, numbered by the total post count.
+  if (lastUploadDate) {
+    const latestLabel =
+      total > 0 ? `${ordinal(total)} upload` : 'Latest upload';
+    events.push({
+      date: lastUploadDate,
+      html: eventLine(
+        `📌 <strong>${latestLabel}:</strong>`,
+        lastUploadDate,
+        today,
+      ),
+    });
+  }
+
+  events.sort((a, b) => a.date.getTime() - b.date.getTime());
+  return events;
+}
+
+/**
+ * Toggles `.has-overflow` on the wrap so the bottom fade gradient only shows
+ * when there is more below the fold, and hides it once scrolled to the
+ * bottom.
+ */
+function wireOverflowFade(card: HTMLElement): void {
+  const timeline = card.querySelector<HTMLElement>('.di-user-history-timeline');
+  const wrap = timeline?.parentElement;
+  if (!timeline || !wrap) return;
+  if (timeline.scrollHeight <= timeline.clientHeight + 1) return;
+  wrap.classList.add('has-overflow');
+  timeline.addEventListener('scroll', () => {
+    const atBottom =
+      timeline.scrollTop + timeline.clientHeight >= timeline.scrollHeight - 1;
+    wrap.classList.toggle('scrolled-to-bottom', atBottom);
+  });
+}
+
+/** Draws the card into `card`, its grid cell. */
+export function renderHistoryCard(
+  card: HTMLElement,
+  data: HistoryInput,
+  user: TargetUser,
+  today: Date,
+): void {
+  const rows = collectTimelineEvents(data, user, today)
+    .map(ev => `<div class="di-timeline-row">${ev.html}</div>`)
+    .join('');
+
+  // A scrollable timeline, three rows visible. Overflowing rows are made
+  // discoverable two ways:
+  //   1. `di-user-history-timeline` — slim custom scrollbar (Chrome/Firefox).
+  //   2. `di-user-history-wrap` + `has-overflow` class — bottom fade gradient
+  //      for macOS Safari where overlay scrollbars auto-hide regardless of
+  //      custom ::-webkit-scrollbar styles.
+  card.classList.add('di-widget-card', 'di-widget-card--row');
+  card.innerHTML = `
+             <div class="di-card-icon">📅</div>
+             <div class="di-card-body">
+                <div class="di-card-label">User History</div>
+                <div class="di-card-detail">
+       <div class="di-user-history-wrap">
+         <div class="di-detail-column di-user-history-timeline" tabindex="0" role="group" aria-label="User history">
+             ${rows}
+         </div>
+       </div>
+    </div>
+             </div>
+       `;
+  wireOverflowFade(card);
+}
+
+export const historyWidget: UserWidgetDef = {
+  id: 'history',
+  title: 'User History',
+  icon: '📅',
+  description:
+    'When the user joined, their first and 100th uploads, and every level change since.',
+  preview: {light: historyLight, dark: historyDark},
+  width: 'half',
+  needs: ['total', 'summaryStats', 'timeline', 'levelChanges'],
+  mount(host, ctx) {
+    const data = {
+      total: ctx.resource('total'),
+      summaryStats: ctx.resource('summaryStats'),
+      timelineMilestones: ctx.resource('timeline'),
+      levelChanges: ctx.resource('levelChanges').data,
+    };
+    renderHistoryCard(host, data, ctx.user, new Date());
+  },
+};

@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {computePercentages} from '../src/apps/user-analytics-pie-helpers';
+import {computePercentages} from '../src/apps/user-widgets/pie-helpers';
 
 const sumPct = (parts: string[]): number =>
   parts.reduce((acc, p) => acc + parseFloat(p), 0);

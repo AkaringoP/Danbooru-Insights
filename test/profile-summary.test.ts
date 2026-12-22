@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {
   buildProfileSummary,
+  danbooruPostToWindowPoint,
   deriveActivity,
   formatPct,
   formatYearMonth,
@@ -188,7 +189,7 @@ describe('line 1 — anchor + recent health', () => {
 
   it('flags essentially-untagged uploads from 5%', () => {
     expect(line1(input({window: some(9, {gentags: 3})}))).toContain(
-      '9 thinly tagged',
+      '9 under-tagged',
     );
     const s = buildProfileSummary(input({window: some(10, {gentags: 3})}), NOW);
     const part = s.lines[0].find(p => p.href && p.severity);
@@ -400,7 +401,7 @@ describe('line 2 — recent vs usual', () => {
   it('describes spread-out recent uploads', () => {
     const w = win(i => ({copyrights: [`series_${i}`]}));
     expect(line2(input({window: w}))).toContain(
-      'spread across 200 series lately',
+      'spread across 200 copyrights lately',
     );
   });
 
@@ -593,7 +594,7 @@ describe('lifetime focus (dashboard line 1)', () => {
 
   it('calls a top series under 15% spread', () => {
     expect(head(focus([['touhou', 149]]))).toBe(
-      'Uploading since 2021-03, spread across many series (top: touhou 15%).',
+      'Uploading since 2021-03, spread across many copyrights (top: touhou 15%).',
     );
   });
 
@@ -634,5 +635,205 @@ describe('very large accounts (DA-05)', () => {
         'lifetime',
       ),
     ).not.toThrow();
+  });
+});
+
+describe('lifetime habits (dashboard, v10)', () => {
+  const life = (i: ProfileSummaryInput, line: number) =>
+    text(buildProfileSummary(i, NOW, 'lifetime'), line);
+  const weekendDays = Array.from({length: 400}, (_, i) =>
+    // 2024-01-06 is a Saturday: every other upload on a Saturday.
+    i % 2
+      ? new Date(Date.UTC(2024, 0, 6 + 7 * (i % 40))).toISOString().slice(0, 10)
+      : new Date(Date.UTC(2024, 0, 8 + 7 * (i % 40)))
+          .toISOString()
+          .slice(0, 10),
+  );
+
+  it('adds the breadth to the focus on line 1', () => {
+    const s = buildProfileSummary(
+      input({
+        lifetimeFocus: {
+          copyright: [{tag: 'blue_archive', count: 600}],
+          character: [],
+        },
+        breadth: {copyrights: 404, characters: 1912},
+      }),
+      NOW,
+      'lifetime',
+    );
+    const t = text(s, 0);
+    expect(t).toContain(
+      'mainly blue archive (60%), across about 400 copyrights and 1,900 characters.',
+    );
+    const part = s.lines[0].find(p => p.text.startsWith('across'));
+    expect(part?.title).toMatch(/sub-series/);
+  });
+
+  it('leaves breadth out of the popover and when the rows cannot tell', () => {
+    const b = {copyrights: 404, characters: 1912};
+    expect(line1(input({breadth: b}))).not.toContain('across about');
+    expect(life(input({breadth: null}), 0)).not.toContain('across about');
+    // A small number is exact: no "about".
+    expect(
+      life(input({breadth: {copyrights: 24, characters: 250}}), 0),
+    ).toContain('across 24 copyrights and about 250 characters');
+    expect(
+      life(input({breadth: {copyrights: 2, characters: 5}}), 0),
+    ).not.toContain('across about');
+  });
+
+  it('adds the taste shift and the weekly lean to line 2', () => {
+    const y = (year: number, tag: string) => ({
+      year: String(year),
+      posts: 100,
+      top: {tag, count: 60},
+    });
+    const t = life(
+      input({
+        yearLeaders: [
+          y(2021, 'touhou'),
+          y(2022, 'touhou'),
+          y(2023, 'blue_archive'),
+          y(2024, 'blue_archive'),
+        ],
+        uploadDays: weekendDays,
+      }),
+      1,
+    );
+    expect(t).toContain(
+      'their top copyright went from touhou (2021–2022) to blue archive (since 2023)',
+    );
+    expect(t).toContain('50% on weekends');
+  });
+
+  it('leaves the habits out of the popover', () => {
+    const t = line2(input({uploadDays: weekendDays}));
+    expect(t).not.toContain('weekends');
+  });
+});
+
+describe('sources (v10)', () => {
+  const life = (i: ProfileSummaryInput) =>
+    text(buildProfileSummary(i, NOW, 'lifetime'), 1);
+  const tally = (
+    sites: Array<[string, number, string]>,
+    other = 0,
+    none = 0,
+  ) => {
+    const named = sites.reduce((acc, [, n]) => acc + n, 0);
+    return {
+      sites: sites.map(([site, count, domain]) => ({
+        site,
+        count,
+        domain,
+        domains: [domain],
+      })),
+      other,
+      none,
+      total: named + other + none,
+    };
+  };
+  const pixivTwitter = tally(
+    [
+      ['Pixiv', 620, 'pixiv.net'],
+      ['Twitter', 250, 'twimg.com'],
+    ],
+    100,
+    30,
+  );
+
+  it('names the leading sites on the dashboard, linked to their search', () => {
+    const s = buildProfileSummary(
+      input({sources: {life: pixivTwitter, lately: null}}),
+      NOW,
+      'lifetime',
+    );
+    expect(text(s, 1)).toContain(
+      'sourced mostly from Pixiv (62%), then Twitter (25%)',
+    );
+    const link = s.lines[1].find(p => p.text === 'Pixiv');
+    expect(link?.href).toBe(userSearchUrl('tester', 'source:*pixiv.net*'));
+    // Not a tag: no tag card.
+    expect(link?.tag).toBeUndefined();
+  });
+
+  it('adds the site that leads the last 12 months when it differs', () => {
+    const lately = tally([
+      ['Twitter', 58, 'twimg.com'],
+      ['Pixiv', 30, 'pixiv.net'],
+    ]);
+    lately.other = 12;
+    lately.total = 100;
+    expect(life(input({sources: {life: pixivTwitter, lately}}))).toContain(
+      'then Twitter (25%), lately Twitter (58% of the last 12 months)',
+    );
+    // Too few lately, or the same leader: nothing more.
+    const few = {...lately, total: 20};
+    expect(
+      life(input({sources: {life: pixivTwitter, lately: few}})),
+    ).not.toContain('lately');
+  });
+
+  it('says so when most uploads have no source, and nothing when unclear', () => {
+    expect(
+      life(
+        input({
+          sources: {
+            life: tally([['Pixiv', 20, 'pixiv.net']], 10, 70),
+            lately: null,
+          },
+        }),
+      ),
+    ).toContain('mostly posted without a source (70%)');
+    const spread = tally(
+      [
+        ['Pixiv', 20, 'pixiv.net'],
+        ['Twitter', 20, 'twimg.com'],
+      ],
+      60,
+    );
+    expect(life(input({sources: {life: spread, lately: null}}))).not.toContain(
+      'sourced',
+    );
+    expect(life(input({sources: null}))).not.toContain('sourced');
+  });
+
+  it("keeps a live post's source host on its window point", () => {
+    const post = {
+      id: 1,
+      created_at: '2026-01-01T00:00:00Z',
+      uploader_id: 2,
+      rating: 'g',
+    };
+    expect(
+      danbooruPostToWindowPoint({...post, source: 'https://www.pixiv.net/a'})
+        .src,
+    ).toBe('pixiv.net');
+    // A cached window from before `source` was asked: unknown, not "none".
+    expect(danbooruPostToWindowPoint(post).src).toBeUndefined();
+  });
+
+  it('compares the popover window with the usual sources', () => {
+    const fromX = win(i => ({src: i < 150 ? 'pbs.twimg.com' : 'pixiv.net'}));
+    expect(
+      line2(
+        input({window: fromX, sources: {life: pixivTwitter, lately: null}}),
+      ),
+    ).toContain(
+      'lately sourced from Twitter (75%) rather than Pixiv (usually 62%)',
+    );
+    const fromPixiv = win(() => ({src: 'i.pximg.net'}));
+    expect(
+      line2(
+        input({window: fromPixiv, sources: {life: pixivTwitter, lately: null}}),
+      ),
+    ).toContain('still sourced mostly from Pixiv (100%)');
+    // No usual sources (never counted): the window alone.
+    expect(line2(input({window: fromPixiv}))).toContain(
+      'sourced mostly from Pixiv (100%)',
+    );
+    // A cached window without sources says nothing.
+    expect(line2(input())).not.toContain('sourced');
   });
 });

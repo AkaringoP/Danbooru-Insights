@@ -116,6 +116,8 @@ export interface SettingsData {
   grassIndexByTheme?: Record<string, number>;
   /** Dark mode preference (default: 'auto'). */
   darkMode?: DarkModePreference;
+  /** The dashboards' seasonal backdrop (default: on). */
+  seasonalBackdrop?: boolean;
   /** Enable magnet-snap when resizing grass to full width (default: true). */
   snapToEdge?: boolean;
 }
@@ -174,6 +176,17 @@ export interface MonthStats {
   momPct: number | null;
   /** Previous total was 0 but this month has activity → show "new" not a %. */
   momIsNew: boolean;
+  /**
+   * Change vs the same month a year before, in percent. Filled in by the
+   * popover once it has read that year, and only when it is stored in the
+   * browser; unset otherwise, and when that month was empty.
+   */
+  yoyPct?: number;
+  /**
+   * The year before, month by month (twelve), under the same conditions;
+   * unset also when it had no activity at all.
+   */
+  lastYearSeries?: number[];
   /** total === 0 → popover collapses to a "no activity" line. */
   empty: boolean;
   /**
@@ -260,9 +273,18 @@ export interface DistributionItem {
    */
   locked?: boolean;
   /**
+   * Fav_Copy and the remote Artist pie (v10): this slice's exact count has
+   * not come back (yet), so `count` is the `/related_tag.json` estimate
+   * (`frequency × the favourites`, or the uploads). The legend marks it with
+   * "≈".
+   */
+  estimated?: boolean;
+  /**
    * Sub-tag breakdown for legend hover/tap (v9.6.0+). Populated for Copy /
-   * Fav_Copy / Char distributions when the top-level tag has implications
-   * (sub-tags) that the user actually uses. Empty/undefined = no tooltip.
+   * Char distributions when the top-level tag has implications
+   * (sub-tags) that the user actually uses (not Fav_Copy since v10: one
+   * count per sub-series made that tab take minutes). Empty/undefined = no
+   * tooltip.
    * Entry counts come from `/counts/posts.json` via `attachSubTagBreakdowns`.
    */
   subTags?: SubTagBreakdownEntry[];
@@ -327,6 +349,8 @@ export interface CompletedYearRecord {
   userId: string;
   metric: string;
   year: number;
+  /** The rule the year was completed under; see `YEAR_COMPLETION_RULE`. */
+  rule?: number;
 }
 
 /** Approval detail record. */
@@ -344,6 +368,10 @@ export interface HourlyStatRecord {
   userId: string;
   metric: string;
   year: number;
+  hour: number;
+  count: number;
+  /** The newest timestamp (ms) the hours include (v10). */
+  until?: number;
 }
 
 /** Full post record stored in the `posts` IndexedDB table. */
@@ -399,6 +427,16 @@ export interface PostRecord {
    * from before.
    */
   tf?: number[];
+
+  // Fields version 4.
+  /**
+   * The host of the post's `source` (`core/source-sites`' `sourceHostOf`):
+   * lower case, without a leading `www.`; `''` for no source, `'?'` for a
+   * source that is not an http(s) URL. Absent on rows from before.
+   */
+  src?: string;
+  /** `tag_string_artist` (space-separated). */
+  art?: string;
 }
 
 /**
@@ -473,8 +511,26 @@ export interface SyncMetaRecord {
    * Cleanup keeps the rows of a user with one set (T-404).
    */
   syncStartedAt?: number;
+  /**
+   * A sync from the start is writing over the user's rows, or was cut off
+   * doing it: some carry their new number and some the old one, so the next
+   * sync starts over instead of resuming. Cleared when one completes.
+   */
+  renumbering?: boolean;
   /** Last time this user's dashboard was opened (ms since epoch). */
   lastVisitedAt?: number;
+  /**
+   * What a first sync will put on record once every row is in: the fields
+   * version it writes, the server time of its first response and the
+   * viewer's time zone. Kept from its first page on, so that a resume that
+   * completes an interrupted one can record them too; without it the fields
+   * backfill then fetched every row again.
+   */
+  pendingSync?: {
+    fieldsVersion: number;
+    changeWatermark: number;
+    timeZone?: string;
+  };
 }
 
 /** User-level aggregate statistics stored in the `user_stats` table. */
@@ -634,6 +690,8 @@ export interface DanbooruPost {
   preview_file_url?: string;
   file_url?: string;
   large_file_url?: string;
+  /** Where the post came from, as the uploader gave it (`''` for none). */
+  source?: string;
 
   // Backfilled by this project AFTER fetching (not from the API)
   uploader_name?: string;
@@ -755,6 +813,31 @@ export interface WindowPoint {
   rating: string;
   copyrights?: string[];
   characters?: string[];
+  /** The source's host (`core/source-sites`' `sourceHostOf`), when asked. */
+  src?: string;
+}
+
+/** One site's share of a user's posts (`core/source-sites`' `tallySources`). */
+export interface SourceSiteCount {
+  site: string;
+  count: number;
+  /** The domain most of its posts' sources are on, to search them by. */
+  domain: string;
+  /** Every domain its posts' sources are on, most posts first
+   * (`domain` the first). */
+  domains: string[];
+}
+
+/** A user's posts by the site of their source. */
+export interface SourceTally {
+  /** Named sites, most posts first (ties by name). */
+  sites: SourceSiteCount[];
+  /** Posts whose source names no site the table knows, or is not a URL. */
+  other: number;
+  /** Posts without a source. */
+  none: number;
+  /** Every post counted. */
+  total: number;
 }
 
 /** A tag and how many of the user's uploads carry it. */
@@ -783,6 +866,26 @@ export interface ProfileSummaryInput {
   lifetimePoints: WindowPoint[];
   /** The most recent uploads (live fetch, or local newest-200 fallback). */
   window: WindowPoint[];
+  /**
+   * Dashboard only (v10): each upload's day (`YYYY-MM-DD`, the account's
+   * time zone), for the weekday and season lean.
+   */
+  uploadDays?: string[];
+  /**
+   * Dashboard only: how many copyright and character tags the uploads
+   * carry, a series and its sub-series each counted; null when the rows
+   * cannot stand for the pies.
+   */
+  breadth?: {copyrights: number; characters: number} | null;
+  /** Dashboard only: each year's uploads and top copyright, oldest first. */
+  yearLeaders?: Array<{year: string; posts: number; top: TagShare | null}>;
+  /**
+   * The uploads by source site: all of them (`life`) and, on the dashboard,
+   * those of the last 12 months (`lately`). The dashboard counts them from
+   * the rows (fields version 4), the popover reads the cached Source pie;
+   * null or absent when neither has them.
+   */
+  sources?: {life: SourceTally; lately: SourceTally | null} | null;
 }
 
 /** `recent`: newest-window view (popover). `lifetime`: all synced uploads (dashboard). */
@@ -801,6 +904,8 @@ export interface SummaryPart {
   severity?: SummarySeverity;
   title?: string;
   category?: SummaryTagCategory;
+  /** The raw tag name of a tag link: it gets a tag card (v10). */
+  tag?: string;
 }
 
 /** One upload-health finding about the recent window. */
@@ -999,6 +1104,8 @@ export interface SyncOutcome {
    * check this before treating `complete: false` as an incomplete *fetch*.
    */
   started: boolean;
+  /** The run did not begin because another tab is syncing this user. */
+  elsewhere?: boolean;
 }
 
 /** One of the four report rankings of a tag page. */
@@ -1080,7 +1187,18 @@ export interface TagAnalyticsMeta {
    * approximations until the user opens that tab, which counts them
    * (T-307); a small tag's are counted from its posts. Absent = approximate.
    */
-  relatedCountsExact?: {copyright?: boolean; character?: boolean};
+  relatedCountsExact?: {
+    copyright?: boolean;
+    character?: boolean;
+    artist?: boolean;
+  };
+  /**
+   * Top Artists: the tag's most frequent artists. Estimates from
+   * `/related_tag.json` until counted (`relatedCountsExact.artist`); a small
+   * tag's are counted from its posts. Absent on reports saved before it, and
+   * on artist tags, which do not show it.
+   */
+  artistCounts?: Record<string, number>;
   latestPost?: DanbooruPost;
   trendingPost?: DanbooruPost;
   trendingPostNSFW?: DanbooruPost;

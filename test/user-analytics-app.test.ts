@@ -6,20 +6,26 @@ import type {Mock} from 'vitest';
 // Stub heavy DOM-builders and chart renderers so renderDashboard never has
 // to drag in D3, CalHeatmap or the per-widget DOM scaffolding. T-18/T-19
 // cover those in their own specs; here we want the orchestration shell.
-vi.mock('../src/apps/user-analytics-charts', () => ({
+vi.mock('../src/apps/user-widgets/pie-render', () => ({
   renderPieWidget: vi.fn(),
+}));
+vi.mock('../src/apps/user-widgets/popular-render', () => ({
   renderTopPostsWidget: vi.fn(),
+}));
+vi.mock('../src/apps/user-widgets/milestones-render', () => ({
   renderMilestonesWidget: vi.fn(),
+}));
+vi.mock('../src/apps/user-widgets/monthly-render', () => ({
   renderHistoryChart: vi.fn(),
 }));
-vi.mock('../src/apps/user-analytics-scatter', () => ({
+vi.mock('../src/apps/user-widgets/scatter-render', () => ({
   renderScatterPlot: vi.fn(),
 }));
 vi.mock('../src/ui/tag-cloud-widget', () => ({
   renderTagCloudWidget: vi.fn(),
   computeFontSizes: vi.fn(() => []),
 }));
-vi.mock('../src/apps/created-tags-widget', () => ({
+vi.mock('../src/apps/user-widgets/created-tags-render', () => ({
   renderCreatedTagsWidget: vi.fn(),
 }));
 vi.mock('../src/ui/dashboard-footer', () => ({
@@ -38,15 +44,13 @@ vi.mock('../src/ui/two-step-tap', async importOriginal => {
 import {
   UserAnalyticsApp,
   schedulePieRevalidate,
-  wireSummaryCard,
 } from '../src/apps/user-analytics-app';
-import {
-  renderHistoryChart,
-  renderMilestonesWidget,
-  renderPieWidget,
-  renderTopPostsWidget,
-} from '../src/apps/user-analytics-charts';
-import {renderCreatedTagsWidget} from '../src/apps/created-tags-widget';
+import {wireSummaryCard} from '../src/apps/user-widgets/glance';
+import {renderPieWidget} from '../src/apps/user-widgets/pie-render';
+import {renderTopPostsWidget} from '../src/apps/user-widgets/popular-render';
+import {renderMilestonesWidget} from '../src/apps/user-widgets/milestones-render';
+import {renderHistoryChart} from '../src/apps/user-widgets/monthly-render';
+import {renderCreatedTagsWidget} from '../src/apps/user-widgets/created-tags-render';
 import {renderTagCloudWidget} from '../src/ui/tag-cloud-widget';
 import {isTouchDevice} from '../src/ui/two-step-tap';
 import {showToast} from '../src/ui/toast';
@@ -54,6 +58,11 @@ import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
 import {SettingsManager} from '../src/core/settings';
 import {RateLimitedFetch} from '../src/core/rate-limiter';
 import {GrassLoadGate} from '../src/core/grass-load-gate';
+import {
+  createResourceStore,
+  type ResourceDefs,
+} from '../src/apps/dashboard-resources';
+import type {UserResources} from '../src/apps/user-analytics-data';
 import type {ProfileContext} from '../src/core/profile-context';
 import type {ProfileSummaryInput, TargetUser, WindowPoint} from '../src/types';
 import type {Database} from '../src/core/database';
@@ -125,6 +134,13 @@ function stubDataManager(
     clearUserData as unknown as AnalyticsDataManager['clearUserData'];
 
   return {quickSync, clearUserData};
+}
+
+/** Ends `renderDashboard` where the dashboard's resources would load. */
+function stopAtDashboardLoad(app: UserAnalyticsApp): Mock {
+  return vi.spyOn(app.dataService, 'open').mockImplementation(() => {
+    throw new Error('stop at the dashboard load');
+  }) as unknown as Mock;
 }
 
 beforeEach(() => {
@@ -266,8 +282,9 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
       quickSync: quickSync as unknown as Mock,
     });
 
-    // fetchDashboardData runs after quickSync — let it throw and assert on
+    // The dashboard load runs after quickSync — let it throw and assert on
     // the quickSync side effects before the throw.
+    stopAtDashboardLoad(app);
     const renderPromise = app.renderDashboard().catch(() => {});
 
     await renderPromise;
@@ -282,10 +299,11 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
     const {app} = makeApp();
     const {quickSync} = stubDataManager(app.dataManager, {
       // Local cache mostly empty but total is > the quick-sync threshold —
-      // path falls through to syncSkipped and fetchDashboardData.
+      // path falls through to syncSkipped and the dashboard load.
       syncStats: {count: 0, lastDate: null},
       totalCount: 5000,
     });
+    stopAtDashboardLoad(app);
 
     await app.renderDashboard().catch(() => {});
 
@@ -298,6 +316,7 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
       syncStats: {count: 50, lastDate: '2026-05-01'},
       totalCount: 50,
     });
+    stopAtDashboardLoad(app);
 
     await app.renderDashboard().catch(() => {});
 
@@ -306,6 +325,33 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
 });
 
 describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
+  // "Open without syncing" above the least slack (10) used to be ignored here:
+  // the header called the rows synced and the click met this view.
+  it.each([
+    {threshold: 50, missing: 50, gate: false},
+    {threshold: 50, missing: 51, gate: true},
+    {threshold: 5, missing: 10, gate: false},
+    {threshold: 5, missing: 11, gate: true},
+    {threshold: 9999, missing: 5000, gate: true},
+  ])(
+    'threshold $threshold, $missing of 5000 missing: gate $gate',
+    async ({threshold, missing, gate}) => {
+      const {app, content} = makeApp();
+      app.settings.setSyncThreshold(threshold);
+      stubDataManager(app.dataManager, {
+        syncStats: {count: 5000 - missing, lastDate: '2026-10-28'},
+        totalCount: 5000,
+      });
+      stopAtDashboardLoad(app);
+
+      await app.renderDashboard().catch(() => {});
+
+      expect(
+        content.textContent!.includes('Data Synchronization Required'),
+      ).toBe(gate);
+    },
+  );
+
   it('shows the resume view from the pre-check, before any dashboard fetch', async () => {
     // A large account left short by a failed sync used to sit through the
     // whole 14-step count load before this view replaced the spinner.
@@ -315,8 +361,10 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
       totalCount: 46_894,
     });
     const fetchData = vi
-      .spyOn(app.dataService, 'fetchDashboardData')
-      .mockRejectedValue(new Error('must not be called'));
+      .spyOn(app.dataService, 'open')
+      .mockImplementation(() => {
+        throw new Error('must not be called');
+      });
 
     await app.renderDashboard();
 
@@ -325,6 +373,27 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
     expect(content.querySelector('#analytics-start-sync')?.textContent).toBe(
       'Resume Sync',
     );
+  });
+
+  it('shows how far the sync it started has come', async () => {
+    const {app, content} = makeApp();
+    stubDataManager(app.dataManager, {
+      syncStats: {count: 41_800, lastDate: '2026-10-28'},
+      totalCount: 46_894,
+    });
+    await app.renderDashboard();
+    let report: (c: number, t: number) => void = () => {};
+    app.dataManager.syncAllPosts = vi.fn((_user, onProgress) => {
+      report = onProgress;
+      return new Promise(() => {});
+    }) as unknown as AnalyticsDataManager['syncAllPosts'];
+
+    (content.querySelector('#analytics-start-sync') as HTMLElement).click();
+    report(43_000, 46_894);
+
+    const text = (id: string) => content.querySelector(id)?.textContent;
+    expect(text('#analytics-main-percent')).toBe('92%');
+    expect(text('#analytics-main-count')).toBe('43,000 / 46,894');
   });
 
   it('tints the Resume Sync bar amber while a 429 has requests paused', async () => {
@@ -366,8 +435,10 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
       totalCount: 46_894,
     });
     const fetchData = vi
-      .spyOn(app.dataService, 'fetchDashboardData')
-      .mockRejectedValue(new Error('stop here'));
+      .spyOn(app.dataService, 'open')
+      .mockImplementation(() => {
+        throw new Error('stop here');
+      });
 
     await app.renderDashboard().catch(() => {});
 
@@ -403,7 +474,7 @@ describe('UserAnalyticsApp.buildMiniReportButton', () => {
     const btn = priv.buildMiniReportButton();
     expect(btn).not.toBeNull();
     expect(btn!.textContent).toBe('📋');
-    expect(btn!.style.fontSize).toBe('12px');
+    expect(btn!.className).toBe('di-status-btn');
 
     btn!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(show).toHaveBeenCalledWith({pinned: true});
@@ -583,6 +654,13 @@ describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
 // ============================================================
 
 describe('schedulePieRevalidate', () => {
+  /** One dashboard open's lifetime; the next open aborts it. */
+  let open: AbortController;
+  beforeEach(() => {
+    open = new AbortController();
+  });
+  afterEach(() => open.abort());
+
   /** Lets the setTimeout(0) starter and its first .then run. */
   const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -605,6 +683,7 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', character],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
 
@@ -624,6 +703,7 @@ describe('schedulePieRevalidate', () => {
     schedulePieRevalidate(
       [['copyright_dist', vi.fn().mockResolvedValue(null)]],
       'copyright_dist',
+      open.signal,
     );
     await flush();
     await flush();
@@ -648,6 +728,7 @@ describe('schedulePieRevalidate', () => {
     schedulePieRevalidate(
       [['copyright_dist', vi.fn().mockResolvedValue(fresh)]],
       'copyright_dist',
+      open.signal,
     );
     await flush();
     await flush();
@@ -664,6 +745,7 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', character],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
     expect(character).not.toHaveBeenCalled();
@@ -685,6 +767,7 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', undefined],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
 
@@ -709,8 +792,12 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', firstOpen],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
+    // The next open destroys this dashboard.
+    open.abort();
+    open = new AbortController();
 
     const secondOpen = vi.fn().mockResolvedValue(null);
     schedulePieRevalidate(
@@ -719,14 +806,15 @@ describe('schedulePieRevalidate', () => {
         ['character_dist', secondOpen],
       ],
       'copyright_dist',
+      open.signal,
     );
     await flush();
 
     activate('character_dist');
     await flush();
 
-    // Only the current open's starter runs; the previous open's listener was
-    // removed, so its stale closure never refires.
+    // Only the current open's starter runs; the previous open's listener
+    // went with its dashboard, so its stale closure never refires.
     expect(secondOpen).toHaveBeenCalledTimes(1);
     expect(firstOpen).not.toHaveBeenCalled();
   });
@@ -802,7 +890,7 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
     );
   });
 
-  it('keeps the sync status red while fetching normally', async () => {
+  it('keeps the sync status in the running colour while fetching normally', async () => {
     const {app} = makeApp();
     stubForFullSync(app, {complete: true, started: true});
     app.rateLimiter.backoffRemainingMs = vi.fn(() => 0);
@@ -812,13 +900,25 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
 
     expect(status).toHaveBeenCalledWith(
       expect.stringContaining('Synced:'),
-      '#ff4444',
+      'var(--di-status-busy, #005ac3)',
     );
     expect(status).not.toHaveBeenCalledWith(expect.anything(), '#e8950c');
   });
 });
 
 describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
+  /** One dashboard open's lifetime; the next open aborts it. */
+  let open: AbortController;
+  const listen = (
+    target: EventTarget,
+    type: string,
+    handler: (e: Event) => void,
+  ) => target.addEventListener(type, handler, {signal: open.signal});
+  beforeEach(() => {
+    open = new AbortController();
+  });
+  afterEach(() => open.abort());
+
   const NOW = Date.now();
   const point = (i: number, over: Partial<WindowPoint> = {}): WindowPoint => ({
     id: 1000 - i,
@@ -865,7 +965,7 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
 
   it('mounts the lifetime card above the summary grid', () => {
     const root = dashboard();
-    wireSummaryCard(root, input());
+    wireSummaryCard(root, input(), listen);
     expect(root.firstElementChild?.className).toBe('di-ps-card');
     expect(cardText(root)).toContain(
       'Uploading since 2021-03. All 1,000 uploads are clean — 2 deleted (0.2%)',
@@ -875,13 +975,13 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
   it('drops only the card when the builder throws', () => {
     const root = dashboard();
     const broken = input({lifetimePoints: null as unknown as WindowPoint[]});
-    expect(() => wireSummaryCard(root, broken)).not.toThrow();
+    expect(() => wireSummaryCard(root, broken, listen)).not.toThrow();
     expect(root.querySelector('.di-ps-card')).toBeNull();
   });
 
   it('re-renders when the status pie revalidates', () => {
     const root = dashboard();
-    wireSummaryCard(root, input());
+    wireSummaryCard(root, input(), listen);
     dataUpdated('status_dist', [
       {name: 'deleted', count: 150},
       {name: 'pending', count: 2},
@@ -894,7 +994,7 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
 
   it('ignores other distributions', () => {
     const root = dashboard();
-    wireSummaryCard(root, input());
+    wireSummaryCard(root, input(), listen);
     const before = cardText(root);
     dataUpdated('copyright_dist', []);
     expect(cardText(root)).toBe(before);
@@ -902,9 +1002,12 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
 
   it('does not stack listeners across dashboard re-opens', () => {
     const first = dashboard();
-    wireSummaryCard(first, input());
+    wireSummaryCard(first, input(), listen);
+    // The next open destroys this dashboard.
+    open.abort();
+    open = new AbortController();
     const second = dashboard();
-    wireSummaryCard(second, input());
+    wireSummaryCard(second, input(), listen);
     dataUpdated('status_dist', [{name: 'deleted', count: 150}]);
     expect(cardText(first)).toContain('2 deleted (0.2%)');
     expect(cardText(second)).toContain('150 deleted (15%)');
@@ -913,14 +1016,15 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
 
 describe('renderDashboard — one data manager per open', () => {
   /**
-   * The manager `fetchDashboardData` read the rows with keeps their one
+   * The manager the open's resources read the rows with keeps their one
    * scan and drops it when the catch-up or a backfill changes them. A
    * widget handed the app's long-lived manager instead reads the rows a
    * second time and can count from a scan made before those changes.
    */
-  function openData(openManager: AnalyticsDataManager) {
-    return {
-      stats: {count: 500, lastDate: '2026-11-01'},
+  function openResources(openManager: AnalyticsDataManager) {
+    const none = {data: []};
+    const values = {
+      syncStats: {count: 500, lastSync: '2026-11-01'},
       total: 500,
       summaryStats: {
         maxUploads: 3,
@@ -935,19 +1039,25 @@ describe('renderDashboard — one data manager per open', () => {
         maxStreakEnd: '2024-01-02',
         activeDays: 100,
       },
-      distributions: {status: [], rating: [], copyright: [], character: []},
-      distributionRevalidators: [],
-      topPosts: {g: null, s: null, q: null, e: null},
-      recentPopularPosts: {sfw: null, nsfw: null},
-      randomPostsPromise: Promise.resolve({sfw: null, nsfw: null}),
-      milestones1k: [],
-      scatterData: [{id: 1, d: 0, s: 1, t: 10, r: 'g'}],
-      levelChanges: [],
-      timelineMilestones: [],
-      tagCloudGeneral: [],
+      status: none,
+      rating: none,
+      copyright: none,
+      character: none,
+      copyrightThumbs: true,
+      characterThumbs: true,
+      artistThumbs: true,
+      pieTabs: {distributions: {}, revalidators: []},
+      topPosts: {data: {g: null, s: null, q: null, e: null}},
+      recentPopular: {data: {sfw: null, nsfw: null}},
+      randomPosts: {promise: Promise.resolve({sfw: null, nsfw: null})},
+      milestones1k: none,
+      scatter: [{id: 1, d: 0, s: 1, t: 10, r: 'g'}],
+      levelChanges: none,
+      timeline: [],
+      tagCloud: none,
       userStats: null,
       needsBackfill: false,
-      profileSummaryInput: {
+      glance: {
         userName: 'fixture_user',
         firstUploadDate: new Date('2021-03-01T00:00:00Z'),
         total: 500,
@@ -958,8 +1068,15 @@ describe('renderDashboard — one data manager per open', () => {
         lifetimePoints: [],
         window: [],
       },
-      dataManager: openManager,
+      tasteTimeline: null,
     };
+    const defs = Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [
+        key,
+        {label: key, load: async () => value},
+      ]),
+    ) as unknown as ResourceDefs<UserResources>;
+    return {resources: createResourceStore(defs), dataManager: openManager};
   }
 
   it('hands every widget the manager the open read its rows with', async () => {
@@ -971,10 +1088,11 @@ describe('renderDashboard — one data manager per open', () => {
     const getTagCloudData = vi.fn(async () => []);
     const openManager = {
       catchUpChanges: vi.fn(async () => ({changed: 0})),
+      loadFailed: () => false,
       getTagCloudData,
     } as unknown as AnalyticsDataManager;
-    vi.spyOn(app.dataService, 'fetchDashboardData').mockResolvedValue(
-      openData(openManager) as never,
+    vi.spyOn(app.dataService, 'open').mockReturnValue(
+      openResources(openManager),
     );
     vi.spyOn(app, 'updateHeaderStatus').mockResolvedValue(undefined);
 
@@ -985,7 +1103,7 @@ describe('renderDashboard — one data manager per open', () => {
       vi.mocked(fn as Mock).mock.calls[0][index];
     expect(managerArg(renderPieWidget, 3)).toBe(openManager);
     expect(managerArg(renderTopPostsWidget, 5)).toBe(openManager);
-    expect(managerArg(renderMilestonesWidget, 2)).toBe(openManager);
+    expect(managerArg(renderMilestonesWidget, 1)).toBe(openManager);
     expect(managerArg(renderHistoryChart, 1)).toBe(openManager);
     expect(managerArg(renderCreatedTagsWidget, 1)).toBe(openManager);
     const cloud = managerArg(renderTagCloudWidget, 1) as {
@@ -993,5 +1111,126 @@ describe('renderDashboard — one data manager per open', () => {
     };
     await cloud.fetchData(4);
     expect(getTagCloudData).toHaveBeenCalledWith(TARGET_USER, 4);
+  });
+});
+
+describe('showSyncSettingsPopover — saves through the page settings', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    localStorage.clear();
+  });
+
+  it('a saved theme and backdrop choice are what the app reads next', () => {
+    const {app} = makeApp();
+    const target = document.createElement('span');
+    document.body.appendChild(target);
+    app.showSyncSettingsPopover(target);
+    const popover = document.getElementById('danbooru-grass-sync-settings')!;
+    const theme = popover.querySelector<HTMLSelectElement>('select')!;
+    theme.value = 'dark';
+    theme.dispatchEvent(new Event('change', {bubbles: true}));
+    const season = popover.querySelector<HTMLInputElement>(
+      '#seasonal-backdrop-toggle',
+    )!;
+    season.checked = false;
+    season.dispatchEvent(new Event('change', {bubbles: true}));
+    const save = [...popover.querySelectorAll('button')].find(
+      b => b.textContent === 'Save',
+    )!;
+    save.click();
+
+    // The app's own copy, which the dashboard applies when it opens.
+    expect(app.settings.getDarkMode()).toBe('dark');
+    expect(app.settings.getSeasonalBackdrop()).toBe(false);
+    // A later save through that copy (Grass does one on a metric change)
+    // keeps the choice.
+    app.settings.setLastMode('42', 'uploads');
+    const reloaded = new SettingsManager();
+    expect(reloaded.getDarkMode()).toBe('dark');
+    expect(reloaded.getSeasonalBackdrop()).toBe(false);
+  });
+
+  it('names each setting, its unit and what it does', () => {
+    const {app} = makeApp();
+    const target = document.createElement('span');
+    document.body.appendChild(target);
+    app.showSyncSettingsPopover(target);
+    const popover = document.getElementById('danbooru-grass-sync-settings')!;
+    const groups = [...popover.querySelectorAll('[role="group"]')].map(g =>
+      g.getAttribute('aria-label'),
+    );
+    expect(groups).toEqual(['Sync', 'Display']);
+    const inputs = [
+      ...popover.querySelectorAll<HTMLInputElement>('input[type="number"]'),
+    ];
+    expect(
+      inputs.map(i => [
+        i.labels![0].textContent,
+        i.parentElement!.textContent!.trim(),
+      ]),
+    ).toEqual([
+      ['Open without syncing', 'uploads'],
+      ['Refresh counts after', 'minutes'],
+    ]);
+    for (const control of popover.querySelectorAll('[aria-describedby]')) {
+      const hint = popover.querySelector(
+        `#${control.getAttribute('aria-describedby')}`,
+      );
+      expect(hint?.textContent).toBeTruthy();
+    }
+  });
+
+  it('gives the focus back to the ⚙ of a status line rebuilt meanwhile', async () => {
+    const {app, dataManager} = makeApp();
+    stubDataManager(dataManager);
+    const line = document.createElement('div');
+    line.id = `${app.modalId}-header-status`;
+    document.body.appendChild(line);
+    const gear = () =>
+      line.querySelector<HTMLElement>('[aria-label="Settings"]')!;
+
+    await app.updateHeaderStatus();
+    const first = gear();
+    first.focus();
+    // A rebuild keeps the focus on the button it was on.
+    await app.updateHeaderStatus();
+    expect(first.isConnected).toBe(false);
+    expect(document.activeElement).toBe(gear());
+
+    // A rebuild while the popover is open: Escape goes to the new ⚙.
+    const opener = gear();
+    app.showSyncSettingsPopover(opener, true);
+    await app.updateHeaderStatus();
+    expect(opener.isConnected).toBe(false);
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(document.getElementById('danbooru-grass-sync-settings')).toBeNull();
+    expect(document.activeElement).toBe(gear());
+  });
+
+  it('gives way to the layout editor, as the editor gives way to it', () => {
+    const {app} = makeApp();
+    const gear = document.createElement('span');
+    const puzzle = document.createElement('span');
+    document.body.append(gear, puzzle);
+    const toggleEditor = (anchor: HTMLElement) =>
+      (
+        app as unknown as {toggleLayoutEditor(a: HTMLElement): void}
+      ).toggleLayoutEditor(anchor);
+    const settings = () =>
+      document.getElementById('danbooru-grass-sync-settings');
+    const editor = () => document.getElementById('di-layout-editor');
+
+    app.showSyncSettingsPopover(gear);
+    expect(settings()).not.toBeNull();
+    toggleEditor(puzzle);
+    expect(editor()).not.toBeNull();
+    expect(settings()).toBeNull();
+
+    app.showSyncSettingsPopover(gear);
+    expect(settings()).not.toBeNull();
+    expect(editor()).toBeNull();
+    settings()?.remove();
   });
 });

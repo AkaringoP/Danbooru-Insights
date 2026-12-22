@@ -143,8 +143,47 @@ interface QueueTask {
   reject: (reason?: unknown) => void;
   /** The per-action lane it waits in; null = general traffic. */
   lane: RateLane | null;
-  /** Arrival order across all queues (dispatch is first come, first served). */
+  /** Arrival order across all queues: first come, first served in a turn. */
   seq: number;
+  /** The turn it waits for, read at each dispatch; see {@link RequestGroup}. */
+  turn: {priority: number};
+}
+
+/** The turn of a request in no group. */
+const ORDINARY_TURN = {priority: 0};
+
+/** The waiting request to send first, or -1: lowest turn, then oldest. */
+function firstInTurn(queue: QueueTask[]): number {
+  let best = -1;
+  // Oldest first in the queue, so only a lower turn takes over.
+  for (let i = 0; i < queue.length; i++) {
+    if (best < 0 || queue[i].turn.priority < queue[best].turn.priority) {
+      best = i;
+      if (queue[i].turn.priority <= 0) break;
+    }
+  }
+  return best;
+}
+
+/** Whether `a` goes before `b`. */
+function isBefore(a: QueueTask, b: QueueTask): boolean {
+  return a.turn.priority !== b.turn.priority
+    ? a.turn.priority < b.turn.priority
+    : a.seq < b.seq;
+}
+
+/** How long without a request before this tab counts as idle. */
+const IDLE_AFTER_MS = 2000;
+
+/**
+ * Requests that wait together, whose turn can change while they wait: what
+ * a preview popover asked for goes behind the rest once it is closed.
+ */
+export interface RequestGroup {
+  /** The shared limiter, its `fetch` putting requests in this group. */
+  limiter: RateLimitedFetch;
+  /** 0 is the ordinary turn; a higher number waits until none is lower. */
+  setPriority(priority: number): void;
 }
 
 /** Queue key for traffic without a per-action limit. */
@@ -199,7 +238,8 @@ function pathOf(url: string): string {
  * actions Danbooru limits on their own (counts, reports, related tags — see
  * core/rate-lane.ts) wait in their own lane until the client's estimate of
  * that server bucket allows them. A lane that has to wait never holds up
- * other traffic: dispatch goes to the oldest request whose lane is ready.
+ * other traffic: dispatch goes to the oldest request whose lane is ready
+ * (of the lowest turn, see {@link RequestGroup}).
  *
  * A 429 that carries `X-Rate-Limit` comes from one of those per-action
  * limits and only that lane waits. A 429 without it (the edge in front of
@@ -234,6 +274,13 @@ export class RateLimitedFetch {
   backoffUntil: number;
   /** Called when a 429 response triggers global backoff. */
   onBackoff: ((until: number) => void) | null;
+  /**
+   * Called when this tab starts sending (true) and once it has had nothing
+   * to send for {@link IDLE_AFTER_MS} (false).
+   */
+  onBusyChange: ((busy: boolean) => void) | null = null;
+  private busy = false;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Slow-start window end (ms epoch); see SLOW_START_MS. */
   private slowStartUntil = 0;
@@ -265,7 +312,7 @@ export class RateLimitedFetch {
   private peakOk: TrafficWindows = emptyWindows();
   /** See {@link TrafficSummary.edge429s}. */
   private edge429s = 0;
-  /** Tabs sharing the budget, as last told by {@link updateLimits}. */
+  /** Tabs sending under the budget, as last told by {@link updateLimits}. */
   private tabCount = 1;
 
   /**
@@ -357,6 +404,29 @@ export class RateLimitedFetch {
   }
 
   async fetch(url: string, options?: RequestInit): Promise<Response> {
+    return this.enqueue(url, options, ORDINARY_TURN);
+  }
+
+  /** A group of requests of its own; see {@link RequestGroup}. */
+  group(priority: number): RequestGroup {
+    const turn = {priority};
+    // The same limiter in all but fetch: one bucket, one set of queues.
+    const limiter = Object.create(this) as RateLimitedFetch;
+    limiter.fetch = (url, options) => this.enqueue(url, options, turn);
+    return {
+      limiter,
+      setPriority: next => {
+        turn.priority = next;
+      },
+    };
+  }
+
+  private enqueue(
+    url: string,
+    options: RequestInit | undefined,
+    turn: QueueTask['turn'],
+  ): Promise<Response> {
+    this.noteBusy();
     return new Promise((resolve, reject) => {
       const lane = this.laneFor(url);
       const key = lane?.name ?? GENERAL;
@@ -365,11 +435,38 @@ export class RateLimitedFetch {
         queue = [];
         this.queues.set(key, queue);
       }
-      queue.push({url, options, resolve, reject, lane, seq: this.nextSeq++});
+      queue.push({
+        url,
+        options,
+        resolve,
+        reject,
+        lane,
+        seq: this.nextSeq++,
+        turn,
+      });
       this.pending++;
       // Fire-and-forget: queue drain; per-task resolve/reject handles errors.
       void this.processQueue();
     });
+  }
+
+  private noteBusy(): void {
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    if (this.busy) return;
+    this.busy = true;
+    this.onBusyChange?.(true);
+  }
+
+  /** Nothing waits and nothing is in flight: idle, if it stays so. */
+  private noteIfIdle(): void {
+    if (!this.busy || this.pending > 0 || this.activeWorkers > 0) return;
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      this.busy = false;
+      this.onBusyChange?.(false);
+    }, IDLE_AFTER_MS);
   }
 
   /**
@@ -458,6 +555,7 @@ export class RateLimitedFetch {
       task.reject(e);
     } finally {
       this.activeWorkers--;
+      this.noteIfIdle();
       // Immediately try next, token bucket will govern admission.
       // Fire-and-forget: recursive drain; errors handled per-task inside.
       void this.processQueue();
@@ -465,27 +563,31 @@ export class RateLimitedFetch {
   }
 
   /**
-   * Removes and returns the oldest waiting request whose lane may send now.
+   * Removes and returns the first waiting request, by turn and then by age,
+   * whose lane may send now.
    * General traffic is always ready (the token check already passed).
    * @return the task, or null with the ms until the soonest lane is ready
    *     (Infinity when the blocked lanes only wait for responses).
    */
   private takeNextReady(now: number): {task: QueueTask | null; waitMs: number} {
-    let best: QueueTask[] | null = null;
+    let best: {queue: QueueTask[]; index: number; task: QueueTask} | null =
+      null;
     let waitMs = Infinity;
     for (const queue of this.queues.values()) {
-      const head = queue[0];
-      if (!head) continue;
-      const wait = head.lane ? head.lane.waitMs(now) : 0;
+      const index = firstInTurn(queue);
+      if (index < 0) continue;
+      const task = queue[index];
+      const wait = task.lane ? task.lane.waitMs(now) : 0;
       if (wait > 0) {
         waitMs = Math.min(waitMs, wait);
         continue;
       }
-      if (!best || head.seq < best[0].seq) best = queue;
+      if (!best || isBefore(task, best.task)) best = {queue, index, task};
     }
-    const task = best?.shift() ?? null;
-    if (task) this.pending--;
-    return {task, waitMs};
+    if (!best) return {task: null, waitMs};
+    best.queue.splice(best.index, 1);
+    this.pending--;
+    return {task: best.task, waitMs};
   }
 
   /**

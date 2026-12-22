@@ -159,6 +159,7 @@ async function main(): Promise<void> {
   rateLimiter.onBackoff = until => {
     coordinator.broadcastBackoff(until);
   };
+  rateLimiter.onBusyChange = busy => coordinator.setBusy(busy);
   coordinator.start();
 
   // Routing

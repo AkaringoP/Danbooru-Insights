@@ -1,16 +1,20 @@
-import * as d3 from 'd3';
 import {CONFIG} from '../config';
+import {siteDayLinkHtml} from '../ui/seasonal-backdrop';
 import {
   applyDashboardTheme,
+  bindDashboardThemeChoice,
   resolveEffectiveDashboardTheme,
 } from '../ui/theme-palette';
 import type {RateLimitedFetch} from '../core/rate-limiter';
 import {createModal, type ModalHandle} from '../ui/modal';
 import {
   applyPopoverChrome,
-  calcPopoverPosition,
+  placePopoverBeside,
   createClickOutsideHandler,
   DASHBOARD_THEME_SELECT_HTML,
+  countRefreshSettingHtml,
+  numberSettingHtml,
+  settingsGroupHtml,
 } from '../ui/popover-utils';
 import {createLogger} from '../core/logger';
 import {accountHistoryBasis, accountTimeZone} from '../core/account-time-zone';
@@ -33,6 +37,7 @@ import type {SettingsManager} from '../core/settings';
 import {
   TagAnalyticsDataService,
   cachedRankingResult,
+  countArtistsLocally,
   hasUnknownCount,
   keepCachedOnFailure,
   knownCounts,
@@ -41,11 +46,18 @@ import type {
   InitialStats,
   LocalStats,
   MonthlyHistory,
+  PopularPostMode,
   RankingResult,
 } from './tag-analytics-data';
+import {mountTopArtists, type ArtistCounts} from './tag-widgets/top-artists';
+import {
+  mountPopularPosts,
+  type PopularPostsState,
+} from './tag-widgets/popular-posts';
 import {TagAnalyticsChartRenderer, rankingFailed} from './tag-analytics-charts';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {showToast} from '../ui/toast';
+import {actAsButton} from '../ui/keyboard-button';
 import type {
   TagAnalyticsMeta,
   TagCountMap,
@@ -54,6 +66,12 @@ import type {
   HistoryEntry,
   MilestoneEntry,
 } from '../types';
+
+/** Colours of the status label beside the button, on Danbooru's page. */
+const STATUS_OK = 'var(--di-status-ok, #006e19)';
+const STATUS_BUSY = 'var(--di-status-busy, #005ac3)';
+const STATUS_ERROR = 'var(--di-status-error, #c00004)';
+const STATUS_IDLE = 'var(--di-text-muted, #888)';
 
 const log = createLogger('TagAnalytics');
 
@@ -121,6 +139,27 @@ export class TagAnalyticsApp {
   isFetching: boolean;
   chartRenderer: TagAnalyticsChartRenderer;
   modal: ModalHandle | null = null;
+
+  /** The Top Artists / Popular Posts row's widgets, ended by each redraw. */
+  private _tagWidgets: Array<{destroy: () => void}> = [];
+  private _popularWidget: {onNsfwChange: (enabled: boolean) => void} | null =
+    null;
+  /** Popular Posts' menu and SFW / NSFW choice, kept across redraws. */
+  private readonly _popularState: PopularPostsState = {
+    mode: 'month',
+    nsfw: false,
+  };
+  /** Popular Posts' answers for this open, by `mode:nsfw`. */
+  private readonly _popularPosts = new Map<
+    string,
+    Promise<DanbooruPost | null>
+  >();
+  /** Top Artists' loads, once per analysis (`meta`), whatever the redraws. */
+  private _artists: {
+    meta: TagAnalyticsMeta;
+    load: Promise<ArtistCounts | null>;
+    refine?: Promise<ArtistCounts | null>;
+  } | null = null;
 
   /**
    * Initializes the TagAnalyticsApp.
@@ -202,14 +241,14 @@ export class TagAnalyticsApp {
 
         if (isStale) {
           statusLabel.textContent = `Updated: ${date} · Sync needed`;
-          statusLabel.style.color = '#d73a49';
+          statusLabel.style.color = STATUS_BUSY;
         } else {
           statusLabel.textContent = `Updated: ${date}`;
-          statusLabel.style.color = '#28a745';
+          statusLabel.style.color = STATUS_OK;
         }
       } else {
-        statusLabel.textContent = 'Sync needed';
-        statusLabel.style.color = '#d73a49';
+        statusLabel.textContent = 'Not analyzed yet';
+        statusLabel.style.color = STATUS_IDLE;
       }
       statusLabel.style.display = 'inline';
     } catch {
@@ -227,8 +266,23 @@ export class TagAnalyticsApp {
     if (!statusLabel) return;
     const date = accountDayOf(updatedAt) ?? 'N/A';
     statusLabel.textContent = `Updated: ${date}`;
-    statusLabel.style.color = '#28a745';
+    statusLabel.style.color = STATUS_OK;
     statusLabel.style.display = 'inline';
+  }
+
+  /**
+   * Says beside the button that the analysis did not finish, and hands the
+   * button back: while fetching it only answers that the report is on its
+   * way.
+   */
+  private _showFailedStatus(): void {
+    this.injectAnalyticsButton(
+      null,
+      undefined,
+      'Could not load the report. Click the button to try again.',
+    );
+    const statusLabel = document.getElementById('tag-analytics-status');
+    if (statusLabel) statusLabel.style.color = STATUS_ERROR;
   }
 
   /**
@@ -245,6 +299,8 @@ export class TagAnalyticsApp {
     if (!tagName || this.isFetching) return;
 
     this.isFetching = true;
+    this._refreshing = null;
+    let failed = false;
 
     try {
       this.injectAnalyticsButton(null, 0, 'Waiting...');
@@ -264,6 +320,7 @@ export class TagAnalyticsApp {
       );
       if (!initialStats) {
         log.warn(`Could not fetch initial stats for tag: "${tagName}"`);
+        failed = true;
         return;
       }
 
@@ -309,8 +366,12 @@ export class TagAnalyticsApp {
           initialPosts,
         );
       }
+    } catch (e) {
+      log.error(`Analysis of "${tagName}" failed`, {error: e});
+      failed = true;
     } finally {
       this.isFetching = false;
+      if (failed) this._showFailedStatus();
     }
   }
 
@@ -326,9 +387,6 @@ export class TagAnalyticsApp {
       return {runDelta: false, baseData: null};
     }
 
-    const age = Date.now() - cachedData.updatedAt;
-    const isTimeExpired = age >= CONFIG.CACHE_EXPIRY_MS;
-
     let postCountDiff = 0;
     try {
       const currentTagData = await this.dataService.fetchTagData(tagName);
@@ -342,43 +400,89 @@ export class TagAnalyticsApp {
       log.warn('Failed to check post count diff', {error: e});
     }
 
-    const threshold = this.dataService.getSyncThreshold();
-    const isCountThresholdMet = postCountDiff >= threshold;
-
-    if (isTimeExpired || isCountThresholdMet) {
-      log.debug(
-        `Partial Sync Triggered. TimeExpired=${isTimeExpired} (${(age / 3600000).toFixed(1)}h), CountThreshold=${isCountThresholdMet} (${postCountDiff} >= ${threshold})`,
-      );
+    const threshold = this.dataService.reanalysisThreshold(
+      cachedData.post_count || 0,
+    );
+    // An expired report never gets here: loadFromCache gives none.
+    if (postCountDiff >= threshold) {
+      log.debug('Partial sync: enough new posts', {postCountDiff, threshold});
       return {runDelta: true, baseData: cachedData};
     }
 
-    // Cache is fresh — update volatile data and render
+    // Shown as saved, at once: what goes stale within a day (the latest and
+    // trending posts, the day's uploads, the status and rating counts) is
+    // asked for behind it. It used to be asked first, 1.4 to 19.5 s.
     cachedData._isCached = true;
-    try {
-      this.injectAnalyticsButton(null, 50, 'Refreshing volatile data...');
-      const newPostCount24h = await this.dataService.fetchNewPostCount(tagName);
-      const [latestPost, trendingPost, trendingPostNSFW] = await Promise.all([
-        this.dataService.fetchLatestPost(tagName),
-        this.dataService.fetchTrendingPost(tagName, false),
-        this.dataService.fetchTrendingPost(tagName, true),
-      ]);
-      cachedData.latestPost = latestPost ?? undefined;
-      cachedData.trendingPost = trendingPost ?? undefined;
-      cachedData.trendingPostNSFW = trendingPostNSFW ?? undefined;
-      cachedData.newPostCount = newPostCount24h;
-
-      await this._refreshCountOverlays(cachedData);
-
-      await this.dataService.saveToCache(cachedData);
-    } catch (e) {
-      log.warn('Failed to update volatile data for cache:', {error: e});
-    }
-
+    this._refreshing = cachedData;
     this.injectAnalyticsButton(cachedData);
     this._showUpdatedStatus(cachedData.updatedAt);
     this.toggleModal(true);
     this.renderDashboard(cachedData);
+    void this._refreshReport(cachedData);
     return null; // Served from cache
+  }
+
+  /** The saved report on screen whose fresh parts are on their way. */
+  private _refreshing: TagAnalyticsMeta | null = null;
+
+  /**
+   * Asks for the parts of a saved report that go stale and draws each into
+   * the open dashboard where it stands, so the tabs chosen and the scroll
+   * stay. A part that cannot be had keeps its saved value.
+   */
+  private async _refreshReport(report: TagAnalyticsMeta): Promise<void> {
+    const tagName = this.tagName;
+    const current = () => this._refreshing === report;
+    try {
+      const card = Promise.all([
+        this.dataService.fetchNewPostCount(tagName),
+        this.dataService.fetchLatestPost(tagName),
+        this.dataService.fetchTrendingPost(tagName, false),
+        this.dataService.fetchTrendingPost(tagName, true),
+      ]).then(([newPosts, latest, trending, trendingNsfw]) => {
+        report.newPostCount = newPosts;
+        report.latestPost = latest ?? report.latestPost;
+        report.trendingPost = trending ?? undefined;
+        report.trendingPostNSFW = trendingNsfw ?? undefined;
+        if (current()) this._redrawSummaryCard(report);
+      });
+      const counts = this._refreshCountOverlays(report).then(() => {
+        if (!current()) return;
+        this._rerenderPieIfActive(report, 'status');
+        this._rerenderPieIfActive(report, 'rating');
+      });
+      await Promise.all([card, counts]);
+      if (current()) {
+        await this.dataService.saveToCache(report, {refreshed: true});
+      }
+    } catch (e) {
+      log.warn('Failed to refresh the saved report', {error: e});
+    } finally {
+      if (current()) {
+        this._refreshing = null;
+        this._showRefreshing(report);
+      }
+    }
+  }
+
+  /** Says beside the header's dates that the report is being refreshed. */
+  private _showRefreshing(report: TagAnalyticsMeta): void {
+    const note = document.getElementById('di-tag-refreshing');
+    if (note) note.textContent = this._refreshing === report ? 'Updating…' : '';
+  }
+
+  /** Draws the summary card again, if it changed. */
+  private _redrawSummaryCard(report: TagAnalyticsMeta): void {
+    const card = document.querySelector(
+      '#tag-analytics-content .di-summary-card',
+    );
+    if (!card) return;
+    const fresh = document.createElement('template');
+    fresh.innerHTML = this.buildSummaryCard(report).trim();
+    const next = fresh.content.firstElementChild;
+    if (!next || next.innerHTML === card.innerHTML) return;
+    card.replaceWith(next);
+    this.updateNsfwVisibility();
   }
 
   /**
@@ -401,14 +505,9 @@ export class TagAnalyticsApp {
     log.debug(
       `Refreshing deferred counts: age ${(countsAge / 60000).toFixed(1)}m > ttl ${(countsTtlMs / 60000).toFixed(1)}m`,
     );
-    this.injectAnalyticsButton(
-      null,
-      80,
-      'Refreshing status and rating counts...',
-    );
     const startDate =
       cachedData.historyData && cachedData.historyData.length > 0
-        ? new Date(cachedData.historyData[0].date).toISOString().split('T')[0]
+        ? cachedData.historyData[0].date.slice(0, 10)
         : null;
     const [freshStatus, freshRating] = await Promise.all([
       this.dataService.fetchStatusCounts(this.tagName),
@@ -453,17 +552,11 @@ export class TagAnalyticsApp {
       3: 'Copyright',
       4: 'Character',
     };
-    const colorMap: Record<number, string> = {
-      1: '#c00004',
-      3: '#a800aa',
-      4: '#00ab2c',
-    };
     const categoryLabel = categoryMap[meta.category] || 'Tag';
-    const titleColor = colorMap[meta.category] || 'var(--di-text, #333)';
 
     content.innerHTML = `
       <div style="margin-bottom:25px;">
-        <h2 style="margin-top:0; color:${titleColor}; margin-bottom:4px;">${escapeHtml(tagName)}</h2>
+        <h2 class="di-tag-title" data-category="${meta.category}">${escapeHtml(tagName.replace(/_/g, ' '))}</h2>
         <p style="color:var(--di-text-secondary, #666); margin:0;">${categoryLabel} analytics</p>
       </div>
       <div style="text-align:center; padding:60px 20px; color:var(--di-text-secondary, #666);">
@@ -488,6 +581,8 @@ export class TagAnalyticsApp {
   ): Promise<void> {
     const tagName = this.tagName;
     const {firstPost, hundredthPost, timeToHundred, totalCount} = initialStats;
+    // What the posts at hand tell is not asked again.
+    const local = initialStats.smallTagCounts;
 
     this.injectAnalyticsButton(null, 0, 'Calculating history... (0%)');
 
@@ -547,7 +642,9 @@ export class TagAnalyticsApp {
     ] = await Promise.all([
       trackSmall(
         'Fetching status',
-        this.dataService.fetchStatusCounts(tagName),
+        local
+          ? this.dataService.fetchSmallTagStatus(tagName, local)
+          : this.dataService.fetchStatusCounts(tagName),
       ),
       trackSmall(
         'Fetching latest post',
@@ -563,7 +660,9 @@ export class TagAnalyticsApp {
       ),
       trackSmall(
         'Counting new posts',
-        this.dataService.fetchNewPostCount(tagName),
+        local
+          ? Promise.resolve(local.newPosts)
+          : this.dataService.fetchNewPostCount(tagName),
       ),
       trackSmall(
         'Analyzing commentary',
@@ -571,7 +670,9 @@ export class TagAnalyticsApp {
       ),
       trackSmall(
         'Analyzing translation',
-        this.dataService.fetchTranslationCounts(tagName),
+        local
+          ? Promise.resolve<TagCountMap>(local.translation)
+          : this.dataService.fetchTranslationCounts(tagName),
       ),
       this.dataService.backfillUploaderNames(initialPosts),
     ]);
@@ -624,6 +725,11 @@ export class TagAnalyticsApp {
     // Calculate Related Tag Distribution Locally
     this.injectAnalyticsButton(null, 85, 'Analyzing tag distribution... (85%)');
     await this._calculateLocalTagDistribution(initialPosts, meta);
+    if (meta.category !== 1) {
+      // Every post is here: Top Artists is counted, not estimated.
+      meta.artistCounts = countArtistsLocally(initialPosts);
+      meta.relatedCountsExact = {...meta.relatedCountsExact, artist: true};
+    }
 
     this.injectAnalyticsButton(meta, 100, '');
     this._showUpdatedStatus(meta.updatedAt);
@@ -698,13 +804,14 @@ export class TagAnalyticsApp {
 
   /**
    * Re-renders the pie chart if its currently-active tab matches `type`.
-   * Used when the exact related-tag counts arrive. No-ops when the user has
+   * Used when the exact related-tag counts, or a saved report's fresh
+   * status and rating counts, arrive. No-ops when the user has
    * navigated to a different tab — the updated `meta` will be consumed on
    * their next tab switch.
    */
   private _rerenderPieIfActive(
     meta: TagAnalyticsMeta,
-    type: 'copyright' | 'character',
+    type: 'status' | 'rating' | 'copyright' | 'character',
   ): void {
     const activeTab = document.querySelector('.di-pie-tab.active');
     if (activeTab?.getAttribute('data-type') === type) {
@@ -751,9 +858,10 @@ export class TagAnalyticsApp {
       });
     };
 
-    // Progress tracker (Phase 1: 8 tasks, Phase 2: 4 tasks = 12 total)
+    // Progress: every task of both phases counts itself in when it is
+    // tracked, before any has finished. The last 5% are the ratings'.
     let completedCount = 0;
-    const totalEstimatedTasks = 12;
+    let trackedCount = 0;
     this.injectAnalyticsButton(null, 0, 'Initializing...');
 
     const trackProgress = <T>(task: {
@@ -761,9 +869,10 @@ export class TagAnalyticsApp {
       label: string;
       promise: Promise<T>;
     }): Promise<T> => {
+      trackedCount++;
       return task.promise.then((res: T) => {
         completedCount++;
-        const pct = Math.round((completedCount / totalEstimatedTasks) * 100);
+        const pct = Math.round((completedCount / trackedCount) * 95);
         this.injectAnalyticsButton(null, pct, `${task.label} ${pct}%`);
         return res;
       });
@@ -791,6 +900,23 @@ export class TagAnalyticsApp {
 
     // Phase 2 start (concurrent with Phase 1)
     log.debug('[Phase 2] Starting Rankings & History in parallel...');
+
+    // The history first: the milestones and the first-100 rankings wait for
+    // it, and the reports go one per 3 s once their burst is spent.
+    const first100Override: First100Override = {value: null};
+    const heavyPromises = this._buildHeavyStatPromises(
+      initialStats,
+      runDelta,
+      baseData,
+      startDate,
+      initialPosts,
+      first100Override,
+      measure,
+    );
+    const ratingPromise = measure(
+      'Rating Counts',
+      this.dataService.fetchRatingCounts(tagName),
+    );
 
     // Ranking SWR: on revisit with cached rankings (delta sync path), the
     // 4× fetchReportRanking calls (the reports lane's 1 per 3 s once its
@@ -821,16 +947,6 @@ export class TagAnalyticsApp {
         .then(fresh => keepCachedOnFailure(fresh, cachedRankings));
     }
 
-    const first100Override: First100Override = {value: null};
-    const heavyPromises = this._buildHeavyStatPromises(
-      initialStats,
-      runDelta,
-      baseData,
-      startDate,
-      initialPosts,
-      first100Override,
-      measure,
-    );
     const heavyTasks = [
       {
         id: 'rankings_full',
@@ -938,21 +1054,9 @@ export class TagAnalyticsApp {
     // shows the same; the next analysis asks again.
     meta.rankingsFailed = resolvedRankings.failed;
 
-    // --- Phase 3: Deferred Counts (Rating) ---
-    const minDate =
-      historyData && historyData.length > 0
-        ? new Date(historyData[0].date)
-        : new Date('2005-01-01');
-    const minDateStr = minDate.toISOString().split('T')[0];
-
-    log.debug(
-      `[Phase 3] Starting Deferred Counts (Rating) with startDate: ${minDateStr}`,
-    );
-    this.injectAnalyticsButton(null, 95, 'Fetching rating counts... (95%)');
-    const ratingCounts = await measure(
-      'Rating Counts',
-      this.dataService.fetchRatingCounts(tagName, minDateStr),
-    );
+    // --- Phase 3: the ratings, asked for with the rest ---
+    this.injectAnalyticsButton(null, 95, 'Fetching rating counts... 95%');
+    const ratingCounts = await ratingPromise;
     meta.ratingCounts = ratingCounts;
     // v9.6: Phase 3 freshly populated both statusCounts (Phase 2) and
     // ratingCounts (this Phase) — mark the overlay so saveToCache stamps
@@ -1026,6 +1130,7 @@ export class TagAnalyticsApp {
 
     // --- Finalize ---
     this.injectAnalyticsButton(meta, 100, '');
+    this._showUpdatedStatus(meta.updatedAt);
     if (monthlyHistory.partial) {
       // Some month's count was lost and shows as 0. Keep the previous
       // report instead of saving this one for a day (G-4); the next open
@@ -1379,12 +1484,10 @@ export class TagAnalyticsApp {
     // 1. Settings Button (Gear)
     const settingsBtn = document.createElement('span');
     settingsBtn.id = 'tag-analytics-settings-btn';
-    settingsBtn.innerHTML = '⚙️';
-    settingsBtn.style.cursor = 'pointer';
-    settingsBtn.style.marginLeft = '6px';
-    settingsBtn.style.fontSize = '12px';
-    settingsBtn.style.verticalAlign = 'middle';
-    settingsBtn.title = 'Configure Data Retention';
+    settingsBtn.className = 'di-tag-control di-status-btn';
+    settingsBtn.textContent = '⚙️';
+    settingsBtn.title = 'Settings';
+    actAsButton(settingsBtn, 'Settings');
 
     settingsBtn.onclick = e => {
       e.stopPropagation();
@@ -1397,12 +1500,10 @@ export class TagAnalyticsApp {
     // 2. Reset Button (Trash)
     const resetBtn = document.createElement('span');
     resetBtn.id = 'tag-analytics-reset-btn';
-    resetBtn.innerHTML = '🗑️';
-    resetBtn.style.cursor = 'pointer';
-    resetBtn.style.marginLeft = '8px';
-    resetBtn.style.fontSize = '12px';
-    resetBtn.style.verticalAlign = 'middle';
-    resetBtn.title = 'Reset Data & Re-fetch';
+    resetBtn.className = 'di-tag-control di-status-btn';
+    resetBtn.textContent = '🗑️';
+    resetBtn.title = "Reset this tag's data";
+    actAsButton(resetBtn, "Reset this tag's data");
 
     resetBtn.onclick = async e => {
       e.stopPropagation();
@@ -1415,6 +1516,7 @@ export class TagAnalyticsApp {
         return;
       }
       try {
+        this._refreshing = null;
         await this.dataService.resetTagCache();
         log.debug(`Deleted cache for ${this.tagName}`);
         // Rewire the analytics button back to the idle state. The previous
@@ -1423,7 +1525,7 @@ export class TagAnalyticsApp {
         // instead of triggering a fresh sync.
         this.injectAnalyticsButton(null, undefined, 'Sync needed');
         const statusLabel = document.getElementById('tag-analytics-status');
-        if (statusLabel) statusLabel.style.color = '#d73a49';
+        if (statusLabel) statusLabel.style.color = STATUS_BUSY;
         showToast({
           type: 'success',
           message: `"${this.tagName}" analytics cleared. Click the analytics button to re-sync.`,
@@ -1455,7 +1557,6 @@ export class TagAnalyticsApp {
     const currentDays = this.dataService.getRetentionDays();
     const currentThreshold = this.dataService.getSyncThreshold();
     const currentCountTtl = getCountCacheTtlMin();
-    const originalDarkMode = this.settings.getDarkMode();
 
     const popover = document.createElement('div');
     popover.id = 'tag-analytics-settings-popover';
@@ -1467,36 +1568,28 @@ export class TagAnalyticsApp {
     }
     applyPopoverChrome(popover, {width: '260px', zIndex: '11001'});
 
-    const {top, left} = calcPopoverPosition(target);
-    popover.style.top = `${top}px`;
-    popover.style.left = `${left}px`;
-
+    const dataSettings = settingsGroupHtml(
+      'Data',
+      numberSettingHtml({
+        id: 'retention-days-input',
+        label: 'Keep reports for',
+        value: currentDays,
+        min: 1,
+        unit: 'days',
+        hint: 'Tag reports older than this are deleted from this browser.',
+      }) +
+        numberSettingHtml({
+          id: 'sync-threshold-input',
+          label: 'Analyze again after',
+          value: currentThreshold,
+          min: 1,
+          unit: 'new posts',
+          hint: "A tag with this many new posts or more is analyzed again when opened. Until you change it, 0.1% of the tag's posts when that is more.",
+        }) +
+        countRefreshSettingHtml(currentCountTtl),
+    );
     popover.innerHTML = `
-  <div class="di-section">
-    <strong>Data Retention Period</strong><br>
-    Records older than this (days) will be deleted.
-  </div>
-  <div class="di-row di-gapped">
-     <input type="number" id="retention-days-input" value="${currentDays}" min="1" step="1">
-     <span>days</span>
-  </div>
-
-  <div class="di-section di-divider">
-    <strong>Sync Threshold</strong><br>
-    Run partial sync if new posts exceed this count.
-  </div>
-  <div class="di-row">
-     <input type="number" id="sync-threshold-input" value="${currentThreshold}" min="1" step="1">
-  </div>
-
-  <div class="di-section di-divider">
-    <strong>Count Refresh (min)</strong><br>
-    Refresh post-count values older than this on dashboard open.
-  </div>
-  <div class="di-row">
-     <input type="number" id="count-ttl-input" value="${currentCountTtl}" min="1" step="1">
-  </div>
-
+  ${dataSettings}
   ${DASHBOARD_THEME_SELECT_HTML}
 
   <div class="di-popover-actions">
@@ -1506,6 +1599,7 @@ export class TagAnalyticsApp {
 `;
 
     document.body.appendChild(popover);
+    placePopoverBeside(popover, target);
 
     const daysInput = popover.querySelector(
       '#retention-days-input',
@@ -1516,10 +1610,6 @@ export class TagAnalyticsApp {
     const countTtlInput = popover.querySelector(
       '#count-ttl-input',
     ) as HTMLInputElement;
-    const darkModeSelect = popover.querySelector(
-      '#dark-mode-select',
-    ) as HTMLSelectElement;
-    darkModeSelect.value = originalDarkMode;
 
     const saveBtn = popover.querySelector(
       '#popover-save-btn',
@@ -1533,13 +1623,17 @@ export class TagAnalyticsApp {
         daysInput.value !== String(currentDays) ||
         thresholdInput.value !== String(currentThreshold) ||
         countTtlInput.value !== String(currentCountTtl) ||
-        darkModeSelect.value !== originalDarkMode;
+        themeChoice.changed();
       saveBtn.disabled = !isDirty;
     };
     daysInput.addEventListener('input', checkDirty);
     thresholdInput.addEventListener('input', checkDirty);
     countTtlInput.addEventListener('input', checkDirty);
-    darkModeSelect.addEventListener('change', checkDirty);
+    const themeChoice = bindDashboardThemeChoice(
+      popover,
+      this.settings,
+      checkDirty,
+    );
 
     const closeHandler = createClickOutsideHandler(
       popover,
@@ -1563,21 +1657,21 @@ export class TagAnalyticsApp {
       if (isNaN(days) || days < 1) {
         showToast({
           type: 'warn',
-          message: 'Data Retention must be ≥ 1 day.',
+          message: '“Keep reports for” must be 1 day or more.',
         });
         return;
       }
       if (isNaN(threshold) || threshold < 1) {
         showToast({
           type: 'warn',
-          message: 'Sync Threshold must be ≥ 1.',
+          message: '“Analyze again after” must be 1 or more.',
         });
         return;
       }
       if (isNaN(countTtl) || countTtl < 1) {
         showToast({
           type: 'warn',
-          message: 'Count Refresh must be ≥ 1 minute.',
+          message: '“Refresh counts after” must be 1 minute or more.',
         });
         return;
       }
@@ -1587,12 +1681,7 @@ export class TagAnalyticsApp {
       if (retentionChanged) this.dataService.setRetentionDays(days);
       if (thresholdChanged) this.dataService.setSyncThreshold(threshold);
       if (countTtl !== currentCountTtl) setCountCacheTtlMin(countTtl);
-      if (darkModeSelect.value !== originalDarkMode) {
-        this.settings.setDarkMode(
-          darkModeSelect.value as 'auto' | 'light' | 'dark',
-        );
-        applyDashboardTheme(this.settings);
-      }
+      themeChoice.save();
 
       closePopover();
 
@@ -1689,6 +1778,7 @@ export class TagAnalyticsApp {
 
     if (statusText) {
       statusLabel.textContent = statusText;
+      if (this.isFetching) statusLabel.style.color = STATUS_BUSY;
       statusLabel.style.display = 'inline';
     } else {
       statusLabel.textContent = '';
@@ -1705,12 +1795,12 @@ export class TagAnalyticsApp {
         tagData.statusCounts &&
         tagData.ratingCounts
       );
-    const iconContainer = btn.querySelector('.icon-container');
+    const iconContainer = btn.querySelector('.di-tag-analytics-icon');
 
     if (isReady) {
       // Ready: data is available, open modal on click
       btn.style.cursor = 'pointer';
-      btn.title = 'View Tag Analytics';
+      btn.title = 'View tag analytics';
       if (iconContainer) {
         (iconContainer as HTMLElement).style.opacity = '1';
         (iconContainer as HTMLElement).style.filter = 'none';
@@ -1722,7 +1812,8 @@ export class TagAnalyticsApp {
     } else if (this.isFetching) {
       // Loading: fetch in progress, block interaction
       btn.style.cursor = 'wait';
-      btn.title = `Analytics Data is loading... ${(progress ?? 0) > 0 ? progress + '%' : 'Please wait.'}`;
+      btn.title =
+        `The report is being prepared… ${(progress ?? 0) > 0 ? progress + '%' : ''}`.trim();
       if (iconContainer) {
         (iconContainer as HTMLElement).style.opacity = '0.5';
         (iconContainer as HTMLElement).style.filter = 'grayscale(1)';
@@ -1730,13 +1821,13 @@ export class TagAnalyticsApp {
       btn.onclick = () => {
         showToast({
           type: 'warn',
-          message: `Report data is still being calculated (${progress ?? 0}%). It will be ready in a few seconds.`,
+          message: `The report is still being prepared (${progress ?? 0}%). It opens when it is ready.`,
         });
       };
     } else {
       // Idle: not yet fetched, click to start
       btn.style.cursor = 'pointer';
-      btn.title = 'Load Tag Analytics (Click to start)';
+      btn.title = 'Analyze this tag';
       if (iconContainer) {
         (iconContainer as HTMLElement).style.opacity = '1';
         (iconContainer as HTMLElement).style.filter = 'none';
@@ -1753,11 +1844,12 @@ export class TagAnalyticsApp {
   createModal(): void {
     this.modal = createModal({
       id: 'tag-analytics-modal',
+      dialog: {windowId: 'tag-analytics-window', label: 'Tag analytics report'},
       resolveTheme: () =>
         resolveEffectiveDashboardTheme(this.settings.getDarkMode()),
       innerHtml: `
-        <div>
-          <button id="tag-analytics-close">&times;</button>
+        <div id="tag-analytics-window">
+          <button type="button" id="tag-analytics-close" aria-label="Close">&times;</button>
           <div id="tag-analytics-content">
             <h2>Loading...</h2>
           </div>
@@ -1765,8 +1857,6 @@ export class TagAnalyticsApp {
       `,
       onBeforeClose: () => {
         this.chartRenderer.cleanup();
-        // Remove any lingering area chart tooltips appended to body.
-        d3.select('body').selectAll('.tag-analytics-tooltip').remove();
       },
     });
 
@@ -1787,6 +1877,8 @@ export class TagAnalyticsApp {
 
     const closeBtn = document.getElementById('tag-analytics-close');
     if (closeBtn) closeBtn.onclick = () => this.toggleModal(false);
+    // The seasonal backdrop needs the window, which exists from here.
+    applyDashboardTheme(this.settings);
   }
 
   /**
@@ -1796,6 +1888,13 @@ export class TagAnalyticsApp {
   toggleModal(show: boolean): void {
     if (!this.modal) this.createModal();
     if (!this.modal) return;
+    // The theme and the day's seasonal backdrop, as of this open.
+    if (show) {
+      applyDashboardTheme(
+        this.settings,
+        this.modal.isOpen() ? undefined : 'tag-analytics-window',
+      );
+    }
     this.modal.toggle(show);
     if (show) {
       const closeBtn = document.getElementById('tag-analytics-close');
@@ -1864,13 +1963,12 @@ export class TagAnalyticsApp {
    */
   private buildDashboardHeader(
     tagData: TagAnalyticsMeta,
-    titleColor: string,
     categoryLabel: string,
   ): string {
     return `
       <div class="di-tag-header">
           <div>
-              <h2 style="color: ${titleColor};">${escapeHtml(tagData.name.replace(/_/g, ' '))}</h2>
+              <h2 class="di-tag-title" data-category="${tagData.category}">${escapeHtml(tagData.name.replace(/_/g, ' '))}</h2>
               <div class="di-tag-header-meta">
                   <span class="di-category-badge">${categoryLabel}</span>
                   <span class="di-tag-header-date">Created: ${(tagData.created_at && accountDayOf(tagData.created_at)) || 'N/A'}</span>
@@ -1878,8 +1976,10 @@ export class TagAnalyticsApp {
                       Updated: ${(tagData.updatedAt && accountDayOf(tagData.updatedAt)) || 'N/A'}
                       <span id="tag-settings-anchor"></span>
                   </span>
+                  <span id="di-tag-refreshing" class="di-tag-refreshing" role="status"></span>
               </div>
           </div>
+          ${siteDayLinkHtml()}
           <div>
               <label class="di-tag-header-nsfw">
                   <input type="checkbox" id="tag-analytics-nsfw-toggle">
@@ -1891,16 +1991,20 @@ export class TagAnalyticsApp {
   }
 
   /**
-   * Builds the main grid HTML: Summary card (totals, trending thumbnails) +
-   * Distribution card (pie chart tabs).
+   * The Summary card: the total, the day's uploads, the latest and the
+   * trending posts.
    */
-  private buildMainGrid(tagData: TagAnalyticsMeta): string {
-    const totalUploads =
+  private buildSummaryCard(tagData: TagAnalyticsMeta): string {
+    // Without a history (a logged-out viewer's report has none) the tag's
+    // own post count stands in for its sum.
+    const totalUploads = (
       tagData.historyData && tagData.historyData.length > 0
-        ? tagData.historyData
-            .reduce((a: number, b: HistoryEntry) => a + b.count, 0)
-            .toLocaleString()
-        : '0';
+        ? tagData.historyData.reduce(
+            (a: number, b: HistoryEntry) => a + b.count,
+            0,
+          )
+        : (tagData.post_count ?? 0)
+    ).toLocaleString();
 
     const latestPostHtml = tagData.latestPost
       ? `
@@ -1924,7 +2028,7 @@ export class TagAnalyticsApp {
                   <img src="${getBestThumbnailUrl(tagData.trendingPost)}" class="${THUMB_FALLBACK_CLASS}">
             </a>
          </div>
-         <div class="di-nsfw-monitor-label-trending">Trending(3d)</div>
+         <div class="di-nsfw-monitor-label-trending">Trending (3d)</div>
          <div class="di-nsfw-monitor-sublabel">Score: ${tagData.trendingPost.score}</div>
       </div>
     `
@@ -1938,34 +2042,20 @@ export class TagAnalyticsApp {
                   <img src="${getBestThumbnailUrl(tagData.trendingPostNSFW)}" class="${THUMB_FALLBACK_CLASS}">
             </a>
          </div>
-         <div class="di-nsfw-monitor-label-trending-nsfw">Trending(NSFW)</div>
+         <div class="di-nsfw-monitor-label-trending-nsfw">Trending (NSFW)</div>
          <div class="di-nsfw-monitor-sublabel">Score: ${tagData.trendingPostNSFW.score}</div>
       </div>
     `
       : '';
 
-    const topRowPieTabsHtml = `
-      ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" title="Copyright">Copy</button>' : ''}
-      ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" title="Character">Char</button>' : ''}
-      <button class="di-pie-tab active" data-type="status">Status</button>
-      <button class="di-pie-tab" data-type="rating">Rating</button>
-    `;
-    const bottomRowPieTabsHtml = `
-      <button class="di-pie-tab" data-type="commentary">Commentary</button>
-      <button class="di-pie-tab" data-type="translation">Translation</button>
-    `;
-
     return `
-      <!-- Main Grid: Summary & Distribution -->
-      <div class="di-summary-grid">
-           <!-- Summary Card -->
            <div class="di-card di-flex-col-between di-summary-card">
               <div class="di-summary-card-top">
                   <div>
                       <div class="di-summary-stat-label">Total Uploads</div>
                       <div class="di-summary-stat-value">${totalUploads}</div>
                       <div class="di-summary-stat-trend">
-                          +${tagData.newPostCount || 0} <span class="di-summary-stat-trend-meta">(24h)</span>
+                          +${(tagData.newPostCount || 0).toLocaleString()} <span class="di-summary-stat-trend-meta">(24h)</span>
                       </div>
                   </div>
                   <!-- Right Side: Latest & Trending -->
@@ -1976,11 +2066,35 @@ export class TagAnalyticsApp {
                   </div>
               </div>
            </div>
+    `;
+  }
+
+  /**
+   * Builds the main grid HTML: Summary card (totals, trending thumbnails) +
+   * Distribution card (pie chart tabs).
+   */
+  private buildMainGrid(tagData: TagAnalyticsMeta): string {
+    const topRowPieTabsHtml = `
+      ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" aria-pressed="false">Copyright</button>' : ''}
+      ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" aria-pressed="false">Character</button>' : ''}
+      <button class="di-pie-tab active" data-type="status" aria-pressed="true">Status</button>
+      <button class="di-pie-tab" data-type="rating" aria-pressed="false">Rating</button>
+    `;
+    const bottomRowPieTabsHtml = `
+      <button class="di-pie-tab" data-type="commentary" aria-pressed="false">Commentary</button>
+      <button class="di-pie-tab" data-type="translation" aria-pressed="false">Translation</button>
+    `;
+
+    return `
+      <!-- Main Grid: Summary & Distribution -->
+      <div class="di-summary-grid">
+           <!-- Summary Card -->
+           ${this.buildSummaryCard(tagData)}
 
            <!-- Distribution Card -->
            <div class="di-distribution-card">
               <div class="di-distribution-header">
-                 <div class="di-distribution-title">Distribution</div>
+                 <div class="di-distribution-title">Distribution <span id="di-tag-pie-counting" class="di-tag-pie-counting" role="status"></span></div>
                  <div class="pie-tabs">
                     <div class="pie-tabs-row">${topRowPieTabsHtml}</div>
                     <div class="pie-tabs-row">${bottomRowPieTabsHtml}</div>
@@ -2027,14 +2141,14 @@ export class TagAnalyticsApp {
            <div class="di-rankings-header">
               <h3 class="di-rankings-title">User Rankings</h3>
               <div class="di-rank-tabs">
-                  <button class="rank-tab active" data-role="uploader">Uploaders</button>
-                  <button class="rank-tab" data-role="approver">Approvers</button>
+                  <button class="rank-tab active" data-role="uploader" aria-pressed="true">Uploaders</button>
+                  <button class="rank-tab" data-role="approver" aria-pressed="false">Approvers</button>
               </div>
            </div>
            <div id="ranking-container">
               ${this.chartRenderer.renderRankingColumn('All-time', tagData.rankings.uploader.allTime, 'uploader', tagData.name, this.dataService.userNames, null, rankingFailed(tagData, 'uploader', 'All'))}
-              ${this.chartRenderer.renderRankingColumn('Last 1 Year', tagData.rankings.uploader.year, 'uploader', tagData.name, this.dataService.userNames, null, rankingFailed(tagData, 'uploader', 'Year'))}
-              ${this.chartRenderer.renderRankingColumn('First 100 Post', tagData.rankings.uploader.first100, 'uploader', tagData.name, this.dataService.userNames, hundredthPostId)}
+              ${this.chartRenderer.renderRankingColumn('Last 12 months', tagData.rankings.uploader.year, 'uploader', tagData.name, this.dataService.userNames, null, rankingFailed(tagData, 'uploader', 'Year'))}
+              ${this.chartRenderer.renderRankingColumn('First 100 posts', tagData.rankings.uploader.first100, 'uploader', tagData.name, this.dataService.userNames, hundredthPostId)}
            </div>
       </div>
     `;
@@ -2060,7 +2174,6 @@ export class TagAnalyticsApp {
           <h2>Post History</h2>
           <div id="chart-loading">Loading History Data...</div>
           <div id="history-chart-monthly"></div>
-          <div id="history-chart-cumulative"></div>
       </div>
     `;
   }
@@ -2093,21 +2206,19 @@ export class TagAnalyticsApp {
     };
     const categoryLabel = categoryMap[tagData.category] || 'Unknown';
 
-    const colorMap: Record<number, string> = {
-      1: '#c00004', // Artist - Red
-      3: '#a800aa', // Copyright - Purple/Magenta
-      4: '#00ab2c', // Character - Green
-    };
-    const titleColor = colorMap[tagData.category] || 'var(--di-text, #333)';
-
     installThumbFallback(content);
+    this._destroyTagWidgets();
     content.innerHTML = `
-      ${this.buildDashboardHeader(tagData, titleColor, categoryLabel)}
+      ${this.buildDashboardHeader(tagData, categoryLabel)}
       ${this.buildMainGrid(tagData)}
       ${this.buildRankingsSection(tagData)}
+      <div id="di-tag-widget-row" class="di-tag-widget-row"></div>
       ${this.buildBottomSections()}
       ${dashboardFooterHtml(tagHistoryZoneNote())}
     `;
+
+    this._showRefreshing(tagData);
+    this._mountTagWidgets(tagData);
 
     // Inject Header Controls (Settings, Reset)
     const anchor = document.getElementById('tag-settings-anchor');
@@ -2118,8 +2229,10 @@ export class TagAnalyticsApp {
     if (nsfwCheck) {
       (nsfwCheck as HTMLInputElement).checked = getNsfwEnabled();
       nsfwCheck.onchange = e => {
-        setNsfwEnabled((e.target as HTMLInputElement).checked);
+        const enabled = (e.target as HTMLInputElement).checked;
+        setNsfwEnabled(enabled);
         this.updateNsfwVisibility();
+        this._popularWidget?.onNsfwChange(enabled);
       };
       // Apply initial state
       this.updateNsfwVisibility();
@@ -2146,6 +2259,127 @@ export class TagAnalyticsApp {
     if (tagData.rankings) {
       this._wireRankTabHandlers(tagData);
     }
+  }
+
+  /** Ends the Top Artists / Popular Posts widgets of the last draw. */
+  private _destroyTagWidgets(): void {
+    for (const w of this._tagWidgets) w.destroy();
+    this._tagWidgets = [];
+    this._popularWidget = null;
+  }
+
+  /**
+   * Mounts the row after User Rankings: Top Artists (not on an artist's
+   * own page) and Popular Posts. Their data is loaded once per analysis
+   * and open, so the dashboard's progressive redraws send nothing again.
+   */
+  private _mountTagWidgets(meta: TagAnalyticsMeta): void {
+    const row = document.getElementById('di-tag-widget-row');
+    if (!row) return;
+    if (meta.category !== 1) {
+      const host = document.createElement('div');
+      host.className = 'di-tag-widget';
+      host.dataset.widget = 'topArtists';
+      row.append(host);
+      this._tagWidgets.push(
+        mountTopArtists(host, {
+          tagName: this.tagName,
+          total: meta.post_count,
+          load: () => this._loadArtists(meta),
+          refine: () => this._refineArtists(meta),
+        }),
+      );
+    }
+    const host = document.createElement('div');
+    host.className = 'di-tag-widget';
+    host.dataset.widget = 'popularPosts';
+    row.append(host);
+    const popular = mountPopularPosts(host, {
+      tagName: this.tagName,
+      state: this._popularState,
+      nsfwEnabled: getNsfwEnabled(),
+      fetch: (mode, nsfw, fresh) => this._popularPost(mode, nsfw, fresh),
+    });
+    this._popularWidget = popular;
+    this._tagWidgets.push(popular);
+  }
+
+  /** Top Artists as the report holds it, or estimated now and kept on it. */
+  private _loadArtists(meta: TagAnalyticsMeta): Promise<ArtistCounts | null> {
+    if (this._artists?.meta === meta) return this._artists.load;
+    const load = (async (): Promise<ArtistCounts | null> => {
+      if (meta.artistCounts) {
+        return {
+          counts: meta.artistCounts,
+          exact: Boolean(meta.relatedCountsExact?.artist),
+        };
+      }
+      const counts = await this.dataService.fetchTopArtists(
+        this.tagName,
+        meta.post_count,
+      );
+      if (!counts) return null;
+      meta.artistCounts = counts;
+      // The saved report's own mark goes with its counts: these are
+      // estimates, whatever an earlier analysis counted.
+      meta.relatedCountsExact = {...meta.relatedCountsExact, artist: false};
+      await this.dataService.patchCachedReport({
+        artistCounts: counts,
+        relatedCountsExact: meta.relatedCountsExact,
+      });
+      return {counts, exact: false};
+    })();
+    this._artists = {meta, load};
+    return load;
+  }
+
+  /**
+   * Counts each listed artist (`<tag> <artist>`, ten counts at most) and
+   * keeps the counts on the report, marked exact only when none was lost.
+   */
+  private _refineArtists(meta: TagAnalyticsMeta): Promise<ArtistCounts | null> {
+    const entry = this._artists;
+    if (!entry || entry.meta !== meta) return this._loadArtists(meta);
+    if (entry.refine) return entry.refine;
+    entry.refine = (async (): Promise<ArtistCounts | null> => {
+      const current = await entry.load;
+      if (!current || current.exact) return current;
+      const {counts, complete} = await this.dataService.fetchExactRelatedCounts(
+        this.tagName,
+        current.counts,
+      );
+      meta.artistCounts = counts;
+      if (complete) {
+        meta.relatedCountsExact = {...meta.relatedCountsExact, artist: true};
+      }
+      await this.dataService.patchCachedReport({
+        artistCounts: counts,
+        relatedCountsExact: meta.relatedCountsExact,
+      });
+      return {counts, exact: complete};
+    })();
+    return entry.refine;
+  }
+
+  /** One Popular Posts answer, reused for the open unless `fresh`. */
+  private _popularPost(
+    mode: PopularPostMode,
+    nsfw: boolean,
+    fresh: boolean,
+  ): Promise<DanbooruPost | null> {
+    const key = `${mode}:${nsfw}`;
+    const known = this._popularPosts.get(key);
+    if (known && !fresh) return known;
+    const post = this.dataService.fetchPopularPost(this.tagName, mode, nsfw);
+    this._popularPosts.set(key, post);
+    // A failed or empty answer is asked again next time.
+    const forget = () => {
+      if (this._popularPosts.get(key) === post) this._popularPosts.delete(key);
+    };
+    void post.then(p => {
+      if (!p) forget();
+    }, forget);
+    return post;
   }
 
   /**
@@ -2223,14 +2457,17 @@ export class TagAnalyticsApp {
         const newType = tab.getAttribute('data-type');
         tabs.forEach(t => {
           t.classList.remove('active');
+          t.setAttribute('aria-pressed', 'false');
           (t as HTMLElement).style.background = '';
           (t as HTMLElement).style.color = '';
         });
         tab.classList.add('active');
+        tab.setAttribute('aria-pressed', 'true');
         this.chartRenderer.renderPieChart(newType ?? 'status', tagData);
         if (newType === 'copyright' || newType === 'character') {
           void this._refineRelatedCountsOnce(tagData, newType);
         }
+        this._showPieCounting();
       };
     });
   }
@@ -2258,22 +2495,36 @@ export class TagAnalyticsApp {
     if (!approx || meta.relatedCountsExact?.[type]) return;
     if (this._refiningRelated.has(type)) return;
     this._refiningRelated.add(type);
+    this._showPieCounting();
     try {
       const {counts, complete} = await this.dataService.fetchExactRelatedCounts(
         this.tagName,
         approx,
       );
       meta[field] = counts;
+      // Marked before the pie is drawn again, which drops its "≈".
+      if (complete) {
+        meta.relatedCountsExact = {...meta.relatedCountsExact, [type]: true};
+      }
       this._rerenderPieIfActive(meta, type);
       if (!complete) return;
-      meta.relatedCountsExact = {...meta.relatedCountsExact, [type]: true};
       await this.dataService.patchCachedReport({
         [field]: counts,
         relatedCountsExact: meta.relatedCountsExact,
       });
     } finally {
       this._refiningRelated.delete(type);
+      this._showPieCounting();
     }
+  }
+
+  /** "Counting…" beside the pie's title while the open tab's estimates are counted. */
+  private _showPieCounting(): void {
+    const note = document.getElementById('di-tag-pie-counting');
+    if (!note) return;
+    const open = document.querySelector('.di-pie-tab.active');
+    const type = open?.getAttribute('data-type') as 'copyright' | 'character';
+    note.textContent = this._refiningRelated.has(type) ? '· Counting…' : '';
   }
 
   /** Binds click handlers to the uploader/approver rank tabs. */
@@ -2284,12 +2535,10 @@ export class TagAnalyticsApp {
         const role = tab.getAttribute('data-role');
         rankTabs.forEach(t => {
           t.classList.remove('active');
-          (t as HTMLElement).style.fontWeight = 'normal';
-          (t as HTMLElement).style.color = 'var(--di-text-muted, #888)';
+          t.setAttribute('aria-pressed', 'false');
         });
         tab.classList.add('active');
-        (tab as HTMLElement).style.fontWeight = 'bold';
-        (tab as HTMLElement).style.color = 'var(--di-link, #007bff)';
+        tab.setAttribute('aria-pressed', 'true');
 
         this.chartRenderer.updateRankingTabs(
           role ?? 'uploader',

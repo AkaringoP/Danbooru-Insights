@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Pie Widget Harness — DanbooruInsights e2e</title>
     <!--
-      Isolated visual baseline for renderPieWidget (src/apps/user-analytics-charts.ts).
+      Isolated visual baseline for renderPieWidget (src/apps/user-widgets/pie-render.ts).
       Mounts the pie widget directly with deterministic fixture data and
       a stub data manager. D3 is loaded from CDN (real implementation)
       because the screenshot needs the actual SVG pie geometry — that's
@@ -44,7 +44,7 @@
     <script type="module">
       try {
         const {renderPieWidget} = await import(
-          '/src/apps/user-analytics-charts.ts'
+          '/src/apps/user-widgets/pie-render.ts'
         );
         const {injectGlobalStyles} = await import('/src/styles.ts');
 

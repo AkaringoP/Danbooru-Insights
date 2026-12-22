@@ -417,7 +417,7 @@ describe('createDashboardPreviewPopover', () => {
     pop.show();
     await flush();
     expect(document.querySelector('.di-preview-msg')?.textContent).toMatch(
-      /failed/i,
+      /could not load/i,
     );
     pop.destroy();
   });
@@ -1473,4 +1473,19 @@ describe('preview popover — At a glance (last 200) section', () => {
     ).toBe('Summary unavailable.');
     pop.destroy();
   });
+});
+
+it('tells when it opens and when it has closed, once each', () => {
+  const seen: boolean[] = [];
+  const pop = createDashboardPreviewPopover({
+    anchor: anchorWithRect({left: 10, bottom: 10, width: 24}),
+    fetchPosts: async () => [],
+    onVisibleChange: v => seen.push(v),
+  });
+  pop.hide();
+  pop.show();
+  pop.hide();
+  pop.hide();
+  expect(seen).toEqual([true, false]);
+  pop.destroy();
 });

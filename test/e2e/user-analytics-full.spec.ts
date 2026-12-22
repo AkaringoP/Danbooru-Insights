@@ -1,0 +1,1035 @@
+import {devices, expect, test, type Page} from '@playwright/test';
+import {
+  CONTENT,
+  dashboardDrawn,
+  expectCleanRun,
+  openDashboard,
+  pinUploadCard,
+  UPLOAD_CARD_PANE_MS,
+} from './helpers/user-dashboard';
+
+/**
+ * Visual baseline for the whole user dashboard, drawn from a synced
+ * account (harness/user-analytics-full.html).
+ *
+ * The other dashboard specs cover the zero-uploads view and one pie in
+ * isolation; this one is the net under any rework of the widgets
+ * themselves. Everything the pixels depend on is pinned: the rows and the
+ * API answers come from one seeded fixture, the clock starts at a fixed
+ * moment, `Math.random` is constant (d3-cloud places words with it), and
+ * the browser's zone and locale are set, and the upload card's endless
+ * slide animation is held at a chosen moment. The screenshots therefore
+ * allow no differing pixel beyond rendering noise (see `EXACT`): a
+ * structural refactor must reproduce them, and an intended visual change
+ * shows up as a diff to look at before `npm run test:e2e:update`.
+ */
+test.use({timezoneId: 'UTC', locale: 'en-US'});
+
+/**
+ * No pixel may differ by more than rendering noise. Chromium draws a few
+ * dozen pixels on rounded corners one of two ways from run to run, 4/255
+ * apart at most (measured over eleven runs of unchanged code); `threshold`
+ * 0.02 passes a brightness difference up to about 5/255 and nothing above
+ * it. The default, 0.2, passes up to about 53/255: a light grey border
+ * moving on a white card goes unnoticed. Checked by making `.di-ps-card`'s
+ * corner radius 9px instead of 8px: the dark dashboard fails (8 pixels),
+ * the light one does not (its border is 17/255 from the card, and the
+ * comparison leaves out pixels it takes for anti-aliasing). Do not raise
+ * it to quiet a failure; look at the diff. `animations: 'allow'` because
+ * the default cancels an endless CSS animation, which leaves the upload
+ * card's three panes drawn over each other; `pinUploadCard` holds them
+ * instead.
+ */
+const EXACT = {
+  maxDiffPixels: 0,
+  maxDiffPixelRatio: 0,
+  threshold: 0.02,
+  animations: 'allow',
+} as const;
+
+/**
+ * The top-level block of the dashboard's widget list (`.di-widget-list`: a
+ * widget, or a row of two) that holds `anchor`, as a clip rectangle. The
+ * widgets have no ids of their own, so a state of one widget is photographed
+ * as the block around something inside it.
+ */
+async function blockAround(page: Page, anchor: string) {
+  const read = () =>
+    page.evaluate(
+      ([content, selector]) => {
+        const root = document.querySelector(content);
+        let el = root?.querySelector(selector) ?? null;
+        while (el && !el.parentElement?.classList.contains('di-widget-list')) {
+          el = el.parentElement;
+        }
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return {x: r.x, y: r.y, width: r.width, height: r.height};
+      },
+      [CONTENT, anchor],
+    );
+  // A block that is still opening or closing has no size to cut at yet:
+  // read until two readings a moment apart agree.
+  let box = await read();
+  for (let i = 0; i < 50; i++) {
+    await page.waitForTimeout(100);
+    const next = await read();
+    if (JSON.stringify(next) === JSON.stringify(box)) break;
+    box = next;
+  }
+  expect(box, `no dashboard block around ${anchor}`).not.toBeNull();
+  const {x, y, width, height} = box!;
+  return {
+    x: Math.floor(x),
+    y: Math.floor(y),
+    width: Math.ceil(width),
+    height: Math.ceil(height),
+  };
+}
+
+test.describe('UserAnalyticsApp populated dashboard', () => {
+  test('desktop, light: the dashboard and each widget state', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page);
+
+    await expect.soft(page).toHaveScreenshot('dashboard-light.png', EXACT);
+
+    // Every pie tab but the one it opens on (Boobs shows with NSFW only),
+    // with the legend title that says the tab has drawn: a tab counts its
+    // slices when first opened and shows "Loading..." meanwhile.
+    const tabs: Array<[mode: string, legendTitle: string]> = [
+      ['character', 'CHARACTERS'],
+      ['artist', 'ARTISTS'],
+      ['fav_copyright', 'FAVORITE COPYRIGHTS'],
+      ['status', 'STATUS'],
+      ['rating', 'RATINGS'],
+      ['commentary', 'COMMENTARY'],
+      ['translation', 'TRANSLATION'],
+      ['source', 'SOURCES'],
+      ['gender', 'GENDER'],
+      ['hair_length', 'HAIR LENGTH'],
+      ['hair_color', 'HAIR COLOR'],
+    ];
+    for (const [mode, legendTitle] of tabs) {
+      await page.locator(`.di-pie-tab[data-mode="${mode}"]`).click();
+      await expect(page.locator('.pie-content')).toContainText(legendTitle, {
+        timeout: 15_000,
+      });
+      await expect
+        .soft(page)
+        .toHaveScreenshot(`dashboard-pie-${mode.replace('_', '-')}.png`, {
+          ...EXACT,
+          clip: await blockAround(page, '.pie-content'),
+        });
+    }
+
+    // The other two panes of the upload card.
+    for (const pane of ['last-year', 'habits'] as const) {
+      await pinUploadCard(page, UPLOAD_CARD_PANE_MS[pane]);
+      await expect
+        .soft(page)
+        .toHaveScreenshot(`dashboard-upload-card-${pane}.png`, {
+          ...EXACT,
+          clip: await blockAround(page, '#danbooru-insights-upload-card'),
+        });
+    }
+
+    for (const mode of ['most', 'random']) {
+      await page.locator('#analytics-top-post-select').selectOption(mode);
+      await expect
+        .soft(page)
+        .toHaveScreenshot(`dashboard-top-post-${mode}.png`, {
+          ...EXACT,
+          clip: await blockAround(page, '#analytics-top-post-select'),
+        });
+    }
+
+    await page.getByText('Show More', {exact: true}).click();
+    await expect.soft(page).toHaveScreenshot('dashboard-milestones-open.png', {
+      ...EXACT,
+      clip: await blockAround(page, '#analytics-milestone-container'),
+    });
+
+    await page.getByRole('button', {name: 'Load Created Tags'}).click();
+    await expect(page.getByText('holding lantern (fixture)')).toBeVisible();
+    await expect.soft(page).toHaveScreenshot('dashboard-created-tags.png', {
+      ...EXACT,
+      clip: await blockAround(page, '.di-created-tags-wrap'),
+    });
+
+    const cloud = page.locator('.di-tag-cloud-container').locator('xpath=..');
+    await cloud.getByText('Character', {exact: true}).click();
+    await expect(
+      cloud.locator('.di-tag-cloud-word', {hasText: 'hatsune miku'}),
+    ).toBeVisible();
+    await expect
+      .soft(page)
+      .toHaveScreenshot('dashboard-tag-cloud-character.png', {
+        ...EXACT,
+        clip: await blockAround(page, '.di-tag-cloud-container'),
+      });
+
+    await page.getByRole('button', {name: 'Tag Count'}).click();
+    await expect.soft(page).toHaveScreenshot('dashboard-scatter-tags.png', {
+      ...EXACT,
+      clip: await blockAround(page, '.dashboard-widget'),
+    });
+
+    // The monthly chart by rating: S alone, then Q and E added on it.
+    for (const name of ['S: Sensitive', 'Q: Questionable', 'E: Explicit']) {
+      await page.locator(`.di-monthly-rating[aria-label="${name}"]`).click();
+    }
+    await expect.soft(page).toHaveScreenshot('dashboard-monthly-rating.png', {
+      ...EXACT,
+      clip: await blockAround(page, '.di-monthly-chart'),
+    });
+
+    expectCleanRun(mock, errors);
+  });
+
+  test('desktop, light, NSFW on: the dashboard and the extra pie tab', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page);
+
+    await page.locator('#user-analytics-nsfw-toggle').check();
+    await expect(
+      page.locator('.di-pie-tab[data-mode="breasts"]'),
+    ).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
+    await expect.soft(page).toHaveScreenshot('dashboard-light-nsfw.png', EXACT);
+
+    await page.locator('.di-pie-tab[data-mode="breasts"]').click();
+    await expect(page.locator('.pie-content')).toContainText('BREASTS', {
+      timeout: 15_000,
+    });
+    await expect.soft(page).toHaveScreenshot('dashboard-pie-breasts.png', {
+      ...EXACT,
+      clip: await blockAround(page, '.pie-content'),
+    });
+
+    expectCleanRun(mock, errors);
+  });
+
+  test("desktop, light: an At a glance tag's card of its top uploaders", async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page);
+    const link = page.locator(`${CONTENT} .di-ps-card a[data-di-rank-tag]`);
+    const card = page.locator('#di-tag-rank-card');
+    await link.first().hover();
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
+    await expect(link.first()).toHaveAttribute(
+      'aria-describedby',
+      'di-tag-rank-card',
+    );
+    await expect.soft(card).toHaveScreenshot('glance-tag-card.png', EXACT);
+
+    // Away and back: the card comes from the page's cache.
+    await page.mouse.move(5, 5);
+    await expect(card).toHaveCount(0);
+    await link.first().hover();
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
+    const reports = mock.requests.filter(r =>
+      r.startsWith('/reports/posts.json'),
+    );
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toContain('search[group_limit]=200');
+
+    // A keyboard focus opens it at once; Escape closes it.
+    await page.mouse.move(5, 5);
+    await expect(card).toHaveCount(0);
+    await link.first().focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+
+    expectCleanRun(mock, errors);
+  });
+
+  test('desktop, dark: the dashboard', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {theme: 'dark'});
+    await expect.soft(page).toHaveScreenshot('dashboard-dark.png', EXACT);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp seasonal backdrop', () => {
+  const WINDOW = '#danbooru-grass-modal-window';
+
+  /** The window's top: the header with its drawing and the first widgets. */
+  async function shootTop(page: Page, name: string): Promise<void> {
+    const box = await page.locator(WINDOW).boundingBox();
+    if (!box) throw new Error('no dashboard window');
+    // The pieces stand still under reduced motion, so the picture holds.
+    // Paper cuts are set straight: Chromium smooths a tilted edge a little
+    // differently from run to run.
+    await page.addStyleTag({
+      content: '.di-season-piece--confetti { rotate: none !important; }',
+    });
+    await pinUploadCard(page, UPLOAD_CARD_PANE_MS.totals);
+    await expect.soft(page).toHaveScreenshot(name, {
+      ...EXACT,
+      clip: {x: box.x, y: box.y, width: box.width, height: 560},
+    });
+  }
+
+  test('Christmas, light: the window takes its colour, the widgets keep theirs', async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      time: '2026-12-20T12:00:00Z',
+    });
+    const win = page.locator(WINDOW);
+    await expect(win).toHaveAttribute('data-di-season', 'christmas');
+    await expect(page.locator('.di-siteday-link')).toBeHidden();
+    expect(await win.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(
+      'rgb(241, 246, 242)',
+    );
+    // A widget's card is as white as without a season.
+    expect(
+      await page
+        .locator(`${CONTENT} .di-ps-card`)
+        .evaluate(el => getComputedStyle(el).backgroundColor),
+    ).toBe('rgb(255, 255, 255)');
+    await expect(
+      win.locator(':scope > .di-season-fall .di-season-lane'),
+    ).toHaveCount(52);
+    // 26 in the margins, 26 across the middle behind the widgets.
+    // Reduced motion: the pieces rest, scattered down the window.
+    expect(
+      await win
+        .locator('.di-season-lane')
+        .evaluateAll(list =>
+          list.map(el => getComputedStyle(el).animationName),
+        ),
+    ).toEqual(Array(52).fill('none'));
+    await shootTop(page, 'season-christmas.png');
+    expectCleanRun(mock, errors);
+  });
+
+  test('cherry blossoms, dark', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      theme: 'dark',
+      time: '2027-03-30T12:00:00Z',
+    });
+    await expect(page.locator(WINDOW)).toHaveAttribute(
+      'data-di-season',
+      'sakura',
+    );
+    await shootTop(page, 'season-sakura-dark.png');
+    expectCleanRun(mock, errors);
+  });
+
+  test("the user's join day, light: a cake, flags and confetti", async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    // Five years after the seed user joined.
+    const {mock, errors} = await openDashboard(page, {
+      time: '2027-01-01T12:00:00Z',
+    });
+    await expect(page.locator(WINDOW)).toHaveAttribute(
+      'data-di-season',
+      'joinday',
+    );
+    await shootTop(page, 'season-joinday.png');
+    expectCleanRun(mock, errors);
+  });
+
+  test("Danbooru's birthday, dark: a staring blob, then a laughing one", async ({
+    page,
+  }) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      theme: 'dark',
+      profile: true,
+      time: '2027-05-24T12:00:00Z',
+    });
+    const win = page.locator(WINDOW);
+    const toggle = (show: boolean) =>
+      page.evaluate(
+        on =>
+          (
+            window as unknown as {
+              __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+            }
+          ).__diUserAnalyticsApp.toggleModal(on),
+        show,
+      );
+    await toggle(true);
+    // Asked again while it is open: still the first open.
+    await toggle(true);
+    await expect(win).toHaveAttribute('data-di-season', 'siteday');
+    await expect(win).toHaveAttribute('data-di-guest', 'woah');
+    await dashboardDrawn(page);
+    await shootTop(page, 'season-siteday-dark.png');
+
+    // The box opens post #1 in a new tab.
+    const box = page.locator('.di-siteday-link');
+    await page
+      .context()
+      .route('**/posts/1', route => route.fulfill({body: 'post #1'}));
+    const opened = page.waitForEvent('popup');
+    await box.click();
+    const post = await opened;
+    await expect(post).toHaveURL(/\/posts\/1$/);
+    await post.close();
+    await expect(box).toHaveAccessibleName(/first post/);
+
+    // Closed and opened again the same day.
+    await toggle(false);
+    await expect(win).toBeHidden();
+    await toggle(true);
+    await expect(win).toHaveAttribute('data-di-guest', 'cheer');
+    await dashboardDrawn(page);
+    await shootTop(page, 'season-siteday-again-dark.png');
+
+    // A narrower window has no room beside the title: only the flags stay.
+    const layers = () =>
+      page
+        .locator('#danbooru-grass-modal-content')
+        .evaluate(el => getComputedStyle(el).backgroundImage);
+    expect(await layers()).toMatch(/^url\(.*url\(/);
+    await page.setViewportSize({width: 1120, height: 3000});
+    expect(await layers()).toMatch(/^none, url\(/);
+    await expect(box).toBeHidden();
+    expectCleanRun(mock, errors);
+  });
+
+  test('the ⚙ switch takes the backdrop off and on; the pieces fall', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      profile: true,
+      time: '2026-10-25T12:00:00Z',
+    });
+    const win = page.locator(WINDOW);
+    await expect(win).toHaveAttribute('data-di-season', 'halloween');
+
+    const settings = page.locator('#danbooru-grass-sync-settings');
+    const toggle = settings.locator('#seasonal-backdrop-toggle');
+    const save = settings.getByRole('button', {name: 'Save'});
+    const setSwitch = async (on: boolean) => {
+      await page.locator('span[title="Settings"]').click();
+      await expect(toggle).toBeChecked({checked: !on});
+      await expect(save).toBeDisabled();
+      await toggle.setChecked(on);
+      await save.click();
+      await expect(settings).toHaveCount(0);
+    };
+    await setSwitch(false);
+    await expect(win).not.toHaveAttribute('data-di-season');
+    await expect(win.locator('.di-season-fall')).toHaveCount(0);
+    await setSwitch(true);
+    await expect(win).toHaveAttribute('data-di-season', 'halloween');
+
+    // Open, the pieces fall down the margins.
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await dashboardDrawn(page);
+    const piece = win.locator('.di-season-piece').first();
+    const y = () => piece.evaluate(el => el.getBoundingClientRect().y);
+    const before = await y();
+    await page.waitForTimeout(300);
+    expect(await y()).not.toBe(before);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp dashboard layout editor', () => {
+  test('desktop, light: the editor from the status line, and the dashboard it sets', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+
+    await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    await expect(editor).toBeVisible();
+    await expect.soft(editor).toHaveScreenshot('layout-editor.png', EXACT);
+
+    // Distribution off; Post Performance dragged from last to first.
+    await editor.locator('li[data-id="pie"]').getByRole('switch').uncheck();
+    const handle = (await editor
+      .getByRole('button', {name: 'Move Post Performance'})
+      .boundingBox())!;
+    const first = (await editor.locator('li[data-id]').first().boundingBox())!;
+    await page.mouse.move(
+      handle.x + handle.width / 2,
+      handle.y + handle.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2, first.y + 2, {
+      steps: 12,
+    });
+    // Lifted and following the pointer, the order not saved yet.
+    await expect(
+      editor.locator('li[data-id="scatter"].di-layout-editor-row--dragging'),
+    ).toHaveCount(1);
+    await page.mouse.up();
+    const shownIds = () =>
+      editor
+        .locator('ol')
+        .first()
+        .locator('li[data-id]')
+        .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.id));
+    await expect.poll(shownIds).toContain('scatter');
+    await expect.poll(async () => (await shownIds())[0]).toBe('scatter');
+    // ↓ on the handle moves it back a place and ↑ to the top again.
+    const keys = editor.getByRole('button', {name: 'Move Post Performance'});
+    await keys.press('ArrowDown');
+    expect((await shownIds())[1]).toBe('scatter');
+    await keys.press('ArrowUp');
+    expect((await shownIds())[0]).toBe('scatter');
+    await editor.getByRole('button', {name: 'Done'}).click();
+    await expect(editor).toHaveCount(0);
+
+    const saved = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('di.dashboard.layout') ?? 'null'),
+    );
+    expect(saved.order[0]).toBe('scatter');
+    expect(saved.hidden).toEqual(['pie']);
+
+    // The dashboard opens as set, the pie not drawn.
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await dashboardDrawn(page);
+    await expect(page.locator('.pie-content')).toHaveCount(0);
+    await expect
+      .soft(page)
+      .toHaveScreenshot('dashboard-layout-changed.png', EXACT);
+    expectCleanRun(mock, errors);
+  });
+
+  test('a dashboard open in another tab follows the editor', async ({
+    context,
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page);
+    await expect(page.locator('.pie-content')).toHaveCount(1);
+    const blockClasses = () =>
+      page.$$eval('.di-widget-list > *', blocks =>
+        blocks.map(b => b.className),
+      );
+    const before = await blockClasses();
+
+    // The editor in a second tab of the same browser.
+    const other = await context.newPage();
+    const second = await openDashboard(other, {profile: true});
+    await other.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = other.getByRole('dialog', {name: 'Dashboard widgets'});
+    const pieSwitch = editor.locator('li[data-id="pie"]').getByRole('switch');
+
+    // Off there: the pie leaves the open dashboard here, nothing reloads.
+    await pieSwitch.uncheck();
+    await expect(page.locator('.pie-content')).toHaveCount(0);
+    await expect(page.locator(`${CONTENT} .di-dashboard-footer`)).toHaveCount(
+      1,
+    );
+
+    // On again: it loads and mounts in its place.
+    await pieSwitch.check();
+    await expect(page.locator('.pie-content')).toHaveCount(1);
+    await page.waitForLoadState('networkidle');
+    expect(await blockClasses()).toEqual(before);
+
+    expectCleanRun(mock, errors);
+    expectCleanRun(second.mock, second.errors);
+  });
+});
+
+test.describe('UserAnalyticsApp a widget a release adds', () => {
+  test('arrives at its default place, marked NEW until the editor is opened', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    // A layout saved before Taste Timeline existed: every other widget
+    // seen, Milestones hidden.
+    const before = [
+      'glance',
+      'uploads',
+      'history',
+      'pie',
+      'popular',
+      'milestones',
+      'monthly',
+      'createdTags',
+      'tagCloud',
+      'scatter',
+    ];
+    await page.addInitScript(ids => {
+      if (localStorage.getItem('di.dashboard.layout')) return;
+      localStorage.setItem(
+        'di.dashboard.layout',
+        JSON.stringify({v: 1, order: ids, hidden: ['milestones'], seen: ids}),
+      );
+    }, before);
+    const {mock, errors} = await openDashboard(page, {profile: true});
+
+    const button = page.getByRole('button', {name: 'Choose dashboard widgets'});
+    await expect(button.locator('.di-status-layout-dot')).toHaveCount(1);
+    await button.click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    const row = editor.locator('li[data-id="tasteTimeline"]');
+    await expect(row.locator('.di-layout-editor-new')).toHaveText('NEW');
+    await expect(row.getByRole('switch')).toBeChecked();
+    await editor.getByRole('button', {name: 'Done'}).click();
+    await expect(button.locator('.di-status-layout-dot')).toHaveCount(0);
+
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await dashboardDrawn(page);
+    const drawn = await page.$$eval('[data-widget]', hosts =>
+      hosts.map(h => h.getAttribute('data-widget')),
+    );
+    expect(drawn).toEqual([
+      'glance',
+      'uploads',
+      'history',
+      'pie',
+      'popular',
+      'monthly',
+      'tasteTimeline',
+      'createdTags',
+      'tagCloud',
+      'scatter',
+    ]);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp dashboard between phone and desktop', () => {
+  test('every half row is one column at 720px, in a moved layout too', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 720, height: 9000});
+    // Distribution and Popular Posts first: their row is the first, the
+    // upload card's the second.
+    const order = [
+      'glance',
+      'pie',
+      'popular',
+      'uploads',
+      'history',
+      'milestones',
+      'monthly',
+      'createdTags',
+      'tagCloud',
+      'scatter',
+    ];
+    await page.addInitScript(ids => {
+      localStorage.setItem(
+        'di.dashboard.layout',
+        JSON.stringify({v: 1, order: ids, hidden: [], seen: ids}),
+      );
+    }, order);
+    const {mock, errors} = await openDashboard(page);
+    // How many columns each row draws: its widgets' distinct left edges.
+    const columns = await page.$$eval('.di-widget-row', rows => {
+      const counts: number[] = [];
+      for (const row of rows) {
+        const lefts = new Set<number>();
+        for (const widget of Array.from(row.children)) {
+          lefts.add(Math.round(widget.getBoundingClientRect().x));
+        }
+        counts.push(lefts.size);
+      }
+      return counts;
+    });
+    expect(columns).toEqual([1, 1]);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
+  test('opens whole: its thumbnails came with the dashboard', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const asked: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('.json')) {
+        asked.push(url.pathname + decodeURIComponent(url.search));
+      }
+    });
+    const pictures = () =>
+      asked.filter(u => /tags=id:\d[\d,]*&.*preview_file_url/.test(u)).length;
+    const {mock, errors} = await openDashboard(page);
+    const opened = pictures();
+    expect(opened).toBeGreaterThan(0);
+    asked.length = 0;
+
+    await page.click('.di-pie-tab[data-mode="artist"]');
+    // First: the tab before may still be fading out beside it.
+    await expect(page.locator('.di-pie-legend-title').first()).toHaveText(
+      'ARTISTS',
+    );
+    await expect(page.locator('.di-pie-legend-count').first()).toHaveText(
+      /^[\d.]+%$/,
+    );
+    await page.waitForLoadState('networkidle');
+    // The change catch-up may still be reading its own pages.
+    expect(asked.filter(u => !u.includes('order:change'))).toEqual([]);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
+  test('the header line shows its progress, then goes', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const order = [
+      'glance',
+      'uploads',
+      'history',
+      'pie',
+      'popular',
+      'milestones',
+      'monthly',
+      'createdTags',
+      'tagCloud',
+      'scatter',
+    ];
+    // Post Performance off, and every text the header line shows kept.
+    await page.addInitScript(ids => {
+      localStorage.setItem(
+        'di.dashboard.layout',
+        JSON.stringify({v: 1, order: ids, hidden: ['scatter'], seen: ids}),
+      );
+      const seen: string[] = [];
+      (window as unknown as {__backfillTexts: string[]}).__backfillTexts = seen;
+      new MutationObserver(() => {
+        const line = document.querySelector('.di-dash-backfill');
+        const text = line && !(line as HTMLElement).hidden && line.textContent;
+        if (text && seen[seen.length - 1] !== text) seen.push(text);
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+    }, order);
+    const {mock, errors} = await openDashboard(page, {backfill: true});
+    await expect(page.locator('.di-scatter-progress')).toHaveCount(0);
+    await expect(page.locator('.di-dash-backfill')).toBeHidden();
+    const texts = await page.evaluate(
+      () => (window as unknown as {__backfillTexts: string[]}).__backfillTexts,
+    );
+    expect(texts[0]).toBe('Updating stored posts…');
+    expect(texts[texts.length - 1]).toBe('Updating stored posts · 100%');
+    expectCleanRun(mock, errors);
+  });
+
+  test('the Artist tab draws estimates, then the counts', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      backfill: true,
+      profile: true,
+    });
+    // The update stays unfinished and the artists' counts wait.
+    let release = () => {};
+    const counted = new Promise<void>(resolve => (release = resolve));
+    await page.route(
+      url =>
+        (url.pathname === '/posts.json' &&
+          decodeURIComponent(url.search).includes('status:any id:')) ||
+        (url.pathname === '/counts/posts.json' &&
+          /user:\S+[ +]fixture_artist_/.test(decodeURIComponent(url.search))),
+      async route => {
+        await counted;
+        await route.fallback();
+      },
+    );
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await page.click('.di-pie-tab[data-mode="artist"]');
+    const shares = page.locator('.di-pie-legend-count');
+    await expect(page.locator('.di-pie-legend-title').first()).toHaveText(
+      'ARTISTS',
+    );
+    await expect(shares.first()).toContainText('≈');
+    await expect(page.locator('.di-pie-updating-badge')).toContainText(
+      'Counting · 0%',
+    );
+    release();
+    await expect(shares.first()).not.toContainText('≈', {timeout: 30_000});
+    await expect(page.locator('.di-pie-updating-badge')).toBeHidden();
+    expectCleanRun(mock, errors);
+  });
+
+  test('the Source tab shows the update, then draws its pie', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 3000});
+    const {mock, errors} = await openDashboard(page, {
+      backfill: true,
+      profile: true,
+    });
+    // The backfill's pages come slowly, so the tab is open while it runs.
+    await page.route(
+      url =>
+        url.pathname === '/posts.json' &&
+        decodeURIComponent(url.search).includes('status:any id:'),
+      async route => {
+        await new Promise(resolve => setTimeout(resolve, 250));
+        await route.fallback();
+      },
+    );
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __diUserAnalyticsApp: {toggleModal(show: boolean): void};
+        }
+      ).__diUserAnalyticsApp.toggleModal(true),
+    );
+    await page.click('.di-pie-tab[data-mode="source"]');
+    await expect(page.locator('.di-pie-message')).toContainText(
+      'Waiting for the stored posts to be updated with their sources',
+    );
+    await expect(page.locator('.di-pie-message-progress')).toContainText(
+      /Updating stored posts · \d+%/,
+    );
+    await expect(page.locator('.di-pie-legend-title')).toHaveText('SOURCES', {
+      timeout: 20_000,
+    });
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
+  // A touch screen that cannot hover, which is what the script's phone
+  // layout keys on, at a phone's width.
+  const {
+    viewport: _viewport,
+    defaultBrowserType: _browser,
+    ...phone
+  } = devices['Pixel 7'];
+  test.use({...phone, viewport: {width: 412, height: 4600}});
+
+  test('light: the dashboard', async ({page}) => {
+    const {mock, errors} = await openDashboard(page);
+    await expect.soft(page).toHaveScreenshot('dashboard-phone.png', EXACT);
+    expectCleanRun(mock, errors);
+  });
+
+  test("an At a glance tag's first tap opens its card, a tap elsewhere closes it", async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page);
+    const link = page
+      .locator(`${CONTENT} .di-ps-card a[data-di-rank-tag]`)
+      .first();
+    const url = page.url();
+    await link.tap();
+    await expect(page.locator('#di-tag-rank-card .di-trc-rows')).toBeVisible();
+    expect(page.url()).toBe(url);
+    await page.locator(`${CONTENT} .di-ps-label`).tap();
+    await expect(page.locator('#di-tag-rank-card')).toHaveCount(0);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp layout editor widget cards', () => {
+  test('desktop: a mouse resting on an ⓘ opens its card with its picture', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 900});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    const card = page.locator('#di-layout-preview');
+
+    // The rest of the row opens nothing.
+    await editor.locator('li[data-id="pie"] .di-layout-editor-name').hover();
+    await page.waitForTimeout(500);
+    await expect(card).toBeHidden();
+
+    await editor.getByRole('button', {name: 'About Distribution'}).hover();
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('Pie charts of the uploads');
+    const picture = card.locator('img');
+    await expect(picture).toHaveJSProperty('complete', true);
+    expect(
+      await picture.evaluate(img => (img as HTMLImageElement).naturalWidth),
+    ).toBe(400);
+    // Beside the editor (narrowed to the room there), inside the window.
+    const at = (await card.boundingBox())!;
+    const box = (await editor.boundingBox())!;
+    expect(at.x + at.width <= box.x || at.x >= box.x + box.width).toBe(true);
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(1280);
+    expect(at.y + at.height).toBeLessThanOrEqual(900);
+
+    // Another ⓘ's card follows at once; leaving the ⓘ closes it.
+    const scatter = editor.getByRole('button', {
+      name: 'About Post Performance',
+    });
+    await scatter.hover();
+    await expect(card).toContainText('Every upload as a dot');
+    await editor
+      .locator('li[data-id="scatter"] .di-layout-editor-name')
+      .hover();
+    await expect(card).toBeHidden();
+
+    // A click keeps it while the mouse goes on to the handle; a press
+    // there closes it, and its keys still move the widget.
+    await scatter.click();
+    await expect(card).toBeVisible();
+    const move = editor.getByRole('button', {name: 'Move Post Performance'});
+    await move.click();
+    await expect(card).toBeHidden();
+    await move.press('ArrowUp');
+    expect(
+      await editor
+        .locator('li[data-id]')
+        .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.id))
+        .then(ids => ids.indexOf('scatter')),
+    ).toBe(9);
+    await expect(editor).toBeVisible();
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
+  const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
+  test.use({...phone});
+
+  test('an ⓘ opens the card, a tap on it closes it, the editor fits', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
+    const editor = page.getByRole('dialog', {name: 'Dashboard widgets'});
+    const box = (await editor.boundingBox())!;
+    const width = await page.evaluate(
+      () => document.documentElement.clientWidth,
+    );
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+
+    const info = editor.getByRole('button', {name: 'About Post Performance'});
+    await info.click();
+    const card = page.locator('#di-layout-preview');
+    await expect(card).toBeVisible();
+    await expect(info).toHaveAttribute('aria-expanded', 'true');
+    const at = (await card.boundingBox())!;
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(width);
+
+    await card.click();
+    await expect(card).toBeHidden();
+    await expect(editor).toBeVisible();
+    await expect(info).toHaveAttribute('aria-expanded', 'false');
+
+    // While the card is open, a tap on a row's name or handle only closes
+    // it: the widget stays on and in its place.
+    const row = editor.locator('li[data-id="scatter"]');
+    const order = () =>
+      editor
+        .locator('li[data-id]')
+        .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.id));
+    const before = await order();
+    await info.click();
+    await expect(card).toBeVisible();
+    await row.locator('.di-layout-editor-name').click();
+    await expect(card).toBeHidden();
+    await expect(row.getByRole('switch')).toBeChecked();
+    await info.click();
+    await row.getByRole('button', {name: 'Move Post Performance'}).click();
+    await expect(card).toBeHidden();
+    expect(await order()).toEqual(before);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp sync settings on a phone', () => {
+  const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
+  test.use({...phone});
+
+  test('the ⚙ popover opens below the ⚙, inside the screen', async ({page}) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    await gear.click();
+    const settings = page.getByRole('dialog', {name: 'Settings'});
+    await expect(settings).toBeVisible();
+    const box = (await settings.boundingBox())!;
+    const at = (await gear.boundingBox())!;
+    const width = await page.evaluate(
+      () => document.documentElement.clientWidth,
+    );
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y).toBeGreaterThan(at.y + at.height);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp preview popover profile card', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${theme}: the card of a synced user, from its rows`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({width: 1280, height: 1200});
+      const {mock, errors} = await openDashboard(page, {
+        profile: true,
+        ...(theme === 'dark' ? {theme} : {}),
+      });
+      const before = mock.requests.length;
+      await page.hover('.di-analytics-entry-btn');
+      const card = page.locator('.di-pcard');
+      await expect(card).toHaveAttribute('data-state', 'ready');
+      await expect(card.locator('.di-pcard-art--shown')).toHaveCount(1);
+      await expect(card.locator('.di-sparkline')).toHaveCount(1);
+      await page.waitForLoadState('networkidle');
+      await expect.soft(card).toHaveScreenshot(`profile-card-${theme}.png`, {
+        ...EXACT,
+        // The picture fades in over 300 ms.
+        animations: 'disabled',
+      });
+
+      // The rows give the counts, the top tags and the months: no report,
+      // count or related-tag search for the card.
+      const sent = mock.requests.slice(before).map(decodeURIComponent);
+      expect(sent.filter(u => u.includes('search[group]=rating'))).toEqual([]);
+      expect(sent.filter(u => u.startsWith('/related_tag.json'))).toEqual([]);
+      expect(sent.filter(u => u.includes('order:score rating:g'))).toEqual([]);
+      expectCleanRun(mock, errors);
+    });
+  }
+});

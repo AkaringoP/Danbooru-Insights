@@ -240,7 +240,13 @@ describe('backfillFailureStorageKey', () => {
 // uses a purpose-built chain mock that supports the extra Dexie methods
 // syncAllPosts calls: .reverse(), .limit(), .until(), .filter().
 
-vi.mock('../src/core/quota-manager', () => ({
+vi.mock('../src/core/quota-manager', async importActual => ({
+  deleteUserData: (
+    await importActual<typeof import('../src/core/quota-manager')>()
+  ).deleteUserData,
+  writeSafe: vi.fn(async (write: () => Promise<unknown>) => {
+    await write();
+  }),
   bulkPutSafe: vi.fn(
     async (
       table: {bulkPut: (rows: unknown[]) => Promise<void>},
@@ -253,7 +259,14 @@ vi.mock('../src/core/quota-manager', () => ({
   evictOldestNonCurrentUser: vi.fn(async () => undefined),
 }));
 
-import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
+import {
+  AnalyticsDataManager,
+  BackfillStoppedError,
+} from '../src/core/analytics-data-manager';
+import {
+  UserAnalyticsDataService,
+  type UserResourceKey,
+} from '../src/apps/user-analytics-data';
 import type {TargetUser} from '../src/types';
 import * as quotaManager from '../src/core/quota-manager';
 
@@ -340,11 +353,20 @@ function makePostsTable(rows: Record<string, unknown>[] = []) {
   return {
     where: vi.fn(startQuery),
     orderBy: vi.fn(startQuery),
-    bulkPut: vi.fn(async () => undefined),
-    bulkDelete: vi.fn(async () => undefined),
+    bulkPut: vi.fn(async (_rows: unknown[]) => undefined),
+    bulkDelete: vi.fn(async (_keys: unknown[]) => undefined),
+    bulkGet: vi.fn(async (ids: unknown[]) =>
+      ids.map(id => rows.find(r => r.id === id)),
+    ),
     _chain: chain,
   };
 }
+
+/** How often the rows were read from the first (each read is one batch). */
+const scansOf = (posts: ReturnType<typeof makePostsTable>) =>
+  vi
+    .mocked(posts._chain.limit as (n: number) => unknown)
+    .mock.calls.filter(([n]) => n === 1000).length;
 
 /** Build a minimal piestats table mock. */
 function makePiestatsTable() {
@@ -1251,7 +1273,9 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     vi.spyOn(adm, 'cleanupStaleData').mockResolvedValue();
 
     const progress = vi.fn();
-    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), progress);
+    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), progress, {
+      pageLimit: 1,
+    });
 
     expect(outcome.complete).toBe(false);
     expect(progress).toHaveBeenCalledWith(1, 3, 'PREPARING');
@@ -1259,16 +1283,16 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
   });
 
   it('clearUserData also drops the backfill-complete flag', async () => {
-    const postsTable = makePostsTable([]);
+    const postsTable = makePostsTable([{id: 5, uploader_id: 42, no: 1}]);
     const db = makeSyncDb(postsTable);
     const adm = new AnalyticsDataManager(
       db as never,
       makeSyncRateLimiter() as never,
     );
 
-    await adm.clearUserData(makeSyncUser({id: '42'}));
+    expect(await adm.clearUserData(makeSyncUser({id: '42'}))).toBe(true);
 
-    expect(postsTable._chain.delete).toHaveBeenCalled();
+    expect(postsTable.bulkDelete).toHaveBeenCalledWith([5]);
     const removed = vi
       .mocked(localStorage.removeItem)
       .mock.calls.map((c: string[]) => c[0]);
@@ -1497,12 +1521,22 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       const {rl} = serve(true);
       const {adm, syncMeta} = setUp([], rl);
 
-      const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn());
+      const outcome = await adm.syncAllPosts(
+        makeSyncUser({id: '42'}),
+        vi.fn(),
+        {pageLimit: 1},
+      );
 
       expect(outcome.complete).toBe(false);
       expect(syncMeta.rows.get(42)).toEqual({
         userId: 42,
         syncStartedAt: expect.any(Number),
+        // What the resume that completes it will put on record.
+        pendingSync: {
+          fieldsVersion: POST_FIELDS_VERSION,
+          changeWatermark: Date.parse(DATE),
+          timeZone: 'Seoul',
+        },
       });
     });
 
@@ -1680,7 +1714,9 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     vi.spyOn(adm, 'refreshCriticalStats').mockResolvedValue();
     vi.spyOn(adm, 'cleanupStaleData').mockResolvedValue();
 
-    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn());
+    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn(), {
+      pageLimit: 1,
+    });
 
     expect(outcome.complete).toBe(false);
     expect(postsTable.bulkDelete).not.toHaveBeenCalled();
@@ -2618,6 +2654,280 @@ describe('getFavCopyrightDistribution — uses fav: count query', () => {
   });
 });
 
+describe('getFavCopyrightDistribution — no sub-series, recount what failed', () => {
+  beforeEach(() => {
+    resetTopLevelSessionCache();
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const script: FetchScript = {
+    totalPostCount: 1000, // the fav:tester total
+    related: [
+      {name: 'fate', frequency: 0.3, isTopLevel: true, count: 300},
+      {name: 'touhou', frequency: 0.2, isTopLevel: true, count: 210},
+      {name: 'idolmaster', frequency: 0.1, isTopLevel: true, count: 90},
+    ],
+  };
+  /** The script's answers, with `touhou`'s count null until `heal()`. */
+  const failingTouhou = () => {
+    const base = buildDistFetch(script, 'fav');
+    let broken = true;
+    const fetchImpl: typeof base = async (rawUrl: string) => {
+      const url = decodeURIComponent(rawUrl);
+      if (
+        broken &&
+        /^\/counts\/posts\.json\?tags=fav:tester touhou/.test(url)
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({counts: {posts: null}}),
+        };
+      }
+      return base(rawUrl);
+    };
+    return {fetchImpl, heal: () => (broken = false)};
+  };
+  const countUrls = (rl: {fetch: {mock: {calls: Array<[string]>}}}) =>
+    rl.fetch.mock.calls
+      .map((c: [string]) => decodeURIComponent(c[0]))
+      .filter(u => u.startsWith('/counts/posts.json'));
+
+  it('counts no sub-series', async () => {
+    const {adm} = makeDistAdm(buildDistFetch(script, 'fav'), 500);
+    const subs = adm as unknown as {attachSubTagBreakdowns: () => unknown};
+    const progress: Array<[number, number]> = [];
+    const result = await adm.getFavCopyrightDistribution(
+      makeSyncUser({id: '42', name: 'tester'}),
+      false,
+      null,
+      (done, total) => progress.push([done, total]),
+    );
+    // Three candidates and the total, reported from 0.
+    expect(progress[0]).toEqual([0, 4]);
+    expect(progress.at(-1)).toEqual([4, 4]);
+    expect(progress).toHaveLength(5);
+    expect(subs.attachSubTagBreakdowns).not.toHaveBeenCalled();
+    expect(result.every(r => r.subTags === undefined)).toBe(true);
+  });
+
+  it('estimates a lost count, caches the pie and recounts only that one', async () => {
+    const {fetchImpl, heal} = failingTouhou();
+    const {adm, rl, db} = makeDistAdm(fetchImpl, 500);
+    // A piestats table that keeps what is saved (as IndexedDB, a copy).
+    const stored = new Map<string, unknown>();
+    const table = db.piestats as unknown as {
+      put: ReturnType<typeof vi.fn>;
+      get: ReturnType<typeof vi.fn>;
+    };
+    table.put.mockImplementation(async (r: {key: string; userId: number}) => {
+      stored.set(`${r.key}/${r.userId}`, structuredClone(r));
+    });
+    table.get.mockImplementation(
+      async (q: {key: string; userId: number}) =>
+        structuredClone(stored.get(`${q.key}/${q.userId}`)) ?? null,
+    );
+    const user = makeSyncUser({id: '42', name: 'tester'});
+
+    const first = await adm.getFavCopyrightDistribution(user);
+    const touhou = first.find(r => r.tagName === 'touhou');
+    // 0.2 × 1000 favourites, from the sample.
+    expect(touhou).toMatchObject({count: 200, estimated: true});
+    expect(first.find(r => r.tagName === 'fate')?.estimated).toBeUndefined();
+    // Others = 1000 − (300 + 200 + 90).
+    expect(first.find(r => r.isOther)?.count).toBe(410);
+
+    heal();
+    rl.fetch.mockClear();
+    const second = await adm.getFavCopyrightDistribution(user);
+    expect(countUrls(rl)).toEqual([
+      '/counts/posts.json?tags=fav:tester touhou',
+    ]);
+    expect(
+      rl.fetch.mock.calls.some((c: [string]) =>
+        c[0].startsWith('/related_tag.json'),
+      ),
+    ).toBe(false);
+    expect(second.find(r => r.tagName === 'touhou')).toMatchObject({
+      count: 210,
+    });
+    expect(second.find(r => r.tagName === 'touhou')?.estimated).toBeUndefined();
+    expect(second.find(r => r.isOther)?.count).toBe(400);
+
+    // Whole now: a third open is the cache alone.
+    rl.fetch.mockClear();
+    await adm.getFavCopyrightDistribution(user);
+    expect(rl.fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not cache a run that got no count at all', async () => {
+    const base = buildDistFetch(script, 'fav');
+    const {adm, db} = makeDistAdm(async (rawUrl: string) => {
+      if (rawUrl.startsWith('/counts/posts.json')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({counts: {posts: null}}),
+        };
+      }
+      return base(rawUrl);
+    }, 500);
+    const result = await adm.getFavCopyrightDistribution(
+      makeSyncUser({id: '42', name: 'tester'}),
+    );
+    // Every slice unknown, no Others (the total is unknown too).
+    expect(result.map(r => r.unknown)).toEqual([true, true, true]);
+    const put = (db.piestats as unknown as {put: ReturnType<typeof vi.fn>}).put;
+    expect(put).not.toHaveBeenCalled();
+  });
+});
+
+describe('getArtistDistribution — related_tag category 1 + user: counts', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const urls = (rl: {fetch: {mock: {calls: Array<[string]>}}}) =>
+    rl.fetch.mock.calls.map((c: [string]) => decodeURIComponent(c[0]));
+
+  it('asks category 1 for the uploads and counts user:<name> <artist>', async () => {
+    const script: FetchScript = {
+      totalPostCount: 1000,
+      related: [
+        {name: 'artist_a', frequency: 0.3, isTopLevel: true, count: 300},
+        {name: 'artist_b', frequency: 0.2, isTopLevel: true, count: 200},
+      ],
+    };
+    const {adm, rl} = makeDistAdm(buildDistFetch(script, 'user'), 1000);
+
+    await adm.getArtistDistribution(makeSyncUser({id: '42', name: 'tester'}));
+
+    const all = urls(rl);
+    const related = all.filter(u => u.startsWith('/related_tag.json'));
+    expect(related).toHaveLength(1);
+    expect(related[0]).toContain('search[category]=1');
+    expect(related[0]).toContain('search[query]=user:tester');
+    const counts = all.filter(u => u.startsWith('/counts/posts.json'));
+    expect(counts).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('tags=user:tester artist_a'),
+        expect.stringContaining('tags=user:tester artist_b'),
+      ]),
+    );
+    // An artist tag implies nothing: no top-level lookup.
+    expect(all.some(u => u.startsWith('/tag_implications.json'))).toBe(false);
+  });
+
+  it('leaves out banned / unknown / anonymous artist and ranks by count', async () => {
+    const script: FetchScript = {
+      totalPostCount: 1000,
+      related: [
+        {name: 'banned_artist', frequency: 0.5, isTopLevel: true, count: 500},
+        {name: 'artist_a', frequency: 0.3, isTopLevel: true, count: 100},
+        {name: 'unknown_artist', frequency: 0.2, isTopLevel: true, count: 90},
+        {name: 'artist_b', frequency: 0.1, isTopLevel: true, count: 250},
+        {name: 'anonymous_artist', frequency: 0.1, isTopLevel: true, count: 9},
+      ],
+    };
+    const {adm} = makeDistAdm(buildDistFetch(script, 'user'), 1000);
+
+    const result = await adm.getArtistDistribution(
+      makeSyncUser({id: '42', name: 'tester'}),
+    );
+
+    expect(result.map(r => r.tagName)).toEqual(['artist_b', 'artist_a', '']);
+    // Others = the uploads − Σ the artists shown.
+    expect(result[2]).toMatchObject({isOther: true, count: 650});
+  });
+
+  it('gives the estimates before the first count, and keeps one never counted', async () => {
+    const script: FetchScript = {
+      totalPostCount: 1000,
+      related: [
+        {name: 'artist_a', frequency: 0.3, isTopLevel: true, count: 100},
+        {name: 'artist_b', frequency: 0.2, isTopLevel: true, count: 250},
+        {name: 'artist_c', frequency: 0.1, isTopLevel: true, count: 0},
+      ],
+    };
+    const base = buildDistFetch(script, 'user');
+    const {adm, rl} = makeDistAdm(async (rawUrl: string) => {
+      if (decodeURIComponent(rawUrl).endsWith('artist_c')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({counts: {posts: null}}),
+        };
+      }
+      return base(rawUrl);
+    }, 1000);
+    const seen: unknown[] = [];
+    const user = makeSyncUser({id: '42', name: 'tester'});
+
+    const result = await adm.getArtistDistribution(
+      user,
+      false,
+      null,
+      undefined,
+      items => {
+        seen.push(items.map(i => [i.tagName, i.count, i.estimated ?? false]));
+        expect(urls(rl).some(u => u.includes('tester artist_'))).toBe(false);
+      },
+    );
+
+    expect(seen).toEqual([
+      [
+        ['artist_a', 300, true],
+        ['artist_b', 200, true],
+        ['artist_c', 100, true],
+        ['', 400, false],
+      ],
+    ]);
+    expect(result.map(i => [i.tagName, i.count, i.estimated ?? false])).toEqual(
+      [
+        ['artist_b', 250, false],
+        ['artist_a', 100, false],
+        ['artist_c', 100, true],
+        ['', 550, false],
+      ],
+    );
+  });
+
+  it('clamps Others at 0 when co-credited posts make the sum exceed the uploads', async () => {
+    const script: FetchScript = {
+      totalPostCount: 100,
+      related: [
+        {name: 'artist_a', frequency: 0.8, isTopLevel: true, count: 80},
+        {name: 'artist_b', frequency: 0.5, isTopLevel: true, count: 50},
+      ],
+    };
+    const {adm} = makeDistAdm(buildDistFetch(script, 'user'), 100);
+
+    const result = await adm.getArtistDistribution(
+      makeSyncUser({id: '42', name: 'tester'}),
+    );
+
+    expect(result.some(r => r.isOther)).toBe(false);
+  });
+});
+
 describe('getRecentPostsPreview — uploader tag-count (mintag) join', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
@@ -2733,7 +3043,7 @@ describe('getRecentUploadWindow — live window for the At a glance pane', () =>
     const url = rl.fetch.mock.calls[0][0] as string;
     expect(url).toContain(`tags=${encodeURIComponent('user:a_b')}&`);
     expect(url).toContain('limit=200');
-    expect(url).toContain('tag_string_copyright,tag_string_character');
+    expect(url).toContain('tag_string_copyright,tag_string_character,source');
     expect(url).not.toContain('status');
   });
 
@@ -3108,7 +3418,7 @@ describe('AnalyticsDataManager.refreshCriticalStats', () => {
   ] as const;
 
   // Heavy tag-distribution / tag-cloud getters that were REMOVED from the
-  // blocking sync path — they now freshen post-paint via fetchDashboardData's
+  // blocking sync path — they now freshen post-paint via the dashboard's
   // SWR revalidate. getRandomPosts was dropped entirely (result never read).
   // The whole latency win (audit H-2 / R2 / L-1) depends on these NOT firing
   // inside refreshCriticalStats.
@@ -3116,6 +3426,7 @@ describe('AnalyticsDataManager.refreshCriticalStats', () => {
     'getCharacterDistribution',
     'getCopyrightDistribution',
     'getFavCopyrightDistribution',
+    'getArtistDistribution',
     'getBreastsDistribution',
     'getHairLengthDistribution',
     'getHairColorDistribution',
@@ -3840,14 +4151,13 @@ describe('fields backfill (T-403)', () => {
         metaRows.delete(k);
       }),
     };
+    const posts = makePostsTable(rows);
     const adm = new AnalyticsDataManager(
-      makeSyncDb(makePostsTable(rows), {sync_meta: syncMeta}) as never,
+      makeSyncDb(posts, {sync_meta: syncMeta}) as never,
       rl as never,
     );
     const written = () =>
-      vi
-        .mocked(quotaManager.bulkPutSafe)
-        .mock.calls.flatMap(c => c[1] as Record<string, unknown>[]);
+      posts.bulkPut.mock.calls.flatMap(c => c[0] as Record<string, unknown>[]);
     return {adm, metaRows, written};
   }
 
@@ -3974,11 +4284,47 @@ describe('fields backfill (T-403)', () => {
     expect(asked).toHaveLength(3);
   });
 
+  it('a call that joins a run hears where it stands and its later progress', async () => {
+    const {rl} = serveRemote([10, 20, 30]);
+    const {adm} = setUp(oldRows([10, 20, 30]), rl);
+    const other = setUp(oldRows([10, 20, 30]), rl).adm;
+    const first = vi.fn();
+    const joined = vi.fn();
+
+    const run = adm.backfillPostMetadata(user, first);
+    // The run's first report (0 of 3) is out before it awaits a page.
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    await other.backfillPostMetadata(user, joined);
+    await run;
+
+    // Where the run stood when it joined, then every report to the end.
+    expect(first.mock.calls).toContainEqual(joined.mock.calls[0]);
+    expect(joined).toHaveBeenLastCalledWith(3, 3);
+  });
+
+  it('the manager that joined a run forgets the rows it had read', async () => {
+    const {rl} = serveRemote([10, 20, 30]);
+    const {adm} = setUp(oldRows([10, 20, 30]), rl);
+    const other = setUp(oldRows([10, 20, 30]), rl).adm;
+    const memo = (other as unknown as {rowSnapshotMemo: Map<number, unknown>})
+      .rowSnapshotMemo;
+    memo.set(42, 'read before the run');
+
+    const run = adm.backfillPostMetadata(user);
+    await other.backfillPostMetadata(user);
+    await run;
+
+    expect(memo.has(42)).toBe(false);
+  });
+
   it('stops on an HTTP error, records the failure and keeps the progress', async () => {
     const {rl} = serveRemote([10, 20, 30], from => (from === 21 ? 500 : null));
     const {adm, metaRows} = setUp(oldRows([10, 20, 30]), rl);
 
-    await adm.backfillPostMetadata(user);
+    // The caller hears it as a failure, not as an update that ended well.
+    await expect(adm.backfillPostMetadata(user)).rejects.toBeInstanceOf(
+      BackfillStoppedError,
+    );
 
     const meta = metaRows.get(42)!;
     expect(meta.fieldsVersion).toBeUndefined();
@@ -3996,7 +4342,9 @@ describe('fields backfill (T-403)', () => {
     const {rl} = serveRemote([10, 20, 30], () => 500);
     const {adm} = setUp(oldRows([10, 20, 30]), rl);
 
-    await adm.backfillPostMetadata(user);
+    await expect(adm.backfillPostMetadata(user)).rejects.toBeInstanceOf(
+      BackfillStoppedError,
+    );
 
     // The three ranges were in flight together and all failed.
     expect(rl.fetch).toHaveBeenCalledTimes(3);
@@ -4008,7 +4356,9 @@ describe('fields backfill (T-403)', () => {
     const {rl} = serveRemote([10, 20, 30], () => 429);
     const {adm, metaRows} = setUp(oldRows([10, 20, 30]), rl);
 
-    await adm.backfillPostMetadata(user);
+    await expect(adm.backfillPostMetadata(user)).rejects.toBeInstanceOf(
+      BackfillStoppedError,
+    );
 
     expect(metaRows.get(42)?.fieldsVersion).toBeUndefined();
     expect(storage.has(backfillFailureStorageKey(42))).toBe(false);
@@ -4038,12 +4388,26 @@ describe('isStaleUser', () => {
 
   it('deletes rows without a completed sync or a recent start', () => {
     expect(isStaleUser(null, undefined, now, keep)).toBe(true);
-    expect(isStaleUser(null, now - 20 * DAY, now, keep)).toBe(true);
+    expect(
+      isStaleUser(null, {userId: 7, syncStartedAt: now - 20 * DAY}, now, keep),
+    ).toBe(true);
   });
 
   it('keeps the rows of a sync started within the period, completed or not', () => {
-    expect(isStaleUser(null, now - DAY, now, keep)).toBe(false);
-    expect(isStaleUser(now - 30 * DAY, now - DAY, now, keep)).toBe(false);
+    const started = {userId: 7, syncStartedAt: now - DAY};
+    expect(isStaleUser(null, started, now, keep)).toBe(false);
+    expect(isStaleUser(now - 30 * DAY, started, now, keep)).toBe(false);
+  });
+
+  it('keeps an account still in use, however long ago its last sync was', () => {
+    const synced = now - 30 * DAY;
+    // Opened every day, kept current by the change catch-up alone.
+    expect(
+      isStaleUser(synced, {userId: 7, caughtUpAt: now - DAY}, now, keep),
+    ).toBe(false);
+    expect(
+      isStaleUser(synced, {userId: 7, lastVisitedAt: now - DAY}, now, keep),
+    ).toBe(false);
   });
 
   it('follows the completed sync otherwise', () => {
@@ -4255,7 +4619,7 @@ describe('pies from the local rows (T-406)', () => {
     const adm = new AnalyticsDataManager(db as never, rl as never);
     const user = makeSyncUser({id: '42'});
     const counted = () => asked.filter(u => u.startsWith('/counts/'));
-    return {adm, user, asked, counted, posts};
+    return {adm, user, asked, counted, posts, rl, db};
   }
 
   it('counts every status but appealed from the rows', async () => {
@@ -4318,6 +4682,34 @@ describe('pies from the local rows (T-406)', () => {
     ]);
   });
 
+  it('leaves the thumbnails of a fresh pie for later when asked for counts only (v10 stage 2)', async () => {
+    const {adm, user, asked} = setUp({fieldsVersion: 2});
+    // One lookup of each slice's best post among the rows, no search.
+    const thumbAsks = () => asked.filter(u => u.startsWith('/posts.json'));
+
+    const copy = await adm.getCopyrightDistribution(user, true, null, false);
+    expect(thumbAsks()).toEqual([]);
+
+    await adm.enrichDeferredThumbnails('copyright_dist', user);
+    expect(thumbAsks()).toHaveLength(1);
+    expect(thumbAsks()[0]).toMatch(/tags=id:\d+(,\d+)*&/);
+    // The same items: whoever holds them sees the pictures.
+    expect(copy[0].tagName).toBe('touhou');
+
+    // Done once; a pie from the cache has none left for later.
+    await adm.enrichDeferredThumbnails('copyright_dist', user);
+    await adm.enrichDeferredThumbnails('character_dist', user);
+    expect(thumbAsks()).toHaveLength(1);
+  });
+
+  it('fetches the thumbnails at once by default, as before', async () => {
+    const {adm, user, asked} = setUp({fieldsVersion: 2});
+
+    await adm.getCharacterDistribution(user, true);
+
+    expect(asked.filter(u => u.startsWith('/posts.json'))).toHaveLength(1);
+  });
+
   it('gives the user stats from the rows', async () => {
     const {adm, user, counted} = setUp({fieldsVersion: 2});
 
@@ -4335,7 +4727,7 @@ describe('pies from the local rows (T-406)', () => {
     await adm.getRatingDistribution(user, null, true);
     await adm.getUserStats(user);
 
-    expect(posts._chain.each).toHaveBeenCalledTimes(1);
+    expect(scansOf(posts)).toBe(1);
   });
 
   it.each([
@@ -4463,6 +4855,186 @@ describe('pies from the local rows (T-406)', () => {
       expect(counted()).toHaveLength(6);
     });
   });
+
+  describe('the source and artist fields (version 4)', () => {
+    const sourced = () => [
+      v2({src: 'i.pximg.net', art: 'foo'}),
+      v2({src: 'pixiv.net', art: 'foo bar'}),
+      v2({src: 'x.com', art: 'bar'}),
+      v2({src: 'pbs.twimg.com', art: 'foo banned_artist'}),
+      v2({src: 'pixiv.net', art: ''}),
+      v2({src: 'd1.cloudfront.net', art: 'baz'}),
+      v2({src: '?', art: 'baz'}),
+      v2({src: '', art: 'baz'}),
+    ];
+    const v4 = {fieldsVersion: 4};
+    const byName = (items: Array<{name: string; count: number}>) =>
+      Object.fromEntries(items.map(i => [i.name, i.count]));
+
+    it('counts the Source pie by site, with no request', async () => {
+      const {adm, user, asked} = setUp(v4, sourced());
+
+      const source = await adm.getSourceDistribution(user, true);
+
+      expect(byName(source)).toEqual({
+        Pixiv: 3,
+        Twitter: 2,
+        Others: 2,
+        'No source': 1,
+      });
+      // Each site's domains OR'ed, most posts first (no level on the
+      // page: no limit known).
+      expect(source.map(s => s.originalTag)).toEqual([
+        '~source:*pixiv.net* ~source:*pximg.net*',
+        '~source:*twimg.com* ~source:*/x.com/*',
+        undefined,
+        'source:none',
+      ]);
+      expect(source[2].isOther).toBe(true);
+      expect(asked).toEqual([]);
+    });
+
+    it('counts a row left without a source at version 4 as Others', async () => {
+      // A row the backfill could not rewrite (its post is gone from
+      // Danbooru's search), or one an older copy of the script wrote:
+      // nothing would add its source later, so the pies do not wait.
+      const {adm, user, asked} = setUp(v4, [...sourced(), v2({})]);
+
+      const source = await adm.getSourceDistribution(user, true);
+      expect(byName(source)).toEqual({
+        Pixiv: 3,
+        Twitter: 2,
+        Others: 3,
+        'No source': 1,
+      });
+      const artist = await adm.getArtistDistribution(user, true);
+      expect(artist.find(i => i.isOther)?.count).toBe(1);
+      expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(false);
+    });
+
+    it("counts such a row in At a glance's last 12 months too", async () => {
+      // Else "lately" would be a share of the sourced rows only, while
+      // the lifetime share counts every row.
+      const recent = new Date(Date.now() - 86_400_000).toISOString();
+      const {adm, user} = setUp(v4, [
+        v2({src: 'pixiv.net', art: 'foo', created_at: recent}),
+        v2({created_at: recent}),
+        v2({src: 'x.com', art: 'foo'}),
+      ]);
+
+      const {sources} = await adm.getGlanceHabits(user);
+
+      expect(sources?.lately).toMatchObject({total: 2, other: 1});
+      expect(sources?.lately.sites.map(s => [s.site, s.count])).toEqual([
+        ['Pixiv', 1],
+      ]);
+      expect(sources?.life).toMatchObject({total: 3, other: 1});
+    });
+
+    it('leaves the Source pie empty and uncached below version 4', async () => {
+      const {adm, user} = setUp({fieldsVersion: 3}, sourced());
+      const save = vi.spyOn(adm, 'saveStats');
+
+      expect(await adm.getSourceDistribution(user, true)).toEqual([]);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('counts the Artist pie from the rows, without its search', async () => {
+      const {adm, user, asked, counted} = setUp(v4, sourced());
+
+      const artist = await adm.getArtistDistribution(user, true);
+
+      // banned_artist is left out, as on the remote path; Others = 8 − 8 = 0.
+      expect(byName(artist)).toEqual({foo: 3, baz: 3, bar: 2});
+      expect(counted()).toEqual([]);
+      expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(false);
+    });
+
+    it('does not hold the Artist pie back for its thumbnails', async () => {
+      const {adm, user, rl} = setUp(v4, sourced());
+      // The thumbnail searches never answer.
+      rl.fetch.mockImplementation(() => new Promise(() => {}));
+
+      const artist = await adm.getArtistDistribution(user, true);
+
+      expect(byName(artist)).toEqual({foo: 3, baz: 3, bar: 2});
+      await vi.waitFor(() => expect(rl.fetch).toHaveBeenCalled());
+    });
+
+    it('prepares the Artist and Source pies while a dashboard opens, sending nothing', async () => {
+      const {adm, user, asked} = setUp(v4, sourced());
+      const save = vi.spyOn(adm, 'saveStats');
+
+      const tabs = await adm.prepareLocalPieTabs(user);
+
+      expect(byName(tabs?.artist ?? [])).toEqual({foo: 3, baz: 3, bar: 2});
+      expect(tabs?.source.map(i => i.name)).toContain('Pixiv');
+      expect(save.mock.calls.map(c => c[0])).toEqual([
+        'artist_dist',
+        'source_dist',
+      ]);
+      expect(asked).toEqual([]);
+
+      expect(tabs?.artistIsNew).toBe(true);
+
+      // The thumbnails are the caller's to ask for, once.
+      await adm.enrichDeferredThumbnails('artist_dist', user);
+      expect(asked).toHaveLength(1);
+      await adm.enrichDeferredThumbnails('artist_dist', user);
+      expect(asked).toHaveLength(1);
+    });
+
+    it.each([
+      ["asks for a new pie's thumbnails while the dashboard opens", null, 1],
+      ["leaves a stored pie's missing ones to its tab", [], 0],
+    ])('%s', async (_name, stored, lookups) => {
+      const {user, asked, rl, db} = setUp(v4, sourced());
+      vi.spyOn(AnalyticsDataManager.prototype, 'getStats').mockImplementation(
+        async key => (key === 'artist_dist' ? stored : null) as never,
+      );
+      const {resources} = new UserAnalyticsDataService(
+        db as never,
+        rl as never,
+      ).open(user, {
+        prefetched: {syncStats: {count: 8, lastSync: null}, totalCount: 8},
+        forceDistRevalidate: false,
+      });
+
+      await resources.load([['pie', ['pieTabs', 'artistThumbs']]]);
+
+      expect(
+        asked.filter(u => u.startsWith('/posts.json?tags=id:')),
+      ).toHaveLength(lookups);
+      expect(asked.filter(u => u.includes('order:score'))).toEqual([]);
+      const {distributions} = await resources.get('pieTabs', 'test');
+      expect(byName(distributions.artist ?? [])).toEqual({
+        foo: 3,
+        baz: 3,
+        bar: 2,
+      });
+      vi.mocked(AnalyticsDataManager.prototype.getStats).mockRestore();
+    });
+
+    it('prepares nothing below version 4, nor when it fails', async () => {
+      const below = setUp({fieldsVersion: 3}, sourced());
+      expect(await below.adm.prepareLocalPieTabs(below.user)).toBeNull();
+
+      const {adm, user} = setUp(v4, sourced());
+      vi.spyOn(adm, 'saveStats').mockRejectedValue(new Error('quota'));
+      expect(await adm.prepareLocalPieTabs(user)).toBeNull();
+    });
+
+    it('counts the Artist pie remotely below version 4', async () => {
+      const {adm, user, asked} = setUp({fieldsVersion: 3}, [
+        ...sourced(),
+        v2({}),
+      ]);
+
+      await adm.getArtistDistribution(user, true);
+
+      expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(true);
+    });
+  });
 });
 
 // T-407: the local rows catch up with posts changed on Danbooru.
@@ -4571,9 +5143,7 @@ describe('catchUpChanges (T-407)', () => {
       rl as never,
     );
     const written = () =>
-      vi
-        .mocked(quotaManager.bulkPutSafe)
-        .mock.calls.flatMap(c => c[1] as Record<string, unknown>[]);
+      posts.bulkPut.mock.calls.flatMap(c => c[0] as Record<string, unknown>[]);
     return {adm, asked, metaRows, written};
   }
 
@@ -4797,14 +5367,30 @@ describe('one row scan per dashboard open (T-501)', () => {
 
     const m = await adm.getMonthlyStats(user, new Date(2020, 0, 15));
 
+    const none = {g: 0, s: 0, q: 0, e: 0};
     expect(m.slice(0, 5)).toEqual([
-      {date: '2020-01', count: 0, label: '2020-01'},
-      {date: '2020-02', count: 0, label: '2020-02'},
-      {date: '2020-03', count: 4, label: '2020-03'},
-      {date: '2020-04', count: 0, label: '2020-04'},
-      {date: '2020-05', count: 1, label: '2020-05'},
+      {date: '2020-01', count: 0, label: '2020-01', ratings: none},
+      {date: '2020-02', count: 0, label: '2020-02', ratings: none},
+      {
+        date: '2020-03',
+        count: 4,
+        label: '2020-03',
+        ratings: {g: 1, s: 1, q: 1, e: 1},
+      },
+      {date: '2020-04', count: 0, label: '2020-04', ratings: none},
+      {
+        date: '2020-05',
+        count: 1,
+        label: '2020-05',
+        ratings: {g: 1, s: 0, q: 0, e: 0},
+      },
     ]);
     expect(m.reduce((n, e) => n + e.count, 0)).toBe(8);
+    // Each month's ratings add up to its count.
+    for (const e of m) {
+      const {g, s, q, e: x} = e.ratings;
+      expect(g + s + q + x).toBe(e.count);
+    }
     expect(m[m.length - 1].date).toBe(recent2.slice(0, 7));
   });
 
@@ -4855,7 +5441,86 @@ describe('one row scan per dashboard open (T-501)', () => {
     ]);
     await adm.getUserStats(user);
 
-    expect(posts._chain.each).toHaveBeenCalledTimes(1);
+    expect(scansOf(posts)).toBe(1);
+  });
+
+  it('builds the taste timeline from the same scan', async () => {
+    const {adm, posts, user} = setUp();
+    await adm.getLocalDistributions(42);
+
+    const t = await adm.getTasteTimeline(user);
+
+    const recentYear = recent1.slice(0, 4);
+    expect(t?.years).toEqual(['2020', recentYear]);
+    expect(t?.posts).toEqual([5, 3]);
+    expect(t?.copyright.top).toEqual([
+      [{tag: 'touhou', count: 5}],
+      [{tag: 'touhou', count: 3}],
+    ]);
+    expect(t?.character.top[0]).toEqual([
+      {tag: 'reimu', count: 5},
+      {tag: 'marisa', count: 3},
+    ]);
+    // 2020's best: id 4, score 10; the recent year's: id 8, score 7.
+    expect(t?.best).toEqual([
+      {id: 4, score: 10},
+      {id: 8, score: 7},
+    ]);
+    expect(scansOf(posts)).toBe(1);
+  });
+
+  it('gives no taste timeline while the rows cannot stand for the uploads', async () => {
+    const {adm, user} = setUp();
+    storage.delete('danbooru_grass_last_sync_42');
+
+    expect(await adm.getTasteTimeline(user)).toBeNull();
+  });
+
+  it('a whole dashboard load reads them once (v10 stage 2)', async () => {
+    const posts = makePostsTable(rows);
+    const db = makeSyncDb(posts, {
+      sync_meta: {get: vi.fn(async () => ({userId: 42, fieldsVersion: 2}))},
+    });
+    const service = new UserAnalyticsDataService(
+      db as never,
+      makeSyncRateLimiter() as never,
+    );
+    const {resources} = service.open(makeSyncUser({id: '42'}), {
+      prefetched: {syncStats: {count: 8, lastSync: null}, totalCount: 8},
+      forceDistRevalidate: false,
+    });
+    const every: UserResourceKey[] = [
+      'summaryStats',
+      'syncStats',
+      'total',
+      'status',
+      'rating',
+      'copyright',
+      'character',
+      'copyrightThumbs',
+      'characterThumbs',
+      'pieTabs',
+      'artistThumbs',
+      'topPosts',
+      'recentPopular',
+      'randomPosts',
+      'milestones1k',
+      'scatter',
+      'levelChanges',
+      'timeline',
+      'tagCloud',
+      'userStats',
+      'needsBackfill',
+      'glance',
+      'tasteTimeline',
+    ];
+
+    await resources.load([['test', every]]);
+
+    expect(resources.trace().map(t => t.state)).toEqual(
+      every.map(() => 'done'),
+    );
+    expect(scansOf(posts)).toBe(1);
   });
 
   it('reads them again once they changed', async () => {
@@ -4865,7 +5530,7 @@ describe('one row scan per dashboard open (T-501)', () => {
     (adm as unknown as {forgetLocalRows(id: number): void}).forgetLocalRows(42);
     await adm.getScatterData(user);
 
-    expect(posts._chain.each).toHaveBeenCalledTimes(2);
+    expect(scansOf(posts)).toBe(2);
   });
 
   it('hands out a copy of the points', async () => {
@@ -5129,5 +5794,64 @@ describe('sync from the first post (T-508)', () => {
     await makeAdm(rl).quickSyncAllPosts(user);
 
     expect(pageParam(0, 'page')).toBe('a6730461');
+  });
+});
+
+describe('getProfileCard — a card cached while logged out', () => {
+  const LOCKED = {
+    character: null,
+    copyright: null,
+    background: null,
+    trend: {state: 'locked'},
+    ratings: null,
+    deleted: null,
+  };
+  const user = makeSyncUser();
+  const atLevel = (level: string) =>
+    vi.stubGlobal('document', {body: {dataset: {currentUserLevel: level}}});
+
+  function setUp() {
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      makeSyncRateLimiter() as never,
+    );
+    vi.spyOn(adm, 'getStats').mockImplementation(async (key: string) =>
+      key === 'profile_card' ? LOCKED : null,
+    );
+    // Where a card that is not reused starts being made.
+    const made = vi
+      .spyOn(adm, 'getLocalDistributions')
+      .mockRejectedValue(new Error('making a new card'));
+    return {adm, made};
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('is kept for a viewer still logged out', async () => {
+    atLevel('0');
+    const {adm, made} = setUp();
+    expect(await adm.getProfileCard(user, 100)).toBe(LOCKED);
+    expect(made).not.toHaveBeenCalled();
+  });
+
+  it('is made again for a viewer who has logged in since', async () => {
+    // Its monthly line says "needs a login" for the rest of the count TTL.
+    atLevel('20');
+    const {adm, made} = setUp();
+    await expect(adm.getProfileCard(user, 100)).rejects.toThrow(
+      'making a new card',
+    );
+    expect(made).toHaveBeenCalled();
   });
 });

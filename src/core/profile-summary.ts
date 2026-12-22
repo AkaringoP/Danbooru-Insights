@@ -7,11 +7,14 @@
  * their usual (pace, focus, reception). No DOM, network or DB access — apps/
  * assembles a {@link ProfileSummaryInput} and ui/ renders the parts.
  */
+import {localYear, periodLookup} from './calendar-period';
 import type {
   DanbooruPost,
   ProfileSummary,
   ProfileSummaryInput,
   ScatterDataPoint,
+  SourceSiteCount,
+  SourceTally,
   SummaryFlag,
   SummaryPart,
   SummaryScope,
@@ -20,12 +23,14 @@ import type {
   TagShare,
   WindowPoint,
 } from '../types';
+import {approxCount, seasonLean, tasteShift, weekLean} from './glance-habits';
 import {
   ABANDONED_GAP_MS,
   MINTAG_MAX,
   SUSPICIOUS_SCORE_MAX,
 } from './dashboard-preview';
 import {numericExtent} from '../utils';
+import {siteSearchTerms, sourceHostOf, tallySources} from './source-sites';
 
 const DAY = 86_400_000;
 
@@ -85,6 +90,7 @@ const SEVERITY_RANK: Record<SummarySeverity, number> = {
 export function formatPct(ratio: number): string {
   const p = ratio * 100;
   if (p === 0) return '0%';
+  if (p < 0.1) return '<0.1%';
   return p < 1 ? `${p.toFixed(1)}%` : `${Math.round(p)}%`;
 }
 
@@ -105,10 +111,15 @@ function mean(values: number[]): number {
 }
 
 /** Browser-local calendar day — "today" is the viewer's today. */
-function dayKey(ts: number): string {
+const dayKey = periodLookup(ts => {
   const d = new Date(ts);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
+  const [year, month, day] = [d.getFullYear(), d.getMonth(), d.getDate()];
+  return {
+    from: new Date(year, month, day).getTime(),
+    to: new Date(year, month, day + 1).getTime(),
+    value: `${year}-${month}-${day}`,
+  };
+});
 
 function displayTag(tag: string): string {
   return tag.replace(/_/g, ' ');
@@ -123,7 +134,7 @@ export function userSearchUrl(userName: string, query: string): string {
 /** Fields the live recent-uploads fetch asks for. */
 const RECENT_WINDOW_FIELDS =
   'id,created_at,score,tag_count_general,rating,is_pending,is_flagged,' +
-  'is_deleted,is_banned,tag_string_copyright,tag_string_character';
+  'is_deleted,is_banned,tag_string_copyright,tag_string_character,source';
 
 /**
  * The live window request. No `status:` metatag — Danbooru's default post
@@ -155,6 +166,7 @@ export function danbooruPostToWindowPoint(p: DanbooruPost): WindowPoint {
     rating: p.rating ?? '',
     copyrights: splitTags(p.tag_string_copyright),
     characters: splitTags(p.tag_string_character),
+    src: p.source === undefined ? undefined : sourceHostOf(p.source),
   };
 }
 
@@ -329,8 +341,9 @@ interface ActivityMetrics {
 
 function peakYear(times: number[]): {year: number; count: number} | null {
   const perYear = new Map<number, number>();
+  const yearOf = periodLookup(localYear);
   for (const ts of times) {
-    const y = new Date(ts).getFullYear();
+    const y = yearOf(ts);
     perYear.set(y, (perYear.get(y) ?? 0) + 1);
   }
   if (perYear.size < 2) return null;
@@ -362,7 +375,8 @@ function burstDayCount(times: number[], now: number): number | null {
   let total = 0;
   for (const ts of times) {
     if (now - ts > 90 * DAY) continue;
-    perDay.set(dayKey(ts), (perDay.get(dayKey(ts)) ?? 0) + 1);
+    const day = dayKey(ts);
+    perDay.set(day, (perDay.get(day) ?? 0) + 1);
     total++;
   }
   if (total < MIN_RECENT_SAMPLE || perDay.size < BURST_MIN_ACTIVE_DAYS) {
@@ -710,7 +724,7 @@ function tagNote(h: HealthMetrics): string | null {
   const avg =
     h.tagAvg === null ? '' : ` (avg ${Math.round(h.tagAvg)} general tags)`;
   return h.undertagged
-    ? `${countWithPct(h.undertagged, 'thinly tagged', h.tagSample)}${avg}`
+    ? `${countWithPct(h.undertagged, 'under-tagged', h.tagSample)}${avg}`
     : `all tagged${avg}`;
 }
 
@@ -789,7 +803,10 @@ function healthParts(
 
 function paceSuffix(a: ActivityMetrics): SummaryPart | null {
   if (a.streakNow >= STREAK_MIN) {
-    return {text: `on a ${a.streakNow}-day streak`, severity: 'good'};
+    return {
+      text: `on a ${a.streakNow.toLocaleString('en-US')}-day streak`,
+      severity: 'good',
+    };
   }
   if (a.burstDays !== null) {
     return {
@@ -830,7 +847,7 @@ function paceClause(a: ActivityMetrics, now: number): SummaryPart[] | null {
 
 /**
  * Lifetime focus from the pie counts: "mainly A (31%) and B (12%), above all
- * C (14%)", or "spread across many series (top: A 8%)". Shares are of all
+ * C (14%)", or "spread across many copyrights (top: A 8%)". Shares are of all
  * uploads (both counts include deleted posts).
  */
 function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
@@ -841,7 +858,7 @@ function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
   const [a, b] = focus.copyright;
   if (a.count / input.total < FOCUS_SPREAD) {
     return [
-      {text: 'spread across many series (top: '},
+      {text: 'spread across many copyrights (top: '},
       focusLink(name, a.tag),
       {text: ` ${share(a)})`},
     ];
@@ -865,12 +882,47 @@ function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
   return parts;
 }
 
-/** "Uploading since YYYY-MM" (+ the lifetime focus on the dashboard). */
+/** Fewer series than this say nothing about breadth. */
+const BREADTH_MIN_SERIES = 3;
+
+/**
+ * "across about 400 series and 1,900 characters": the tags counted as
+ * Danbooru has them, so a copyright and its sub-series each count; the title
+ * says so.
+ */
+function breadthParts(input: ProfileSummaryInput): SummaryPart[] {
+  const b = input.breadth;
+  if (!b || b.copyrights < BREADTH_MIN_SERIES) return [];
+  // "about" only where a number was rounded, once: "about 400 series and
+  // 1,900 characters", "24 series and about 250 characters".
+  const fmt = (count: number) => approxCount(count).toLocaleString('en-US');
+  const about = (count: number) => (count >= 100 ? 'about ' : '');
+  const series = `${about(b.copyrights)}${fmt(b.copyrights)} copyrights`;
+  const chars =
+    b.characters > 0
+      ? ` and ${b.copyrights >= 100 ? '' : about(b.characters)}${fmt(b.characters)} characters`
+      : '';
+  return [
+    {
+      text: `across ${series}${chars}`,
+      title:
+        'Counted by tag: a copyright and its sub-series each count, as do a character and its variants.',
+    },
+  ];
+}
+
+/** "Uploading since YYYY-MM" (+ the lifetime focus and breadth). */
 function anchorParts(
   input: ProfileSummaryInput,
   scope: SummaryScope,
 ): SummaryPart[] {
-  const focus = scope === 'lifetime' ? lifetimeFocusParts(input) : [];
+  const lifetime = scope === 'lifetime';
+  const focusOnly = lifetime ? lifetimeFocusParts(input) : [];
+  const breadth = lifetime ? breadthParts(input) : [];
+  const focus =
+    focusOnly.length && breadth.length
+      ? [...focusOnly, {text: ', '}, ...breadth]
+      : [...focusOnly, ...breadth];
   if (!input.firstUploadDate) {
     return focus.length ? [...capitalize(focus), {text: '.'}] : [];
   }
@@ -895,12 +947,189 @@ function peakClause(a: ActivityMetrics): SummaryPart | null {
   };
 }
 
+/** "their top copyright went from touhou (2016–2020) to blue archive (since 2023)". */
+function tasteClause(input: ProfileSummaryInput): SummaryPart[] | null {
+  const shift = tasteShift(input.yearLeaders ?? []);
+  if (!shift) return null;
+  const {before, after} = shift;
+  const span = (from: string, to: string) =>
+    from === to ? from : `${from}–${to}`;
+  return [
+    {text: 'their top copyright went from '},
+    focusLink(input.userName, before.tag),
+    {text: ` (${span(before.from, before.to)}) to `},
+    focusLink(input.userName, after.tag),
+    {
+      text: shift.current
+        ? ` (since ${after.from})`
+        : ` (${span(after.from, after.to)})`,
+    },
+  ];
+}
+
+const WEEKDAYS = [
+  'Sundays',
+  'Mondays',
+  'Tuesdays',
+  'Wednesdays',
+  'Thursdays',
+  'Fridays',
+  'Saturdays',
+];
+const SEASON_MONTHS = {
+  winter: 'Dec–Feb',
+  spring: 'Mar–May',
+  summer: 'Jun–Aug',
+  autumn: 'Sep–Nov',
+};
+
+/** "41% on weekends, most active in summer (Jun–Aug, 36%)", when clear. */
+function habitClause(input: ProfileSummaryInput): SummaryPart | null {
+  const days = input.uploadDays ?? [];
+  const parts: string[] = [];
+  const week = weekLean(days);
+  if (week?.kind === 'weekend') {
+    parts.push(`${formatPct(week.share)} on weekends`);
+  } else if (week?.kind === 'weekday') {
+    parts.push(`mostly on weekdays (${formatPct(week.share)} on weekends)`);
+  } else if (week?.kind === 'day') {
+    parts.push(
+      `most often on ${WEEKDAYS[week.day]} (${formatPct(week.share)})`,
+    );
+  }
+  const season = seasonLean(days);
+  if (season) {
+    parts.push(
+      `most active in ${season.season} (${SEASON_MONTHS[season.season]}, ${formatPct(season.share)})`,
+    );
+  }
+  return parts.length ? {text: parts.join(', ')} : null;
+}
+
+// --- Sources ------------------------------------------------------------------
+/** Fewer uploads than this say nothing about where they come from. */
+const SOURCE_MIN_POSTS = 30;
+/** A site with this share of the uploads is where they "mostly" come from. */
+const SOURCE_MOSTLY = 0.5;
+/** A leading site below this share says nothing. */
+const SOURCE_LEAD_MIN = 0.25;
+/** A second site below this share is not named. */
+const SOURCE_NEXT_MIN = 0.1;
+/** Another site leads lately when it holds at least this share. */
+const SOURCE_SHIFT_MIN = 0.4;
+
+/** A site's name, linked to the user's uploads from it. */
+function siteLink(name: string, site: SourceSiteCount): SummaryPart {
+  return {
+    text: site.site,
+    href: userSearchUrl(name, siteSearchTerms(site)),
+    title: `Sources on ${site.domains.join(', ')}`,
+  };
+}
+
+/** "sourced mostly from Pixiv (62%), then Twitter (25%)", or null. */
+function sourceLeadParts(
+  name: string,
+  life: SourceTally,
+): SummaryPart[] | null {
+  const share = (n: number) => formatPct(n / life.total);
+  if (life.none / life.total >= SOURCE_MOSTLY) {
+    return [{text: `mostly posted without a source (${share(life.none)})`}];
+  }
+  const [a, b] = life.sites;
+  if (!a || a.count / life.total < SOURCE_LEAD_MIN) return null;
+  const mostly = a.count / life.total >= SOURCE_MOSTLY;
+  const parts: SummaryPart[] = [
+    {text: mostly ? 'sourced mostly from ' : 'sourced most often from '},
+    siteLink(name, a),
+    {text: ` (${share(a.count)})`},
+  ];
+  if (b && b.count / life.total >= SOURCE_NEXT_MIN) {
+    parts.push({text: ', then '}, siteLink(name, b), {
+      text: ` (${share(b.count)})`,
+    });
+  }
+  return parts;
+}
+
+/**
+ * Dashboard: {@link sourceLeadParts}, and ", lately X (58% of the last 12
+ * months)" when another site leads them.
+ */
+function lifetimeSourceClause(
+  input: ProfileSummaryInput,
+): SummaryPart[] | null {
+  const life = input.sources?.life;
+  if (!life || life.total < SOURCE_MIN_POSTS) return null;
+  const parts = sourceLeadParts(input.userName, life);
+  if (!parts) return null;
+  const lately = input.sources?.lately;
+  const l = lately?.sites[0];
+  if (
+    !lately ||
+    !l ||
+    lately.total < SOURCE_MIN_POSTS ||
+    l.site === life.sites[0]?.site ||
+    l.count / lately.total < SOURCE_SHIFT_MIN
+  ) {
+    return parts;
+  }
+  return [
+    ...parts,
+    {text: ', lately '},
+    siteLink(input.userName, l),
+    {text: ` (${formatPct(l.count / lately.total)} of the last 12 months)`},
+  ];
+}
+
+/**
+ * Popover: the window's leading site against the usual one (the cached
+ * Source pie): "lately sourced from X (70%) rather than Y (usually 60%)",
+ * "still sourced mostly from Y (80%)", or without a usual one "sourced
+ * mostly from Y (80%)".
+ */
+function recentSourceClause(input: ProfileSummaryInput): SummaryPart[] | null {
+  const hosts = new Map<string, number>();
+  for (const p of input.window) {
+    if (p.src !== undefined) hosts.set(p.src, (hosts.get(p.src) ?? 0) + 1);
+  }
+  const w = tallySources(hosts);
+  const top = w.sites[0];
+  if (w.total < SOURCE_MIN_POSTS || !top) return null;
+  const name = input.userName;
+  const share = top.count / w.total;
+  const life = input.sources?.life;
+  const usual =
+    life && life.total >= SOURCE_MIN_POSTS ? life.sites[0] : undefined;
+  if (life && usual && usual.site !== top.site) {
+    if (share < SOURCE_SHIFT_MIN) return null;
+    return [
+      {text: 'lately sourced from '},
+      siteLink(name, top),
+      {text: ` (${formatPct(share)}) rather than `},
+      siteLink(name, usual),
+      {text: ` (usually ${formatPct(usual.count / life.total)})`},
+    ];
+  }
+  if (share < SOURCE_MOSTLY) return null;
+  return [
+    {text: usual ? 'still sourced mostly from ' : 'sourced mostly from '},
+    siteLink(name, top),
+    {text: ` (${formatPct(share)})`},
+  ];
+}
+
 function focusLink(
   name: string,
   tag: string,
   category: SummaryTagCategory = 'copyright',
 ): SummaryPart {
-  return {text: displayTag(tag), href: userSearchUrl(name, tag), category};
+  return {
+    text: displayTag(tag),
+    href: userSearchUrl(name, tag),
+    category,
+    tag,
+  };
 }
 
 function focusHead(
@@ -910,7 +1139,7 @@ function focusHead(
 ): SummaryPart[] | null {
   if (!t.focusTop) return null;
   if (t.focusShare < FOCUS_SPREAD) {
-    return [{text: `spread across ${t.focusDistinct} series lately`}];
+    return [{text: `spread across ${t.focusDistinct} copyrights lately`}];
   }
   if (t.focusTop === lifeTop) {
     return [{text: 'still centred on '}, focusLink(name, t.focusTop)];
@@ -1015,9 +1244,17 @@ function trendParts(
   if (scope === 'lifetime') {
     const peak = peakClause(a);
     if (peak) clauses.push([peak]);
+    const taste = tasteClause(input);
+    if (taste) clauses.push(taste);
+    const habit = habitClause(input);
+    if (habit) clauses.push([habit]);
+    const source = lifetimeSourceClause(input);
+    if (source) clauses.push(source);
   } else {
     const focus = focusClause(t, input);
     if (focus) clauses.push(focus);
+    const source = recentSourceClause(input);
+    if (source) clauses.push(source);
   }
   const reaction = reactionClause(t, scope);
   if (reaction) clauses.push([reaction]);

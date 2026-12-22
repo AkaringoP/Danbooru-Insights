@@ -1,5 +1,5 @@
 /**
- * Sub-tag breakdown tooltip for the Copy / Fav_Copy / Char pie chart
+ * Sub-tag breakdown tooltip for the Copy / Char pie chart
  * legend (v9.6.0+).
  *
  * Single-instance, body-attached tooltip. Two interaction modes:
@@ -21,6 +21,7 @@
  * names are XSS-safe even though they're sourced from the Danbooru API.
  */
 import {
+  bodyOffset,
   calcPopoverPosition,
   calcPopoverPositionBelowCentered,
   createBodyTooltip,
@@ -109,31 +110,30 @@ export function showSubtagTooltip(opts: SubtagTooltipOptions): void {
   const el = createBodyTooltip(TOOLTIP_CLASS);
   renderTooltipDom(el, opts.parentDisplayName, opts.items);
 
-  // Touch devices: place the tooltip directly below the selected row,
-  // horizontally centred in the viewport. The mobile page disables
-  // horizontal scrolling, so the default right-edge placement spills past
-  // the viewport and becomes unreachable. Vertical clamp is intentionally
-  // skipped — mobile vertical scroll is allowed, and the CSS max-height +
-  // overflow-y already handle very tall tooltips.
-  if (isTouchDevice()) {
-    el.style.opacity = '1';
-    el.style.pointerEvents = 'auto';
-    // First paint at opacity:1 so getBoundingClientRect reports the real
-    // width after CSS clamps (max-width: min(280px, calc(100vw - 16px))).
-    const measured = el.getBoundingClientRect();
-    const {top, left} = calcPopoverPositionBelowCentered(
-      opts.anchor,
-      measured.width,
-    );
-    el.style.top = `${top}px`;
-    el.style.left = `${left}px`;
-  } else {
+  const touch = isTouchDevice();
+  el.style.opacity = '1';
+  el.style.pointerEvents = 'auto';
+  const place = () => {
+    // Touch devices: directly below the selected row, horizontally centred
+    // in the viewport. The mobile page disables horizontal scrolling, so
+    // the default right-edge placement spills past the viewport and
+    // becomes unreachable. Vertical clamp is intentionally skipped —
+    // mobile vertical scroll is allowed, and the CSS max-height +
+    // overflow-y already handle very tall tooltips. Measured at opacity 1
+    // so getBoundingClientRect reports the real width after the CSS
+    // clamps (max-width: min(280px, calc(100vw - 16px))).
+    if (touch) {
+      const {top, left} = calcPopoverPositionBelowCentered(
+        opts.anchor,
+        el.getBoundingClientRect().width,
+      );
+      el.style.top = `${top}px`;
+      el.style.left = `${left}px`;
+      return;
+    }
     const {top, left} = calcPopoverPosition(opts.anchor);
     el.style.top = `${top}px`;
     el.style.left = `${left}px`;
-    el.style.opacity = '1';
-    el.style.pointerEvents = 'auto';
-
     // Vertical viewport clamp: if the rendered tooltip would spill past
     // the bottom edge, shift it up by the overflow amount (but never above
     // the top margin). max-height + overflow-y handle the absolute worst
@@ -143,10 +143,22 @@ export function showSubtagTooltip(opts: SubtagTooltipOptions): void {
     const margin = 8;
     const overflowBottom = rect.bottom + margin - window.innerHeight;
     if (overflowBottom > 0) {
-      const minTopDoc = window.scrollY + margin;
+      const minTopDoc = bodyOffset().top + margin;
       el.style.top = `${Math.max(minTopDoc, top - overflowBottom)}px`;
     }
-  }
+  };
+  place();
+  // The tooltip sits on <body> in page coordinates, but the dashboard
+  // scrolls inside its own window (and the legend inside its list): placed
+  // again on any scroll but its own list's, it stays by its row instead of
+  // staying on the screen while the row moves away.
+  let frame = 0;
+  const onScroll = (e: Event) => {
+    if (e.target instanceof Node && el.contains(e.target)) return;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(place);
+  };
+  document.addEventListener('scroll', onScroll, {capture: true, passive: true});
 
   // Mouse-leaving the tooltip schedules a hide. Mouse-entering cancels it.
   // Both also forward to caller-supplied pointer hooks so the legend
@@ -178,6 +190,8 @@ export function showSubtagTooltip(opts: SubtagTooltipOptions): void {
   const cleanup = () => {
     clearTimeout(attachTimer);
     document.removeEventListener('click', handler);
+    cancelAnimationFrame(frame);
+    document.removeEventListener('scroll', onScroll, {capture: true});
   };
 
   state = {el, cleanupClickOutside: cleanup, onHide: opts.onHide};

@@ -480,6 +480,63 @@ describe('Architecture constraints', () => {
     }
   });
 
+  it('user dashboard widgets do not import each other', () => {
+    // A widget is a file registry.ts imports (`./pie`); its family is that
+    // file and any `<name>-*.ts` beside it (`pie-render`, `pie-helpers`).
+    // What several widgets use lives in shared/. A widget that reached into
+    // another one's files could not be turned off or moved on its own
+    // (v10 stage 3).
+    const widgetDir = 'apps/user-widgets/';
+    const registry = allFiles.find(
+      f => relFromSrc(f.path) === `${widgetDir}registry.ts`,
+    );
+    expect(registry, 'apps/user-widgets/registry.ts').toBeDefined();
+    const widgets = extractImports(registry!.content)
+      .filter(imp => /^\.\/[^/]+$/.test(imp))
+      .map(imp => imp.slice(2));
+    expect(widgets.length).toBeGreaterThanOrEqual(10);
+
+    const familyOf = (name: string): string | undefined =>
+      widgets
+        .filter(w => name === w || name.startsWith(`${w}-`))
+        .sort((a, b) => b.length - a.length)[0];
+
+    const rootFiles = allFiles.filter(f => {
+      const rel = relFromSrc(f.path);
+      return (
+        rel.startsWith(widgetDir) &&
+        !rel.slice(widgetDir.length).includes('/') &&
+        rel !== `${widgetDir}registry.ts`
+      );
+    });
+    expect(rootFiles.length).toBeGreaterThanOrEqual(widgets.length);
+
+    const violations: string[] = [];
+    for (const file of rootFiles) {
+      const rel = relFromSrc(file.path);
+      const name = path.basename(rel, '.ts');
+      const family = familyOf(name);
+      if (!family) {
+        violations.push(`${rel} belongs to no widget (move it to shared/)`);
+        continue;
+      }
+      for (const imp of extractImports(file.content)) {
+        const target = relFromSrc(path.resolve(path.dirname(file.path), imp));
+        if (!target.startsWith(widgetDir)) continue;
+        const rest = target.slice(widgetDir.length);
+        if (rest.startsWith('shared/')) continue;
+        if (familyOf(rest) !== family) {
+          violations.push(`${rel} (${family}) imports "${imp}"`);
+        }
+      }
+    }
+
+    expect(
+      violations,
+      'A widget imports only its own files, shared/ and modules outside user-widgets/.',
+    ).toEqual([]);
+  });
+
   it('dev/ should not import from core/, ui/, or apps/', () => {
     const devFiles = allFiles.filter(f => f.path.includes('/dev/'));
     const violations: string[] = [];

@@ -59,10 +59,11 @@ recording → reload page → spans show up under "User Timing".
 |---|---|
 | `dbi:db:sync:quick:*` | `quickSyncAllPosts` (≤1200 posts path) |
 | `dbi:db:sync:full:*` | `syncAllPosts` (worker-pool path); suffix `.wN` = worker ID |
-| `dbi:db:refresh:*` | `refreshAllStats` and per-distribution fetches |
+| `dbi:db:refresh:*` | `refreshCriticalStats` and per-distribution fetches |
 | `dbi:render:total` | `renderDashboard` end-to-end |
 | `dbi:render:precheck` / `dbi:render:precheck:*` | Pre-sync stats+total check |
-| `dbi:net:fetchData:*` | Parallel `Promise.all` children in `fetchDashboardData` |
+| `dbi:net:fetchData:*` | One span per user dashboard resource load (`apps/user-analytics-data.ts`); `dbi:net:fetchData:total` is the whole load |
+| `dbi:res:<key>` | One event per resource of a dashboard resource store that loaded (`apps/dashboard-resources.ts`), its time from start to done, `{requestedBy}`; a failure is a warning in the console instead |
 | `dbi:render:widget:*` | Individual widget render functions |
 
 The `dbi:` root makes labels grep-friendly across the codebase and

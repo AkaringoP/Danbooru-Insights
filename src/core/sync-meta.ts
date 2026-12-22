@@ -22,27 +22,58 @@ export async function readSyncMeta(
   }
 }
 
+/** The fields of a user's row that a patch may set. */
+export type SyncMetaPatch = Partial<Omit<SyncMetaRecord, 'userId'>>;
+
 /**
  * Merges `patch` into the user's row (created if missing), read and written
- * in one transaction so two tabs cannot drop each other's fields. A failure
- * is logged and reported as false: sync state must not fail a sync.
+ * in one transaction so two tabs cannot drop each other's fields. A patch
+ * given as a function is made from the row as it stands in the transaction;
+ * null leaves it alone. False when nothing was written: a null patch, or a
+ * failure, which is logged (sync state must not fail a sync).
  */
 export async function patchSyncMeta(
   db: Database,
   userId: number,
-  patch: Partial<Omit<SyncMetaRecord, 'userId'>>,
+  patch:
+    | SyncMetaPatch
+    | ((current: SyncMetaRecord | undefined) => SyncMetaPatch | null),
 ): Promise<boolean> {
   if (!db.sync_meta) return false;
   try {
+    let written = false;
     await db.transaction('rw', db.sync_meta, async () => {
       const current = await db.sync_meta.get(userId);
-      await db.sync_meta.put({...current, ...patch, userId});
+      const next = typeof patch === 'function' ? patch(current) : patch;
+      if (!next) return;
+      await db.sync_meta.put({...current, ...next, userId});
+      written = true;
     });
-    return true;
+    return written;
   } catch (e) {
     log.warn('Failed to write sync_meta', {userId, error: e});
     return false;
   }
+}
+
+/**
+ * When the user's stored data was last of use (ms), 0 when never: the
+ * newest of their last complete sync, a sync's start, a change catch-up and
+ * a visit to their profile. An account opened every day is kept current by
+ * the catch-up alone and may not be synced for weeks, so the sync's date
+ * by itself does not say that the data is stale.
+ */
+export function lastUsedAt(
+  lastSyncAt: number | null,
+  meta: SyncMetaRecord | undefined,
+): number {
+  const times = [
+    lastSyncAt,
+    meta?.syncStartedAt,
+    meta?.caughtUpAt,
+    meta?.lastVisitedAt,
+  ].filter((t): t is number => typeof t === 'number' && !Number.isNaN(t));
+  return Math.max(0, ...times);
 }
 
 /**
