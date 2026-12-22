@@ -729,6 +729,7 @@ const RATE_LIMIT_WAIT_COLOR = '#e8950c';
  *  for a sync that failed or stopped short, not for one that is running or
  *  has not been made yet. */
 const STATUS_OK = 'var(--di-status-ok, #006e19)';
+const STATUS_DUE = 'var(--di-status-due, #8d4f00)';
 const STATUS_BUSY = 'var(--di-status-busy, #005ac3)';
 const STATUS_ERROR = 'var(--di-status-error, #c00004)';
 /** Normal colour of the Resume Sync progress bar. */
@@ -1592,7 +1593,7 @@ export class UserAnalyticsApp {
 
     // Update UI
     const statusColor =
-      total === 0 || (stats.lastSync && isSynced) ? STATUS_OK : 'inherit';
+      total === 0 || (stats.lastSync && isSynced) ? STATUS_OK : STATUS_DUE;
     el.innerHTML = '';
     el.style.color = statusColor;
     el.title = `Last synced: ${lastSyncDay(this.context.targetUser.id)}`;
@@ -1614,9 +1615,6 @@ export class UserAnalyticsApp {
     // Settings Button (Gear)
     const settingBtn = document.createElement('span');
     settingBtn.innerHTML = '⚙️';
-    settingBtn.style.cursor = 'pointer';
-    settingBtn.style.marginLeft = '6px';
-    settingBtn.style.fontSize = '12px';
     settingBtn.className = 'di-status-btn';
     settingBtn.title = 'Settings';
     actAsButton(settingBtn, 'Settings');
@@ -1702,9 +1700,6 @@ export class UserAnalyticsApp {
     reportBtn.setAttribute('aria-label', 'Open quick mini-report');
     reportBtn.title = 'Quick mini-report';
     reportBtn.textContent = '📋';
-    reportBtn.style.cursor = 'pointer';
-    reportBtn.style.marginLeft = '6px';
-    reportBtn.style.fontSize = '12px';
     reportBtn.onclick = e => {
       e.stopPropagation();
       e.preventDefault();

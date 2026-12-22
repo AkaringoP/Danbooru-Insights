@@ -447,7 +447,7 @@ describe('UserAnalyticsApp.buildMiniReportButton', () => {
     const btn = priv.buildMiniReportButton();
     expect(btn).not.toBeNull();
     expect(btn!.textContent).toBe('📋');
-    expect(btn!.style.fontSize).toBe('12px');
+    expect(btn!.className).toBe('di-status-btn');
 
     btn!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(show).toHaveBeenCalledWith({pinned: true});

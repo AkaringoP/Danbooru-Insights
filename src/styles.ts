@@ -129,11 +129,12 @@ const GLOBAL_CSS = `
 
     /* The status lines' colours on Danbooru's page: synced green (green-6 on
        the light themes, green-4, Danbooru's dark success colour, on the
-       dark), a run under way blue (blue-6 / blue-3) and a failure red
+       dark), uploads still to sync orange (orange-6 / orange-3), a run under way blue (blue-6 / blue-3) and a failure red
        (red-6 / red-3). The light ones are the fallbacks where they are used. */
     body:is([data-current-user-theme="dark"], [data-current-user-theme="halloween_night"])
         :is(#danbooru-grass-modal-header-status, #tag-analytics-status) {
       --di-status-ok: #00ab2c;
+      --di-status-due: #fd9200;
       --di-status-busy: #8caaff;
       --di-status-error: #ff8a8b;
     }
@@ -302,14 +303,17 @@ const GLOBAL_CSS = `
         color: #d73a49;
         transition: all 0.2s;
     }
+    /* The status line's ⚙, 🧩 and 📋. */
+    .di-status-btn {
+        margin-left: 6px;
+        font-size: 12px;
+        cursor: pointer;
+    }
     /* The status line's 🧩 (beside ⚙ on the profile, v10 stage 3): the
        layout editor's button. A span, as the gear is, so Danbooru's button
        rules do not reach it. */
     .di-status-layout-btn {
         position: relative;
-        margin-left: 6px;
-        font-size: 12px;
-        cursor: pointer;
     }
     .di-status-layout-dot {
         position: absolute;
@@ -3816,12 +3820,20 @@ const GLOBAL_CSS = `
         font-size: 12px;
         min-height: 36px;
       }
+      /* These three sit in a line of text: the room to touch reaches over
+         the lines above and below instead of pushing them apart, and the
+         icons stay together. */
       .di-status-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 36px;
-        min-height: 36px;
+        width: 28px;
+        height: 36px;
+        margin: -10px 0;
+      }
+      .di-status-layout-dot {
+        top: 6px;
+        right: 2px;
       }
       .di-scatter-rating,
       .di-monthly-rating {
