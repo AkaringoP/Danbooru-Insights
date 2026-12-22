@@ -19,6 +19,8 @@ All notable changes to Danbooru Insights are documented here.
   row, and the pie's legend is as tall as its drawing.
 - **Taste Timeline shows the change of year**: the blue marker slides to
   the year you choose, and its details come in from that side.
+- **The tag dashboard's milestone stars are back along the chart's top**,
+  as on the user dashboard, instead of on the running-total line.
 - **The tag dashboard takes the season's colour** during a seasonal
   backdrop or a birthday, as the user dashboard does.
 

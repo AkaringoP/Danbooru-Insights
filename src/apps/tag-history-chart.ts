@@ -13,7 +13,6 @@ import {
   accountMonthStartOf,
   monthPostsQuery,
 } from '../core/monthly-report';
-import {motionMs} from '../ui/motion';
 import {calcTooltipPositionAbove} from '../ui/popover-utils';
 import {
   createTwoStepTap,
@@ -36,8 +35,6 @@ export interface TagHistoryView {
 
 /** On the chart while its running total is switched off. */
 const NO_TOTAL = 'di-history--no-total';
-/** How long the stars take between the line and the bars. */
-const STAR_MOVE_MS = 250;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const BAR_STEP = 20;
@@ -47,8 +44,10 @@ const AXIS_LEFT = 45;
 const AXIS_RIGHT = 50;
 const STRIP_HEIGHT = 44;
 const STRIP_YEAR_MIN_GAP = 36;
-const STAR_STEP = 14;
-const STAR_GAP = 10;
+/** The first row of stars, over the plot's top line, and the next ones
+ * under it: the user dashboard's monthly chart's places. */
+const STAR_TOP = -6;
+const STAR_STEP = 18;
 
 interface Scales {
   x: D3Any;
@@ -245,22 +244,6 @@ function milestonesByMonth(
   return byMonth;
 }
 
-/**
- * Where the `index`-th of a month's `count` stars stands: over the line's
- * point for that month, one above another; under it when they would leave
- * the top of the drawing.
- */
-export function milestoneStarY(
-  lineY: number,
-  index: number,
-  count: number,
-): number {
-  const highest = lineY - STAR_GAP - (count - 1) * STAR_STEP;
-  return highest >= -MARGIN.top / 2
-    ? lineY - STAR_GAP - index * STAR_STEP
-    : lineY + STAR_GAP + 4 + index * STAR_STEP;
-}
-
 function starLook(milestone: number) {
   if (milestone === 1) {
     return {fill: '#00e676', stroke: '#00a050', size: '12px', shiny: false};
@@ -272,27 +255,22 @@ function starLook(milestone: number) {
 }
 
 /**
- * A star per milestone on the line (over the month's bar while the line is
- * off), a link to the milestone's post. Returns what moves them between
- * the two.
+ * A star per milestone along the chart's top, over its month (a month's
+ * second under its first), a link to the milestone's post.
  */
 function drawStars(
   svg: D3Any,
   data: HistoryEntry[],
   s: Scales,
   milestones: MilestoneEntry[] | undefined,
-  onLine: boolean,
-): (onLine: boolean) => void {
+): void {
   const byMonth = milestonesByMonth(milestones);
-  if (!byMonth.size) return () => {};
-  const placed: Array<{star: D3Any; line: number; bar: number}> = [];
+  if (!byMonth.size) return;
   const group = svg.append('g').attr('class', 'di-milestone-stars');
   for (const d of data) {
     const stars = byMonth.get(d.date) ?? [];
     stars.forEach((m, i) => {
       const look = starLook(m.milestone);
-      const line = milestoneStarY(s.total(d.cumulative), i, stars.length);
-      const bar = milestoneStarY(s.y(d.count), i, stars.length);
       const star = group
         .append('a')
         .attr('href', `${window.location.origin}/posts/${m.post.id}`)
@@ -304,7 +282,7 @@ function drawStars(
           look.shiny ? 'di-history-star star-shiny' : 'di-history-star',
         )
         .attr('x', centre(s, d.date))
-        .attr('y', onLine ? line : bar)
+        .attr('y', STAR_TOP + i * STAR_STEP)
         .attr('text-anchor', 'middle')
         .attr('dominant-baseline', 'central')
         .attr('font-size', look.size)
@@ -312,7 +290,6 @@ function drawStars(
         .attr('stroke', look.stroke)
         .attr('stroke-width', '0.5')
         .text('★');
-      placed.push({star, line, bar});
       // The account's date, like the star's bar and the milestone card;
       // the browser's date could show the next or previous day.
       star
@@ -322,14 +299,6 @@ function drawStars(
         );
     });
   }
-  return on => {
-    const ms = motionMs(STAR_MOVE_MS);
-    for (const {star, line, bar} of placed) {
-      const y = on ? line : bar;
-      if (ms > 0) star.transition('star').duration(ms).attr('y', y);
-      else star.attr('y', y);
-    }
-  };
 }
 
 /**
@@ -592,12 +561,10 @@ export function renderTagHistoryChart(
     ? before.scrollWidth - before.clientWidth - before.scrollLeft
     : 0;
 
-  let moveStars: (onLine: boolean) => void = () => {};
   container.replaceChildren(
     buildTitle(view.total, () => {
       view.total = !view.total;
       container.classList.toggle(NO_TOTAL, !view.total);
-      moveStars(view.total);
       return view.total;
     }),
   );
@@ -642,7 +609,7 @@ export function renderTagHistoryChart(
   drawGrid(svg, s);
   const months = drawMonths(svg, data, s);
   const line = drawTotalLine(svg, data, s);
-  moveStars = drawStars(svg, data, s, milestones, view.total);
+  drawStars(svg, data, s, milestones);
   drawYearAxis(svg, s);
 
   const toEnd = () => {
