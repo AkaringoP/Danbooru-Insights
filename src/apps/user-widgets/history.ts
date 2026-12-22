@@ -106,19 +106,27 @@ export function collectTimelineEvents(
 /**
  * Toggles `.has-overflow` on the wrap so the bottom fade gradient only shows
  * when there is more below the fold, and hides it once scrolled to the
- * bottom.
+ * bottom. The timeline is as tall as its row, which the card beside it can
+ * change: measured again whenever its box does.
  */
-function wireOverflowFade(card: HTMLElement): void {
+function wireOverflowFade(card: HTMLElement, signal?: AbortSignal): void {
   const timeline = card.querySelector<HTMLElement>('.di-user-history-timeline');
   const wrap = timeline?.parentElement;
   if (!timeline || !wrap) return;
-  if (timeline.scrollHeight <= timeline.clientHeight + 1) return;
-  wrap.classList.add('has-overflow');
-  timeline.addEventListener('scroll', () => {
-    const atBottom =
-      timeline.scrollTop + timeline.clientHeight >= timeline.scrollHeight - 1;
-    wrap.classList.toggle('scrolled-to-bottom', atBottom);
-  });
+  const measure = () => {
+    const {scrollTop, scrollHeight, clientHeight} = timeline;
+    wrap.classList.toggle('has-overflow', scrollHeight > clientHeight + 1);
+    wrap.classList.toggle(
+      'scrolled-to-bottom',
+      scrollTop + clientHeight >= scrollHeight - 1,
+    );
+  };
+  measure();
+  timeline.addEventListener('scroll', measure);
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(measure);
+  observer.observe(timeline);
+  signal?.addEventListener('abort', () => observer.disconnect(), {once: true});
 }
 
 /** Draws the card into `card`, its grid cell. */
@@ -127,18 +135,23 @@ export function renderHistoryCard(
   data: HistoryInput,
   user: TargetUser,
   today: Date,
+  signal?: AbortSignal,
 ): void {
   const rows = collectTimelineEvents(data, user, today)
     .map(ev => `<div class="di-timeline-row">${ev.html}</div>`)
     .join('');
 
-  // A scrollable timeline, three rows visible. Overflowing rows are made
-  // discoverable two ways:
+  // A scrollable timeline, as tall as its row of the dashboard allows.
+  // Overflowing rows are made discoverable two ways:
   //   1. `di-user-history-timeline` — slim custom scrollbar (Chrome/Firefox).
   //   2. `di-user-history-wrap` + `has-overflow` class — bottom fade gradient
   //      for macOS Safari where overlay scrollbars auto-hide regardless of
   //      custom ::-webkit-scrollbar styles.
-  card.classList.add('di-widget-card', 'di-widget-card--row');
+  card.classList.add(
+    'di-widget-card',
+    'di-widget-card--row',
+    'di-history-host',
+  );
   card.innerHTML = `
              <div class="di-card-icon">📅</div>
              <div class="di-card-body">
@@ -152,7 +165,7 @@ export function renderHistoryCard(
     </div>
              </div>
        `;
-  wireOverflowFade(card);
+  wireOverflowFade(card, signal);
 }
 
 export const historyWidget: UserWidgetDef = {
@@ -171,6 +184,6 @@ export const historyWidget: UserWidgetDef = {
       timelineMilestones: ctx.resource('timeline'),
       levelChanges: ctx.resource('levelChanges').data,
     };
-    renderHistoryCard(host, data, ctx.user, new Date());
+    renderHistoryCard(host, data, ctx.user, new Date(), ctx.signal);
   },
 };

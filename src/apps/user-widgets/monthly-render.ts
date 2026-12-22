@@ -254,6 +254,30 @@ function restack(
     );
 }
 
+/** On the chart while its running total is switched off. */
+const NO_TOTAL = 'di-monthly-chart--no-total';
+
+/**
+ * The line's key (the bars need none, the line and its axis do), a switch:
+ * off, the line and its axis fade out and the tooltip leaves the total out.
+ */
+function buildTotalKey(chartDiv: HTMLElement): HTMLButtonElement {
+  const key = document.createElement('button');
+  key.type = 'button';
+  key.className = 'di-monthly-total-key';
+  key.title = 'Show or hide the running total';
+  key.setAttribute('aria-pressed', 'true');
+  const swatch = document.createElement('span');
+  swatch.className = 'di-monthly-total-swatch';
+  swatch.setAttribute('aria-hidden', 'true');
+  key.append(swatch, 'Cumulative');
+  key.addEventListener('click', () => {
+    const off = chartDiv.classList.toggle(NO_TOTAL);
+    key.setAttribute('aria-pressed', String(!off));
+  });
+  return key;
+}
+
 /**
  * The title and the G / S / Q / E switches. With all four on the bars are
  * the month's total (the month shown in the tooltip cut by rating); a click keeps one rating alone, the next ones add or
@@ -261,7 +285,7 @@ function restack(
  * ratings stacked, General at the bottom, on the same scale, and the
  * running total follows them. The choice is kept on `chartDiv`
  * (`data-ratings-on`) for the tooltip. Before the switches, the key of the
- * running total's line.
+ * running total's line, which is its switch too.
  */
 function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   const head = document.createElement('div');
@@ -270,12 +294,7 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   title.className = 'di-monthly-title';
   title.textContent = '📅 Monthly Activity';
 
-  // The line's key: the bars need none, the line and its axis do.
-  const key = document.createElement('span');
-  key.className = 'di-monthly-total-key';
-  const swatch = document.createElement('span');
-  swatch.className = 'di-monthly-total-swatch';
-  key.append(swatch, 'Cumulative');
+  const key = buildTotalKey(chartDiv);
 
   const bar = document.createElement('div');
   bar.className = 'di-monthly-ratings';
@@ -681,13 +700,17 @@ function wireMonthColumns(
       sel,
     );
     tooltip.appendChild(split);
-    // The running total of the ratings shown, and its place on the line.
-    const total = document.createElement('div');
-    total.textContent = `Cumulative: ${totalFor(column, sel).toLocaleString()}`;
-    tooltip.appendChild(total);
+    // The running total of the ratings shown, and its place on the line,
+    // while it is switched on.
+    const totalOn = !chartWrapper.closest(`.${NO_TOTAL}`);
+    if (totalOn) {
+      const total = document.createElement('div');
+      total.textContent = `Cumulative: ${totalFor(column, sel).toLocaleString()}`;
+      tooltip.appendChild(total);
+    }
     if (isTouch) tooltip.appendChild(tapAgainHint());
     const line = chartWrapper.querySelector('.di-monthly-total-line');
-    if (line && dot) {
+    if (totalOn && line && dot) {
       const at = totalPoint(line, column, sel);
       dot.setAttribute('cx', String(at.x));
       dot.setAttribute('cy', String(at.y));

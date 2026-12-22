@@ -13,6 +13,7 @@ import {
   accountMonthStartOf,
   monthPostsQuery,
 } from '../core/monthly-report';
+import {motionMs} from '../ui/motion';
 import {calcTooltipPositionAbove} from '../ui/popover-utils';
 import {
   createTwoStepTap,
@@ -26,6 +27,17 @@ export interface TagHistoryChart {
   /** Removes the tooltip on `<body>` and the listeners outside the chart. */
   destroy(): void;
 }
+
+/** The viewer's choices, kept by the dashboard across its redraws. */
+export interface TagHistoryView {
+  /** The running total (line, right axis, tooltip) is shown. */
+  total: boolean;
+}
+
+/** On the chart while its running total is switched off. */
+const NO_TOTAL = 'di-history--no-total';
+/** How long the stars take between the line and the bars. */
+const STAR_MOVE_MS = 250;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const BAR_STEP = 20;
@@ -65,18 +77,25 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /**
- * "Monthly Posts" and the key to the two marks. The months are the viewer's
- * account's; the dashboard's footer says so.
+ * "Monthly Posts" and the key to the two marks, the running total's a
+ * switch. The months are the viewer's account's; the dashboard's footer
+ * says so.
  */
-function buildTitle(): HTMLElement {
+function buildTitle(shown: boolean, onTotal: () => boolean): HTMLElement {
   const title = el('div', 'di-history-title', 'Monthly Posts');
   const key = el('span', 'di-history-key');
-  key.append(
-    el('span', 'di-history-key-bar'),
-    'Monthly posts',
-    el('span', 'di-history-key-line'),
-    'Cumulative',
-  );
+  key.append(el('span', 'di-history-key-bar'), 'Monthly posts');
+  const total = el('button', 'di-history-total-btn');
+  total.type = 'button';
+  total.title = 'Show or hide the running total';
+  total.setAttribute('aria-pressed', String(shown));
+  const swatch = el('span', 'di-history-key-line');
+  swatch.setAttribute('aria-hidden', 'true');
+  total.append(swatch, 'Cumulative');
+  total.addEventListener('click', () => {
+    total.setAttribute('aria-pressed', String(onTotal()));
+  });
+  key.append(total);
   title.appendChild(key);
   return title;
 }
@@ -252,20 +271,28 @@ function starLook(milestone: number) {
   return {fill: '#ffd700', stroke: '#b8860b', size: '12px', shiny: false};
 }
 
-/** A star per milestone on the line, a link to the milestone's post. */
+/**
+ * A star per milestone on the line (over the month's bar while the line is
+ * off), a link to the milestone's post. Returns what moves them between
+ * the two.
+ */
 function drawStars(
   svg: D3Any,
   data: HistoryEntry[],
   s: Scales,
   milestones: MilestoneEntry[] | undefined,
-): void {
+  onLine: boolean,
+): (onLine: boolean) => void {
   const byMonth = milestonesByMonth(milestones);
-  if (!byMonth.size) return;
+  if (!byMonth.size) return () => {};
+  const placed: Array<{star: D3Any; line: number; bar: number}> = [];
   const group = svg.append('g').attr('class', 'di-milestone-stars');
   for (const d of data) {
     const stars = byMonth.get(d.date) ?? [];
     stars.forEach((m, i) => {
       const look = starLook(m.milestone);
+      const line = milestoneStarY(s.total(d.cumulative), i, stars.length);
+      const bar = milestoneStarY(s.y(d.count), i, stars.length);
       const star = group
         .append('a')
         .attr('href', `${window.location.origin}/posts/${m.post.id}`)
@@ -277,7 +304,7 @@ function drawStars(
           look.shiny ? 'di-history-star star-shiny' : 'di-history-star',
         )
         .attr('x', centre(s, d.date))
-        .attr('y', milestoneStarY(s.total(d.cumulative), i, stars.length))
+        .attr('y', onLine ? line : bar)
         .attr('text-anchor', 'middle')
         .attr('dominant-baseline', 'central')
         .attr('font-size', look.size)
@@ -285,6 +312,7 @@ function drawStars(
         .attr('stroke', look.stroke)
         .attr('stroke-width', '0.5')
         .text('★');
+      placed.push({star, line, bar});
       // The account's date, like the star's bar and the milestone card;
       // the browser's date could show the next or previous day.
       star
@@ -294,6 +322,14 @@ function drawStars(
         );
     });
   }
+  return on => {
+    const ms = motionMs(STAR_MOVE_MS);
+    for (const {star, line, bar} of placed) {
+      const y = on ? line : bar;
+      if (ms > 0) star.transition('star').duration(ms).attr('y', y);
+      else star.attr('y', y);
+    }
+  };
 }
 
 /**
@@ -431,6 +467,7 @@ function wireMonths(
   marks: MonthMarks,
   scroller: HTMLElement,
   tagName: string,
+  view: TagHistoryView,
 ): TagHistoryChart {
   const touch = isTouchDevice();
   const tooltip = el(
@@ -452,7 +489,9 @@ function wireMonths(
     // Over whichever stands higher, the month's bar or its point.
     const d = data[shown];
     const anchor =
-      s.total(d.cumulative) < s.y(d.count) ? marks.dot : marks.bars[shown];
+      view.total && s.total(d.cumulative) < s.y(d.count)
+        ? marks.dot
+        : marks.bars[shown];
     const {top, left} = calcTooltipPositionAbove(
       anchor,
       tooltip.offsetWidth,
@@ -472,12 +511,16 @@ function wireMonths(
     marks.dot.setAttribute('cx', String(cx));
     marks.dot.setAttribute('cy', String(s.total(d.cumulative)));
     marks.guide.classList.add('di-history-mark--shown');
-    marks.dot.classList.add('di-history-mark--shown');
+    marks.dot.classList.toggle('di-history-mark--shown', view.total);
     tooltip.replaceChildren(
       el('strong', '', d.date.slice(0, 7)),
       el('div', '', `Posts: ${d.count.toLocaleString('en-US')}`),
-      el('div', '', `Cumulative: ${d.cumulative.toLocaleString('en-US')}`),
     );
+    if (view.total) {
+      tooltip.append(
+        el('div', '', `Cumulative: ${d.cumulative.toLocaleString('en-US')}`),
+      );
+    }
     if (touch) tooltip.append(tapAgainHint());
     tooltip.classList.add('di-history-tooltip--shown');
     place();
@@ -534,21 +577,32 @@ function wireMonths(
 /**
  * Draws the chart into `container`, replacing what was there. A chart
  * redrawn in place (the dashboard's width changed) keeps its distance
- * from the latest month; a first one opens on the latest months.
+ * from the latest month; a first one opens on the latest months. `view`
+ * is read and written: the next draw keeps the choice made in this one.
  */
 export function renderTagHistoryChart(
   container: HTMLElement,
   data: HistoryEntry[],
   tagName: string,
   milestones?: MilestoneEntry[],
+  view: TagHistoryView = {total: true},
 ): TagHistoryChart {
   const before = container.querySelector<HTMLElement>('.scroll-wrapper');
   const fromEnd = before
     ? before.scrollWidth - before.clientWidth - before.scrollLeft
     : 0;
 
-  container.replaceChildren(buildTitle());
+  let moveStars: (onLine: boolean) => void = () => {};
+  container.replaceChildren(
+    buildTitle(view.total, () => {
+      view.total = !view.total;
+      container.classList.toggle(NO_TOTAL, !view.total);
+      moveStars(view.total);
+      return view.total;
+    }),
+  );
   container.classList.add('di-history');
+  container.classList.toggle(NO_TOTAL, !view.total);
 
   // The two value axes stay put; the months between them scroll.
   const frame = el('div', 'chart-flex-wrapper di-history-frame');
@@ -588,7 +642,7 @@ export function renderTagHistoryChart(
   drawGrid(svg, s);
   const months = drawMonths(svg, data, s);
   const line = drawTotalLine(svg, data, s);
-  drawStars(svg, data, s, milestones);
+  moveStars = drawStars(svg, data, s, milestones, view.total);
   drawYearAxis(svg, s);
 
   const toEnd = () => {
@@ -602,5 +656,5 @@ export function renderTagHistoryChart(
   // report no scroll width yet.
   if (!before) setTimeout(toEnd, 50);
 
-  return wireMonths(data, s, {...months, ...line}, scroller, tagName);
+  return wireMonths(data, s, {...months, ...line}, scroller, tagName, view);
 }

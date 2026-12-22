@@ -4,6 +4,26 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## Unreleased
+
+### Added
+- **The running total can be switched off.** "Cumulative" over Monthly
+  Activity, and over the tag dashboard's Monthly Posts, is a switch now:
+  the line and its axis on the right fade out, and back in.
+- **The Grass month card gives the counts it compares with**: "▲ 145% vs
+  October (295)", and the same for the month a year before.
+
+### Changed
+- **Less empty space on the user dashboard.** User History and the pie no
+  longer stretch the cards beside them: the history scrolls within its
+  row, and the pie's legend is as tall as its drawing.
+- **Taste Timeline shows the change of year**: the blue marker slides to
+  the year you choose, and its details come in from that side.
+- **The tag dashboard takes the season's colour** during a seasonal
+  backdrop or a birthday, as the user dashboard does.
+
+---
+
 ## v10.0.0 — A dashboard you arrange yourself: new widgets, keyboard access, seasonal backdrops
 
 ### Added

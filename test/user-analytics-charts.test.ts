@@ -1131,6 +1131,35 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
       ).toBe('Cumulative');
     });
 
+    it('is switched off and on by its key, the tooltip with it', async () => {
+      const container = await renderChart();
+      const key = container.querySelector<HTMLButtonElement>(
+        'button.di-monthly-total-key',
+      )!;
+      const chart = container.querySelector('.di-monthly-chart')!;
+      const overlay = container.querySelectorAll('.column-overlay')[1];
+      const point = () => {
+        overlay.dispatchEvent(new MouseEvent('mouseout', {bubbles: true}));
+        overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+        return tooltip()!.textContent;
+      };
+      const dot = container.querySelector('.di-monthly-total-dot')!;
+      expect(key.getAttribute('aria-pressed')).toBe('true');
+      expect(point()).toContain('Cumulative: 8');
+
+      key.click();
+      expect(key.getAttribute('aria-pressed')).toBe('false');
+      // The class fades the line and its axis; both stay in place.
+      expect(chart.classList).toContain('di-monthly-chart--no-total');
+      expect(container.querySelector('.di-monthly-total-axis')).not.toBeNull();
+      expect(point()).not.toContain('Cumulative');
+      expect(dot.classList).not.toContain('di-monthly-total-dot--shown');
+
+      key.click();
+      expect(chart.classList).not.toContain('di-monthly-chart--no-total');
+      expect(point()).toContain('Cumulative: 8');
+    });
+
     it('follows the ratings chosen, on the same axis', async () => {
       const container = await renderChart();
       const buttons =

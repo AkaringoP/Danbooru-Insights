@@ -5,10 +5,10 @@
  */
 export const PREVIEW_HEIGHTS: Readonly<Record<string, number>> = {
   glance: 114,
-  uploads: 176,
-  history: 176,
-  pie: 325,
-  popular: 325,
+  uploads: 139,
+  history: 139,
+  pie: 298,
+  popular: 298,
   milestones: 151,
   monthly: 252,
   tasteTimeline: 453,

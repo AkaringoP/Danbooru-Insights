@@ -26,7 +26,11 @@ import {
 
 import {RATING_COLORS, RATING_LABELS} from './user-widgets/shared/ratings';
 import {STATUS_COLORS} from './user-widgets/shared/status-colors';
-import {renderTagHistoryChart, type TagHistoryChart} from './tag-history-chart';
+import {
+  renderTagHistoryChart,
+  type TagHistoryChart,
+  type TagHistoryView,
+} from './tag-history-chart';
 
 const log = createLogger('TagAnalyticsCharts');
 import type {
@@ -234,6 +238,8 @@ export class TagAnalyticsChartRenderer {
   currentData: HistoryEntry[] | null;
   currentMilestones: MilestoneEntry[] | undefined;
   historyChart: TagHistoryChart | null;
+  /** The history chart's switches, kept while the dashboard is redrawn. */
+  private readonly historyView: TagHistoryView = {total: true};
   resizeObserver: ResizeObserver | null;
   resizeTimeout: ReturnType<typeof setTimeout> | null;
   isMilestoneExpanded: boolean;
@@ -745,6 +751,7 @@ export class TagAnalyticsChartRenderer {
         this.currentData,
         tagName,
         this.currentMilestones,
+        this.historyView,
       );
     };
     draw();

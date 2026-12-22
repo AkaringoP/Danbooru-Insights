@@ -168,6 +168,38 @@ describe('renderTasteTimeline', () => {
     );
   });
 
+  it('slides the marker to another year and brings its detail in', () => {
+    const host = draw(timeline());
+    const marker = host.querySelector<HTMLElement>('.di-taste-year-marker')!;
+    const years = [
+      ...host.querySelectorAll<HTMLButtonElement>('button.di-taste-year'),
+    ];
+    const at2025 = marker.style.transform;
+    // The first drawing stands still.
+    expect(host.querySelector('.di-taste-detail')?.className).toBe(
+      'di-taste-detail',
+    );
+
+    years[0].click();
+    // The same elements: a transition runs only on one that stays.
+    expect(host.querySelector('.di-taste-year-marker')).toBe(marker);
+    expect(host.querySelector('button.di-taste-year')).toBe(years[0]);
+    expect(marker.style.transform).toBe('translateX(0px)');
+    expect(host.querySelectorAll('.di-taste-detail')).toHaveLength(1);
+    expect(host.querySelector('.di-taste-detail--earlier')).not.toBeNull();
+    const active = host.querySelectorAll('.di-taste-column--active');
+    expect([...active].map(g => g.getAttribute('data-year'))).toEqual(['2024']);
+
+    years[1].click();
+    expect(marker.style.transform).toBe(at2025);
+    expect(host.querySelector('.di-taste-detail--later')).not.toBeNull();
+
+    // The year already chosen changes nothing.
+    const detail = host.querySelector('.di-taste-detail');
+    years[1].click();
+    expect(host.querySelector('.di-taste-detail')).toBe(detail);
+  });
+
   it('is never measured or laid out empty while it redraws', () => {
     // A layout with the widget empty let Firefox's scroll anchoring move to
     // the widget below and scroll the page by the widget's height.
@@ -184,6 +216,10 @@ describe('renderTasteTimeline', () => {
       }
     }).observe(host, {childList: true});
 
+    // The kind switch redraws the widget; a year does not.
+    [...host.querySelectorAll<HTMLButtonElement>('button.di-pie-tab')]
+      .find(b => b.textContent === 'Character')!
+      .click();
     host.querySelector<HTMLButtonElement>('button.di-taste-year')!.click();
 
     expect(childrenAtRead.length).toBeGreaterThan(0);

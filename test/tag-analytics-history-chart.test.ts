@@ -338,3 +338,46 @@ describe('value axes of a tag with a handful of posts', () => {
     expect(labels).toContain('2,000');
   });
 });
+
+describe('running total switch', () => {
+  const key = (chart: HTMLElement) =>
+    chart.querySelector<HTMLButtonElement>('button.di-history-total-btn')!;
+  const point = (chart: HTMLElement) => {
+    chart
+      .querySelectorAll('.monthly-overlays rect')[1]
+      .dispatchEvent(new MouseEvent('mouseenter'));
+    return document.querySelector('.di-history-tooltip')?.textContent ?? '';
+  };
+
+  it('hides the line, the total and its point, and shows them again', () => {
+    const chart = render(history(months));
+    expect(key(chart).getAttribute('aria-pressed')).toBe('true');
+    expect(point(chart)).toContain('Cumulative: 10');
+
+    key(chart).click();
+    expect(key(chart).getAttribute('aria-pressed')).toBe('false');
+    expect(chart.classList).toContain('di-history--no-total');
+    expect(point(chart)).not.toContain('Cumulative');
+    expect(chart.querySelector('.di-history-dot')?.classList).not.toContain(
+      'di-history-mark--shown',
+    );
+
+    key(chart).click();
+    expect(chart.classList).not.toContain('di-history--no-total');
+    expect(point(chart)).toContain('Cumulative: 10');
+  });
+
+  it('keeps the choice when the chart is drawn again', () => {
+    document.body.innerHTML = '<div id="chart"></div>';
+    const chart = document.getElementById('chart')!;
+    const view = {total: true};
+    const drawn = () =>
+      renderTagHistoryChart(chart, history(months), 'tag', undefined, view);
+    const first = drawn();
+    key(chart).click();
+    first.destroy();
+    drawn();
+    expect(key(chart).getAttribute('aria-pressed')).toBe('false');
+    expect(chart.classList).toContain('di-history--no-total');
+  });
+});
