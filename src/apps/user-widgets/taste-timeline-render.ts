@@ -1,6 +1,6 @@
 /**
  * Taste Timeline's drawing: one column a year, filled to 100% with the
- * shares of the works (or characters) that led some year, Others on top;
+ * shares of the copyrights (or characters) that led some year, Others on top;
  * the years as buttons under the columns, a legend, and the chosen year's
  * detail.
  */
@@ -450,7 +450,7 @@ function detailTags(
     a.target = '_blank';
     a.textContent = tagLabel(tag);
     // The count shows why shares can pass 100% together: a crossover counts
-    // for each of its works. A no-break space keeps the two on one line.
+    // for each of its copyrights. A no-break space keeps the two on one line.
     box.append(
       a,
       ` ${count.toLocaleString()}\u00a0(${sharePercent(count, posts)})`,
@@ -488,7 +488,7 @@ function drawDetail(
   box.append(
     head,
     detailTags(
-      'Top works',
+      'Top copyrights',
       data.copyright.top[i],
       posts,
       options.userName,
@@ -622,7 +622,7 @@ export function renderTasteTimeline(
     frame.className = 'di-taste-frame';
     const sub = document.createElement('p');
     sub.className = 'di-taste-sub';
-    sub.textContent = `Share of each year's uploads · a ${kind === 'copyright' ? 'work' : 'character'} is drawn when it was in some year's top ${TASTE_TOP_PER_YEAR}`;
+    sub.textContent = `Share of each year's uploads · a ${kind} is drawn when it was in some year's top ${TASTE_TOP_PER_YEAR}`;
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
     const plot = drawPlot(data, series, column, selected, pick);

@@ -13,6 +13,7 @@ import {
   type CardTrend,
   type ProfileCardData,
 } from '../core/profile-card';
+import {ordinal} from '../utils';
 import {createSparkline} from './sparkline';
 
 const RATING_NAMES: Record<CardRating, string> = {
@@ -60,16 +61,6 @@ function searchLink(tags: string, text: string): HTMLAnchorElement {
 /** A tag as read: underscores as spaces. */
 function tagText(tag: string): string {
   return tag.replace(/_/g, ' ');
-}
-
-/** "1st", "2nd", "10,000th". */
-export function ordinal(n: number): string {
-  const tens = n % 100;
-  const suffix =
-    tens >= 11 && tens <= 13
-      ? 'th'
-      : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
-  return `${n.toLocaleString('en-US')}${suffix}`;
 }
 
 /** A share in percent: one decimal under 10%, whole above. */

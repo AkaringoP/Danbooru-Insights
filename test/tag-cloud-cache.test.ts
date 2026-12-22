@@ -182,3 +182,18 @@ describe('getTagCloudData — cache TTL gate (v9.6.0 hotfix)', () => {
     expect(result).toEqual(CACHED_ITEMS);
   });
 });
+
+describe('loadFailed', () => {
+  it('tells a failed load from an empty one, until a run brings the data', async () => {
+    const rl = makeRateLimiter();
+    const adm = new AnalyticsDataManager(makeDb(null), rl);
+    rl.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    expect(await adm.getTagCloudData(makeUser(), 1)).toEqual([]);
+    expect(adm.loadFailed('tag_cloud_artist')).toBe(true);
+    expect(adm.loadFailed('tag_cloud_general')).toBe(false);
+
+    expect(await adm.getTagCloudData(makeUser(), 1)).not.toEqual([]);
+    expect(adm.loadFailed('tag_cloud_artist')).toBe(false);
+  });
+});

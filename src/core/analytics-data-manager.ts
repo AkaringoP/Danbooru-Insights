@@ -133,7 +133,7 @@ const FAV_COPY_POOL_KEY = 'fav_copyright_pool';
 function distributionItemKey(item: DistributionItem): string {
   return item.tagName || item.originalTag || item.name || '';
 }
-import {getBestThumbnailUrl} from '../utils';
+import {getBestThumbnailUrl, ordinal} from '../utils';
 import {getTopLevelFlags, pruneImplicationCache} from './top-level-tags';
 import {
   bestPostByYear,
@@ -723,6 +723,13 @@ interface CountBatch {
   readonly failed: boolean;
 }
 
+/** A `/tags.json` row as Created Tags reads it. */
+interface TagStatusRow {
+  name: string;
+  post_count?: number;
+  is_deprecated?: boolean;
+}
+
 /**
  * AnalyticsDataManager: Handles heavy data fetching for full history.
  */
@@ -823,7 +830,36 @@ export class AnalyticsDataManager extends DataManager {
     }
     log.warn('Partial fetch not cached', {cacheKey});
     const previous = (await this.getStats(cacheKey, uploaderId)) as T | null;
+    if (previous === null) this.failedLoads.add(cacheKey);
     return previous ?? result;
+  }
+
+  /**
+   * The statistics (by cache key) whose last run failed with nothing saved
+   * to show instead. Their loaders answer with an empty list, which alone
+   * reads as "there is none"; a later run that saves clears the mark.
+   */
+  private readonly failedLoads = new Set<string>();
+
+  /** Whether an empty `cacheKey` result means "could not load", not "none". */
+  loadFailed(cacheKey: string): boolean {
+    return this.failedLoads.has(cacheKey);
+  }
+
+  /** Saves a statistic: a run that got this far did not fail. */
+  override async saveStats(
+    key: string,
+    userId: string | number,
+    data: unknown,
+  ): Promise<void> {
+    this.failedLoads.delete(key);
+    await super.saveStats(key, userId, data);
+  }
+
+  /** An empty result of a run that failed ({@link loadFailed}). */
+  private failedLoad(cacheKey: string): never[] {
+    this.failedLoads.add(cacheKey);
+    return [];
   }
 
   /**
@@ -1245,16 +1281,7 @@ export class AnalyticsDataManager extends DataManager {
       // Just push specific targets
       const p = map.get(t);
       if (p) {
-        // Label logic
-        let label = `#${t.toLocaleString()}`;
-        if (t >= 1000 && t % 1000 === 0) label = `${t / 1000} k`;
-        // Repdigit label: show the number itself (e.g. "111", "2222")
-        const tStr = String(t);
-        if (tStr.length >= 3 && tStr.split('').every(c => c === tStr[0]))
-          label = tStr;
-        if (t === 1) label = 'First';
-
-        results.push({type: label, post: p, milestone: t});
+        results.push({type: ordinal(t), post: p, milestone: t});
       }
     });
 
@@ -1509,7 +1536,7 @@ export class AnalyticsDataManager extends DataManager {
       );
     } catch (e: unknown) {
       log.error('Failed to fetch rating distribution', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -1569,7 +1596,7 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(cacheKey);
 
       const queryPostCount: number = resp.post_count || 0;
       let entries: TagCloudFilterEntry[] = (
@@ -1610,7 +1637,7 @@ export class AnalyticsDataManager extends DataManager {
       return items;
     } catch (e: unknown) {
       log.debug('Failed to fetch tag cloud data', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -1673,7 +1700,8 @@ export class AnalyticsDataManager extends DataManager {
    *
    * @param userInfo The target user.
    * @param onProgress Optional progress callback for UI updates.
-   * @return Created tag items sorted by post count descending.
+   * @return Created tag items sorted by post count descending. Rejects when
+   *     Danbooru did not return the reports or the tags.
    */
   // T-26 baseline: complexity 33. Multi-stage pipeline (page fetch ×
   // implication batching × tag-status enrichment × NSFW filter × cache
@@ -1700,6 +1728,15 @@ export class AnalyticsDataManager extends DataManager {
     }
 
     const report = onProgress || (() => {});
+    // An error reply is not a list: thrown, so that the widget says it
+    // failed instead of "no created tags", and nothing is cached.
+    const fetchList = async <T>(url: string): Promise<T[]> => {
+      const r = await this.rateLimiter.fetch(url);
+      if (r.ok === false) throw new Error(`HTTP ${r.status}`);
+      const list: unknown = await r.json();
+      if (!Array.isArray(list)) throw new Error('The reply is not a list');
+      return list as T[];
+    };
 
     try {
       // Step 0: Collect all usernames (current + previous)
@@ -1735,9 +1772,9 @@ export class AnalyticsDataManager extends DataManager {
 
         const searchQuery = `tag report ${name}`;
         const url = `/forum_posts.json?search[body_matches]=${encodeURIComponent(searchQuery)}&limit=500`;
-        const posts = await this.rateLimiter.fetch(url).then(r => r.json());
-
-        if (!Array.isArray(posts)) continue;
+        const posts = await fetchList<{body?: string; created_at?: string}>(
+          url,
+        );
 
         for (const post of posts) {
           const body: string = post.body || '';
@@ -1777,16 +1814,11 @@ export class AnalyticsDataManager extends DataManager {
           `Fetching tag status... (${Math.min(i + 100, tagNames.length)}/${tagNames.length})`,
         );
         const tagsUrl = `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}&only=name,post_count,is_deprecated&limit=500`;
-        const tagsResp = await this.rateLimiter
-          .fetch(tagsUrl)
-          .then(r => r.json());
-        if (Array.isArray(tagsResp)) {
-          for (const t of tagsResp) {
-            tagStatusMap.set(t.name, {
-              postCount: t.post_count || 0,
-              isDeprecated: t.is_deprecated || false,
-            });
-          }
+        for (const t of await fetchList<TagStatusRow>(tagsUrl)) {
+          tagStatusMap.set(t.name, {
+            postCount: t.post_count || 0,
+            isDeprecated: t.is_deprecated || false,
+          });
         }
       }
 
@@ -1829,13 +1861,8 @@ export class AnalyticsDataManager extends DataManager {
         for (let i = 0; i < aliasedNames.length; i += 100) {
           const batch = aliasedNames.slice(i, i + 100);
           const tagsUrl = `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}&only=name,post_count&limit=500`;
-          const tagsResp = await this.rateLimiter
-            .fetch(tagsUrl)
-            .then(r => r.json());
-          if (Array.isArray(tagsResp)) {
-            for (const t of tagsResp) {
-              aliasPostCounts.set(t.name, t.post_count || 0);
-            }
+          for (const t of await fetchList<TagStatusRow>(tagsUrl)) {
+            aliasPostCounts.set(t.name, t.post_count || 0);
           }
         }
       }
@@ -1866,8 +1893,8 @@ export class AnalyticsDataManager extends DataManager {
       if (uploaderId) await this.saveStats(cacheKey, uploaderId, items);
       return items;
     } catch (e: unknown) {
-      log.debug('Failed to fetch created tags', {error: e});
-      return [];
+      log.warn('Failed to fetch created tags', {error: e});
+      throw e;
     }
   }
 
@@ -1922,7 +1949,7 @@ export class AnalyticsDataManager extends DataManager {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
 
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(cacheKey);
 
       const tags: DanbooruRelatedTag[] = resp.related_tags;
 
@@ -2039,7 +2066,7 @@ export class AnalyticsDataManager extends DataManager {
       return shown;
     } catch (e: unknown) {
       log.warn('Failed to fetch character distribution', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -2089,7 +2116,7 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(cacheKey);
 
       const tags: DanbooruRelatedTag[] = resp.related_tags;
 
@@ -2188,7 +2215,7 @@ export class AnalyticsDataManager extends DataManager {
       return shown;
     } catch (e: unknown) {
       log.warn('Failed to fetch copyright distribution', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -2603,7 +2630,7 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(FAV_COPY_KEY);
 
       const tags: DanbooruRelatedTag[] = resp.related_tags;
 
@@ -2636,7 +2663,7 @@ export class AnalyticsDataManager extends DataManager {
       );
     } catch (e: unknown) {
       log.warn('Failed to fetch fav copyright distribution', {error: e});
-      return [];
+      return this.failedLoad(FAV_COPY_KEY);
     }
   }
 
@@ -2889,7 +2916,7 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const resp = await this.rateLimiter.fetch(url).then(r => r.json());
       if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return [];
+        return this.failedLoad(cacheKey);
 
       const tags: DanbooruRelatedTag[] = resp.related_tags;
       const N = await this.getTotalPostCount(userInfo);
@@ -2953,7 +2980,7 @@ export class AnalyticsDataManager extends DataManager {
       return shown;
     } catch (e: unknown) {
       log.warn('Failed to fetch artist distribution', {error: e});
-      return [];
+      return this.failedLoad(cacheKey);
     }
   }
 
@@ -3124,6 +3151,8 @@ export class AnalyticsDataManager extends DataManager {
     s: DanbooruPost | null;
     q: DanbooruPost | null;
     e: DanbooruPost | null;
+    /** Some request failed: a `null` may be a post that was not got. */
+    failed?: boolean;
   }> {
     if (!userInfo.name) return {g: null, s: null, q: null, e: null};
 
@@ -3172,7 +3201,12 @@ export class AnalyticsDataManager extends DataManager {
       fetchTop('e'),
     ]);
 
-    return this.cacheUnlessPartial(cacheKey, uploaderId, {g, s, q, e}, failed);
+    return this.cacheUnlessPartial(
+      cacheKey,
+      uploaderId,
+      failed ? {g, s, q, e, failed} : {g, s, q, e},
+      failed,
+    );
   }
 
   /**
@@ -3186,7 +3220,11 @@ export class AnalyticsDataManager extends DataManager {
   async getRecentPopularPosts(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
-  ): Promise<{sfw: DanbooruPost | null; nsfw: DanbooruPost | null}> {
+  ): Promise<{
+    sfw: DanbooruPost | null;
+    nsfw: DanbooruPost | null;
+    failed?: boolean;
+  }> {
     if (!userInfo.name) return {sfw: null, nsfw: null};
 
     const uploaderId = parseInt(userInfo.id || '0');
@@ -3226,7 +3264,12 @@ export class AnalyticsDataManager extends DataManager {
       fetchTop('is:nsfw'),
     ]);
 
-    return this.cacheUnlessPartial(cacheKey, uploaderId, {sfw, nsfw}, failed);
+    return this.cacheUnlessPartial(
+      cacheKey,
+      uploaderId,
+      failed ? {sfw, nsfw, failed} : {sfw, nsfw},
+      failed,
+    );
   }
 
   /**
@@ -3669,10 +3712,13 @@ export class AnalyticsDataManager extends DataManager {
    * @param {!Object} userInfo The user's info object.
    * @return {!Promise<{sfw: ?Object, nsfw: ?Object}>} Random post per SFW/NSFW.
    */
-  async getRandomPosts(
-    userInfo: TargetUser,
-  ): Promise<{sfw: DanbooruPost | null; nsfw: DanbooruPost | null}> {
+  async getRandomPosts(userInfo: TargetUser): Promise<{
+    sfw: DanbooruPost | null;
+    nsfw: DanbooruPost | null;
+    failed?: boolean;
+  }> {
     if (!userInfo.name) return {sfw: null, nsfw: null};
+    let failed = false;
 
     const fetchRandom = async (
       ratingTag: string,
@@ -3683,12 +3729,17 @@ export class AnalyticsDataManager extends DataManager {
         // could land on a banned post and render an empty card (user report).
         const query = `user:${normalizedName} ${ratingTag} status:active`;
         const url = `/posts/random.json?tags=${encodeURIComponent(query)}&only=id,preview_file_url,file_url,media_asset[variants],rating,score,fav_count,created_at,tag_string_artist,tag_string_copyright,tag_string_character`;
-        const resp = await this.rateLimiter.fetch(url).then(r => r.json());
+        const r = await this.rateLimiter.fetch(url);
+        // No post matches: Danbooru's answer for "none", not a failure.
+        if (r.status === 404) return null;
+        if (r.ok === false) throw new Error(`HTTP ${r.status}`);
+        const resp = await r.json();
         if (resp && resp.id) {
           return resp;
         }
       } catch (e: unknown) {
         log.warn('Failed to fetch random post', {ratingTag, error: e});
+        failed = true;
       }
       return null;
     };
@@ -3698,7 +3749,7 @@ export class AnalyticsDataManager extends DataManager {
       fetchRandom('is:nsfw'),
     ]);
 
-    return {sfw, nsfw};
+    return failed ? {sfw, nsfw, failed} : {sfw, nsfw};
   }
 
   /**

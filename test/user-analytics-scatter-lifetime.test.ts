@@ -128,6 +128,26 @@ describe('renderScatterPlot — released when it leaves the document', () => {
     expect(document.querySelectorAll('#scatter-popover-ui')).toHaveLength(1);
   });
 
+  it('closes its post list on Escape, before the dashboard hears it', () => {
+    mount();
+    const list = document.getElementById('scatter-popover-ui')!;
+    const dashboard = vi.fn();
+    window.addEventListener('keydown', dashboard);
+    const press = () =>
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+      );
+
+    list.style.display = 'flex';
+    press();
+    expect(list.style.display).toBe('none');
+    expect(dashboard).not.toHaveBeenCalled();
+    // With no list open, Escape is the dashboard's.
+    press();
+    expect(dashboard).toHaveBeenCalledTimes(1);
+    window.removeEventListener('keydown', dashboard);
+  });
+
   it('is not released by an event that arrives before it is attached', () => {
     const container = document.createElement('div');
     renderScatterPlot(container, POINTS, CONTEXT, []);

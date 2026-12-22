@@ -59,6 +59,7 @@ function makeStubDataManager(): AnalyticsDataManager {
     getCommentaryDistribution: noop,
     getTranslationDistribution: noop,
     enrichDeferredThumbnails: vi.fn(async () => {}),
+    loadFailed: () => false,
   } as unknown as AnalyticsDataManager;
 }
 
@@ -146,7 +147,7 @@ describe('renderPieWidget - initial scaffolding', () => {
 });
 
 describe('renderPieWidget - empty/loading branches', () => {
-  it('renders the "No data available" message when the active tab has an empty array', async () => {
+  it('renders the "Nothing to show here" message when the active tab has an empty array', async () => {
     const container = makeContainer();
     renderPieWidget(
       container,
@@ -161,7 +162,35 @@ describe('renderPieWidget - empty/loading branches', () => {
     // pieData['copyright'] is already present (empty array is truthy enough
     // for the gate); renderPieContent's data.length===0 branch fires.
     const pieContent = container.querySelector('.pie-content') as HTMLElement;
-    expect(pieContent.textContent).toContain('No data available');
+    expect(pieContent.textContent).toContain('Nothing to show here');
+  });
+
+  it('says a chart that failed could not be loaded, and asks again', async () => {
+    const container = makeContainer();
+    const dm = makeStubDataManager();
+    const load = vi.fn(async () => []);
+    dm.getRatingDistribution = load;
+    dm.loadFailed = key => key === 'rating_dist';
+    renderPieWidget(
+      container,
+      {copyright: []},
+      false,
+      dm,
+      {targetUser: TARGET_USER},
+      null,
+    );
+    const pieContent = container.querySelector('.pie-content') as HTMLElement;
+    expect(pieContent.textContent).toContain('Nothing to show here');
+
+    container
+      .querySelector<HTMLElement>('.di-pie-tab[data-mode="rating"]')!
+      .click();
+    await vi.waitFor(() =>
+      expect(pieContent.textContent).toContain('Could not load this chart'),
+    );
+    expect(load).toHaveBeenCalledTimes(1);
+    pieContent.querySelector<HTMLElement>('.di-load-failed-retry')!.click();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   });
 
   it('says the Source tab waits for the stored sources when it is empty', () => {
@@ -261,7 +290,7 @@ describe('renderPieWidget - empty/loading branches', () => {
       expect(content.textContent, tab).toContain('Counting · 40%');
       finish([]);
       await vi.waitFor(() =>
-        expect(content.textContent).toContain('No data available'),
+        expect(content.textContent).toContain('Nothing to show here'),
       );
     }
   });
@@ -272,7 +301,7 @@ describe('renderPieWidget - empty/loading branches', () => {
     let finish: (v: unknown[]) => void = () => {};
     let report: (done: number, total: number) => void = () => {};
     let estimate: (items: unknown[]) => void = () => {};
-    // Zero counts stay on the pre-d3 path ("No data available").
+    // Zero counts stay on the pre-d3 path ("Nothing to show here").
     const row = (name: string) => ({
       name,
       tagName: name,
@@ -393,24 +422,21 @@ describe('renderPieWidget - DanbooruInsights:DataUpdated subscription', () => {
     // and re-renders the active tab (audit R2 follow-up), so a background
     // revalidate lands on the open dashboard without a reopen. d3 is mocked, so
     // we stay on the pre-d3 path by sending a zero-count row: renderPieContent
-    // short-circuits to the distinctive "Total count is 0" message, proving the
-    // fresh data was ingested and the active tab re-rendered.
+    // short-circuits to "Nothing to show here" in place of the failure, proving
+    // the fresh data was ingested and the active tab re-rendered.
     const container = makeContainer();
-    renderPieWidget(
-      container,
-      {},
-      false,
-      makeStubDataManager(),
-      {targetUser: TARGET_USER},
-      null,
-    );
+    const dm = makeStubDataManager();
+    let failed = true;
+    dm.loadFailed = () => failed;
+    renderPieWidget(container, {}, false, dm, {targetUser: TARGET_USER}, null);
 
     const pieContent = container.querySelector('.pie-content') as HTMLElement;
-    // Let the initial loadTab (stub → []) settle first (renders the generic
-    // "No data available"), so it doesn't clobber the event below.
+    // Let the initial loadTab (stub → [], a failed one) settle first, so it
+    // doesn't clobber the event below.
     await vi.waitFor(() =>
-      expect(pieContent.textContent).toContain('No data available'),
+      expect(pieContent.textContent).toContain('Could not load this chart'),
     );
+    failed = false;
 
     window.dispatchEvent(
       new CustomEvent('DanbooruInsights:DataUpdated', {
@@ -431,7 +457,7 @@ describe('renderPieWidget - DanbooruInsights:DataUpdated subscription', () => {
     );
 
     await vi.waitFor(() =>
-      expect(pieContent.textContent).toContain('Total count is 0'),
+      expect(pieContent.textContent).toContain('Nothing to show here'),
     );
   });
 
@@ -482,7 +508,7 @@ describe('renderPieWidget - tab click handler', () => {
 
     // Sanity: copyright is the initial active tab and carries the dark
     // background updatePieTabs assigns.
-    expect(copyBtn.style.background).toContain('di-text-secondary');
+    expect(copyBtn.style.background).toContain('di-btn-active-bg');
     expect(charBtn.style.background).toContain('di-bg-tertiary');
 
     charBtn.click();
@@ -490,7 +516,7 @@ describe('renderPieWidget - tab click handler', () => {
     // loadTab() chain run.
     await Promise.resolve();
 
-    expect(charBtn.style.background).toContain('di-text-secondary');
+    expect(charBtn.style.background).toContain('di-btn-active-bg');
     expect(copyBtn.style.background).toContain('di-bg-tertiary');
   });
 });
@@ -621,7 +647,7 @@ describe('renderPieWidget — lazy-revalidate event contract', () => {
 describe('renderPieWidget — lazy tab loading', () => {
   // On a cold cache six tabs arrive without data and load when opened.
   // Hair_L / Hair_C had no branch in the on-open fetcher and silently
-  // rendered "No data available".
+  // rendered "Nothing to show here".
   const FETCHER_BY_TAB: Record<string, keyof AnalyticsDataManager> = {
     character: 'getCharacterDistribution',
     fav_copyright: 'getFavCopyrightDistribution',
@@ -641,6 +667,7 @@ describe('renderPieWidget — lazy tab loading', () => {
     const dm = Object.fromEntries(
       Object.values(FETCHER_BY_TAB).map(m => [m, vi.fn(async () => [])]),
     ) as unknown as AnalyticsDataManager;
+    dm.loadFailed = () => false;
     const container = makeContainer();
     renderPieWidget(
       container,
@@ -867,6 +894,19 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     );
   });
 
+  it('opens the ratings shown only', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const container = await renderChart();
+    container.querySelectorAll<HTMLElement>('.di-monthly-rating')[2].click();
+    container
+      .querySelector('.column-overlay')!
+      .dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(open).toHaveBeenCalledWith(
+      '/posts?tags=user:fixture_user+date:2024-01-01...2024-02-01+rating:q',
+      '_blank',
+    );
+  });
+
   it('does not open a month search when a milestone star is clicked', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const container = await renderChart([STAR]);
@@ -920,7 +960,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     expect(febSegs.map(r => r.getAttribute('fill'))).toEqual([
       '#28a745',
       '#fd7e14',
-      '#6f42c1',
+      '#8250df',
       '#dc3545',
     ]);
     // A rating with no uploads draws nothing.
@@ -955,7 +995,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     // With all four on, all four (the month is drawn cut by rating).
     expect(tooltip()!.textContent).toBe(
-      'Feb 2024 — 5 postsG 1 · S 1 · Q 1 · E 2Cumulative: 8',
+      'Feb 2024 — 5 uploadsG 1 · S 1 · Q 1 · E 2Cumulative: 8',
     );
     expect(
       overlay
@@ -970,7 +1010,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     buttons[3].click();
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(tooltip()!.textContent).toBe(
-      'Feb 2024 — 5 postsG 1 · E 2Cumulative: 5',
+      'Feb 2024 — 5 uploadsG 1 · E 2Cumulative: 5',
     );
   });
 
@@ -978,8 +1018,8 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     const container = await renderChart();
     const columns = Array.from(container.querySelectorAll('.month-column'));
     expect(columns.map(c => c.getAttribute('aria-label'))).toEqual([
-      'Jan 2024: 3 posts, 3 in total',
-      'Feb 2024: 5 posts, 8 in total',
+      'Jan 2024: 3 uploads, 3 in total',
+      'Feb 2024: 5 uploads, 8 in total',
     ]);
     expect(columns.map(c => c.getAttribute('tabindex'))).toEqual(['-1', '0']);
     expect(container.querySelector('.month-column title')).toBeNull();
@@ -991,7 +1031,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(shown()).toBe(true);
     expect(tooltip()!.textContent).toBe(
-      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0Cumulative: 3',
+      'Jan 2024 — 3 uploadsG 2 · S 1 · Q 0 · E 0Cumulative: 3',
     );
     overlay.dispatchEvent(
       new MouseEvent('mouseout', {bubbles: true, relatedTarget: container}),
@@ -1027,7 +1067,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     expect(open).not.toHaveBeenCalled();
     expect(shown()).toBe(true);
     expect(tooltip()!.textContent).toBe(
-      'Jan 2024 — 3 postsG 2 · S 1 · Q 0 · E 0Cumulative: 3',
+      'Jan 2024 — 3 uploadsG 2 · S 1 · Q 0 · E 0Cumulative: 3Tap again to open',
     );
 
     tooltip()!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
@@ -1038,12 +1078,14 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     expect(shown()).toBe(false);
   });
 
-  it('on touch, a second tap on the month hides it', async () => {
+  it('on touch, a second tap on the month opens it', async () => {
     setTouch(true);
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const container = await renderChart();
     const overlay = container.querySelector('.column-overlay')!;
     overlay.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     overlay.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(open).toHaveBeenCalledTimes(1);
     expect(shown()).toBe(false);
   });
 

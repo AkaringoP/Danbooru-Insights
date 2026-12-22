@@ -629,7 +629,7 @@ function renderPostsResult(
   result: PromiseSettledResult<PostPreview[]>,
 ): void {
   if (result.status === 'fulfilled') renderGrid(grid, result.value);
-  else renderMessage(grid, 'Failed to load recent posts.');
+  else renderMessage(grid, 'Could not load the recent uploads.');
 }
 
 /** Section B: render a settled activity fetch — the strip, or an error row. */
@@ -1287,7 +1287,7 @@ export function createDashboardPreviewPopover(
       },
       () => {
         if (gen === generation && visible) {
-          renderMessage(grid, 'Failed to load recent posts.');
+          renderMessage(grid, 'Could not load the recent uploads.');
         }
       },
     );

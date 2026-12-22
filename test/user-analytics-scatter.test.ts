@@ -40,6 +40,24 @@ describe('buildPostsUrlForThreshold', () => {
     );
   });
 
+  it('leaves out what the plot leaves out', () => {
+    const url = (mode: 'score' | 'tags') =>
+      decodeURIComponent(
+        buildPostsUrlForThreshold('bob', mode, 50, {
+          ratings: {g: true, s: true, q: false, e: false},
+          downvotes: 2,
+          year: 2024,
+        }),
+      );
+    expect(url('score')).toBe(
+      '/posts?tags=user:bob score:>=50 rating:g,s downvotes:>2 date:2024-01-01...2025-01-01',
+    );
+    // The downvote filter is of the Score mode alone.
+    expect(url('tags')).toBe(
+      '/posts?tags=user:bob gentags:>=50 rating:g,s date:2024-01-01...2025-01-01',
+    );
+  });
+
   it('encodes special characters in userName', () => {
     const url = buildPostsUrlForThreshold('a b', 'score', 1);
     expect(url).toContain('a%20b');

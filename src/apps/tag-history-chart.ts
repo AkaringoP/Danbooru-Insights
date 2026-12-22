@@ -14,7 +14,11 @@ import {
   monthPostsQuery,
 } from '../core/monthly-report';
 import {calcTooltipPositionAbove} from '../ui/popover-utils';
-import {createTwoStepTap, isTouchDevice} from '../ui/two-step-tap';
+import {
+  createTwoStepTap,
+  isTouchDevice,
+  tapAgainHint,
+} from '../ui/two-step-tap';
 import type {D3Any, HistoryEntry, MilestoneEntry} from '../types';
 
 /** What the dashboard keeps of a drawn chart, to take it down. */
@@ -418,8 +422,8 @@ interface MonthMarks {
  * with it, and what a click does.
  *
  * - Mouse: a month under the pointer shows them; a click opens the month.
- * - Touch: a tap shows them, a tap on the tooltip opens the month, and a
- *   second tap on the month, a tap elsewhere or a page scroll hides them.
+ * - Touch: a tap shows them, a second tap on the month (or a tap on the
+ *   tooltip) opens it, a tap elsewhere or a page scroll hides them.
  */
 function wireMonths(
   data: HistoryEntry[],
@@ -474,6 +478,7 @@ function wireMonths(
       el('div', '', `Posts: ${d.count.toLocaleString('en-US')}`),
       el('div', '', `Cumulative: ${d.cumulative.toLocaleString('en-US')}`),
     );
+    if (touch) tooltip.append(tapAgainHint());
     tooltip.classList.add('di-history-tooltip--shown');
     place();
   };
@@ -501,16 +506,14 @@ function wireMonths(
         },
         onReset: hide,
         resetOnScroll: true,
-        navigateOnSameTap: false,
       })
     : null;
   if (tap) tooltip.addEventListener('click', () => tap.navigateActive());
 
   marks.hits.forEach((hit, i) => {
     hit.addEventListener('click', () => {
-      if (!tap) open(i);
-      else if (tap.active === i) tap.reset();
-      else tap.tap(i);
+      if (tap) tap.tap(i);
+      else open(i);
     });
     if (touch) return;
     hit.addEventListener('mouseenter', () => show(i));

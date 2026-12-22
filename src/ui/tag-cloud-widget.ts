@@ -1,3 +1,4 @@
+import {loadFailedView} from './load-failed';
 import * as d3 from 'd3';
 import {createLogger} from '../core/logger';
 import {bodyOffset, createBodyTooltip} from './popover-utils';
@@ -6,6 +7,7 @@ import type {D3Any, TagCloudItem} from '../types';
 import {
   isTouchDevice,
   createTwoStepTap,
+  tapAgainHint,
   type TwoStepTapController,
 } from './two-step-tap';
 
@@ -24,7 +26,8 @@ interface TagCloudCategory {
 /** Options for rendering the tag cloud widget. */
 export interface TagCloudOptions {
   /** Pre-fetched data for the initial tab (General). */
-  initialData: TagCloudItem[];
+  /** The first category's tags; null when they could not be loaded. */
+  initialData: TagCloudItem[] | null;
   /** Callback to fetch data for a given category ID. */
   fetchData: (categoryId: number) => Promise<TagCloudItem[]>;
   /** Normalized username for building search URLs. */
@@ -76,14 +79,16 @@ export function computeFontSizes(
   }));
 }
 
-/** A word's tooltip: the tag, its share and its post count. */
+const uploads = (n: number): string => (n === 1 ? 'upload' : 'uploads');
+
+/** A word's tooltip: the tag, its share and its uploads. */
 function wordTooltipHtml(d: D3Any): string {
-  return `<strong>${escapeHtml(d.text)}</strong> — ${(d.frequency * 100).toFixed(2)}% · ${d.count.toLocaleString()} posts`;
+  return `<strong>${escapeHtml(d.text)}</strong> — ${(d.frequency * 100).toFixed(1)}% · ${d.count.toLocaleString()} ${uploads(d.count)}`;
 }
 
 /** What a screen reader says for a word: the tooltip's text. */
 function wordLabel(d: D3Any): string {
-  return `${d.text}, ${(d.frequency * 100).toFixed(2)}%, ${d.count.toLocaleString()} posts`;
+  return `${d.text}, ${(d.frequency * 100).toFixed(1)}%, ${d.count.toLocaleString()} ${uploads(d.count)}`;
 }
 
 /**
@@ -137,7 +142,7 @@ export function renderTagCloudWidget(
   let currentTab = categories[0]?.id ?? 0;
 
   // Seed initial data
-  cloudData[currentTab] = initialData;
+  if (initialData) cloudData[currentTab] = initialData;
 
   // Build DOM structure
   container.classList.add('di-tag-cloud-card');
@@ -187,10 +192,8 @@ export function renderTagCloudWidget(
   );
 
   // Two-step tap controller for mobile. UX:
-  //   - Tap a tag → 1st tap shows tooltip + highlight, 2nd tap on same tag toggles off.
-  //   - Tap the tooltip itself → navigate (the tooltip is the deliberate action).
-  // onSecondTap is reserved for navigateActive() (tooltip click); same-tag
-  // re-tap is handled inline via reset() so it never navigates.
+  //   - Tap a tag → 1st tap shows tooltip + highlight, 2nd tap opens its search.
+  //   - Tap the tooltip itself → opens the search too.
   let tapController: TwoStepTapController<string> | null = null;
   if (isTouch) {
     const resetCloudVisuals = () => {
@@ -206,8 +209,6 @@ export function renderTagCloudWidget(
         // Visual updates handled inline in the click handler (needs d3 `this` context)
       },
       onSecondTap: tagName => {
-        // Fired only by tooltip click via navigateActive(). Same-tag re-tap
-        // on the cloud calls reset() instead, so this path always navigates.
         openTagSearch(tagName);
         resetCloudVisuals();
       },
@@ -369,16 +370,9 @@ export function renderTagCloudWidget(
         function (this: SVGTextElement, _event: MouseEvent, d: D3Any) {
           if (tapController) {
             const tagName = d.tagName as string;
-            // 2nd tap on same tag → toggle off (no navigation here; tooltip
-            // click is the navigation trigger).
-            if (tapController.active === tagName) {
-              tapController.reset();
-              return;
-            }
+            // 2nd tap on the same tag: its search opened (onSecondTap).
+            if (tapController.tap(tagName)) return;
             // 1st tap or switch to a different tag → show tooltip + highlight.
-            // tap() records active for outside-tap detection and tooltip-click
-            // navigation via navigateActive().
-            tapController.tap(tagName);
             g.selectAll<SVGTextElement, D3Any>('text')
               .style('opacity', 0.2)
               .style('font-size', wd => `${wd.size}px`);
@@ -386,6 +380,7 @@ export function renderTagCloudWidget(
               .style('opacity', 1)
               .style('font-size', `${d.size * 1.08}px`);
             cloudTooltip.innerHTML = wordTooltipHtml(d);
+            cloudTooltip.append(tapAgainHint());
             cloudTooltip.style.opacity = '1';
             const rect = this.getBoundingClientRect();
             const at = bodyOffset();
@@ -429,6 +424,11 @@ export function renderTagCloudWidget(
    * Ensures layout is computed and renders with the given transition mode.
    */
   const computeAndRender = (data: TagCloudItem[], crossfade: boolean) => {
+    if (data.length === 0) {
+      cloudContainer.innerHTML =
+        '<div class="di-tag-cloud-error di-tag-cloud-error--sm">No tags to show here</div>';
+      return;
+    }
     const width = Math.max(container.clientWidth - 30, 300);
     const color = getCurrentColor();
 
@@ -518,8 +518,9 @@ export function renderTagCloudWidget(
     } catch (e) {
       log.debug('Tag cloud tab load failed', {error: e});
       if (currentTab === categoryId) {
-        cloudContainer.innerHTML =
-          '<div class="di-tag-cloud-error di-tag-cloud-error--sm">Failed to load data</div>';
+        cloudContainer.replaceChildren(
+          loadFailedView('these tags', () => void loadTab(categoryId, false)),
+        );
       }
     }
   };

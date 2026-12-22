@@ -842,7 +842,7 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
     );
   });
 
-  it('keeps the sync status red while fetching normally', async () => {
+  it('keeps the sync status in the running colour while fetching normally', async () => {
     const {app} = makeApp();
     stubForFullSync(app, {complete: true, started: true});
     app.rateLimiter.backoffRemainingMs = vi.fn(() => 0);
@@ -852,7 +852,7 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
 
     expect(status).toHaveBeenCalledWith(
       expect.stringContaining('Synced:'),
-      '#ff4444',
+      'var(--di-status-busy, #005ac3)',
     );
     expect(status).not.toHaveBeenCalledWith(expect.anything(), '#e8950c');
   });
@@ -1040,6 +1040,7 @@ describe('renderDashboard — one data manager per open', () => {
     const getTagCloudData = vi.fn(async () => []);
     const openManager = {
       catchUpChanges: vi.fn(async () => ({changed: 0})),
+      loadFailed: () => false,
       getTagCloudData,
     } as unknown as AnalyticsDataManager;
     vi.spyOn(app.dataService, 'open').mockReturnValue(

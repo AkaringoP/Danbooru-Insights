@@ -30,6 +30,8 @@ const GLOBAL_CSS = `
        body or :root — to avoid triggering a full-page style recalculation
        on Danbooru's large DOM (thousands of nodes). */
     [data-di-theme="dark"] {
+      --di-status-error: #ff8a8b;
+      --di-tag-trending: #ead084;
       /* Surface */
       --di-bg: #1a1a2e;
       --di-bg-secondary: #22223a;
@@ -118,13 +120,22 @@ const GLOBAL_CSS = `
       --di-accent: #005ac3;
       --di-text-muted: #757575;
       --di-text-faint: #757575;
+      --di-level-admin: #c00004;
+      --di-level-moderator: #006e19;
+      --di-level-platinum: #686980;
+      --di-level-gold: #8d4f00;
+      --di-level-member: #005ac3;
     }
 
-    /* The status lines' "synced" green, on Danbooru's page: green-6 on the
-       light themes, green-4 (Danbooru's dark success colour) on the dark. */
+    /* The status lines' colours on Danbooru's page: synced green (green-6 on
+       the light themes, green-4, Danbooru's dark success colour, on the
+       dark), a run under way blue (blue-6 / blue-3) and a failure red
+       (red-6 / red-3). The light ones are the fallbacks where they are used. */
     body:is([data-current-user-theme="dark"], [data-current-user-theme="halloween_night"])
         :is(#danbooru-grass-modal-header-status, #tag-analytics-status) {
       --di-status-ok: #00ab2c;
+      --di-status-busy: #8caaff;
+      --di-status-error: #ff8a8b;
     }
 
     /* -- Animations & Base -- */
@@ -253,8 +264,10 @@ const GLOBAL_CSS = `
     .di-dash-zero-header {
         margin-bottom: 25px;
     }
+    /* A heading sets its own size: Danbooru's h2 is 16px, its h3 14px. */
     .di-dash-title {
         margin-top: 0;
+        font-size: var(--text-xl, 21px);
         color: var(--di-text, #333333);
         margin-bottom: 4px;
     }
@@ -344,6 +357,7 @@ const GLOBAL_CSS = `
        the dashboard's (a dark dashboard on a light Danbooru). */
     .di-dash-view-title {
         margin-top: 0;
+        font-size: var(--text-lg, 16px);
         color: var(--di-text, #333);
     }
     .di-dash-resume {
@@ -739,7 +753,7 @@ const GLOBAL_CSS = `
         transition: all 0.2s;
     }
     .di-pie-tab:hover { background: var(--di-btn-hover-bg, #dddddd); }
-    .di-pie-tab.active { background: var(--di-btn-active-bg, #555555); color: var(--di-btn-active-text, #ffffff); box-shadow: 0 1px 3px var(--di-shadow, rgba(0, 0, 0, 0.2)); }
+    .di-pie-tab.active, button.di-pie-tab.active:not(:disabled):hover { background: var(--di-btn-active-bg, #005ac3); color: var(--di-btn-active-text, #ffffff); box-shadow: 0 1px 3px var(--di-shadow, rgba(0, 0, 0, 0.2)); }
     .di-pie-tab:not(.active):hover { background: var(--di-btn-hover-bg, #dddddd); }
     /* "Refreshing counts" pill on the pie header — signals the current tab's
        per-tag counts are being revalidated in the background so a briefly
@@ -801,6 +815,12 @@ const GLOBAL_CSS = `
         flex-wrap: wrap;
         gap: 4px;
     }
+    /* Six written-out names to a row of the half-width card. */
+    @media (pointer: fine) {
+        .di-pie-tabs-row button.di-pie-tab { padding: 2px 8px; }
+    }
+    /* A date never breaks at its hyphens. */
+    .di-user-history-timeline .di-card-muted { white-space: nowrap; }
     .di-pie-content {
         flex: 1;
         min-height: 160px;
@@ -845,6 +865,8 @@ const GLOBAL_CSS = `
         display: flex;
         flex-direction: column;
         margin-left: 20px;
+        /* Ten slices, Others and the title. */
+        max-height: 275px;
         overflow-y: auto;
         padding-right: 5px;
     }
@@ -953,12 +975,12 @@ const GLOBAL_CSS = `
 
     /* -- User Rankings (Tag Analytics) -- */
     .di-ranking-username:hover { font-weight: bold; }
-    .user-admin { color: #ed2426; } .user-admin:hover { color: #ff5a5b; }
-    .user-moderator { color: #00ab2c; } .user-moderator:hover { color: #35c64a; }
+    .user-admin { color: var(--di-level-admin, #ed2426); } .user-admin:hover { color: #ff5a5b; }
+    .user-moderator { color: var(--di-level-moderator, #00ab2c); } .user-moderator:hover { color: #35c64a; }
     .user-builder { color: #a800aa; } .user-builder:hover { color: #d700d9; }
-    .user-platinum { color: #777892; } .user-platinum:hover { color: #9192a7; }
-    .user-gold { color: #fd9200; } .user-gold:hover { color: #ffc5a5; }
-    .user-member { color: #0075f8; } .user-member:hover { color: #5091fa; }
+    .user-platinum { color: var(--di-level-platinum, #777892); } .user-platinum:hover { color: #9192a7; }
+    .user-gold { color: var(--di-level-gold, #fd9200); } .user-gold:hover { color: #ffc5a5; }
+    .user-member { color: var(--di-level-member, #0075f8); } .user-member:hover { color: #5091fa; }
     .user-janitor { color: var(--di-text, #333333); } .user-janitor:hover { color: var(--di-text-secondary, #666666); }
     /* Danbooru's dark-theme level colours (040_colors.scss, dark-theme). */
     [data-di-theme="dark"] .user-admin { color: #ff8a8b; } [data-di-theme="dark"] .user-admin:hover { color: #ffc3c3; }
@@ -1014,6 +1036,8 @@ const GLOBAL_CSS = `
     }
     .di-tag-cloud-header {
         display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
         justify-content: space-between;
         align-items: center;
         margin-bottom: 10px;
@@ -1543,8 +1567,52 @@ const GLOBAL_CSS = `
         padding: 20px;
         font-size: var(--text-sm, 12px);
     }
-    .di-created-tags-message.di-created-tags-message--error {
-        color: #c00;
+    /* shared/load-failed.ts: a request that failed, with its retry. */
+    .di-load-failed {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 20px;
+        color: var(--di-text-secondary, #666);
+        font-size: var(--text-sm, 12px);
+        text-align: center;
+    }
+    button.di-load-failed-retry,
+    button.di-load-failed-retry:not(:disabled):hover {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        padding: 4px 12px;
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 4px;
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+        cursor: pointer;
+    }
+    /* The tag pie's tooltip while a tap holds it open (its base is inline). */
+    .di-tag-pie-tappable { pointer-events: auto !important; cursor: pointer; }
+    /* The milestone the tag has not reached yet. */
+    .di-tag-next-milestone {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 80px;
+        padding: 10px;
+        border: 1px dashed var(--di-border-input, #d0d7de);
+        border-radius: 6px;
+        background: var(--di-card-bg, #f6f8fa);
+        color: var(--di-text-secondary, #57606a);
+    }
+    button.di-dash-retry,
+    button.di-dash-retry:not(:disabled):hover {
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #ffffff);
+        cursor: pointer;
+    }
+    /* Under a tooltip a first tap showed (ui/two-step-tap.ts). */
+    .di-tap-hint {
+        margin-top: 4px;
+        font-size: var(--text-xs, 11px);
+        opacity: 0.8;
     }
     .di-created-tags-load {
         text-align: center;
@@ -1586,6 +1654,7 @@ const GLOBAL_CSS = `
     }
     .di-taste-title {
         margin: 0;
+        font-size: var(--text-lg, 16px);
         color: var(--di-chart-axis, #333);
     }
     .di-taste-frame {
@@ -1635,6 +1704,10 @@ const GLOBAL_CSS = `
     .di-taste-svg--focus .di-taste-share:not(.di-taste-on) {
         opacity: 0.2;
     }
+    /* A tapped item's link opens with the next tap. */
+    @media (hover: none) {
+        .di-taste-legend li.di-taste-on a::after { content: ' ↗'; }
+    }
     .di-taste-legend--focus li:not(.di-taste-on) {
         opacity: 0.5;
     }
@@ -1666,8 +1739,9 @@ const GLOBAL_CSS = `
         background: var(--di-bg-tertiary, #f0f0f0);
         box-shadow: none;
     }
-    button.di-taste-year[aria-pressed="true"] {
-        color: var(--di-link, #007bff);
+    .di-taste-years button.di-taste-year[aria-pressed="true"] {
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #fff);
         font-weight: 700;
     }
     .di-taste-legend {
@@ -1745,6 +1819,7 @@ const GLOBAL_CSS = `
     }
     .di-monthly-title {
         margin: 0;
+        font-size: var(--text-lg, 16px);
         color: var(--di-chart-axis, #333);
     }
     .di-monthly-ratings {
@@ -1926,7 +2001,7 @@ const GLOBAL_CSS = `
 
     /* -- Tag Analytics Dashboard --
        Static styles extracted from tag-analytics-app.ts template literals
-       (Task 3). Dynamic values like \`color: \${titleColor}\` remain inline at
+       (Task 3). Dynamic values remain inline at
        the call site. Runtime DOM .style.X = ... overrides in the same file
        (e.g. rank-tab and pie-tab toggling) are intentionally untouched. */
 
@@ -2042,14 +2117,39 @@ const GLOBAL_CSS = `
         justify-content: space-between;
         align-items: flex-end;
     }
-    .di-tag-header h2 {
+    /* The tag's name, in Danbooru's colour of its category. */
+    .di-tag-title {
         margin: 0 0 5px 0;
-        /* color is set inline (driven by tag category) */
+        font-size: var(--text-xl, 21px);
+        color: var(--di-text, #333333);
+    }
+    .di-tag-title[data-category="1"] { color: #c00004; }
+    .di-tag-title[data-category="3"] { color: #a800aa; }
+    .di-tag-title[data-category="4"] { color: #008a24; }
+    [data-di-theme="dark"] .di-tag-title[data-category="1"] { color: #ff8a8b; }
+    [data-di-theme="dark"] .di-tag-title[data-category="3"] { color: #c797ff; }
+    [data-di-theme="dark"] .di-tag-title[data-category="4"] { color: #35c64a; }
+    /* ⚙ and 🗑️ after the date. */
+    .di-tag-control {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 24px;
+        min-height: 24px;
+        margin-left: 4px;
+        font-size: 12px;
+        cursor: pointer;
+    }
+    .di-tag-pie-counting {
+        font-size: var(--text-xs, 11px);
+        font-weight: normal;
+        color: var(--di-text-muted, #888888);
     }
     .di-tag-header-meta {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 10px;
+        gap: 4px 10px;
     }
     .di-category-badge {
         background: var(--di-btn-bg, #eeeeee);
@@ -2061,12 +2161,17 @@ const GLOBAL_CSS = `
     .di-tag-header-date {
         font-size: 0.9em;
         color: var(--di-text-faint, #999999);
+        white-space: nowrap;
     }
     .di-tag-header-date-updated {
         border-left: 1px solid var(--di-border-input, #dddddd);
         padding-left: 10px;
         display: flex;
         align-items: center;
+    }
+    /* On a line of its own the divider would divide nothing. */
+    @media (max-width: 600px) {
+        .di-tag-header-date-updated { border-left: none; padding-left: 0; }
     }
     #tag-settings-anchor {
         display: inline-flex;
@@ -2142,13 +2247,13 @@ const GLOBAL_CSS = `
     .di-nsfw-monitor-label-trending {
         font-size: 0.75em;
         font-weight: bold;
-        color: #e0a800;
+        color: var(--di-tag-trending, #8a6100);
         margin-top: 5px;
     }
     .di-nsfw-monitor-label-trending-nsfw {
         font-size: 0.75em;
         font-weight: bold;
-        color: #cc0000;
+        color: var(--di-status-error, #cc0000);
         margin-top: 5px;
     }
     .di-nsfw-monitor-sublabel {
@@ -2233,6 +2338,7 @@ const GLOBAL_CSS = `
         margin-bottom: 10px;
     }
     .di-milestones-title {
+        font-size: var(--text-lg, 16px);
         color: var(--di-text, #333);
         margin: 0;
     }
@@ -2525,12 +2631,13 @@ const GLOBAL_CSS = `
         margin-bottom: 15px;
     }
     .di-scatter-title {
+        font-size: var(--text-lg, 16px);
         color: var(--di-text, #333);
         margin: 0;
     }
     .di-scatter-box {
         background: var(--di-chart-bg, #fff);
-        border: 1px solid #e1e4e8;
+        border: 1px solid var(--di-border, #e1e4e8);
         border-radius: 6px;
         padding: 15px;
         position: relative;
@@ -2545,7 +2652,7 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
     }
     button.di-scatter-toggle-btn {
-        border: 1px solid #d0d7de;
+        border: 1px solid var(--di-border-input, #d0d7de);
         border-radius: 20px;
         padding: 2px 10px;
         cursor: pointer;
@@ -2555,7 +2662,24 @@ const GLOBAL_CSS = `
         align-items: center;
         gap: 5px;
     }
+    /* A key that is on or off, as the ratings are: no pill. */
+    button.di-scatter-band-btn {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-left: 6px;
+        padding: 2px 4px;
+        border: none;
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+        cursor: pointer;
+    }
+    button.di-scatter-band-btn[aria-pressed="false"] .di-scatter-band-swatch {
+        color: var(--di-text-faint, #999);
+        opacity: 0.6;
+    }
     .di-scatter-band-swatch {
+        color: var(--di-link, #007bff);
         display: inline-block;
         width: 14px;
         height: 8px;
@@ -2903,7 +3027,7 @@ const GLOBAL_CSS = `
         white-space: nowrap;
     }
     .di-user-history-timeline {
-        max-height: 66px;
+        max-height: 160px;
         overflow-y: auto;
     }
     .di-uploads-card {
@@ -3014,7 +3138,8 @@ const GLOBAL_CSS = `
         font-size: 0.75em;
         flex: 1;
         min-width: 140px;
-        max-height: 140px;
+        /* Ten slices and Others. */
+        max-height: 200px;
         overflow-y: auto;
         padding-right: 10px;
     }
@@ -3041,7 +3166,7 @@ const GLOBAL_CSS = `
     .di-rankings-title {
         margin: 0;
         padding-bottom: 10px;
-        font-size: 1.2em;
+        font-size: var(--text-lg, 16px);
         color: var(--di-text-heading, #444444);
         border-bottom: 3px solid var(--di-link, #007bff);
         margin-bottom: -2px;
@@ -3051,17 +3176,20 @@ const GLOBAL_CSS = `
         gap: 10px;
         margin-bottom: 10px;
     }
-    .rank-tab {
+    /* The chosen look of every tab (.di-pie-tab.active). */
+    button.rank-tab {
         border: none;
-        background: none;
-        font-weight: normal;
-        color: var(--di-text-muted, #888888);
+        border-radius: 12px;
+        background: var(--di-btn-bg, #eeeeee);
+        color: var(--di-btn-text, #555555);
+        font-size: var(--text-xs, 11px);
         cursor: pointer;
         padding: 5px 10px;
     }
-    .rank-tab.active {
-        font-weight: bold;
-        color: var(--di-link, #007bff);
+    button.rank-tab[aria-pressed="true"],
+    button.rank-tab[aria-pressed="true"]:not(:disabled):hover {
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #ffffff);
     }
     #ranking-container {
         display: grid;
@@ -3188,8 +3316,8 @@ const GLOBAL_CSS = `
         border-left: 1px solid var(--di-border-input, #ddd);
     }
     .di-tag-popular-tabs button.di-tag-popular-tab[aria-pressed="true"] {
-        background: var(--di-link, #007bff);
-        color: var(--di-bg, #fff);
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #fff);
     }
     .di-tag-popular-content--loading {
         opacity: 0.5;
@@ -3211,6 +3339,7 @@ const GLOBAL_CSS = `
         margin-bottom: 15px;
     }
     #tag-analytics-milestones h2 {
+        font-size: var(--text-lg, 16px);
         color: var(--di-text-heading, #444444);
         border-left: 4px solid #ffc107;
         padding-left: 10px;
@@ -3241,6 +3370,7 @@ const GLOBAL_CSS = `
         margin-bottom: 30px;
     }
     #tag-analytics-charts h2 {
+        font-size: var(--text-lg, 16px);
         color: var(--di-text-heading, #444444);
         border-left: 4px solid var(--di-link, #007bff);
         padding-left: 10px;
@@ -3679,9 +3809,53 @@ const GLOBAL_CSS = `
         align-items: center;
         justify-content: center;
       }
+      /* Small controls grow to a finger's size (36px). */
       .top-post-tab {
-        padding: 4px 10px;
+        padding: 4px 12px;
         font-size: 12px;
+        min-height: 36px;
+      }
+      .di-status-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 36px;
+        min-height: 36px;
+      }
+      .di-scatter-rating,
+      .di-monthly-rating {
+        min-width: 32px;
+        min-height: 36px;
+        justify-content: center;
+      }
+      .di-scatter-filter-bar,
+      .di-monthly-ratings {
+        gap: 6px;
+      }
+      .di-scatter-downvote-bar {
+        top: 60px;
+      }
+      button.di-scatter-toggle-btn,
+      button.di-scatter-band-btn,
+      button.di-scatter-downvote-btn,
+      button.di-scatter-reset,
+      button.di-taste-year,
+      button.di-load-failed-retry,
+      .di-tag-popular-tabs button.di-tag-popular-tab {
+        min-height: 36px;
+      }
+      button.di-scatter-downvote-btn,
+      button.di-scatter-reset,
+      button.di-scatter-pop-close,
+      button.di-popular-icon-btn {
+        min-width: 36px;
+      }
+      button.di-scatter-pop-close,
+      button.di-popular-icon-btn {
+        min-height: 36px;
+      }
+      .di-taste-legend li {
+        min-height: 32px;
       }
     }
 
@@ -4314,7 +4488,7 @@ const GLOBAL_CSS = `
     }
     .di-pcard-seg--g { background: #28a745; }
     .di-pcard-seg--s { background: #fd7e14; }
-    .di-pcard-seg--q { background: #6f42c1; }
+    .di-pcard-seg--q { background: #8250df; }
     .di-pcard-seg--e { background: #dc3545; }
     .di-pcard-keys {
       display: flex;
@@ -4698,8 +4872,8 @@ const GLOBAL_CSS = `
         button.di-pie-tab {
             border: 1px solid ButtonText;
         }
-        button:is(.di-pie-tab, .di-scatter-toggle-btn,
-            .di-scatter-downvote-btn, .di-popular-tab,
+        button:is(.di-pie-tab, .di-scatter-toggle-btn, .di-scatter-band-btn,
+            .di-taste-year, .di-scatter-downvote-btn, .di-popular-tab,
             .di-tag-popular-tab):is(.active, [aria-pressed="true"],
             [aria-current="page"]) {
             forced-color-adjust: none;

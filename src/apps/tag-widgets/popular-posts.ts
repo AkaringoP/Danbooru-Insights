@@ -37,7 +37,7 @@ export interface PopularPostsOptions {
 
 const MODES: Array<{value: PopularPostMode; label: string}> = [
   {value: 'month', label: '📅 Popular this month'},
-  {value: 'all', label: '🏆 Most popular'},
+  {value: 'all', label: '🏆 Most popular of all'},
   {value: 'random', label: '🎲 Random'},
 ];
 
@@ -121,8 +121,8 @@ function drawPost(
   const tags = el('div', 'di-popular-tags');
   tags.append(
     ...tagLine('🎨', 'Artist', post.tag_string_artist),
-    ...tagLine('©️', 'Copy', post.tag_string_copyright),
-    ...tagLine('👤', 'Char', post.tag_string_character),
+    ...tagLine('©️', 'Copyright', post.tag_string_copyright),
+    ...tagLine('👤', 'Character', post.tag_string_character),
   );
   if (tags.childElementCount > 0) details.append(tags);
   info.append(title, details);

@@ -1,5 +1,5 @@
 /**
- * Taste Timeline: the works and characters this account uploaded most,
+ * Taste Timeline: the copyrights and characters this account uploaded most,
  * year by year.
  */
 import type {UserWidgetDef} from './shared/context';
@@ -12,7 +12,7 @@ export const tasteTimelineWidget: UserWidgetDef = {
   title: 'Taste Timeline',
   icon: '🎭',
   description:
-    "Each year's uploads split by the works, or the characters, that led some year. A year shows its top three and its best-scored upload.",
+    "Each year's uploads split by the copyrights, or the characters, that led some year. A year shows its top three and its best-scored upload.",
   preview: {light: tasteTimelineLight, dark: tasteTimelineDark},
   width: 'full',
   needs: ['tasteTimeline'],

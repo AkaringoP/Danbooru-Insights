@@ -35,7 +35,7 @@ import {
 import {ResourceLoadError, type ResourceStore} from './dashboard-resources';
 import {buildProfileSummary} from '../core/profile-summary';
 import type {ProgressState, ReportProgress} from './progress-tracker';
-import {escapeHtml, getLevelClass} from '../utils';
+import {escapeHtml, getLevelClass, localDateString} from '../utils';
 import {
   createWidgetLifetime,
   isWidgetLocked,
@@ -89,7 +89,7 @@ const GRASS_LOCK_DELAY_MS = 400;
 /** Class on the report button while it waits for Grass. */
 const GRASS_LOCK_CLASS = 'di-grass-locked';
 const GRASS_LOCK_MESSAGE =
-  'The contribution graph is still loading; the report opens after it';
+  'The contribution graph is still loading. Try again in a moment';
 
 /**
  * How long the pointer must rest on 📊 before the preview popover opens
@@ -191,6 +191,41 @@ function renderZeroUploadsView(
         `;
   content.appendChild(empty);
   content.insertAdjacentHTML('beforeend', dashboardFooterHtml());
+}
+
+/**
+ * What stands in the window when the report could not be drawn: what failed
+ * and a button that tries again.
+ */
+function renderFailedView(
+  content: HTMLElement,
+  title: string,
+  retry: () => void,
+  note = '',
+): void {
+  content.innerHTML = `
+          <div class="di-dash-header"><div>
+            <h2 class="di-dash-title">Analytics Dashboard</h2>
+          </div></div>
+          <div class="di-dash-empty" role="alert">
+            <div class="di-dash-emoji">⚠️</div>
+            <h3 class="di-dash-view-title">${title}</h3>
+            <p>Danbooru did not answer, or refused a request.${note}</p>
+            <button type="button" class="di-dash-start-btn di-dash-retry">Try again</button>
+          </div>
+        `;
+  content.querySelector('button')?.addEventListener('click', retry);
+}
+
+/** A small account whose posts are not all stored: fetched in one go. */
+function needsQuickSync(stored: number, total: number): boolean {
+  return total > 0 && total <= CONFIG.MAX_OPTIMIZED_POSTS && stored < total;
+}
+
+/** The day of the user's last complete sync on this browser. */
+function lastSyncDay(userId: string | null | undefined): string {
+  const at = localStorage.getItem(`danbooru_grass_last_sync_${userId}`);
+  return at ? localDateString(new Date(at)) : 'never';
 }
 
 /**
@@ -670,6 +705,12 @@ function buildDashboardHeader(
  * and dark themes.
  */
 const RATE_LIMIT_WAIT_COLOR = '#e8950c';
+/** The status line's colours, on Danbooru's own page (see styles.ts). Red is
+ *  for a sync that failed or stopped short, not for one that is running or
+ *  has not been made yet. */
+const STATUS_OK = 'var(--di-status-ok, #006e19)';
+const STATUS_BUSY = 'var(--di-status-busy, #005ac3)';
+const STATUS_ERROR = 'var(--di-status-error, #c00004)';
 /** Normal colour of the Resume Sync progress bar. */
 const SYNC_BAR_COLOR = '#2da44e';
 
@@ -747,9 +788,9 @@ function renderResumeSyncView(
   const syncDiv = document.createElement('div');
   syncDiv.classList.add('di-dash-resume');
 
-  let msg = `We have <strong>${stats.count}</strong> posts synced, but the user has <strong>${total || 'more'}</strong>.`;
+  let msg = `We have <strong>${stats.count.toLocaleString()}</strong> uploads synced, but the user has <strong>${total?.toLocaleString() || 'more'}</strong>.`;
   if (total === 0 && stats.count > 0)
-    msg = `We have <strong>${stats.count}</strong> posts synced. Total count unavailable.`;
+    msg = `We have <strong>${stats.count.toLocaleString()}</strong> uploads synced. The total could not be loaded.`;
   if (stats.count === 0)
     msg = `To generate the report, we need to fetch all post metadata for <strong>${escapeHtml(app.context.targetUser.name)}</strong>.`;
 
@@ -759,7 +800,7 @@ function renderResumeSyncView(
         <p>${msg}</p>
         <p class="di-dash-resume-note">
            This one-time process might take a while depending on the post count.<br>
-           You can close this window - data collection will continue in the background.
+           You can close this report and it goes on, as long as this page stays open.
         </p>
         <button id="analytics-start-sync" class="di-dash-start-btn" style="
           background-color: var(--di-link, #007bff); color: white; cursor: pointer;
@@ -1333,7 +1374,7 @@ export class UserAnalyticsApp {
 
       let headerHtml = '';
       let subHtml = '';
-      let containerColor = '#ff4444';
+      let containerColor = STATUS_BUSY;
       // Amber while a 429 has the shared limiter paused: waiting, not failing.
       const waiting = this.rateLimiter.backoffRemainingMs() > 0;
 
@@ -1344,14 +1385,14 @@ export class UserAnalyticsApp {
         const countColor = waiting
           ? RATE_LIMIT_WAIT_COLOR
           : state.current >= state.total
-            ? '#00ba7c'
-            : '#d73a49';
+            ? STATUS_OK
+            : STATUS_ERROR;
         headerHtml = `<div style="color:${countColor}; font-weight:bold;">Synced: ${state.current.toLocaleString()} / ${state.total.toLocaleString()} (${percent}%)</div>`;
-        subHtml = `<div style="font-size:0.8em; color:#ffeb3b; margin-top:2px;">${state.message || 'Preparing Report'}${dotStr}</div>`;
+        subHtml = `<div style="font-size:0.8em; margin-top:2px;">${state.message && state.message !== 'PREPARING' ? state.message : 'Preparing report'}${dotStr}</div>`;
       } else {
-        containerColor = waiting ? RATE_LIMIT_WAIT_COLOR : '#ff4444';
+        containerColor = waiting ? RATE_LIMIT_WAIT_COLOR : STATUS_BUSY;
         headerHtml = `<div style="font-weight:bold;">Synced: ${state.current.toLocaleString()} / ${state.total.toLocaleString()} (${percent}%)</div>`;
-        subHtml = `<div style="font-size:0.8em; color:var(--di-text-muted, #888); margin-top:2px;">${state.message || `Fetching data${dotStr}`}</div>`;
+        subHtml = `<div style="font-size:0.8em; color:var(--di-text-muted, #888); margin-top:2px;">${waiting ? `Waiting for Danbooru's rate limit${dotStr}` : state.message || `Fetching data${dotStr}`}</div>`;
       }
 
       void this.updateHeaderStatus(headerHtml + subHtml, containerColor);
@@ -1429,7 +1470,7 @@ export class UserAnalyticsApp {
           );
           void this.updateHeaderStatus(
             `Synced: ${finalStats.count.toLocaleString()} / ${finalStats.count.toLocaleString()}`,
-            '#00ba7c',
+            STATUS_OK,
           );
         } else {
           void this.updateHeaderStatus();
@@ -1459,7 +1500,10 @@ export class UserAnalyticsApp {
           if (btn?.innerHTML === 'ERR') btn.innerHTML = originalText;
         }, 2000);
       }
-      void this.updateHeaderStatus('Sync Failed', '#ff4444');
+      void this.updateHeaderStatus(
+        'Sync failed. Click 📊 to try again.',
+        STATUS_ERROR,
+      );
     }
   }
 
@@ -1486,7 +1530,7 @@ export class UserAnalyticsApp {
     if (progressText) {
       // Real-time update during sync
       el.innerHTML = progressText;
-      el.style.color = customColor || '#d73a49'; // Use custom or default warning color
+      el.style.color = customColor || STATUS_BUSY;
       return;
     }
 
@@ -1503,11 +1547,6 @@ export class UserAnalyticsApp {
     this.totalPostCount = total;
 
     const count = stats.count;
-    const lastSyncKey = `danbooru_grass_last_sync_${this.context.targetUser.id}`;
-    const lastSync = localStorage.getItem(lastSyncKey);
-    const lastSyncText = lastSync
-      ? new Date(lastSync).toLocaleDateString()
-      : 'Never';
 
     // Dynamic Sync Threshold
     const tolerance = this.settings.getSyncThreshold();
@@ -1518,12 +1557,10 @@ export class UserAnalyticsApp {
 
     // Update UI
     const statusColor =
-      total === 0 || (stats.lastSync && isSynced)
-        ? 'var(--di-status-ok, #006e19)'
-        : '#d73a49';
+      total === 0 || (stats.lastSync && isSynced) ? STATUS_OK : 'inherit';
     el.innerHTML = '';
     el.style.color = statusColor;
-    el.title = `Last synced: ${lastSyncText}`;
+    el.title = `Last synced: ${lastSyncDay(this.context.targetUser.id)}`;
 
     // Row 1: Synced Count + Settings Button
     const row1 = document.createElement('div');
@@ -1545,8 +1582,9 @@ export class UserAnalyticsApp {
     settingBtn.style.cursor = 'pointer';
     settingBtn.style.marginLeft = '6px';
     settingBtn.style.fontSize = '12px';
-    settingBtn.title = 'Configure Sync Threshold';
-    actAsButton(settingBtn, 'Sync settings');
+    settingBtn.className = 'di-status-btn';
+    settingBtn.title = 'Settings';
+    actAsButton(settingBtn, 'Settings');
     settingBtn.setAttribute('aria-haspopup', 'dialog');
     settingBtn.onclick = e => {
       e.stopPropagation();
@@ -1567,9 +1605,10 @@ export class UserAnalyticsApp {
     // Row 2: Date / Status Text
     const row2 = document.createElement('div');
     if (stats.lastSync && isSynced) {
-      row2.innerHTML = `<span style="font-size:1em; font-weight:normal; color:var(--di-status-ok, #006e19);">${lastSyncText}</span>`;
+      row2.innerHTML = `<span style="font-size:1em; font-weight:normal; color:${STATUS_OK};">Last sync: ${lastSyncDay(this.context.targetUser.id)}</span>`;
     } else {
-      row2.textContent = 'Not fully synced';
+      row2.textContent =
+        count === 0 ? 'Not synced yet · click 📊' : 'Not fully synced';
     }
     el.appendChild(row2);
   }
@@ -1608,6 +1647,7 @@ export class UserAnalyticsApp {
   private buildMiniReportButton(): HTMLSpanElement | null {
     if (!isTouchDevice() || !this.previewPopover) return null;
     const reportBtn = document.createElement('span');
+    reportBtn.className = 'di-status-btn';
     reportBtn.setAttribute('role', 'button');
     reportBtn.setAttribute('aria-label', 'Open quick mini-report');
     reportBtn.title = 'Quick mini-report';
@@ -1729,7 +1769,7 @@ export class UserAnalyticsApp {
    */
   private buildLayoutButton(): HTMLElement {
     const btn = document.createElement('span');
-    btn.className = 'di-status-layout-btn';
+    btn.className = 'di-status-btn di-status-layout-btn';
     btn.textContent = '🧩';
     btn.title = 'Dashboard widgets';
     actAsButton(btn, 'Choose dashboard widgets');
@@ -1774,7 +1814,7 @@ export class UserAnalyticsApp {
     const popover = document.createElement('div');
     popover.id = 'danbooru-grass-sync-settings';
     popover.setAttribute('role', 'dialog');
-    popover.setAttribute('aria-label', 'Sync settings');
+    popover.setAttribute('aria-label', 'Settings');
     // Sync dashboard theme (popover is appended to body, outside dashboard containers)
     if (
       resolveEffectiveDashboardTheme(settingsManager.getDarkMode()) === 'dark'
@@ -2152,6 +2192,22 @@ export class UserAnalyticsApp {
     return lifetime;
   }
 
+  /** Runs the Quick Sync; one that failed says so, with a retry, and is false. */
+  private async quickSyncOrSayWhy(
+    content: HTMLElement,
+    retry: () => void,
+  ): Promise<boolean> {
+    try {
+      await runQuickSync(content, this.dataManager, this.context.targetUser);
+      return true;
+    } catch (e: unknown) {
+      log.error('Quick sync failed', {error: e});
+      renderFailedView(content, "Could not fetch this user's posts", retry);
+      void this.updateHeaderStatus();
+      return false;
+    }
+  }
+
   async renderDashboard() {
     if (this.isRendering) return;
     this.isRendering = true;
@@ -2170,6 +2226,8 @@ export class UserAnalyticsApp {
     try {
       const content = document.getElementById(`${this.modalId}-content`);
       if (!content) return;
+
+      const retry = () => void this.renderDashboard();
 
       // Show Loading State Immediately. The returned callback is the
       // live updater for the spinner's headline + detail lines — wired
@@ -2197,14 +2255,10 @@ export class UserAnalyticsApp {
       }
 
       let didQuickSync = false;
-      if (
-        preTotal > 0 &&
-        preTotal <= CONFIG.MAX_OPTIMIZED_POSTS &&
-        preStats.count < preTotal
-      ) {
+      if (needsQuickSync(preStats.count, preTotal)) {
         perfMeta.path = 'quickSync';
         didQuickSync = true;
-        await runQuickSync(content, this.dataManager, this.context.targetUser);
+        if (!(await this.quickSyncOrSayWhy(content, retry))) return;
         this.isFullySynced = true;
         // A sync ran → force deferred distributions to revalidate (see below).
         this.syncJustRan = true;
@@ -2250,11 +2304,19 @@ export class UserAnalyticsApp {
       const widgets = this.layoutWidgets();
       // What the dashboard and its widgets need, traced resource by resource
       // (the spinner counts them). A failure is logged with what asked for it
-      // and what was still loading; the spinner stays, as it always did.
+      // and what was still loading; the window then says so and can retry.
       const loaded = await perfLogger.wrap('dbi:net:fetchData:total', () =>
         loadDashboardResources(resources, widgets, preTotal),
       );
-      if (!loaded) return;
+      if (!loaded) {
+        renderFailedView(
+          content,
+          'Could not load the report',
+          retry,
+          ' What was already synced is kept.',
+        );
+        return;
+      }
       const stats = resources.value('syncStats');
       const total = resources.value('total');
 

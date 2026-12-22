@@ -160,7 +160,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     });
 
     const cloud = page.locator('.di-tag-cloud-container').locator('xpath=..');
-    await cloud.getByText('Char', {exact: true}).click();
+    await cloud.getByText('Character', {exact: true}).click();
     await expect(
       cloud.locator('.di-tag-cloud-word', {hasText: 'hatsune miku'}),
     ).toBeVisible();
@@ -179,7 +179,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
 
     // The monthly chart by rating: S alone, then Q and E added on it.
     for (const name of ['S: Sensitive', 'Q: Questionable', 'E: Explicit']) {
-      await page.getByRole('button', {name, exact: true}).click();
+      await page.locator(`.di-monthly-rating[aria-label="${name}"]`).click();
     }
     await expect.soft(page).toHaveScreenshot('dashboard-monthly-rating.png', {
       ...EXACT,
@@ -342,7 +342,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     const toggle = settings.locator('#seasonal-backdrop-toggle');
     const save = settings.getByRole('button', {name: 'Save'});
     const setSwitch = async (on: boolean) => {
-      await page.locator('span[title="Configure Sync Threshold"]').click();
+      await page.locator('span[title="Settings"]').click();
       await expect(toggle).toBeChecked({checked: !on});
       await expect(save).toBeDisabled();
       await toggle.setChecked(on);
@@ -900,9 +900,9 @@ test.describe('UserAnalyticsApp sync settings on a phone', () => {
 
   test('the ⚙ popover opens below the ⚙, inside the screen', async ({page}) => {
     const {mock, errors} = await openDashboard(page, {profile: true});
-    const gear = page.getByRole('button', {name: 'Sync settings'});
+    const gear = page.getByRole('button', {name: 'Settings', exact: true});
     await gear.click();
-    const settings = page.getByRole('dialog', {name: 'Sync settings'});
+    const settings = page.getByRole('dialog', {name: 'Settings'});
     await expect(settings).toBeVisible();
     const box = (await settings.boundingBox())!;
     const at = (await gear.boundingBox())!;

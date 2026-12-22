@@ -15,8 +15,40 @@ type TopPostsByRating = {
   s: DanbooruPost | null;
   q: DanbooruPost | null;
   e: DanbooruPost | null;
+  failed?: boolean;
 };
-type TopPostsBySfw = {sfw: DanbooruPost | null; nsfw: DanbooruPost | null};
+type TopPostsBySfw = {
+  sfw: DanbooruPost | null;
+  nsfw: DanbooruPost | null;
+  /** Some request failed: a `null` may be a post that was not got. */
+  failed?: boolean;
+};
+
+const RATING_NAMES: Record<string, string> = {
+  g: 'General',
+  s: 'Sensitive',
+  q: 'Questionable',
+  e: 'Explicit',
+};
+
+/** Why the card has no post to show in `mode`. */
+function noPostText(
+  mode: string,
+  tab: string,
+  group: TopPostsByRating | TopPostsBySfw | null | undefined,
+): string {
+  if (group === undefined) return 'Loading…';
+  if (!group || group.failed) {
+    return mode === 'random'
+      ? 'Could not load a post. 🔄 tries again.'
+      : 'Could not load the post. It is asked for again when the report is next opened.';
+  }
+  if (mode === 'most') return `No ${RATING_NAMES[tab]} uploads.`;
+  const kind = tab.toUpperCase();
+  return mode === 'recent'
+    ? `No ${kind} uploads in the last 7 days.`
+    : `No ${kind} uploads.`;
+}
 
 // ============================================================
 // TOP POSTS WIDGET
@@ -53,13 +85,15 @@ export function renderTopPostsWidget(
   // Random tab shows a "loading..." placeholder until it resolves, then
   // swaps in the real content. This keeps the dashboard's first paint from
   // being dominated by the random-post fetch (~1.3s per measurement).
-  const topPostGroups: Record<string, TopPostsByRating | TopPostsBySfw | null> =
-    {
-      most: topPosts,
-      recent: recentPopularPosts,
-      random:
-        randomPosts && !(randomPosts instanceof Promise) ? randomPosts : null,
-    };
+  // `undefined` is still loading, `null` could not be loaded.
+  const topPostGroups: Record<
+    string,
+    TopPostsByRating | TopPostsBySfw | null | undefined
+  > = {
+    most: topPosts,
+    recent: recentPopularPosts,
+    random: randomPosts instanceof Promise ? undefined : randomPosts,
+  };
 
   if (randomPosts instanceof Promise) {
     void randomPosts.then(resolved => {
@@ -80,31 +114,15 @@ export function renderTopPostsWidget(
     const tabKey =
       currentWidgetMode === 'most' ? currentMostTab : currentSfwTab;
     const data = group
-      ? (group as Record<string, DanbooruPost | null>)[tabKey]
+      ? ((group as Partial<Record<string, unknown>>)[tabKey] as
+          | DanbooruPost
+          | null
+          | undefined)
       : null;
     const contentDiv = container.querySelector(
       '.top-post-content',
     ) as HTMLElement | null;
     if (!contentDiv) return;
-
-    if (!data) {
-      contentDiv.innerHTML =
-        '<div class="di-popular-empty">No posts found or loading...</div>';
-      return;
-    }
-
-    const thumbUrl = getBestThumbnailUrl(data);
-    const dateStr = data.created_at
-      ? new Date(data.created_at).toISOString().split('T')[0]
-      : 'N/A';
-    const link = `/posts/${data.id}`;
-    const ratingMap: Record<string, string> = {
-      g: 'General',
-      s: 'Sensitive',
-      q: 'Questionable',
-      e: 'Explicit',
-    };
-    const ratingLabel = ratingMap[data.rating] || data.rating;
 
     const refreshBtn = container.querySelector(
       '#analytics-random-refresh',
@@ -119,7 +137,7 @@ export function renderTopPostsWidget(
     ) as HTMLElement;
     if (searchLinkBtn) {
       searchLinkBtn.style.display =
-        currentWidgetMode === 'recent' ? 'inline-block' : 'none';
+        currentWidgetMode === 'recent' && data ? 'inline-block' : 'none';
 
       const normalizedName = context.targetUser.normalizedName;
       const ratingTag = currentSfwTab === 'sfw' ? 'is:sfw' : 'is:nsfw';
@@ -130,13 +148,28 @@ export function renderTopPostsWidget(
       };
     }
 
+    if (!data) {
+      const empty = document.createElement('div');
+      empty.className = 'di-popular-empty';
+      empty.textContent = noPostText(currentWidgetMode, tabKey, group);
+      contentDiv.replaceChildren(empty);
+      return;
+    }
+
+    const thumbUrl = getBestThumbnailUrl(data);
+    // The day as Danbooru wrote it, in the viewer's account time zone.
+    const dateStr = String(data.created_at ?? '').slice(0, 10) || 'N/A';
+    const link = `/posts/${data.id}`;
+    const ratingLabel = RATING_NAMES[data.rating] || data.rating;
+
     const createTagLine = (label: string, icon: string, tags: string) => {
-      if (!tags) return '';
-      const tagList = tags.replace(/_/g, ' ');
+      const names = tags.split(' ').filter(Boolean);
+      if (names.length === 0) return '';
       const displayTags =
-        label === 'Char' && tags.split(' ').length > 5
-          ? tagList.split(' ').slice(0, 5).join(', ') + '...'
-          : tagList;
+        names
+          .slice(0, 5)
+          .map(name => name.replace(/_/g, ' '))
+          .join(', ') + (names.length > 5 ? '…' : '');
       return `<div>${icon} <strong>${label}:</strong> ${escapeHtml(displayTags)}</div>`;
     };
 
@@ -146,12 +179,12 @@ export function renderTopPostsWidget(
       data.tag_string_artist ?? '',
     );
     const copyrightLine = createTagLine(
-      'Copy',
+      'Copyright',
       '©️',
       data.tag_string_copyright ?? '',
     );
     const charLine = createTagLine(
-      'Char',
+      'Character',
       '👤',
       data.tag_string_character ?? '',
     );
@@ -189,10 +222,10 @@ export function renderTopPostsWidget(
       // repaint them; the rule there reads this).
       btn.setAttribute('aria-pressed', String(isActive));
       btn.style.background = isActive
-        ? 'var(--di-link, #007bff)'
+        ? 'var(--di-btn-active-bg, #005ac3)'
         : 'var(--di-bg-tertiary, #f0f0f0)';
       btn.style.color = isActive
-        ? 'var(--di-bg, #fff)'
+        ? 'var(--di-btn-active-text, #fff)'
         : 'var(--di-text, #333)';
     };
 
@@ -228,9 +261,9 @@ export function renderTopPostsWidget(
      <div class="di-popular-header">
         <div class="di-popular-picker">
            <select id="analytics-top-post-select" class="di-popular-select" aria-label="Post to show">
-              <option value="recent">🔥 Recent Popular Post</option>
-              <option value="most">🏆 Most Popular Post</option>
-              <option value="random">🎲 Random Post</option>
+              <option value="recent">🔥 Popular this week</option>
+              <option value="most">🏆 Most popular of all</option>
+              <option value="random">🎲 Random post</option>
            </select>
             <button id="analytics-random-refresh" class="di-popular-icon-btn di-popular-icon-btn--refresh" style="display:none; background:transparent;" title="Load New Random Post">
                  🔄
@@ -240,7 +273,7 @@ export function renderTopPostsWidget(
              </button>
          </div>
         <div id="top-post-tabs-sfwnsfw" class="di-popular-tabs" style="display:flex;">
-           <button class="top-post-tab di-popular-tab" data-mode="sfw" style="background:var(--di-link, #007bff); color:var(--di-bg, #fff);">SFW</button>
+           <button class="top-post-tab di-popular-tab" data-mode="sfw" style="background:var(--di-btn-active-bg, #005ac3); color:var(--di-btn-active-text, #fff);">SFW</button>
            <button class="top-post-tab di-popular-tab di-popular-tab--sep" id="analytics-top-nsfw-btn" data-mode="nsfw" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); display: ${isNsfwEnabled ? 'inline-block' : 'none'};">NSFW</button>
         </div>
         <div id="top-post-tabs-gsqe" class="di-popular-tabs" style="display:none;">

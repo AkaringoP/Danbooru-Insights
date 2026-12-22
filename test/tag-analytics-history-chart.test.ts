@@ -292,7 +292,7 @@ describe('on a touch screen', () => {
     expect(tooltip.classList.contains('di-history-tooltip--shown')).toBe(false);
   });
 
-  it('hides the month again on a second tap', () => {
+  it('opens the month on a second tap', () => {
     vi.mocked(twoStepTap.isTouchDevice).mockReturnValue(true);
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const chart = render(data);
@@ -302,7 +302,7 @@ describe('on a touch screen', () => {
     hit.dispatchEvent(new MouseEvent('click'));
     hit.dispatchEvent(new MouseEvent('click'));
     expect(tooltip.classList.contains('di-history-tooltip--shown')).toBe(false);
-    expect(open).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });
 

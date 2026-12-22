@@ -89,6 +89,7 @@ const SEVERITY_RANK: Record<SummarySeverity, number> = {
 export function formatPct(ratio: number): string {
   const p = ratio * 100;
   if (p === 0) return '0%';
+  if (p < 0.1) return '<0.1%';
   return p < 1 ? `${p.toFixed(1)}%` : `${Math.round(p)}%`;
 }
 
@@ -715,7 +716,7 @@ function tagNote(h: HealthMetrics): string | null {
   const avg =
     h.tagAvg === null ? '' : ` (avg ${Math.round(h.tagAvg)} general tags)`;
   return h.undertagged
-    ? `${countWithPct(h.undertagged, 'thinly tagged', h.tagSample)}${avg}`
+    ? `${countWithPct(h.undertagged, 'under-tagged', h.tagSample)}${avg}`
     : `all tagged${avg}`;
 }
 
@@ -794,7 +795,10 @@ function healthParts(
 
 function paceSuffix(a: ActivityMetrics): SummaryPart | null {
   if (a.streakNow >= STREAK_MIN) {
-    return {text: `on a ${a.streakNow}-day streak`, severity: 'good'};
+    return {
+      text: `on a ${a.streakNow.toLocaleString('en-US')}-day streak`,
+      severity: 'good',
+    };
   }
   if (a.burstDays !== null) {
     return {
@@ -835,7 +839,7 @@ function paceClause(a: ActivityMetrics, now: number): SummaryPart[] | null {
 
 /**
  * Lifetime focus from the pie counts: "mainly A (31%) and B (12%), above all
- * C (14%)", or "spread across many series (top: A 8%)". Shares are of all
+ * C (14%)", or "spread across many copyrights (top: A 8%)". Shares are of all
  * uploads (both counts include deleted posts).
  */
 function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
@@ -846,7 +850,7 @@ function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
   const [a, b] = focus.copyright;
   if (a.count / input.total < FOCUS_SPREAD) {
     return [
-      {text: 'spread across many series (top: '},
+      {text: 'spread across many copyrights (top: '},
       focusLink(name, a.tag),
       {text: ` ${share(a)})`},
     ];
@@ -875,7 +879,7 @@ const BREADTH_MIN_SERIES = 3;
 
 /**
  * "across about 400 series and 1,900 characters": the tags counted as
- * Danbooru has them, so a series and its sub-series each count; the title
+ * Danbooru has them, so a copyright and its sub-series each count; the title
  * says so.
  */
 function breadthParts(input: ProfileSummaryInput): SummaryPart[] {
@@ -885,7 +889,7 @@ function breadthParts(input: ProfileSummaryInput): SummaryPart[] {
   // 1,900 characters", "24 series and about 250 characters".
   const fmt = (count: number) => approxCount(count).toLocaleString('en-US');
   const about = (count: number) => (count >= 100 ? 'about ' : '');
-  const series = `${about(b.copyrights)}${fmt(b.copyrights)} series`;
+  const series = `${about(b.copyrights)}${fmt(b.copyrights)} copyrights`;
   const chars =
     b.characters > 0
       ? ` and ${b.copyrights >= 100 ? '' : about(b.characters)}${fmt(b.characters)} characters`
@@ -894,7 +898,7 @@ function breadthParts(input: ProfileSummaryInput): SummaryPart[] {
     {
       text: `across ${series}${chars}`,
       title:
-        'Counted by tag: a series and its sub-series each count, as do a character and its variants.',
+        'Counted by tag: a copyright and its sub-series each count, as do a character and its variants.',
     },
   ];
 }
@@ -935,7 +939,7 @@ function peakClause(a: ActivityMetrics): SummaryPart | null {
   };
 }
 
-/** "their top series went from touhou (2016–2020) to blue archive (since 2023)". */
+/** "their top copyright went from touhou (2016–2020) to blue archive (since 2023)". */
 function tasteClause(input: ProfileSummaryInput): SummaryPart[] | null {
   const shift = tasteShift(input.yearLeaders ?? []);
   if (!shift) return null;
@@ -943,7 +947,7 @@ function tasteClause(input: ProfileSummaryInput): SummaryPart[] | null {
   const span = (from: string, to: string) =>
     from === to ? from : `${from}–${to}`;
   return [
-    {text: 'their top series went from '},
+    {text: 'their top copyright went from '},
     focusLink(input.userName, before.tag),
     {text: ` (${span(before.from, before.to)}) to `},
     focusLink(input.userName, after.tag),
@@ -1127,7 +1131,7 @@ function focusHead(
 ): SummaryPart[] | null {
   if (!t.focusTop) return null;
   if (t.focusShare < FOCUS_SPREAD) {
-    return [{text: `spread across ${t.focusDistinct} series lately`}];
+    return [{text: `spread across ${t.focusDistinct} copyrights lately`}];
   }
   if (t.focusTop === lifeTop) {
     return [{text: 'still centred on '}, focusLink(name, t.focusTop)];

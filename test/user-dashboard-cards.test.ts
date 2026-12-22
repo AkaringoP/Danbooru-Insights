@@ -66,15 +66,15 @@ describe('collectTimelineEvents', () => {
     const lines = collectTimelineEvents(data(), user, TODAY).map(e => e.html);
     expect(lines).toHaveLength(5);
     expect(lines[0]).toContain('<strong>Join:</strong> 1,626 days ago');
-    expect(lines[1]).toContain('<strong>1st Post:</strong>');
-    expect(lines[2]).toContain('💯 <strong>100th Post:</strong>');
+    expect(lines[1]).toContain('<strong>1st upload:</strong>');
+    expect(lines[2]).toContain('💯 <strong>100th upload:</strong>');
     expect(lines[3]).toMatch(/⬆️ <strong class="[^"]*">Member<\/strong> → /);
-    expect(lines[4]).toContain('📌 <strong>2,000th Post:</strong> 1 days ago');
+    expect(lines[4]).toContain('📌 <strong>2,000th upload:</strong> 1 day ago');
   });
 
   it('calls the latest post just that when the total is unknown', () => {
     const lines = collectTimelineEvents(data({total: 0}), user, TODAY);
-    expect(lines.at(-1)?.html).toContain('<strong>Latest Post:</strong>');
+    expect(lines.at(-1)?.html).toContain('<strong>Latest upload:</strong>');
   });
 });
 
@@ -104,7 +104,7 @@ describe('uploadsWidget', () => {
     expect(host.id).toBe('danbooru-insights-upload-card');
     expect(host.querySelectorAll('.di-upload-card-pane')).toHaveLength(3);
     expect(host.textContent).toContain('2,000');
-    expect(host.textContent).toContain('LAST 1 YEAR');
+    expect(host.textContent).toContain('LAST 12 MONTHS');
   });
 
   it('pauses and plays the panes', () => {

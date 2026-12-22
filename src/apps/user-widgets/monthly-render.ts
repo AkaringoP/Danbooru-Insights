@@ -3,10 +3,14 @@ import type {
   LevelChangeEvent,
   MonthlyStatEntry,
 } from '../../core/analytics-data-manager';
-import {escapeHtml} from '../../utils';
+import {escapeHtml, localDateString, ordinal} from '../../utils';
 import type {MilestoneEntry} from '../../types';
 import {calcTooltipPositionAbove} from '../../ui/popover-utils';
-import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
+import {
+  createTwoStepTap,
+  isTouchDevice,
+  tapAgainHint,
+} from '../../ui/two-step-tap';
 import type {ChartContext} from './shared/chart-context';
 import * as d3 from 'd3';
 import {actAsButton} from '../../ui/keyboard-button';
@@ -19,6 +23,7 @@ import {
   RATING_COLORS,
   RATING_KEYS,
   RATING_LABELS,
+  ratingTerm,
 } from './shared/ratings';
 import type {RatingKey, RatingSelection} from './shared/ratings';
 
@@ -80,8 +85,9 @@ function runningTotals(monthly: MonthlyStatEntry[]): RunningTotal[] {
 }
 
 /**
- * The top of the running total's axis: a round number cut in as many steps
- * as the bars' grid has lines, so each of its labels sits on a line.
+ * The top of an axis: a round number cut in `steps` round steps. The
+ * running total's has as many as the bars' grid has lines, so each of its
+ * labels sits on a line.
  */
 export function totalAxisMax(total: number, steps: number): number {
   const raw = Math.max(total, 1) / steps;
@@ -413,15 +419,11 @@ export async function renderHistoryChart(
   chartWrapper.setAttribute('aria-label', 'Monthly activity chart');
   mainWrapper.appendChild(chartWrapper);
 
-  let tickMax = Math.ceil(maxCount / 500) * 500;
-  if (tickMax < 500) tickMax = 500;
-
-  let tickStep = 500;
-  if (tickMax <= 2000) {
-    tickStep = tickMax / 4;
-  }
-
-  const numTicks = Math.round(tickMax / tickStep);
+  // A round step that suits the busiest month: a small account's bars fill
+  // the plot as a large one's do.
+  const numTicks = 4;
+  const tickMax = totalAxisMax(maxCount, numTicks);
+  const tickStep = tickMax / numTicks;
 
   let ySvg = `<svg width="${yAxisWidth}" height="${vHeight}">`;
   for (let i = 0; i <= numTicks; i++) {
@@ -479,7 +481,7 @@ export async function renderHistoryChart(
     );
 
     const label = escapeHtml(m.label);
-    const posts = `${m.count.toLocaleString()} posts`;
+    const posts = `${m.count.toLocaleString()} upload${m.count === 1 ? '' : 's'}`;
     const isLast = idx === monthly.length - 1;
     const total = totals[idx];
     svg += `
@@ -527,7 +529,7 @@ export async function renderHistoryChart(
         <g class="promotion-marker">
            <line x1="${x}" y1="${padTop}" x2="${x}" y2="${vHeight - padBottom}" stroke="#ff5722" stroke-width="2" stroke-dasharray="4 2"></line>
            <rect x="${x - 4}" y="${padTop}" width="8" height="${vHeight - padBottom - padTop}" fill="transparent">
-               <title>${lc.date.toLocaleDateString()}: ${lc.fromLevel} → ${lc.toLevel}</title>
+               <title>${localDateString(lc.date)}: ${lc.fromLevel} → ${lc.toLevel}</title>
            </rect>
         </g>
      `;
@@ -565,7 +567,7 @@ export async function renderHistoryChart(
           svg += `
                <text class="di-monthly-star di-monthly-star--passive ${animClass}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="${fill}" stroke="${stroke}" stroke-width="0.5">
                    ★
-                   <title>Milestone #${m.milestone} (${day})</title>
+                   <title>${ordinal(m.milestone)} upload (${day})</title>
                </text>
              `;
         } else {
@@ -573,7 +575,7 @@ export async function renderHistoryChart(
                <a href="/posts/${m.post.id}" target="_blank" class="di-monthly-star-link">
                   <text class="di-monthly-star ${animClass}" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="${fill}" stroke="${stroke}" stroke-width="0.5">
                      ★
-                     <title>Milestone #${m.milestone} (${day})</title>
+                     <title>${ordinal(m.milestone)} upload (${day})</title>
                   </text>
                </a>
              `;
@@ -615,8 +617,8 @@ export async function renderHistoryChart(
  * - Keyboard: one Tab stop (the latest month at first); the arrow keys,
  *   Home and End move it, a keyboard focus shows the tooltip, and Enter or
  *   Space opens the search.
- * - Touch: a tap shows the tooltip, a tap on it opens the search, a second
- *   tap on the month (or a tap elsewhere, or a scroll) hides it.
+ * - Touch: a tap shows the tooltip, a second tap on the month (or a tap on
+ *   the tooltip) opens the search, a tap elsewhere or a scroll hides it.
  */
 function wireMonthColumns(
   chartWrapper: HTMLElement,
@@ -635,9 +637,22 @@ function wireMonthColumns(
   const dot = chartWrapper.querySelector('.di-monthly-total-dot');
   const columnOf = (target: EventTarget | null) =>
     (target as Element | null)?.closest?.('.month-column') ?? null;
+  // The ratings shown (all four while every switch is on, when the month
+  // shown is the one bar drawn cut by rating).
+  const ratingsShown = (): RatingSelection => {
+    const on =
+      chartWrapper.closest<HTMLElement>('.di-monthly-chart')?.dataset
+        .ratingsOn ?? RATING_KEYS.join('');
+    return Object.fromEntries(
+      RATING_KEYS.map(k => [k, on.includes(k)]),
+    ) as RatingSelection;
+  };
+  // The month's uploads of the ratings shown: what its bar stands for.
   const openSearch = (column: Element) => {
     const url = column.getAttribute('data-search-url');
-    if (url) window.open(url, '_blank');
+    if (!url) return;
+    const term = ratingTerm(ratingsShown());
+    window.open(term ? `${url}+${term}` : url, '_blank');
   };
   const place = (column: Element) => {
     const bar = column.querySelector('.monthly-bar') ?? column;
@@ -659,14 +674,7 @@ function wireMonthColumns(
       strong,
       ` — ${column.getAttribute('data-posts') ?? ''}`,
     );
-    // The ratings shown (all four while every switch is on, when the month
-    // shown is the one bar drawn cut by rating).
-    const on =
-      chartWrapper.closest<HTMLElement>('.di-monthly-chart')?.dataset
-        .ratingsOn ?? RATING_KEYS.join('');
-    const sel = Object.fromEntries(
-      RATING_KEYS.map(k => [k, on.includes(k)]),
-    ) as RatingSelection;
+    const sel = ratingsShown();
     const split = document.createElement('div');
     split.textContent = ratingLine(
       column.getAttribute('data-ratings') ?? '',
@@ -677,6 +685,7 @@ function wireMonthColumns(
     const total = document.createElement('div');
     total.textContent = `Cumulative: ${totalFor(column, sel).toLocaleString()}`;
     tooltip.appendChild(total);
+    if (isTouch) tooltip.appendChild(tapAgainHint());
     const line = chartWrapper.querySelector('.di-monthly-total-line');
     if (line && dot) {
       const at = totalPoint(line, column, sel);
@@ -705,7 +714,6 @@ function wireMonthColumns(
         },
         onReset: hide,
         resetOnScroll: true,
-        navigateOnSameTap: false,
       })
     : null;
   if (tap) tooltip.addEventListener('click', () => tap.navigateActive());
@@ -713,13 +721,8 @@ function wireMonthColumns(
   chartWrapper.addEventListener('click', e => {
     const column = columnOf(e.target);
     if (!column) return;
-    if (!tap) {
-      openSearch(column);
-    } else if (tap.active === column) {
-      tap.reset();
-    } else {
-      tap.tap(column);
-    }
+    if (tap) tap.tap(column);
+    else openSearch(column);
   });
   if (!isTouch) {
     chartWrapper.addEventListener('mouseover', e => {
