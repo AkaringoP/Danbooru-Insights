@@ -218,11 +218,13 @@ export function computeMonthStats(
   // in the same (in-memory) year. January's previous month is last December,
   // which is not loaded, so it stays null (D-JAN: shown as total only).
   let momPct: number | null = null;
+  let momBefore: number | undefined;
   let momIsNew = false;
   if (month > 0) {
     const prevTotal = sumMonth(daily, monthPrefix(year, month - 1));
     if (prevTotal > 0) {
       momPct = percentChange(total, prevTotal);
+      momBefore = prevTotal;
     } else if (total > 0) {
       momIsNew = true; // 0 → something: avoid divide-by-zero, badge "new".
     }
@@ -239,6 +241,7 @@ export function computeMonthStats(
     busiest,
     average,
     momPct,
+    momBefore,
     momIsNew,
     empty: total === 0,
     series,

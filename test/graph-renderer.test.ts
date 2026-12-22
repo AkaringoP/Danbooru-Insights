@@ -511,7 +511,10 @@ describe('GraphRenderer month popover — late December lookup', () => {
       expect.objectContaining({id: '42'}),
       2025,
     );
-    expect(deltas()).toEqual(['▲ 80% vs February', '▲ 50% vs Mar 2025']);
+    expect(deltas()).toEqual([
+      '▲ 80% vs February (5)',
+      '▲ 50% vs Mar 2025 (6)',
+    ]);
     expect(
       document.querySelectorAll(`${POPOVER_ID} .di-gmp-year-before`),
     ).toHaveLength(2);
@@ -519,12 +522,15 @@ describe('GraphRenderer month popover — late December lookup', () => {
     // January waits for two answers and keeps both.
     hover(labels[0]);
     await flush();
-    expect(deltas()).toEqual(['▲ 25% vs December', '▼ 50% vs Jan 2025']);
+    expect(deltas()).toEqual([
+      '▲ 25% vs December (4)',
+      '▼ 50% vs Jan 2025 (10)',
+    ]);
 
     // Nothing that February to compare with.
     hover(labels[1]);
     await flush();
-    expect(deltas()).toEqual(['± 0% vs January']);
+    expect(deltas()).toEqual(['± 0% vs January (5)']);
     storedMonthTotals.mockResolvedValue(null);
   });
 

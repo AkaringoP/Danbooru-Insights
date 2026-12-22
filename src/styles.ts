@@ -848,27 +848,31 @@ const GLOBAL_CSS = `
         display: flex;
         flex-direction: column;
         margin-left: 20px;
-        /* Ten slices, Others and the title. */
-        max-height: 275px;
+        /* The drawing's height: ten slices, Others and the title fit in it
+           (the rows' line height is set for that), so the legend neither
+           scrolls nor makes the card taller than the pie needs. */
+        max-height: 220px;
         overflow-y: auto;
         padding-right: 5px;
     }
     .di-pie-legend-title {
         font-size: var(--text-xs, 11px);
         color: var(--di-text-muted, #888);
-        margin-bottom: 8px;
+        line-height: 13px;
+        margin-bottom: 4px;
         text-transform: uppercase;
         position: sticky;
         top: 0;
         background: var(--di-chart-bg, #fff);
-        padding-bottom: 4px;
+        padding-bottom: 3px;
         border-bottom: 1px solid var(--di-border-light, #eee);
     }
     .di-pie-legend-row {
         display: flex;
         align-items: center;
         font-size: var(--text-sm, 12px);
-        margin-bottom: 5px;
+        line-height: 16px;
+        margin-bottom: 2px;
     }
     .di-pie-legend-swatch {
         width: 12px;
@@ -1702,7 +1706,17 @@ const GLOBAL_CSS = `
     }
     .di-taste-years {
         display: flex;
+        position: relative;
         margin-top: 4px;
+    }
+    /* Behind the chosen year: it slides from one to the next. */
+    .di-taste-year-marker {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 4px;
+        background: var(--di-btn-active-bg, #005ac3);
+        transition: transform 0.3s cubic-bezier(0.3, 0.7, 0.2, 1);
     }
     button.di-taste-year {
         flex: none;
@@ -1713,6 +1727,9 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #555);
         font-size: var(--text-xs, 11px);
         cursor: pointer;
+        /* Over the marker. */
+        position: relative;
+        transition: color 0.2s ease;
     }
     /* Danbooru's button:not(:disabled):hover (0,2,1) paints a hovered
        button in its page theme's light grey, the dashboard's theme or not;
@@ -1723,7 +1740,7 @@ const GLOBAL_CSS = `
         box-shadow: none;
     }
     .di-taste-years button.di-taste-year[aria-pressed="true"] {
-        background: var(--di-btn-active-bg, #005ac3);
+        background: transparent;
         color: var(--di-btn-active-text, #fff);
         font-weight: 700;
     }
@@ -1764,6 +1781,21 @@ const GLOBAL_CSS = `
         border-top: 1px solid var(--di-border-light, #eee);
         font-size: var(--text-sm, 12px);
         color: var(--di-text, #333);
+    }
+    /* Another year's detail comes in from the side the year lies on, one
+       part after another. */
+    .di-taste-detail--later > .di-taste-detail-part,
+    .di-taste-detail--earlier > .di-taste-detail-part {
+        animation: di-taste-detail-in 0.32s ease-out backwards;
+    }
+    .di-taste-detail--later { --di-taste-from: 12px; }
+    .di-taste-detail--earlier { --di-taste-from: -12px; }
+    .di-taste-detail > .di-taste-detail-part:nth-child(2) { animation-delay: 0.05s; }
+    .di-taste-detail > .di-taste-detail-part:nth-child(3) { animation-delay: 0.1s; }
+    .di-taste-detail > .di-taste-detail-part:nth-child(4) { animation-delay: 0.15s; }
+    @keyframes di-taste-detail-in {
+        from { opacity: 0; transform: translateX(var(--di-taste-from)); }
+        to { opacity: 1; transform: none; }
     }
     .di-taste-detail-key {
         margin-bottom: 3px;
@@ -1873,6 +1905,22 @@ const GLOBAL_CSS = `
         z-index: 5;
         background-color: var(--di-chart-bg, #fff);
     }
+    /* Switched off by the key, the line and its axis fade out in place: the
+       axis keeps its room, so the months do not move. */
+    .di-monthly-total-line,
+    .di-monthly-total-axis svg {
+        transition: opacity 0.25s ease;
+    }
+    .di-monthly-total-axis {
+        transition: border-color 0.25s ease;
+    }
+    .di-monthly-chart--no-total .di-monthly-total-line,
+    .di-monthly-chart--no-total .di-monthly-total-axis svg {
+        opacity: 0;
+    }
+    .di-monthly-chart--no-total .di-monthly-total-axis {
+        border-left-color: transparent;
+    }
     .di-monthly-total-line {
         fill: none;
         stroke: var(--di-history-total, #c2185b);
@@ -1896,12 +1944,27 @@ const GLOBAL_CSS = `
         align-items: center;
         gap: 6px 16px;
     }
-    .di-monthly-total-key {
+    button.di-monthly-total-key {
         display: flex;
         align-items: center;
         gap: 5px;
+        padding: 2px 4px;
+        border: none;
+        background: transparent;
         font-size: var(--text-sm, 12px);
         color: var(--di-text, #333);
+        cursor: pointer;
+    }
+    /* Over Danbooru's button:not(:disabled):hover (0,2,1). */
+    .di-monthly-controls button.di-monthly-total-key:hover,
+    .di-history-key button.di-history-total-btn:hover {
+        background: transparent;
+        box-shadow: none;
+    }
+    button.di-monthly-total-key[aria-pressed="false"] .di-monthly-total-swatch,
+    button.di-history-total-btn[aria-pressed="false"] .di-history-key-line {
+        border-top-color: var(--di-text-faint, #999);
+        opacity: 0.6;
     }
     .di-monthly-total-swatch {
         width: 18px;
@@ -3045,9 +3108,31 @@ const GLOBAL_CSS = `
     .di-timeline-row {
         white-space: nowrap;
     }
+    /* The timeline takes the height its row has and asks for little itself:
+       a long one scrolls instead of stretching the card beside it. */
+    .di-history-host > .di-card-body,
+    .di-history-host .di-card-detail {
+        display: flex;
+        flex-direction: column;
+    }
+    .di-history-host > .di-card-body {
+        align-self: stretch;
+    }
+    .di-history-host .di-card-detail,
+    .di-history-host .di-user-history-wrap {
+        flex: 1;
+    }
+    .di-history-host .di-user-history-wrap {
+        min-height: 92px;
+    }
     .di-user-history-timeline {
-        max-height: 160px;
+        position: absolute;
+        inset: 0;
         overflow-y: auto;
+    }
+    /* Rows keep their height; the box scrolls. */
+    .di-user-history-timeline > .di-timeline-row {
+        flex-shrink: 0;
     }
     .di-uploads-card {
         overflow: hidden;
@@ -3444,15 +3529,37 @@ const GLOBAL_CSS = `
         width: 18px;
         border-top: 2px solid var(--di-history-total, #c2185b);
     }
+    /* The running total's key is its switch, as on the user dashboard. */
+    button.di-history-total-btn {
+        margin-left: 8px;
+        padding: 2px 4px;
+        border: none;
+        background: transparent;
+        color: inherit;
+        font-size: inherit;
+        cursor: pointer;
+    }
+    .di-history-total-btn > .di-history-key-line {
+        margin-left: 0;
+    }
+    .di-history-line,
+    .di-history-axis--total svg {
+        transition: opacity 0.25s ease;
+    }
+    .di-history--no-total .di-history-line,
+    .di-history--no-total .di-history-axis--total svg {
+        opacity: 0;
+    }
     .di-history-frame {
         display: flex;
         position: relative;
         width: 100%;
     }
+    /* No background: the axes stand beside the scroll box, not over it, and
+       the window's colour changes with the season. */
     .di-history-axis {
         flex-shrink: 0;
         z-index: 5;
-        background: var(--di-chart-bg, #fff);
     }
     .di-history-axis--total {
         color: var(--di-history-total, #c2185b);
@@ -3534,6 +3641,17 @@ const GLOBAL_CSS = `
         fill: none;
         stroke: var(--di-history-total, #c2185b);
         stroke-width: 1.5;
+    }
+    /* With the running total off, the strip is only the period's outline. */
+    .di-history-strip-area,
+    .di-history-strip-line {
+        transition: fill 0.25s ease, stroke 0.25s ease;
+    }
+    .di-history--no-total .di-history-strip-area {
+        fill: var(--di-text-muted, #888);
+    }
+    .di-history--no-total .di-history-strip-line {
+        stroke: var(--di-text-muted, #888);
     }
     .di-history-strip-tick {
         stroke: var(--di-text-muted, #888);
@@ -3630,6 +3748,15 @@ const GLOBAL_CSS = `
       /* Phase 2: Upload card inner vertical stack */
       .di-upload-card-inner {
         flex-direction: column !important;
+      }
+
+      /* One column: no card beside it to fill, so as tall as its rows. */
+      .di-history-host .di-user-history-wrap {
+        min-height: 0;
+      }
+      .di-history-host .di-user-history-timeline {
+        position: static;
+        max-height: 160px;
       }
 
       /* Phase 2: Timeline row word wrap */
@@ -3864,6 +3991,8 @@ const GLOBAL_CSS = `
       }
       button.di-scatter-toggle-btn,
       button.di-scatter-band-btn,
+      button.di-monthly-total-key,
+      button.di-history-total-btn,
       button.di-scatter-downvote-btn,
       button.di-scatter-reset,
       button.di-taste-year,
@@ -4382,6 +4511,16 @@ const GLOBAL_CSS = `
       display: flex;
       flex-direction: column;
       gap: 2px;
+      margin-bottom: 8px;
+    }
+    /* A line of its own only when it says something. */
+    .di-gmp-deltas:empty {
+      display: none;
+    }
+    /* What the change is measured against, after it. */
+    .di-gmp-mom-before {
+      font-weight: 400;
+      color: var(--di-text-muted, #888);
     }
     .di-gmp-mom {
       white-space: nowrap;
@@ -4938,6 +5077,7 @@ const GLOBAL_CSS = `
         }
         button:is(.di-pie-tab, .di-scatter-toggle-btn, .di-scatter-band-btn,
             .di-taste-year, .di-scatter-downvote-btn, .di-popular-tab,
+            .di-monthly-total-key, .di-history-total-btn,
             .di-tag-popular-tab):is(.active, [aria-pressed="true"],
             [aria-current="page"]) {
             forced-color-adjust: none;
@@ -4951,23 +5091,22 @@ const GLOBAL_CSS = `
        While a season runs (core/seasons.ts) the dashboard window shows a
        drawing beside the header (--di-season-art, a background of the
        content box that scrolls with it) and pieces falling in the side
-       margins behind the content; the user dashboard's window also takes
-       the season's colour (--di-season-bg) behind its widgets. The widgets
-       keep the theme: nothing here sets the colours they read. The tag
-       dashboard keeps its colour, since its sections sit on the window
-       itself. */
+       margins behind the content; the window also takes the season's colour
+       (--di-season-bg) behind its widgets and cards, which keep the theme:
+       nothing here sets the colours they read. */
     #danbooru-grass-modal-window[data-di-season],
     #tag-analytics-window[data-di-season] {
         /* The falling layer (z-index -1) stays above the window's
            background and under the content. */
         isolation: isolate;
     }
-    #danbooru-grass-modal-window[data-di-season] {
+    #danbooru-grass-modal-window[data-di-season],
+    #tag-analytics-modal > #tag-analytics-window[data-di-season] {
         background: var(--di-season-bg);
     }
     /* The light theme's muted grey (#757575) is 4.6:1 on white but not on a
        tinted backdrop; #6b6b6b is 4.7:1 or more on every season's. */
-    #danbooru-grass-modal-overlay:not([data-di-theme="dark"]) > [data-di-season] {
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal):not([data-di-theme="dark"]) > [data-di-season] {
         --di-text-muted: #6b6b6b;
         --di-text-faint: #6b6b6b;
     }

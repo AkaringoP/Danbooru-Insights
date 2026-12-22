@@ -1,6 +1,6 @@
 # Danbooru Insights
 
-[![version](https://img.shields.io/badge/version-10.0.0-blueviolet)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-10.0.1-blueviolet)](CHANGELOG.md)
 [![docs](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/AkaringoP/Danbooru-Insights/wiki)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![platform](https://img.shields.io/badge/platform-Userscript-orange)
