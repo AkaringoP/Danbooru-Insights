@@ -174,10 +174,13 @@ describe('createDashboardBackfill', () => {
     await Promise.resolve();
     expect(done).toHaveBeenCalledTimes(1);
 
-    // A watcher that comes after the end hears nothing.
+    // A watcher that comes after the end hears it at once: what it read
+    // before may be from before the run.
     const late = vi.fn();
-    backfill.watch(vi.fn(), late);
-    expect(late).not.toHaveBeenCalled();
+    const lateFailed = vi.fn();
+    backfill.watch(vi.fn(), late, undefined, lateFailed);
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(lateFailed).not.toHaveBeenCalled();
   });
 
   it('watch stops with its signal and hears no failed end', async () => {
@@ -220,16 +223,12 @@ describe('createDashboardBackfill', () => {
     expect(done).not.toHaveBeenCalled();
     expect(failed).toHaveBeenCalledTimes(1);
 
-    // A widget switched on afterwards is told at once; one after a run
-    // that ended well is told nothing.
+    // A widget switched on afterwards is told at once, and not that the
+    // update is done.
     const late = vi.fn();
-    backfill.watch(vi.fn(), vi.fn(), undefined, late);
+    const lateDone = vi.fn();
+    backfill.watch(vi.fn(), lateDone, undefined, late);
     expect(late).toHaveBeenCalledTimes(1);
-    const fine = createDashboardBackfill(async () => {});
-    await fine.run();
-    await Promise.resolve();
-    const quiet = vi.fn();
-    fine.watch(vi.fn(), quiet, undefined, quiet);
-    expect(quiet).not.toHaveBeenCalled();
+    expect(lateDone).not.toHaveBeenCalled();
   });
 });

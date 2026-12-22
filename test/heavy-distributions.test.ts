@@ -99,11 +99,34 @@ describe('fetchHeavyDistributionsSwr — a Fav_Copy pie with counts missing', ()
     {name: 'a', count: 10},
     {name: 'b', count: 4, estimated: true},
   ];
-  const open = async (rows: unknown, forceRevalidate = false) => {
+  // The stored pool: `b`'s count did not come back.
+  const MISSING_COUNT = {
+    candidates: [
+      {name: 'a', frequency: 0.5, count: 10},
+      {name: 'b', frequency: 0.2, count: null},
+    ],
+    total: 20,
+  };
+  const COUNTED = {
+    ...MISSING_COUNT,
+    candidates: [
+      {name: 'a', frequency: 0.5, count: 10},
+      {name: 'b', frequency: 0.2, count: 5},
+    ],
+  };
+  const open = async (
+    rows: unknown,
+    forceRevalidate = false,
+    pool: unknown = MISSING_COUNT,
+  ) => {
     const dm = makeDataManager([]);
     // Within the count TTL: the same rows with or without a max age.
     dm.getStats = vi.fn(async (key: string) =>
-      key === 'fav_copyright_dist' ? rows : null,
+      key === 'fav_copyright_dist'
+        ? rows
+        : key === 'fav_copyright_pool'
+          ? pool
+          : null,
     );
     const {distributions, revalidators} = await fetchHeavyDistributionsSwr(
       dm as never,
@@ -139,7 +162,18 @@ describe('fetchHeavyDistributionsSwr — a Fav_Copy pie with counts missing', ()
   });
 
   it('has no revalidate within the TTL when every slice was counted', async () => {
-    const {start} = await open(ROWS);
+    const {start} = await open(ROWS, false, COUNTED);
+    expect(start).toBeUndefined();
+  });
+
+  it('asks again when only the total is missing (no Others slice)', async () => {
+    // Every slice is counted, so the slices alone do not show it.
+    const {start} = await open(ROWS, false, {...COUNTED, total: null});
+    expect(start).toBeTypeOf('function');
+  });
+
+  it('has no revalidate for a pie stored without its pool', async () => {
+    const {start} = await open(ESTIMATED, false, null);
     expect(start).toBeUndefined();
   });
 

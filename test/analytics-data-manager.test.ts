@@ -4878,6 +4878,25 @@ describe('pies from the local rows (T-406)', () => {
       expect(asked.some(u => u.startsWith('/related_tag.json'))).toBe(false);
     });
 
+    it("counts such a row in At a glance's last 12 months too", async () => {
+      // Else "lately" would be a share of the sourced rows only, while
+      // the lifetime share counts every row.
+      const recent = new Date(Date.now() - 86_400_000).toISOString();
+      const {adm, user} = setUp(v4, [
+        v2({src: 'pixiv.net', art: 'foo', created_at: recent}),
+        v2({created_at: recent}),
+        v2({src: 'x.com', art: 'foo'}),
+      ]);
+
+      const {sources} = await adm.getGlanceHabits(user);
+
+      expect(sources?.lately).toMatchObject({total: 2, other: 1});
+      expect(sources?.lately.sites.map(s => [s.site, s.count])).toEqual([
+        ['Pixiv', 1],
+      ]);
+      expect(sources?.life).toMatchObject({total: 3, other: 1});
+    });
+
     it('leaves the Source pie empty and uncached below version 4', async () => {
       const {adm, user} = setUp({fieldsVersion: 3}, sourced());
       const save = vi.spyOn(adm, 'saveStats');

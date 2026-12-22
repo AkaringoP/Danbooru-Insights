@@ -22,8 +22,7 @@ export interface DashboardBackfill {
   /**
    * Hears the run without starting it: `onProgress` each progress report,
    * `onDone` once it has ended well, `onFailed` once it has stopped short
-   * (when it had already ended: `onFailed` at once after a run that stopped
-   * short, nothing after one that ended well). Stops listening when `signal`
+   * (when it had already ended, the one that applies at once). Stops listening when `signal`
    * aborts.
    */
   watch(
@@ -72,8 +71,11 @@ export function createDashboardBackfill(
     watch(onProgress, onDone, signal, onFailed) {
       if (signal?.aborted) return;
       if (ended) {
-        // A widget shown after the run stopped short still hears so.
+        // A widget shown after the run ended (switched on in the layout
+        // editor meanwhile) still hears how: the open's resources were
+        // loaded before the run, so what it read may be the old state.
         if (failed) onFailed?.();
+        else onDone();
         return;
       }
       listeners.add(onProgress);

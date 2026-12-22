@@ -18,6 +18,7 @@ import {
   toPostRecord,
 } from './post-record';
 import {
+  UNKNOWN_SOURCE,
   siteSearchTerms,
   tallySources,
   withUnknownSources,
@@ -3841,11 +3842,11 @@ export class AnalyticsDataManager extends DataManager {
         });
         days.push(row.created_at.split('T')[0]);
         const at = points[points.length - 1].d;
-        if (typeof row.src === 'string' && at >= yearAgo) {
-          recentSourceHosts.set(
-            row.src,
-            (recentSourceHosts.get(row.src) ?? 0) + 1,
-          );
+        if (at >= yearAgo) {
+          // A row without a stored source is a source not known, as the
+          // lifetime tally counts it (`withUnknownSources`).
+          const host = typeof row.src === 'string' ? row.src : UNKNOWN_SOURCE;
+          recentSourceHosts.set(host, (recentSourceHosts.get(host) ?? 0) + 1);
         }
       });
     return {

@@ -5,6 +5,7 @@ import type {Database} from '../core/database';
 import type {RateLimitedFetch} from '../core/rate-limiter';
 import type {TasteTimeline} from '../core/taste-timeline';
 import {domainsOfSiteSearch} from '../core/source-sites';
+import {favCopyPoolIncomplete, type FavCopyPool} from '../core/fav-copyright';
 import {
   WINDOW_SIZE,
   newestPoints,
@@ -285,8 +286,9 @@ async function heavyDistSwr(
 }
 
 /**
- * A Fav_Copy pie cached within the count TTL that still holds a slice
- * Danbooru did not count (`estimated`, or `unknown`): shown as it is, with a
+ * A Fav_Copy pie cached within the count TTL whose stored pool still lacks
+ * a count Danbooru did not return (a slice `estimated` or `unknown`, or
+ * the total, without which there is no Others): shown as it is, with a
  * revalidate that counts only what is missing (`forceRefresh` false, the
  * stored pool). Without it a pie within the TTL has no revalidate at all,
  * and past it the whole pie is counted again, so the missing counts were
@@ -302,10 +304,15 @@ async function unfinishedFavCopy(
     uploaderId,
     getCountCacheTtlMs(),
   )) as DistributionItem[] | null;
-  const missing = cached?.some(
-    item => item.estimated || (item.unknown && !item.locked),
-  );
-  if (!cached || !missing) return null;
+  if (!cached) return null;
+  // By the stored pool, not the slices: a lost total leaves every slice
+  // counted and only Others missing.
+  const pool = (await dataManager.getStats(
+    'fav_copyright_pool',
+    uploaderId,
+    getCountCacheTtlMs(),
+  )) as FavCopyPool | null;
+  if (!pool || !favCopyPoolIncomplete(pool)) return null;
   return {
     data: cached,
     startRevalidate: async () => {

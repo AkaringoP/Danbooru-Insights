@@ -225,6 +225,8 @@ const DOMAINS: ReadonlyMap<string, string> = new Map(
 const NO_SOURCE_HOST = '';
 /** A row's `src` for a source that is not an http(s) URL. */
 const NOT_A_URL_HOST = '?';
+/** What a row without a stored source is counted as: not a known site. */
+export const UNKNOWN_SOURCE = NOT_A_URL_HOST;
 
 /**
  * What a row keeps of a post's `source` (`PostRecord.src`): the URL's host
@@ -344,8 +346,10 @@ export function tallySources(hosts: ReadonlyMap<string, number>): SourceTally {
  * matches it anywhere in the URL, so a name of one letter before its first
  * dot (x.com, and the link shorteners t.co, t.cn, t.ly, j.mp, p.tl, x.gd)
  * is searched between slashes: `*t.co*` would also find deviantart.com and
- * reddit.com, `*x.com*` wix.com and dropbox.com. Longer names keep the open
- * form, which also finds their subdomains (`i.pximg.net`, `m.vk.com`).
+ * reddit.com, `*x.com*` wix.com and dropbox.com. Such a search leaves out
+ * the few sources written with a subdomain (`www.x.com`, `mobile.x.com`),
+ * which the slice still counts. Longer names keep the open form, which
+ * also finds their subdomains (`i.pximg.net`, `m.vk.com`).
  */
 function sourcePattern(domain: string): string {
   const anchored = domain.indexOf('.') === 1;
