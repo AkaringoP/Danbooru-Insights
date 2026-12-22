@@ -4,6 +4,7 @@
  * quartiles, drawn as a line inside a shaded band. Pure: it reads the
  * points the plot already holds and sends nothing.
  */
+import {periodLookup} from '../../core/calendar-period';
 
 /** One period's quartiles. */
 export interface QuantileBucket {
@@ -81,8 +82,12 @@ export function buildQuantileBuckets<T extends {d: number}>(
   period: BandPeriod,
 ): QuantileBucket[] {
   const groups = new Map<number, number[]>();
+  const startOf = periodLookup(t => {
+    const start = periodStart(t, period);
+    return {from: start, to: nextPeriod(start, period), value: start};
+  });
   for (const p of points) {
-    const key = periodStart(p.d, period);
+    const key = startOf(p.d);
     let values = groups.get(key);
     if (!values) {
       values = [];

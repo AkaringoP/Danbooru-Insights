@@ -176,6 +176,12 @@ export interface MonthStats {
   momPct: number | null;
   /** Previous total was 0 but this month has activity → show "new" not a %. */
   momIsNew: boolean;
+  /**
+   * Change vs the same month a year before, in percent. Filled in by the
+   * popover once it has read that year, and only when it is stored in the
+   * browser; unset otherwise, and when that month was empty.
+   */
+  yoyPct?: number;
   /** total === 0 → popover collapses to a "no activity" line. */
   empty: boolean;
   /**

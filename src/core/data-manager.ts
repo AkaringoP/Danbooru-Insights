@@ -556,6 +556,59 @@ export class DataManager {
   }
 
   /**
+   * The twelve monthly totals of a past year, from what the browser already
+   * holds; no request is sent. The year's own daily counts once it is marked
+   * complete (a part-fetched year would pass its missing days off as quiet
+   * ones), else, for uploads, the synced posts when they can stand for it.
+   * @return null when neither does.
+   */
+  async storedMonthTotals(
+    metric: Metric,
+    user: TargetUser,
+    year: number,
+  ): Promise<number[] | null> {
+    const userId = user.id || user.name;
+    if (!userId) return null;
+    const totals = new Array<number>(12).fill(0);
+    const add = (date: string, count: number) => {
+      totals[Number(date.slice(5, 7)) - 1] += count;
+    };
+    try {
+      if (await this.checkYearCompletion(userId, metric, year)) {
+        const rows: DailyEntry[] = await this.db[metric]
+          .where('id')
+          .between(
+            `${userId}_${year}-01-01`,
+            `${userId}_${year}-12-31\uffff`,
+            true,
+            true,
+          )
+          .toArray();
+        for (const row of rows) add(row.date, row.count || 0);
+        return totals;
+      }
+      const uploaderId = Number.parseInt(user.id ?? '', 10);
+      if (metric !== 'uploads' || !uploaderId) return null;
+      if (!(await this.syncedPostsUsable(uploaderId))) return null;
+      // The index holds the date: no row is read.
+      const keys = (await this.db.posts
+        .where('[uploader_id+created_at]')
+        .between(
+          [uploaderId, `${year}-01-01`],
+          [uploaderId, `${year + 1}-01-01`],
+          true,
+          false,
+        )
+        .keys()) as unknown as Array<[number, string]>;
+      for (const [, createdAt] of keys) add(createdAt, 1);
+      return totals;
+    } catch (e: unknown) {
+      log.debug('Could not read a stored year', {error: e, metric, year});
+      return null;
+    }
+  }
+
+  /**
    * Marks a year as complete for a specific user and metric.
    * @param {string} userId
    * @param {Metric} metric

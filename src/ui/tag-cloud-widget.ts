@@ -38,6 +38,8 @@ export interface TagCloudOptions {
 
 const CLOUD_HEIGHT = 320;
 const TOP_WEIGHT_PERCENTILE = 0.2;
+/** Longest stretch of word placing at a time. */
+const LAYOUT_SLICE_MS = 16;
 const TRANSITION_MS = 350;
 
 /**
@@ -420,10 +422,15 @@ export function renderTagCloudWidget(
     });
   };
 
+  let layoutRun: {start(): void; stop(): void} | null = null;
+
   /**
    * Ensures layout is computed and renders with the given transition mode.
    */
   const computeAndRender = (data: TagCloudItem[], crossfade: boolean) => {
+    // A layout under way is for a tab no longer shown.
+    layoutRun?.stop();
+    layoutRun = null;
     if (data.length === 0) {
       cloudContainer.innerHTML =
         '<div class="di-tag-cloud-error di-tag-cloud-error--sm">No tags to show here</div>';
@@ -458,7 +465,11 @@ export function renderTagCloudWidget(
       return;
     }
 
-    cloud()
+    const tab = currentTab;
+    layoutRun = cloud()
+      // Placing the words takes a phone 250 ms and more: in slices, so that
+      // the page can scroll and answer between them.
+      .timeInterval(LAYOUT_SLICE_MS)
       .size([width, CLOUD_HEIGHT])
       .words(words.map(w => ({...w})))
       .padding(4)
@@ -466,7 +477,9 @@ export function renderTagCloudWidget(
       .font('sans-serif')
       .fontSize((d: D3Any) => d.size)
       .on('end', (placedWords: D3Any[]) => {
-        layoutCache[currentTab] = placedWords;
+        layoutCache[tab] = placedWords;
+        // The first slice may end it before `layoutRun` is set.
+        if (tab !== currentTab) return;
         if (crossfade) {
           crossfadeTo(placedWords, width, color);
         } else {
@@ -474,8 +487,8 @@ export function renderTagCloudWidget(
           const wrapper = createCloudSvg(placedWords, width, color, '1');
           cloudContainer.appendChild(wrapper);
         }
-      })
-      .start();
+      });
+    layoutRun!.start();
   };
 
   /**

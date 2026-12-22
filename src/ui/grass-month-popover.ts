@@ -153,13 +153,25 @@ export function momFragment(stats: MonthStats): string {
   // Wrap so January names December rather than reaching index -1 (which read
   // as an empty name, printing a bare "vs ").
   const prev = monthLongName((stats.month + 11) % 12);
-  const up = stats.momPct > 0;
-  const down = stats.momPct < 0;
-  const arrow = up ? '▲' : down ? '▼' : '±';
-  const mod = up ? 'up' : down ? 'down' : 'flat';
+  return deltaHtml(stats.momPct, prev);
+}
+
+/**
+ * "▼ 12% vs Dec 2025": the same month a year before, or '' without it.
+ */
+function yoyFragment(stats: MonthStats): string {
+  if (stats.yoyPct === undefined) return '';
+  // Short, so that it keeps to one line beside the chart.
+  const month = monthLongName(stats.month).slice(0, 3);
+  return deltaHtml(stats.yoyPct, `${month} ${stats.year - 1}`);
+}
+
+function deltaHtml(pct: number, against: string): string {
+  const mod = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+  const arrow = {up: '▲', down: '▼', flat: '±'}[mod];
   return `<span class="di-gmp-mom di-gmp-mom--${mod}">${arrow} ${Math.abs(
-    stats.momPct,
-  )}% vs ${prev}</span>`;
+    pct,
+  ).toLocaleString()}% vs ${against}</span>`;
 }
 
 /**
@@ -235,7 +247,7 @@ function renderContent(stats: MonthStats, caretLeft: number): string {
     <div class="di-gmp-headline">
       <div class="di-gmp-headline-main">
         <span class="di-gmp-total">${stats.total.toLocaleString()}</span>
-        ${momFragment(stats)}
+        <div class="di-gmp-deltas">${momFragment(stats)}${yoyFragment(stats)}</div>
       </div>
       ${sparklineSvg(stats)}
     </div>

@@ -178,3 +178,49 @@ describe('the hours of a day opened twice', () => {
     expect(sum(data.hourly)).toBe(100);
   });
 });
+
+describe('the monthly totals of a stored year', () => {
+  const year = ['2025-01-31', '2025-12-01', '2025-12-31'].map(day);
+  const totals = (jan: number, dec: number) => [
+    jan,
+    ...new Array<number>(10).fill(0),
+    dec,
+  ];
+
+  it('reads a complete year, and sends nothing', async () => {
+    const {dm, log} = serve(() => year);
+    at('2026-12-10T12:00:00Z');
+    expect(await dm.storedMonthTotals('notes', user, 2025)).toBeNull();
+    await dm.getMetricData('notes', user, 2025);
+    log.length = 0;
+    expect(await dm.storedMonthTotals('notes', user, 2025)).toEqual(
+      totals(1, 2),
+    );
+    expect(log).toEqual([]);
+  });
+
+  it('counts the synced posts for the uploads of a year never opened', async () => {
+    const {dm, log} = serve(() => year);
+    at('2026-12-10T12:00:00Z');
+    const rows = [day('2024-12-31'), ...year, day('2026-01-01')];
+    await db.posts.bulkPut(
+      rows.map((created_at, i) => ({
+        id: i + 1,
+        no: i + 1,
+        uploader_id: 7,
+        created_at,
+      })) as never,
+    );
+    // Rows without a finished sync may lack some.
+    expect(await dm.storedMonthTotals('uploads', user, 2025)).toBeNull();
+
+    await db.sync_meta.put({userId: 7, timeZone: 'Seoul'} as never);
+    localStorage.setItem('danbooru_grass_last_sync_7', '2026-12-09');
+    expect(await dm.storedMonthTotals('uploads', user, 2025)).toEqual(
+      totals(1, 2),
+    );
+    // They say nothing of the approvals.
+    expect(await dm.storedMonthTotals('approvals', user, 2025)).toBeNull();
+    expect(log).toEqual([]);
+  });
+});

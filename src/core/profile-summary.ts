@@ -7,6 +7,7 @@
  * their usual (pace, focus, reception). No DOM, network or DB access — apps/
  * assembles a {@link ProfileSummaryInput} and ui/ renders the parts.
  */
+import {localYear, periodLookup} from './calendar-period';
 import type {
   DanbooruPost,
   ProfileSummary,
@@ -110,10 +111,15 @@ function mean(values: number[]): number {
 }
 
 /** Browser-local calendar day — "today" is the viewer's today. */
-function dayKey(ts: number): string {
+const dayKey = periodLookup(ts => {
   const d = new Date(ts);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
+  const [year, month, day] = [d.getFullYear(), d.getMonth(), d.getDate()];
+  return {
+    from: new Date(year, month, day).getTime(),
+    to: new Date(year, month, day + 1).getTime(),
+    value: `${year}-${month}-${day}`,
+  };
+});
 
 function displayTag(tag: string): string {
   return tag.replace(/_/g, ' ');
@@ -335,8 +341,9 @@ interface ActivityMetrics {
 
 function peakYear(times: number[]): {year: number; count: number} | null {
   const perYear = new Map<number, number>();
+  const yearOf = periodLookup(localYear);
   for (const ts of times) {
-    const y = new Date(ts).getFullYear();
+    const y = yearOf(ts);
     perYear.set(y, (perYear.get(y) ?? 0) + 1);
   }
   if (perYear.size < 2) return null;
@@ -368,7 +375,8 @@ function burstDayCount(times: number[], now: number): number | null {
   let total = 0;
   for (const ts of times) {
     if (now - ts > 90 * DAY) continue;
-    perDay.set(dayKey(ts), (perDay.get(dayKey(ts)) ?? 0) + 1);
+    const day = dayKey(ts);
+    perDay.set(day, (perDay.get(day) ?? 0) + 1);
     total++;
   }
   if (total < MIN_RECENT_SAMPLE || perDay.size < BURST_MIN_ACTIVE_DAYS) {

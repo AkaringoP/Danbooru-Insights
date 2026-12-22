@@ -585,21 +585,28 @@ function tallyUploadDays(
 } {
   const historyAll: Record<string, number> = {};
   const history1Year: Record<string, number> = {};
-  let first: Date | null = null;
-  let last: Date | null = null;
+  const since = oneYearAgo.getTime();
+  let first = Infinity;
+  let last = -Infinity;
   let count1Year = 0;
   for (let i = 0; i < points.length; i++) {
     const day = days[i];
     historyAll[day] = (historyAll[day] || 0) + 1;
-    const d = new Date(points[i].d);
-    if (!first || d < first) first = d;
-    if (!last || d > last) last = d;
-    if (d >= oneYearAgo) {
+    const at = points[i].d;
+    if (at < first) first = at;
+    if (at > last) last = at;
+    if (at >= since) {
       history1Year[day] = (history1Year[day] || 0) + 1;
       count1Year++;
     }
   }
-  return {historyAll, history1Year, first, last, count1Year};
+  return {
+    historyAll,
+    history1Year,
+    first: Number.isFinite(first) ? new Date(first) : null,
+    last: Number.isFinite(last) ? new Date(last) : null,
+    count1Year,
+  };
 }
 
 /** The day with the most uploads; on a tie, the first one met. */

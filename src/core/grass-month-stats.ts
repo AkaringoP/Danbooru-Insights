@@ -157,6 +157,11 @@ function buildYearSeries(
   return totals.slice(0, months);
 }
 
+/** `now` against `before` (above 0), in whole percent. */
+export function percentChange(now: number, before: number): number {
+  return Math.round(((now - before) / before) * 100);
+}
+
 /**
  * Computes the month summary shown in the grass month popover.
  * @param daily A single year's date→count map (the popover's whole data source).
@@ -217,7 +222,7 @@ export function computeMonthStats(
   if (month > 0) {
     const prevTotal = sumMonth(daily, monthPrefix(year, month - 1));
     if (prevTotal > 0) {
-      momPct = Math.round(((total - prevTotal) / prevTotal) * 100);
+      momPct = percentChange(total, prevTotal);
     } else if (total > 0) {
       momIsNew = true; // 0 → something: avoid divide-by-zero, badge "new".
     }

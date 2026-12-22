@@ -4321,7 +4321,13 @@ const GLOBAL_CSS = `
       font-weight: 700;
       color: var(--di-text, #333);
     }
+    .di-gmp-deltas {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
     .di-gmp-mom {
+      white-space: nowrap;
       font-size: 11px;
       font-weight: 600;
     }
