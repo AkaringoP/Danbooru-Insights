@@ -398,6 +398,16 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     await expect(win).toHaveAttribute('data-di-guest', 'cheer');
     await dashboardDrawn(page);
     await shootTop(page, 'season-siteday-again-dark.png');
+
+    // A narrower window has no room beside the title: only the flags stay.
+    const layers = () =>
+      page
+        .locator('#danbooru-grass-modal-content')
+        .evaluate(el => getComputedStyle(el).backgroundImage);
+    expect(await layers()).toMatch(/^url\(.*url\(/);
+    await page.setViewportSize({width: 1120, height: 3000});
+    expect(await layers()).toMatch(/^none, url\(/);
+    await expect(box).toBeHidden();
     expectCleanRun(mock, errors);
   });
 
