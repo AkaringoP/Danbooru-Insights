@@ -4998,8 +4998,8 @@ const GLOBAL_CSS = `
     [data-di-season="siteday"] > #tag-analytics-content {
         position: relative;
     }
-    @media (min-width: 601px) {
-        [data-di-season="siteday"] .di-siteday-link {
+    @media (min-width: 1121px) {
+        [data-di-season="siteday"] > #danbooru-grass-modal-content .di-siteday-link {
             display: block;
             position: absolute;
             top: 23px;
@@ -5008,11 +5008,16 @@ const GLOBAL_CSS = `
             height: 87px;
             border-radius: 8px;
         }
+    }
+    @media (min-width: 921px) {
         [data-di-season="siteday"] > #tag-analytics-content .di-siteday-link {
+            display: block;
+            position: absolute;
             top: 22px;
             right: 166px;
             width: 52px;
             height: 52px;
+            border-radius: 8px;
         }
     }
     .di-season-fall {
@@ -5099,12 +5104,24 @@ const GLOBAL_CSS = `
         from { transform: translateX(-4px) rotate(-25deg); }
         to { transform: translateX(4px) rotate(35deg); }
     }
-    /* A narrow window has no room beside the title for the drawing; the
-       flags stay. */
-    @media (max-width: 600px) {
-        [data-di-season] > #danbooru-grass-modal-content,
+    /* A narrow window has no room beside the title for the drawing, which
+       would lie under its words (a dashboard is 80% of the browser's
+       width); the flags and the falling pieces stay. The link over the box
+       goes by the same widths (.di-siteday-link above). */
+    @media (max-width: 1120px) {
+        [data-di-season] > #danbooru-grass-modal-content {
+            background-image: none, var(--di-season-garland, none);
+        }
+    }
+    @media (max-width: 920px) {
         [data-di-season] > #tag-analytics-content {
             background-image: none, var(--di-season-garland, none);
+        }
+    }
+    /* The header stands 20px from the top there: smaller flags. */
+    @media (max-width: 768px) {
+        [data-di-season] > #danbooru-grass-modal-content,
+        [data-di-season] > #tag-analytics-content {
             background-size: auto, 126px 17px;
         }
     }
