@@ -451,6 +451,15 @@ const GLOBAL_CSS = `
         font-size: var(--text-lg, 16px);
         color: var(--di-text, #333333);
     }
+    /* The profile's 📊 and status line. Danbooru Profile Customizer moves
+       them out of the h1 and enlarges them with an inline transform, which
+       takes no room, so they lay over the card below. They keep the size
+       and the font they have in the h1; !important, since the transform is
+       an inline style of that script's. */
+    .di-profile-status {
+      transform: none !important;
+      font-family: var(--header-font, inherit);
+    }
     .di-analytics-entry-btn {
       display: inline-flex;
       align-items: center;
