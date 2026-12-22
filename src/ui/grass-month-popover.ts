@@ -26,14 +26,13 @@ const BAR_W = 2;
 /** Floor so a non-zero day is never invisible against the baseline. */
 const MIN_BAR_H = 1.5;
 /**
- * Year-trend chart: same footprint as the daily strip, drawn as a line.
- * `TREND_PAD` keeps the stroke and the emphasised marker off the edges.
+ * Months chart, across the popover: a slot a month, last year's bar beside
+ * this year's when it is known, the months' initials below.
  */
-const TREND_PAD = 4;
-const TREND_DOT_R = 1.2;
-/** The solid you-are-here dot. Its predecessor was a hollow ring — r=3 with a
- *  2px stroke, so an 8px visual diameter; solid and ~10% smaller lands at 7.2. */
-const TREND_NOW_R = 3.6;
+const YEAR_W = 246;
+const YEAR_BARS_H = 44;
+const YEAR_H = 60;
+const YEAR_BAR_W = 7;
 /** Linger before the popover starts fading (cursor may return to it). */
 const HIDE_GRACE_MS = 400;
 /** Fade-out duration — must match the CSS opacity transition. */
@@ -68,76 +67,64 @@ function ensureEl(): HTMLDivElement {
 }
 
 /**
- * Which tint the hovered month's bar takes in the year trend: the same
- * up/down/flat split the "▲ 23% vs June" text uses, so the chart and the
- * sentence beside it never disagree. Falls back to a neutral emphasis when
- * there is no comparison — January before its December lookup lands, or a
- * month whose predecessor was empty.
- */
-function trendCurrentClass(stats: MonthStats): string {
-  if (stats.momIsNew) return 'di-gmp-trend-up';
-  if (stats.momPct === null) return 'di-gmp-trend-current';
-  if (stats.momPct > 0) return 'di-gmp-trend-up';
-  if (stats.momPct < 0) return 'di-gmp-trend-down';
-  return 'di-gmp-trend-current';
-}
-
-/**
- * Inline SVG line chart of every month in the year, sitting above the daily
- * sparkline and answering the question that one cannot: where this month
- * sits among its siblings.
+ * The year month by month, with the hovered one a step darker: where it sits
+ * among its siblings, which the daily strip cannot tell. Bars, not a line:
+ * each month is a total of its own, and a month without activity is a gap
+ * instead of a point on a line. When the browser holds the year before, its
+ * twelve months stand behind in grey, whole also while this year has only
+ * begun.
  *
- * A line rather than bars: this chart is read for direction — where the year
- * rose and fell — while the strip below it measures one month's days. The
- * different shape also keeps the two from being mistaken for each other.
- *
- * Only the hovered month is emphasised, with a solid dot a step larger than
- * the vertices — tinting all twelve by their own deltas would put six reds
- * and six greens on a 96px strip and say nothing. The dot's colour is the
- * same one the percentage text carries.
- *
- * Returns '' when the year has no activity at all, so the header keeps its
- * original single-line layout.
+ * Returns '' when neither year has any activity.
  *
  * Exported for tests.
  */
-export function yearTrendSvg(stats: MonthStats): string {
-  const {yearSeries} = stats;
-  const peak = yearSeries.reduce((max, v) => (v > max ? v : max), 0);
-  if (yearSeries.length === 0 || peak <= 0) return '';
+export function yearBarsHtml(stats: MonthStats): string {
+  const {yearSeries, lastYearSeries = []} = stats;
+  const peak = Math.max(0, ...yearSeries, ...lastYearSeries);
+  if (peak <= 0) return '';
 
-  const innerW = SPARK_W - TREND_PAD * 2;
-  const innerH = SPARK_H - TREND_PAD * 2;
-  // A lone month has no span to spread across, so it sits centred.
-  const stepX = yearSeries.length > 1 ? innerW / (yearSeries.length - 1) : 0;
-  const xAt = (i: number) =>
-    yearSeries.length > 1 ? TREND_PAD + i * stepX : SPARK_W / 2;
-  const yAt = (v: number) => TREND_PAD + innerH - (v / peak) * innerH;
-
-  const points = yearSeries
-    .map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`)
-    .join(' ');
-  // Vertices are drawn so twelve discrete months stay legible as months
-  // rather than reading like one continuous curve.
-  const dots = yearSeries
-    .map(
-      (v, i) =>
-        `<circle class="di-gmp-trend-dot" cx="${xAt(i).toFixed(1)}" cy="${yAt(
-          v,
-        ).toFixed(1)}" r="${TREND_DOT_R}"></circle>`,
-    )
-    .join('');
-  // Marker last so it sits above the line it marks.
-  const now =
-    stats.month < yearSeries.length
-      ? `<circle class="di-gmp-trend-now ${trendCurrentClass(
-          stats,
-        )}" cx="${xAt(stats.month).toFixed(1)}" cy="${yAt(
-          yearSeries[stats.month],
-        ).toFixed(1)}" r="${TREND_NOW_R}"></circle>`
-      : '';
-
-  return `<svg class="di-gmp-spark di-gmp-trend" width="${SPARK_W}" height="${SPARK_H}" viewBox="0 0 ${SPARK_W} ${SPARK_H}" aria-hidden="true"><polyline class="di-gmp-trend-line" points="${points}"></polyline>${dots}${now}</svg>`;
+  const paired = lastYearSeries.length > 0;
+  const slot = YEAR_W / 12;
+  const bar = (value: number, x: number, cls: string) => {
+    if (value <= 0) return '';
+    const h = Math.max(MIN_BAR_H, (value / peak) * YEAR_BARS_H);
+    return `<rect class="${cls}" x="${x.toFixed(1)}" y="${(
+      YEAR_BARS_H - h
+    ).toFixed(
+      1,
+    )}" width="${YEAR_BAR_W}" height="${h.toFixed(1)}" rx="1"></rect>`;
+  };
+  const months = Array.from({length: 12}, (_, m) => {
+    const middle = (m + 0.5) * slot;
+    const now = m === stats.month;
+    const left = paired ? middle + 0.5 : middle - YEAR_BAR_W / 2;
+    return (
+      bar(
+        lastYearSeries[m] ?? 0,
+        middle - YEAR_BAR_W - 0.5,
+        `di-gmp-year-before${now ? ' di-gmp-year-before--now' : ''}`,
+      ) +
+      bar(
+        yearSeries[m] ?? 0,
+        left,
+        `di-gmp-year-bar${now ? ' di-gmp-year-bar--now' : ''}`,
+      ) +
+      `<text class="di-gmp-year-label${
+        now ? ' di-gmp-year-label--now' : ''
+      }" x="${middle.toFixed(1)}" y="${YEAR_H - 2}">${monthLongName(m)[0]}</text>`
+    );
+  }).join('');
+  const key = paired
+    ? `<span class="di-gmp-year-key"><i class="di-gmp-year-swatch"></i>${stats.year}</span>` +
+      `<span class="di-gmp-year-key"><i class="di-gmp-year-swatch di-gmp-year-swatch--before"></i>${stats.year - 1}</span>`
+    : '';
+  return `<div class="di-gmp-year">
+      <div class="di-gmp-year-head"><span>By month</span>${key}</div>
+      <svg class="di-gmp-year-chart" viewBox="0 0 ${YEAR_W} ${YEAR_H}" aria-hidden="true">
+        <line class="di-gmp-year-base" x1="0" x2="${YEAR_W}" y1="${YEAR_BARS_H + 0.5}" y2="${YEAR_BARS_H + 0.5}"></line>
+        ${months}
+      </svg>
+    </div>`;
 }
 
 /**
@@ -240,10 +227,7 @@ function renderContent(stats: MonthStats, caretLeft: number): string {
     Math.min(1, Math.max(0, stats.activeRatio)) * 100,
   );
   return `${caret}
-    <div class="di-gmp-header">
-      <span>${header}</span>
-      ${yearTrendSvg(stats)}
-    </div>
+    <div class="di-gmp-header">${header}</div>
     <div class="di-gmp-headline">
       <div class="di-gmp-headline-main">
         <span class="di-gmp-total">${stats.total.toLocaleString()}</span>
@@ -251,6 +235,7 @@ function renderContent(stats: MonthStats, caretLeft: number): string {
       </div>
       ${sparklineSvg(stats)}
     </div>
+    ${yearBarsHtml(stats)}
     <div class="di-gmp-rows">
       <div class="di-gmp-row">
         <span class="di-gmp-k">Active</span>

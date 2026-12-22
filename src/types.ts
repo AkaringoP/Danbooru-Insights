@@ -182,6 +182,11 @@ export interface MonthStats {
    * browser; unset otherwise, and when that month was empty.
    */
   yoyPct?: number;
+  /**
+   * The year before, month by month (twelve), under the same conditions;
+   * unset also when it had no activity at all.
+   */
+  lastYearSeries?: number[];
   /** total === 0 → popover collapses to a "no activity" line. */
   empty: boolean;
   /**

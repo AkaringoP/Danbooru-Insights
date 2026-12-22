@@ -3144,8 +3144,8 @@ export class GraphRenderer {
    * - January's month-over-month delta (last December sits in the year
    *   before, which the heatmap has not loaded). A cached year or a memoised
    *   total resolves in under a frame; only a genuine lookup is visible.
-   * - Any month's change against the same month a year before, when the
-   *   browser holds that year. Never a request.
+   * - The year before: its bars in the months chart and the change against
+   *   its same month, when the browser holds that year. Never a request.
    *
    * A no-op for an empty month (the popover collapses to a "no activity"
    * line, so there is nothing to compare).
@@ -3183,8 +3183,12 @@ export class GraphRenderer {
     void dataManager
       .storedMonthTotals(metric, user, year - 1)
       .then(lastYear => {
-        const before = lastYear?.[month] ?? 0;
-        if (before > 0) patch({yoyPct: percentChange(total, before)});
+        if (!lastYear?.some(count => count > 0)) return;
+        const before = lastYear[month];
+        patch({
+          lastYearSeries: lastYear,
+          yoyPct: before > 0 ? percentChange(total, before) : undefined,
+        });
       });
 
     if (month !== 0) return;

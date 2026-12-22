@@ -4249,13 +4249,7 @@ const GLOBAL_CSS = `
       border-top: 1px solid var(--di-border, #e1e4e8);
       transform: translateX(-50%) rotate(45deg);
     }
-    /* Header row: month·metric on the left, year-trend chart on the right,
-       stacked directly above the headline's daily sparkline. */
     .di-gmp-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
       font-size: 10px;
       font-weight: 600;
       letter-spacing: 0.03em;
@@ -4263,30 +4257,67 @@ const GLOBAL_CSS = `
       color: var(--di-text-muted, #888);
       margin-bottom: 8px;
     }
-    /* The year's shape recedes so the hovered month's marker reads as "you
-       are here" rather than competing with eleven neighbours. */
-    .di-gmp-trend .di-gmp-trend-line {
-      fill: none;
-      stroke: var(--grass-level-2, #40c463);
-      stroke-width: 1.5;
-      stroke-linejoin: round;
-      stroke-linecap: round;
+    /* The months of the year, last year's grey bars beside this year's. */
+    .di-gmp-year {
+      margin: 10px 0 8px;
     }
-    .di-gmp-trend .di-gmp-trend-dot {
+    .di-gmp-year-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+      font-size: 10px;
+      color: var(--di-text-muted, #888);
+    }
+    .di-gmp-year-head > :first-child {
+      flex: 1;
+      font-weight: 600;
+    }
+    .di-gmp-year-key {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .di-gmp-year-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 1px;
+      background: var(--grass-level-2, #40c463);
+      forced-color-adjust: none;
+    }
+    .di-gmp-year-swatch--before {
+      background: var(--di-text-muted, #888);
+      opacity: 0.35;
+    }
+    .di-gmp-year-chart {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .di-gmp-year-base {
+      stroke: var(--di-border, #e1e4e8);
+    }
+    .di-gmp-year-bar {
       fill: var(--grass-level-2, #40c463);
     }
-    /* Solid marker, sized past the line's vertices so it still reads on top
-       of them. */
-    .di-gmp-trend .di-gmp-trend-now {
+    .di-gmp-year-bar--now {
       fill: var(--grass-level-4, #216e39);
     }
-    /* Same two colours as .di-gmp-mom--up / --down: the marker and the
-       percentage beside it must never disagree. */
-    .di-gmp-trend .di-gmp-trend-now.di-gmp-trend-up {
-      fill: #2ea043;
+    .di-gmp-year-before {
+      fill: var(--di-text-muted, #888);
+      opacity: 0.35;
     }
-    .di-gmp-trend .di-gmp-trend-now.di-gmp-trend-down {
-      fill: #cf222e;
+    .di-gmp-year-before--now {
+      opacity: 0.6;
+    }
+    .di-gmp-year-label {
+      font-size: 9px;
+      text-anchor: middle;
+      fill: var(--di-text-muted, #888);
+    }
+    .di-gmp-year-label--now {
+      font-weight: 700;
+      fill: var(--di-text, #333);
     }
     /* Headline row: total + MoM on the left, sparkline on the right. */
     .di-gmp-headline {

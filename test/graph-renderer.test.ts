@@ -512,6 +512,9 @@ describe('GraphRenderer month popover — late December lookup', () => {
       2025,
     );
     expect(deltas()).toEqual(['▲ 80% vs February', '▲ 50% vs Mar 2025']);
+    expect(
+      document.querySelectorAll(`${POPOVER_ID} .di-gmp-year-before`),
+    ).toHaveLength(2);
 
     // January waits for two answers and keeps both.
     hover(labels[0]);
