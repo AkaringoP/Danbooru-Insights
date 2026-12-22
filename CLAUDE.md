@@ -260,6 +260,7 @@ The baseline images are **per platform** (`…-chromium-win32.png`, `…-chromiu
 - [docs/audit-remediation.md](docs/audit-remediation.md) — retrospective of the v9.6 audit's 6 phases (why the Phase 1–6 helpers and guardrails exist)
 - [docs/recap-plan.md](docs/recap-plan.md) — plan for the December Recap (a v10 minor release, first shown December 2027; no code yet)
 - [CHANGELOG.md](CHANGELOG.md) — release history & version context
+- **User manual**: the repository's [GitHub wiki](https://github.com/AkaringoP/Danbooru-Insights/wiki) (a separate `.wiki.git` repository, not reachable from a cloud session: hand the changed pages to the user as files). Pages are grouped as GrassApp / UserAnalyticsApp / TagAnalyticsApp / Common; its footer names the version it describes. The README is the short entry (install, quick start, links to the wiki and CHANGELOG), so a change users can see goes into the CHANGELOG and the wiki page for it, not into the README
 
 ## Current release state
 Current version **v10.0.0** (`APP_VERSION` in [src/version.ts](src/version.ts) is the single source of truth — bump only there on release). No active issue. "v9.12" in the docs means v9.12.0 and its hotfixes; "v10" means v10.0.0 and what follows it.
