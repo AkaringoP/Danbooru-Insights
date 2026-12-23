@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import type {GraphRenderer} from '../../src/ui/graph-renderer';
 
 /**
  * Visual regression baseline for GraphRenderer.injectSkeleton +
@@ -56,5 +57,46 @@ test.describe('GraphRenderer.renderGraph', () => {
       ourErrors,
       `harness produced console errors: ${ourErrors.join(' | ')}`,
     ).toEqual([]);
+  });
+
+  test('a failed load, then Retry, draws the graph', async ({page}) => {
+    await page.goto('/test/e2e/harness/grass-renderer.html');
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-harness-ready',
+      'grass-renderer',
+      {timeout: 15_000},
+    );
+    const card = page.locator('#danbooru-grass-container');
+    const before = (await card.boundingBox())!;
+    await page.evaluate(() => {
+      const gr = (window as unknown as {__diGraphRenderer: GraphRenderer})
+        .__diGraphRenderer;
+      const daily = {'2024-01-01': 3, '2024-06-01': 5};
+      gr.renderError('HTTP 500', () => {
+        const none = () => {};
+        void gr.renderGraph(
+          {daily, hourly: []},
+          2024,
+          'uploads',
+          'fixture_user',
+          [2024],
+          none,
+          none,
+          true,
+        );
+      });
+    });
+    await expect(page.getByRole('alert')).toContainText('HTTP 500');
+    await expect(page.locator('#cal-heatmap')).toBeHidden();
+    // The metric menu's row, the footer and the handles are still there.
+    await expect(page.locator('#danbooru-grass-footer')).toBeVisible();
+
+    await page.getByRole('button', {name: 'Retry'}).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(card.locator('.ch-domain')).toHaveCount(12);
+    await expect(card.locator('h2')).toContainText('8 contributions in');
+    await expect
+      .poll(async () => (await card.boundingBox())!.width)
+      .toBe(before.width);
   });
 });

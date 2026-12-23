@@ -38,6 +38,9 @@ const log = createLogger('GraphRenderer');
 // GRAPH RENDERER — MODULE-LEVEL CONSTANTS & STYLE INJECTION
 // ============================================================
 
+/** The message shown in the heatmap's place after a failed load. */
+const GRASS_ERROR_ID = 'danbooru-grass-error';
+
 /**
  * Inline CSS injected once per page by renderGraph(). Lives at module
  * scope so it's not re-parsed on every render and so the (large) string
@@ -2846,6 +2849,7 @@ export class GraphRenderer {
       hourlyData = (dataMap as MetricData).hourly;
     }
 
+    this.clearError();
     this.currentYear = year;
     this.currentMetric = metric;
     // Stash for the month-label hover popover (computes per-month stats from
@@ -3036,31 +3040,44 @@ export class GraphRenderer {
   }
 
   /**
-   * Renders an error message in the container.
+   * Says, in the heatmap's place, that the data could not be loaded, with a
+   * Retry. The rest of the card stays: the metric and year menus still work,
+   * and the next `renderGraph` draws into the same elements.
    * @param {string} message The error message.
    * @param {Function} onRetry Retry callback.
    */
   renderError(message: string, onRetry: () => void): void {
-    const container = document.getElementById(this.containerId);
-    if (!container) return;
-    container.innerHTML = `
-        <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:140px; color:#cf222e; text-align:center;">
-          <div style="font-weight:bold; margin-bottom:8px;">Unable to load contribution data</div>
-          <div style="font-size:0.9em; margin-bottom:12px; color: var(--grass-text, #57606a);">${message}</div>
-          <button id="grass-retry-btn" style="
-            padding: 5px 16px;
-            background-color: #f6f8fa;
-            border: 1px solid #d0d7de;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 12px;
-            font-weight: 500;
-            color: #24292f;
-          ">Retry</button>
-        </div>
-      `;
-    const btn = document.getElementById('grass-retry-btn');
-    if (btn) btn.onclick = onRetry;
+    const heatmap = document.getElementById('cal-heatmap');
+    if (!heatmap) return;
+    this.clearError();
+
+    // The empty graph drawn while loading would read as a year of nothing,
+    // and its header as a count of 0.
+    heatmap.style.display = 'none';
+    const count = document.querySelector('#danbooru-grass-container h2 span');
+    if (count) count.textContent = 'Contributions in ';
+
+    const box = document.createElement('div');
+    box.id = GRASS_ERROR_ID;
+    box.setAttribute('role', 'alert');
+    const title = document.createElement('div');
+    title.className = 'di-grass-error-title';
+    title.textContent = 'Unable to load contribution data';
+    const detail = document.createElement('div');
+    detail.className = 'di-grass-error-detail';
+    detail.textContent = message;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'di-grass-notice-btn';
+    retry.textContent = 'Retry';
+    retry.addEventListener('click', onRetry);
+    box.append(title, detail, retry);
+    heatmap.after(box);
+  }
+
+  /** Takes the message of {@link renderError} away. */
+  private clearError(): void {
+    document.getElementById(GRASS_ERROR_ID)?.remove();
   }
 
   /**

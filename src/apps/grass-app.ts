@@ -1,6 +1,7 @@
 import {DataManager} from '../core/data-manager';
 import {GraphRenderer} from '../ui/graph-renderer';
 import {createLogger} from '../core/logger';
+import {hideGrassNotice, showGrassNotice} from '../ui/grass-notice';
 import {showToast} from '../ui/toast';
 import {
   computeAutoThresholds,
@@ -166,6 +167,8 @@ export class GrassApp {
           onYearChange,
           newMetric => {
             currentMetric = newMetric as Metric;
+            // A suggestion on screen was about the metric before.
+            hideGrassNotice();
             // Save the new mode preference
             this.settings.setLastMode(userId, currentMetric);
             void updateView();
@@ -218,11 +221,14 @@ export class GrassApp {
         // saturation prompt sees hasProfileThresholds=true (or a fresh
         // tune time) and skips so the user isn't double-prompted.
         void (async () => {
-          const ran = await this.maybeRunScheduledAutoTune(userId, () =>
-            updateView(),
+          const refresh = () => void updateView();
+          const ran = await this.maybeRunScheduledAutoTune(
+            userId,
+            refresh,
+            isCurrent,
           );
           if (!ran) {
-            await this.maybeSuggestAutoTune(userId, metric, () => updateView());
+            await this.maybeSuggestAutoTune(userId, metric, refresh, isCurrent);
           }
         })();
       } catch (e: unknown) {
@@ -230,7 +236,9 @@ export class GrassApp {
         if (!isCurrent()) return;
         const message =
           e instanceof Error ? e.message : 'Unknown error occurred';
-        renderer.renderError(message, () => updateView());
+        // A suggestion on screen was about a graph no longer there.
+        hideGrassNotice();
+        renderer.renderError(message, () => void updateView());
       } finally {
         // A superseded run must not clear the spinner the newer run owns.
         if (isCurrent()) {
@@ -245,41 +253,58 @@ export class GrassApp {
   }
 
   /**
-   * Inspects the just-rendered grass and, if the active-day distribution
-   * is saturated *and* a tuning would meaningfully redistribute it, shows
-   * a toast offering to apply per-profile thresholds. Silently no-ops when
-   * the profile already has an override, was dismissed this session, or
-   * tuning would not visibly help.
+   * The thresholds worth suggesting for the just-rendered grass, or null:
+   * the active-day distribution is saturated *and* a tuning would
+   * meaningfully redistribute it. Null too when the profile already has an
+   * override, or the viewer said no (this page, or within a month).
+   */
+  private async suggestedThresholds(
+    userId: string,
+    metric: Metric,
+  ): Promise<Threshold4 | null> {
+    if (this.settings.hasProfileThresholds(userId, metric)) return null;
+    if (wasDismissed(userId)) return null;
+    if (this.settings.isTuneSnoozed(userId, metric)) return null;
+
+    const samples = await fetchActiveDayCounts(this.db, userId, metric);
+    if (samples.length < MIN_ACTIVE_DAYS) return null;
+
+    const current = this.settings.getThresholdsForView(userId, metric);
+    if (detectSaturation(samples, current) === null) return null;
+
+    const proposed = computeAutoThresholds(samples);
+    if (proposed === null) return null;
+    return wouldTuningImprove(samples, current, proposed) ? proposed : null;
+  }
+
+  /**
+   * Offers, under the graph, to apply per-profile thresholds when they would
+   * help ({@link suggestedThresholds}), and takes an earlier offer away when
+   * they would not. `isCurrent` false (another year or metric was chosen
+   * meanwhile) leaves the graph's notice to the newer run.
    */
   async maybeSuggestAutoTune(
     userId: string,
     metric: Metric,
     refreshView: () => void,
+    isCurrent: () => boolean = () => true,
   ): Promise<void> {
     try {
-      if (this.settings.hasProfileThresholds(userId, metric)) return;
-      if (wasDismissed(userId)) return;
+      const proposed = await this.suggestedThresholds(userId, metric);
+      if (!isCurrent()) return;
+      if (proposed === null) {
+        hideGrassNotice();
+        return;
+      }
 
-      const samples = await fetchActiveDayCounts(this.db, userId, metric);
-      if (samples.length < MIN_ACTIVE_DAYS) return;
-
-      const current = this.settings.getThresholdsForView(userId, metric);
-      const saturation = detectSaturation(samples, current);
-      if (saturation === null) return;
-
-      const proposed = computeAutoThresholds(samples);
-      if (proposed === null) return;
-      if (!wouldTuningImprove(samples, current, proposed)) return;
-
-      showToast({
-        type: 'info',
+      // Don't re-prompt for a month: the viewer said no.
+      const decline = () => {
+        dismissSuggestion(userId);
+        this.settings.snoozeTune(userId, metric);
+      };
+      showGrassNotice({
         message:
           "This user's activity doesn't fit the current thresholds well. Tune for this profile?",
-        duration: 0,
-        // X (close) = session-level dismiss — same as the explicit
-        // [Dismiss] button so the user isn't bothered again until they
-        // refresh the page.
-        onClose: () => dismissSuggestion(userId),
         actions: [
           {
             label: 'Apply',
@@ -293,15 +318,12 @@ export class GrassApp {
               showToast({
                 type: 'success',
                 message: 'Thresholds tuned for this profile.',
-                duration: 8000,
                 actions: [
                   {
                     label: 'Undo',
                     onClick: () => {
                       this.settings.clearProfileThreshold(userId, metric);
-                      // Don't re-prompt the user this session — they
-                      // explicitly walked it back.
-                      dismissSuggestion(userId);
+                      decline();
                       refreshView();
                     },
                   },
@@ -309,10 +331,7 @@ export class GrassApp {
               });
             },
           },
-          {
-            label: 'Dismiss',
-            onClick: () => dismissSuggestion(userId),
-          },
+          {label: 'Dismiss', onClick: decline},
         ],
       });
     } catch (e: unknown) {
@@ -325,23 +344,23 @@ export class GrassApp {
    * scheduler, this checks all three metrics for the current profile and
    * — if the active period boundary has passed without a recorded
    * decision — collects the metrics whose proposed values would actually
-   * change. If any candidates remain, shows a single prompt toast that
-   * applies (or skips) all of them in one go.
+   * change. If any candidates remain, shows a single notice under the graph
+   * that applies (or skips) all of them in one go.
    *
    * Returns true when a scheduler-driven prompt was shown OR the period
    * was silently marked as handled (no-op tuning), so the caller can skip
-   * the saturation prompt to avoid double-toasting.
+   * the saturation prompt to avoid asking twice.
    */
   async maybeRunScheduledAutoTune(
     userId: string,
     refreshView: () => void,
+    isCurrent: () => boolean = () => true,
   ): Promise<boolean> {
     try {
       const schedule = this.settings.getAutoTuneSchedule();
       if (!schedule.enabled) return false;
-      // Shared session-dismiss memory with the saturation prompt — if the
-      // user has X'd out either flavor of auto-tune toast this session,
-      // we don't pile on with the other. Refresh restores both.
+      // Shared session-dismiss memory with the saturation prompt: a "no" to
+      // either is not followed by the other on the same page.
       if (wasDismissed(userId)) return false;
 
       const boundaryMs = mostRecentBoundary(
@@ -374,6 +393,8 @@ export class GrassApp {
         candidates.push({metric, previous, proposed, hadOverride, changed});
       }
 
+      // Another year or metric was chosen meanwhile: its run asks.
+      if (!isCurrent()) return true;
       if (candidates.length === 0) return false;
 
       const changing = candidates.filter(c => c.changed);
@@ -384,6 +405,7 @@ export class GrassApp {
         for (const c of candidates) {
           this.settings.setProfileTuneTime(userId, c.metric, now);
         }
+        hideGrassNotice();
         return true;
       }
 
@@ -394,14 +416,8 @@ export class GrassApp {
       };
       const labelList = changing.map(c => labelMap[c.metric]).join(', ');
 
-      showToast({
-        type: 'info',
+      showGrassNotice({
         message: `Scheduled auto-tune ready: ${labelList}. Apply for this profile?`,
-        duration: 0,
-        // X (close) = session-level dismiss. Distinct from [Dismiss]
-        // which marks the period itself as handled (tuneTime = now);
-        // X just silences the prompt until next refresh.
-        onClose: () => dismissSuggestion(userId),
         actions: [
           {
             label: 'Apply',
@@ -418,6 +434,7 @@ export class GrassApp {
               for (const c of candidates) {
                 this.settings.setProfileTuneTime(userId, c.metric, now);
               }
+              dismissSuggestion(userId);
             },
           },
         ],
@@ -450,7 +467,6 @@ export class GrassApp {
     showToast({
       type: 'success',
       message: `Auto-tuned ${changing.length} metric${changing.length === 1 ? '' : 's'} for this profile.`,
-      duration: 8000,
       actions: [
         {
           label: 'Undo',

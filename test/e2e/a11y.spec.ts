@@ -199,6 +199,77 @@ test.describe('accessibility of the user dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test('the toasts, one of each kind and one with a button', async ({page}) => {
+    await openDashboard(page, {profile: true});
+    await page.evaluate(async () => {
+      const url = '/src/ui/toast.ts';
+      const {showToast} = await import(/* @vite-ignore */ url);
+      showToast({type: 'error', message: 'Could not clear the report.'});
+      showToast({type: 'warn', message: 'Sync incomplete.'});
+      showToast({type: 'info', message: 'The report is being prepared.'});
+      showToast({
+        type: 'success',
+        message: 'Thresholds tuned for this profile.',
+        actions: [{label: 'Undo', onClick: () => {}}],
+      });
+    });
+    await page.clock.runFor(400);
+    const toasts = page.locator('.di-toast');
+    await expect(toasts).toHaveCount(4);
+    // Slid in: a faded toast's colours are not the ones to measure.
+    for (const toast of await toasts.all()) {
+      await expect(toast).toHaveCSS('opacity', '1');
+    }
+    expectBaseline('toasts', await scan(page, '.di-toast-container'));
+    const sizes = await page.locator('.di-toast button').evaluateAll(buttons =>
+      buttons.map(b => {
+        const {width, height} = b.getBoundingClientRect();
+        return Math.min(width, height);
+      }),
+    );
+    expect(sizes).toHaveLength(5);
+    // WCAG 2.5.8: 24 by 24 at least.
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(24);
+  });
+
+  test('a suggestion under the graph', async ({page}) => {
+    await page.goto('/test/e2e/harness/grass-renderer.html');
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-harness-ready',
+      'grass-renderer',
+      {timeout: 15_000},
+    );
+    const card = page.locator('#danbooru-grass-container');
+    const before = (await card.boundingBox())!;
+    await page.evaluate(async () => {
+      const url = '/src/ui/grass-notice.ts';
+      const {showGrassNotice} = await import(/* @vite-ignore */ url);
+      showGrassNotice({
+        message:
+          "This user's activity doesn't fit the current thresholds well. Tune for this profile?",
+        actions: [
+          {label: 'Apply', onClick: () => {}},
+          {label: 'Dismiss', onClick: () => {}},
+        ],
+      });
+    });
+    const notice = page.locator('#danbooru-grass-notice');
+    await expect(notice).toBeVisible();
+    expectBaseline('grass-notice', await scan(page, '#danbooru-grass-notice'));
+
+    // Inside the card, which grows downwards only.
+    const after = (await card.boundingBox())!;
+    const box = (await notice.boundingBox())!;
+    expect(after.width).toBe(before.width);
+    expect(after.y).toBe(before.y);
+    expect(box.x).toBeGreaterThanOrEqual(after.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(after.x + after.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(after.y + after.height);
+
+    await page.getByRole('button', {name: 'Dismiss'}).click();
+    await expect(notice).toHaveCount(0);
+  });
+
   test('the preview popover and its profile card', async ({page}) => {
     await page.setViewportSize({width: 1280, height: 1200});
     const {mock, errors} = await openDashboard(page, {profile: true});

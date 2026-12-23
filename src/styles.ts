@@ -4039,11 +4039,11 @@ const GLOBAL_CSS = `
     .di-toast {
       pointer-events: auto;
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       gap: 8px;
       padding: 10px 14px;
       border-radius: 6px;
-      font-size: 13px;
+      font-size: var(--text-md, 14px);
       line-height: 1.4;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       color: #fff;
@@ -4060,41 +4060,61 @@ const GLOBAL_CSS = `
       opacity: 0;
       transform: translateX(40px);
     }
-    .di-toast-success { background: #2d8a4e; }
+    /* White text on each is 4.5:1 or more. Green and orange are Danbooru's
+       green-6 and orange-6. */
+    .di-toast-success { background: #006e19; }
     .di-toast-error   { background: #c93c37; }
-    .di-toast-warn    { background: #bf6a1f; }
+    .di-toast-warn    { background: #8d4f00; }
     .di-toast-info    { background: #2563a8; }
     .di-toast-message {
       flex: 1;
       word-break: break-word;
     }
-    .di-toast-close {
+    /* The buttons add no colour under their text, so it keeps the toast's
+       contrast; the hover states outrank Danbooru's button:hover. */
+    button.di-toast-close,
+    button.di-toast-action {
       flex-shrink: 0;
-      background: none;
+      min-height: 24px;
+      background: transparent;
+      color: #fff;
+      cursor: pointer;
+      line-height: 1;
+    }
+    button.di-toast-close {
+      min-width: 24px;
+      margin-right: -6px;
+      padding: 0;
       border: none;
-      color: rgba(255, 255, 255, 0.7);
-      font-size: 16px;
-      cursor: pointer;
-      padding: 0 2px;
-      line-height: 1;
-    }
-    .di-toast-close:hover {
-      color: #fff;
-    }
-    .di-toast-action {
-      flex-shrink: 0;
-      background: rgba(255, 255, 255, 0.18);
-      border: 1px solid rgba(255, 255, 255, 0.4);
-      color: #fff;
-      font-size: 11px;
-      font-weight: 600;
-      padding: 3px 9px;
       border-radius: 3px;
-      cursor: pointer;
-      line-height: 1;
+      font-size: 18px;
     }
-    .di-toast-action:hover {
-      background: rgba(255, 255, 255, 0.32);
+    button.di-toast-action {
+      padding: 3px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      border-radius: 3px;
+      font-size: var(--text-sm, 12px);
+      font-weight: 600;
+    }
+    button.di-toast-close:not(:disabled):hover,
+    button.di-toast-action:not(:disabled):hover {
+      background: rgba(0, 0, 0, 0.25);
+      box-shadow: none;
+    }
+    button.di-toast-close:focus-visible,
+    button.di-toast-action:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 1px;
+    }
+    @media (pointer: coarse) {
+      button.di-toast-close,
+      button.di-toast-action {
+        min-height: 36px;
+        margin-block: -4px;
+      }
+      button.di-toast-close {
+        min-width: 36px;
+      }
     }
     @media (max-width: 480px) {
       .di-toast-container {
@@ -4103,6 +4123,56 @@ const GLOBAL_CSS = `
         bottom: 8px;
         max-width: none;
       }
+    }
+
+    /* A question about the graph, in the graph's card (ui/grass-notice.ts). */
+    #danbooru-grass-notice {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--grass-scrollbar-thumb, #d0d7de);
+      border-radius: 6px;
+      color: var(--grass-text, #24292f);
+      font-size: var(--text-sm, 12px);
+      line-height: 1.4;
+    }
+    .di-grass-notice-text { flex: 1 1 220px; }
+    .di-grass-notice-buttons { display: flex; gap: 8px; }
+    /* In the heatmap's place when its data could not be loaded. */
+    #danbooru-grass-error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 140px;
+      color: var(--grass-text, #24292f);
+      text-align: center;
+    }
+    .di-grass-error-title {
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+    .di-grass-error-detail {
+      margin-bottom: 12px;
+      font-size: var(--text-sm, 12px);
+    }
+    /* Light whatever the theme, as the graph's other controls. */
+    button.di-grass-notice-btn,
+    button.di-grass-notice-btn:not(:disabled):hover {
+      min-height: 26px;
+      padding: 2px 12px;
+      background: #f6f8fa;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      color: #24292f;
+      font-size: var(--text-sm, 12px);
+      cursor: pointer;
+    }
+    button.di-grass-notice-btn:not(:disabled):hover { filter: brightness(0.95); }
+    @media (pointer: coarse) {
+      button.di-grass-notice-btn { min-height: 36px; }
     }
 
     /* Threshold auto-tune button (settings popover header). */

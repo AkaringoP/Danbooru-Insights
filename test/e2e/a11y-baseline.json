@@ -7,5 +7,7 @@
   "dashboard-phone": {},
   "status-line": {},
   "layout-editor": {},
-  "profile-card": {}
+  "profile-card": {},
+  "toasts": {},
+  "grass-notice": {}
 }
