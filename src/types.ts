@@ -110,6 +110,12 @@ export interface SettingsData {
    * already handled in the current period.
    */
   perProfileTuneTimes?: Record<string, Partial<Record<Metric, number>>>;
+  /**
+   * When the viewer said no to tuning a profile's thresholds (epoch ms, per
+   * metric): Dismiss on the graph's suggestion, or Undo after a tuning. The
+   * suggestion stays away for `TUNE_SNOOZE_MS` after it.
+   */
+  tuneSnoozedAt?: Record<string, Partial<Record<Metric, number>>>;
   /** Max post-count diff allowed before triggering an automatic sync. */
   syncThreshold?: number;
   /** Per-theme grass palette index (themeKey → 0-3). */

@@ -233,7 +233,9 @@ describe('createSettingsPopover - close() validation', () => {
     const call = (showToast as unknown as {mock: {calls: unknown[][]}}).mock
       .calls[0][0] as {type: string; message: string};
     expect(call.type).toBe('warn');
-    expect(call.message).toMatch(/uploads/);
+    expect(call.message).toBe(
+      'Uploads: Level 1 (10) must be smaller than Level 2 (5)',
+    );
   });
 });
 

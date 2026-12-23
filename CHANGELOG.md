@@ -4,6 +4,34 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## v10.0.3 — Messages that wait, and stay out of the dashboard's way
+
+### Fixed
+- **The graph's tuning suggestions no longer cover the dashboard.** "Tune
+  for this profile?" and "Scheduled auto-tune ready" were messages in the
+  corner that stayed until closed, over an open report too, and one more
+  stacked up with every change of year or metric. They are asked under the
+  graph now, one at a time.
+- **Dismiss on "Tune for this profile?" lasts 30 days** for that profile and
+  metric (it came back with every reload). Undo after a tuning counts too.
+- **Messages wait for you.** Their time stops while the tab is in the
+  background, so the one at the end of a long sync is still there when you
+  come back, and while the mouse or the keyboard is on one of them.
+- **Retry works on the contribution graph.** After "Unable to load
+  contribution data" the message stayed whatever Retry brought back, until
+  the page was reloaded. The year and metric menus stay usable too.
+- **A dashboard widget that fails to draw says so**, with a Try again,
+  instead of leaving an empty place.
+- Clicking a tag's button while its report is being prepared no longer
+  stacks up messages; the one there shows the latest percentage.
+
+### Changed
+- Messages stay 5 to 10 seconds, by their length, and 10 with an Undo.
+- Green and orange messages are darker, so their text reads well, and their
+  buttons are larger, more so on a touch screen.
+
+---
+
 ## v10.0.2 — The status line keeps its size beside Profile Customizer
 
 ### Fixed

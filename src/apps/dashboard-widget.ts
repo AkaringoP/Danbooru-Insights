@@ -11,6 +11,7 @@
  * is in `user-widgets/registry.ts`, and its context type there too.
  */
 import {createLogger} from '../core/logger';
+import {loadFailedView} from '../ui/load-failed';
 
 const log = createLogger('Dashboard');
 
@@ -192,8 +193,11 @@ export function isWidgetLocked<C extends WidgetContextBase>(
 interface WidgetEntry<D> {
   readonly def: D;
   readonly host: HTMLElement;
-  /** The widget's own lifetime, ended when it is hidden or the dashboard goes. */
-  readonly life: WidgetLifetime;
+  /**
+   * The widget's own lifetime, ended when it is hidden or the dashboard
+   * goes; a new one for a mount tried again.
+   */
+  life: WidgetLifetime;
   handle?: WidgetHandle;
   /** Hidden since it was added; a mount still running drops its handle. */
   removed: boolean;
@@ -206,7 +210,7 @@ export interface MountWidgetsOptions<D> {
   /**
    * Called before a widget shown later ({@link MountedDashboard.setWidgets})
    * mounts: the app loads what it needs. A rejection is logged and the
-   * widget is not mounted.
+   * widget says it could not load, with a button that tries again.
    */
   prepare?: (def: D) => Promise<void>;
 }
@@ -224,8 +228,8 @@ export interface MountWidgetsOptions<D> {
  * of widgets before every widget is mounted: each operation waits for the
  * ones before it.
  *
- * A mount that throws is logged (`Widget <id> failed to mount`) and the rest
- * go on. A mount that returns no promise is not awaited, so widgets drawn
+ * A mount that throws is logged (`Widget <id> failed to mount`), its place
+ * says so with a button that tries again, and the rest go on. A mount that returns no promise is not awaited, so widgets drawn
  * synchronously are drawn in one task, as they always were.
  */
 export function mountWidgets<
@@ -249,16 +253,44 @@ export function mountWidgets<
     return queue;
   };
 
-  const newEntry = (def: D): WidgetEntry<D> => {
+  const newLife = (): WidgetLifetime => {
     const life = createWidgetLifetime();
     lifetime.signal.addEventListener('abort', () => life.end(), {once: true});
+    return life;
+  };
+  const newEntry = (def: D): WidgetEntry<D> => {
     const host = document.createElement('div');
     // Names the widget in the DOM, for tests and the editor's previews.
     host.dataset.widget = def.id;
-    return {def, host, life, removed: false};
+    return {def, host, life: newLife(), removed: false};
   };
   const drawn = (list: readonly D[]) =>
     list.filter(def => !isWidgetLocked(def, ctx.totalUploads));
+
+  /**
+   * Puts "Could not load <title>. [Try again]" in a widget's place. Trying
+   * again starts from an empty host and a lifetime of its own, so what the
+   * failed mount had begun to listen to is let go.
+   */
+  const showFailure = (
+    entry: WidgetEntry<D>,
+    again: () => Promise<void> | undefined,
+  ): void => {
+    if (entry.removed || destroyed) return;
+    entry.life.end();
+    const retry = () => {
+      void enqueue(async () => {
+        if (entry.removed || destroyed) return;
+        entry.life = newLife();
+        entry.host.replaceChildren();
+        await again();
+      });
+    };
+    const card = document.createElement('div');
+    card.className = 'di-card';
+    card.append(loadFailedView(entry.def.title, retry, null));
+    entry.host.replaceChildren(card);
+  };
 
   /**
    * Mounts one widget. A mount that returns no promise is done when this
@@ -275,10 +307,13 @@ export function mountWidgets<
       if (entry.removed || destroyed) handle.destroy?.();
       else entry.handle = handle;
     };
-    // One widget that throws leaves its cell empty, not the rest of the
-    // dashboard: the failure is logged under its id and the next mounts.
-    const failed = (e: unknown) =>
+    // One widget that throws says so in its own place and leaves the rest of
+    // the dashboard alone: the failure is logged under its id and the next
+    // mounts.
+    const failed = (e: unknown) => {
       log.warn(`Widget ${entry.def.id} failed to mount`, {error: e});
+      showFailure(entry, () => mountOne(entry));
+    };
     try {
       const result = options.span(entry.def.id, () =>
         entry.def.mount(entry.host, widgetCtx),
@@ -298,6 +333,18 @@ export function mountWidgets<
     entry.handle = undefined;
   };
 
+  /** Loads what a widget shown later needs, then mounts it. */
+  const prepareAndMount = async (entry: WidgetEntry<D>): Promise<void> => {
+    try {
+      await options.prepare?.(entry.def);
+    } catch (e: unknown) {
+      log.warn(`Widget ${entry.def.id} could not load`, {error: e});
+      showFailure(entry, () => prepareAndMount(entry));
+      return;
+    }
+    if (!destroyed && !entry.removed) await mountOne(entry);
+  };
+
   const show = async (next: readonly D[]): Promise<void> => {
     if (destroyed) return;
     const byId = new Map(entries.map(e => [e.def.id, e]));
@@ -313,14 +360,7 @@ export function mountWidgets<
       entries.map(e => ({width: e.def.width, host: e.host})),
     );
     for (const entry of added) {
-      if (destroyed || entry.removed) continue;
-      try {
-        await options.prepare?.(entry.def);
-      } catch (e: unknown) {
-        log.warn(`Widget ${entry.def.id} could not load`, {error: e});
-        continue;
-      }
-      if (!destroyed && !entry.removed) await mountOne(entry);
+      if (!destroyed && !entry.removed) await prepareAndMount(entry);
     }
   };
 

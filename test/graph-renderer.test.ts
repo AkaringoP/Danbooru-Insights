@@ -958,3 +958,57 @@ describe('GraphRenderer — keeps the current month in view (v9.13.1)', () => {
     expect(align).not.toHaveBeenCalled();
   });
 });
+
+describe('GraphRenderer.renderError', () => {
+  const draw = (gr: GraphRenderer, daily: Record<string, number>) =>
+    gr.renderGraph(
+      {daily, hourly: []} as unknown as MetricData,
+      2024,
+      'uploads',
+      'fixture_user',
+      [2024, 2023],
+      () => {},
+      () => {},
+      true,
+    );
+  const error = () => document.getElementById('danbooru-grass-error');
+  const heading = () =>
+    document.querySelector('#danbooru-grass-container h2 span')?.textContent;
+
+  it('leaves the card working, so the next render draws the graph', async () => {
+    buildProfileDom();
+    const gr = new GraphRenderer(new SettingsManager(), {} as Database);
+    await gr.injectSkeleton(makeDataManager(), '42');
+    await draw(gr, {});
+    const onRetry = vi.fn();
+    gr.renderError('HTTP <b>500</b>', onRetry);
+
+    const heatmap = document.getElementById('cal-heatmap')!;
+    expect(error()?.textContent).toContain('HTTP <b>500</b>');
+    expect(heatmap.style.display).toBe('none');
+    // Not "0 contributions": the number is not known.
+    expect(heading()).toBe('Contributions in ');
+    expect(
+      document.querySelector('#danbooru-grass-container h2 select'),
+    ).not.toBeNull();
+    error()!.querySelector('button')!.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    await draw(gr, {'2024-01-01': 3});
+    expect(error()).toBeNull();
+    expect(heatmap.isConnected).toBe(true);
+    expect(heatmap.style.display).toBe('flex');
+    expect(document.getElementById('cal-heatmap-scroll')).not.toBeNull();
+    expect(heading()).toBe('3 contributions in ');
+  });
+
+  it('shows one message however often the load fails', async () => {
+    buildProfileDom();
+    const gr = new GraphRenderer(new SettingsManager(), {} as Database);
+    await gr.injectSkeleton(makeDataManager(), '42');
+    gr.renderError('one', () => {});
+    gr.renderError('two', () => {});
+    expect(document.querySelectorAll('#danbooru-grass-error')).toHaveLength(1);
+    expect(error()?.textContent).toContain('two');
+  });
+});

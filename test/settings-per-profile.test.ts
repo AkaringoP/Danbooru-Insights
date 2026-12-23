@@ -173,6 +173,29 @@ describe('SettingsManager — per-profile thresholds', () => {
     });
   });
 
+  describe('tuneSnoozedAt', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    it('holds a "no" for 30 days, per profile and metric, over a reload', () => {
+      new SettingsManager().snoozeTune('42', 'uploads', 0);
+      const sm = new SettingsManager();
+      expect(sm.isTuneSnoozed('42', 'uploads', 30 * DAY - 1)).toBe(true);
+      expect(sm.isTuneSnoozed('42', 'uploads', 30 * DAY)).toBe(false);
+      expect(sm.isTuneSnoozed('42', 'notes', DAY)).toBe(false);
+      expect(sm.isTuneSnoozed('7', 'uploads', DAY)).toBe(false);
+    });
+
+    it('drops the ones that have run out when another is written', () => {
+      const sm = new SettingsManager();
+      sm.snoozeTune('1', 'uploads', 0);
+      sm.snoozeTune('2', 'uploads', 20 * DAY);
+      sm.snoozeTune('2', 'notes', 40 * DAY);
+      expect(sm.settings.tuneSnoozedAt).toEqual({
+        '2': {uploads: 20 * DAY, notes: 40 * DAY},
+      });
+    });
+  });
+
   describe('perProfileTuneTimes', () => {
     it('returns 0 when no tune time recorded', () => {
       const sm = new SettingsManager();

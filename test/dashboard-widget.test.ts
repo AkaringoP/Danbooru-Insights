@@ -477,3 +477,78 @@ describe('mountWidgets — setWidgets', () => {
     expect(mountB).not.toHaveBeenCalled();
   });
 });
+
+describe('mountWidgets — a widget that fails', () => {
+  const retryIn = (parent: HTMLElement) =>
+    parent.querySelector<HTMLButtonElement>('.di-load-failed-retry')!;
+  const settle = () => new Promise(r => setTimeout(r, 0));
+
+  it('says so in its own place, and Try again draws it afresh', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const heard = vi.fn();
+    let tries = 0;
+    const defs = [
+      def('a', 'full', async (host, c) => {
+        host.append('half drawn');
+        c.listen(window, 'di-test', heard);
+        if (++tries === 1) throw new Error('boom');
+        host.textContent = 'whole';
+      }),
+      def('b', 'full'),
+    ];
+    await mountWidgets(parent, defs, ctx, lifetime, noSpan).mounted;
+    const [a, b] = Array.from(listOf(parent).children);
+    expect(a.textContent).toBe('Could not load a.Try again');
+    expect(b.textContent).toBe('b');
+    // The failed mount no longer listens.
+    window.dispatchEvent(new Event('di-test'));
+    expect(heard).not.toHaveBeenCalled();
+
+    retryIn(parent).click();
+    await settle();
+    expect(a.textContent).toBe('whole');
+    window.dispatchEvent(new Event('di-test'));
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again for what a widget shown later could not load', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const prepare = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    const a = def('a', 'full');
+    const b = def('b', 'full');
+    const {dashboard} = mountWidgets(parent, [a], ctx, lifetime, {
+      ...noSpan,
+      prepare,
+    });
+    await dashboard.setWidgets([a, b]);
+    expect(listOf(parent).children[1].textContent).toContain(
+      'Could not load b.',
+    );
+    retryIn(parent).click();
+    await settle();
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(listOf(parent).children[1].textContent).toBe('b');
+  });
+
+  it('does nothing when tried again after the dashboard is gone', async () => {
+    const {lifetime, ctx, parent} = setup();
+    const mount = vi.fn(() => {
+      throw new Error('boom');
+    });
+    const {dashboard, mounted} = mountWidgets(
+      parent,
+      [def('a', 'full', mount)],
+      ctx,
+      lifetime,
+      noSpan,
+    );
+    await mounted;
+    dashboard.destroy();
+    retryIn(parent)?.click();
+    await settle();
+    expect(mount).toHaveBeenCalledTimes(1);
+  });
+});

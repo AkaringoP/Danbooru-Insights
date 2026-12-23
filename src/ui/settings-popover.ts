@@ -372,7 +372,7 @@ function buildThresholdsSection(
         if (vals[i] >= vals[i + 1]) {
           return {
             valid: false,
-            msg: `Invalid in [${m}]: Level ${i + 1} (${vals[i]}) must be smaller than Level ${i + 2} (${vals[i + 1]})`,
+            msg: `${METRIC_LABEL[m]}: Level ${i + 1} (${vals[i]}) must be smaller than Level ${i + 2} (${vals[i + 1]})`,
           };
         }
       }
@@ -488,7 +488,7 @@ function buildThresholdsSection(
       if (proposed === null) {
         showToast({
           type: 'warn',
-          message: `Not enough activity data for ${currentMetric} (need ≥${MIN_ACTIVE_DAYS} active days in last 180).`,
+          message: `Not enough activity data for ${METRIC_LABEL[currentMetric]} (need ≥${MIN_ACTIVE_DAYS} active days in last 180).`,
         });
         return;
       }
@@ -546,7 +546,6 @@ function buildThresholdsSection(
     showToast({
       type: 'success',
       message: `${METRIC_LABEL[metric]} thresholds tuned for this profile.`,
-      duration: 8000,
       actions: [
         {
           label: 'Undo',
@@ -560,9 +559,10 @@ function buildThresholdsSection(
             } else {
               settingsManager.clearProfileThreshold(targetUserId, metric);
             }
-            // Suppress the auto-detect toast for the rest of this session
-            // — the user consciously rejected the tuning.
+            // The viewer consciously rejected the tuning: the graph does
+            // not suggest it again (this page, then for a month).
             dismissSuggestion(targetUserId);
+            settingsManager.snoozeTune(targetUserId, metric);
             renderEditor(modeSelect.value);
             closeSettings();
           },
