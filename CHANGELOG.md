@@ -4,7 +4,7 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
-## Unreleased
+## v10.0.3 — Messages that wait, and stay out of the dashboard's way
 
 ### Fixed
 - **The graph's tuning suggestions no longer cover the dashboard.** "Tune
