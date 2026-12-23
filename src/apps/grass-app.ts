@@ -236,7 +236,9 @@ export class GrassApp {
         if (!isCurrent()) return;
         const message =
           e instanceof Error ? e.message : 'Unknown error occurred';
-        renderer.renderError(message, () => updateView());
+        // A suggestion on screen was about a graph no longer there.
+        hideGrassNotice();
+        renderer.renderError(message, () => void updateView());
       } finally {
         // A superseded run must not clear the spinner the newer run owns.
         if (isCurrent()) {

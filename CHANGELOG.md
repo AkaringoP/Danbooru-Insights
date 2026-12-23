@@ -17,6 +17,9 @@ All notable changes to Danbooru Insights are documented here.
 - **Messages wait for you.** Their time stops while the tab is in the
   background, so the one at the end of a long sync is still there when you
   come back, and while the mouse or the keyboard is on one of them.
+- **Retry works on the contribution graph.** After "Unable to load
+  contribution data" the message stayed whatever Retry brought back, until
+  the page was reloaded. The year and metric menus stay usable too.
 - **A dashboard widget that fails to draw says so**, with a Try again,
   instead of leaving an empty place.
 - Clicking a tag's button while its report is being prepared no longer

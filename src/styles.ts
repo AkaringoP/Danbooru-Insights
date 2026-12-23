@@ -4140,6 +4140,24 @@ const GLOBAL_CSS = `
     }
     .di-grass-notice-text { flex: 1 1 220px; }
     .di-grass-notice-buttons { display: flex; gap: 8px; }
+    /* In the heatmap's place when its data could not be loaded. */
+    #danbooru-grass-error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 140px;
+      color: var(--grass-text, #24292f);
+      text-align: center;
+    }
+    .di-grass-error-title {
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+    .di-grass-error-detail {
+      margin-bottom: 12px;
+      font-size: var(--text-sm, 12px);
+    }
     /* Light whatever the theme, as the graph's other controls. */
     button.di-grass-notice-btn,
     button.di-grass-notice-btn:not(:disabled):hover {
