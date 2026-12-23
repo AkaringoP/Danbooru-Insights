@@ -19,6 +19,9 @@ function isThreshold4(v: unknown): v is Threshold4 {
   );
 }
 
+/** How long the graph leaves a profile's metric alone after a "no". */
+const TUNE_SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
+
 /**
  * Manages user settings and persistence using localStorage.
  */
@@ -223,6 +226,27 @@ export class SettingsManager {
       [metric]: timestamp,
     };
     this.save({perProfileTuneTimes: all});
+  }
+
+  /** True while the viewer's "no" to tuning this profile's metric holds. */
+  isTuneSnoozed(userId: string, metric: Metric, now = Date.now()): boolean {
+    const at = this.settings.tuneSnoozedAt?.[userId]?.[metric];
+    return typeof at === 'number' && now - at < TUNE_SNOOZE_MS;
+  }
+
+  /** Records that "no" and drops the ones that have run out. */
+  snoozeTune(userId: string, metric: Metric, now = Date.now()): void {
+    const kept: NonNullable<SettingsData['tuneSnoozedAt']> = {};
+    for (const [id, metrics] of Object.entries(
+      this.settings.tuneSnoozedAt ?? {},
+    )) {
+      const live = Object.entries(metrics).filter(
+        ([, at]) => now - at < TUNE_SNOOZE_MS,
+      );
+      if (live.length > 0) kept[id] = Object.fromEntries(live);
+    }
+    kept[userId] = {...kept[userId], [metric]: now};
+    this.save({tuneSnoozedAt: kept});
   }
 
   /**

@@ -8,6 +8,10 @@
  *   import { showToast } from '../ui/toast';
  *   showToast({ type: 'success', message: 'Settings saved.' });
  *   showToast({ type: 'error', message: 'Sync failed.', duration: 8000 });
+ *
+ * A toast says that something happened. A question about something on the
+ * page belongs beside that thing (the graph's: `grass-notice.ts`), and so
+ * does a fact that stays true.
  */
 
 type ToastType = 'success' | 'error' | 'warn' | 'info';
@@ -20,7 +24,11 @@ interface ToastAction {
 export interface ToastOptions {
   type: ToastType;
   message: string;
-  /** Override auto-dismiss duration in ms. Set 0 to disable auto-dismiss. */
+  /**
+   * Override the auto-dismiss time in ms (by default long enough to read,
+   * see `readingTime`). 0 disables it. The time runs only while the tab is
+   * on screen and no toast has the pointer or the keyboard focus.
+   */
   duration?: number;
   /**
    * Inline action buttons rendered between the message and the close (×).
@@ -37,53 +45,114 @@ export interface ToastOptions {
   onClose?: () => void;
   /**
    * At most one toast per key on screen: while one is shown, another call
-   * with the same key restarts its auto-dismiss timer instead of stacking a
-   * copy (a button clicked again and again while it is locked).
+   * with the same key puts its message in that one and restarts its
+   * auto-dismiss timer instead of stacking a copy (a button clicked again
+   * and again while it is locked).
    */
   key?: string;
 }
 
-const DEFAULT_DURATIONS: Record<ToastType, number> = {
-  success: 3000,
-  info: 3000,
-  warn: 5000,
-  error: 10000,
-};
+/** Bounds of the time a toast stays, and the time a character takes. */
+const MIN_DURATION_MS = 5000;
+const MAX_READING_MS = 10_000;
+const MS_PER_CHARACTER = 80;
+
+/** A toast with a button (Undo), or an error, stays at least this long. */
+const LONG_DURATION_MS = 10_000;
+
+/** What a toast has left at least once the pointer or the focus leaves. */
+const MIN_RESUME_MS = 2000;
 
 const MAX_TOASTS = 5;
 
-/** Active toast elements, oldest first. */
-const activeToasts: HTMLElement[] = [];
+/** How long `options`' toast stays by default. */
+function readingTime(options: ToastOptions): number {
+  if (options.type === 'error' || options.actions?.length) {
+    return LONG_DURATION_MS;
+  }
+  return Math.min(
+    MAX_READING_MS,
+    Math.max(MIN_DURATION_MS, options.message.length * MS_PER_CHARACTER),
+  );
+}
 
-/** Keyed toasts on screen, with the function that restarts their timer. */
-const keyedToasts = new Map<string, {el: HTMLElement; rearm: () => void}>();
+/** A toast on screen and its auto-dismiss timer. */
+interface ActiveToast {
+  el: HTMLElement;
+  key?: string;
+  /** The pointer is on it. */
+  hovered: boolean;
+  /** Time left when the timer last stopped; 0 for a toast that stays. */
+  remaining: number;
+  /** When the timer last started; null while it is stopped. */
+  startedAt: number | null;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** The full time again, with a new message (a repeat of its key). */
+  restart(message: string): void;
+  expire(): void;
+}
+
+/** The toasts on screen, oldest first; one sliding out is not in it. */
+const activeToasts: ActiveToast[] = [];
 
 let container: HTMLElement | null = null;
 
 function getContainer(): HTMLElement {
   if (container && document.body.contains(container)) return container;
+  // A tab out of sight stops the timers, so a toast shown there is still up
+  // when the viewer comes back.
+  if (!container) document.addEventListener('visibilitychange', updateTimers);
   container = document.createElement('div');
   container.className = 'di-toast-container';
   document.body.appendChild(container);
   return container;
 }
 
-function removeToast(el: HTMLElement): void {
-  // A toast on its way out no longer stands for its key: the next call
-  // with that key shows a new one.
-  const key = el.dataset.toastKey;
-  if (key && keyedToasts.get(key)?.el === el) keyedToasts.delete(key);
+/** Whether every toast waits: nobody looks, or somebody is on one of them. */
+function isHeld(): boolean {
+  if (document.hidden) return true;
+  return activeToasts.some(
+    t => t.hovered || t.el.contains(document.activeElement),
+  );
+}
+
+/**
+ * Starts or stops every toast's timer. All of them together: one that left
+ * would move the others under the pointer.
+ */
+function updateTimers(): void {
+  const held = isHeld();
+  for (const toast of activeToasts) {
+    if (toast.remaining <= 0) continue;
+    if (held && toast.startedAt !== null) {
+      clearTimeout(toast.timer);
+      const left = toast.remaining - (Date.now() - toast.startedAt);
+      toast.remaining = Math.max(MIN_RESUME_MS, left);
+      toast.startedAt = null;
+    } else if (!held && toast.startedAt === null) {
+      toast.startedAt = Date.now();
+      toast.timer = setTimeout(toast.expire, toast.remaining);
+    }
+  }
+}
+
+function removeToast(toast: ActiveToast): void {
+  const idx = activeToasts.indexOf(toast);
+  if (idx === -1) return;
+  activeToasts.splice(idx, 1);
+  clearTimeout(toast.timer);
+  const {el} = toast;
   el.classList.remove('di-toast-visible');
   el.classList.add('di-toast-exit');
   const onEnd = () => {
     el.removeEventListener('transitionend', onEnd);
     el.remove();
-    const idx = activeToasts.indexOf(el);
-    if (idx !== -1) activeToasts.splice(idx, 1);
   };
   el.addEventListener('transitionend', onEnd);
   // Fallback removal if transitionend doesn't fire (e.g. display:none)
   setTimeout(onEnd, 350);
+  // It may have been the one that held the others.
+  updateTimers();
 }
 
 /**
@@ -91,21 +160,18 @@ function removeToast(el: HTMLElement): void {
  */
 export function showToast(options: ToastOptions): void {
   const {type, message, key} = options;
-  const duration = options.duration ?? DEFAULT_DURATIONS[type];
 
-  const shown = key === undefined ? undefined : keyedToasts.get(key);
+  const shown =
+    key === undefined ? undefined : activeToasts.find(t => t.key === key);
   if (shown && document.body.contains(shown.el)) {
-    shown.rearm();
+    shown.restart(message);
     return;
   }
 
   const parent = getContainer();
 
   // Evict oldest toasts beyond the max.
-  while (activeToasts.length >= MAX_TOASTS) {
-    const oldest = activeToasts.shift();
-    if (oldest) removeToast(oldest);
-  }
+  while (activeToasts.length >= MAX_TOASTS) removeToast(activeToasts[0]);
 
   const el = document.createElement('div');
   el.className = `di-toast di-toast-${type}`;
@@ -118,61 +184,71 @@ export function showToast(options: ToastOptions): void {
   msgSpan.textContent = message;
   el.appendChild(msgSpan);
 
-  let actionTriggered = false;
-  let onCloseFired = false;
-  const fireOnCloseOnce = (): void => {
-    if (actionTriggered || onCloseFired) return;
-    onCloseFired = true;
-    if (options.onClose) options.onClose();
+  const duration = options.duration ?? readingTime(options);
+  const toast: ActiveToast = {
+    el,
+    key,
+    hovered: false,
+    remaining: duration,
+    startedAt: null,
+    timer: undefined,
+    restart: text => {
+      if (msgSpan.textContent !== text) msgSpan.textContent = text;
+      clearTimeout(toast.timer);
+      toast.remaining = duration;
+      toast.startedAt = null;
+      updateTimers();
+    },
+    expire: () => {
+      options.onClose?.();
+      removeToast(toast);
+    },
   };
 
-  if (options.actions && options.actions.length > 0) {
-    for (const action of options.actions) {
-      const btn = document.createElement('button');
-      btn.className = 'di-toast-action';
-      btn.textContent = action.label;
-      btn.addEventListener('click', () => {
-        actionTriggered = true;
-        action.onClick();
-        removeToast(el);
-      });
-      el.appendChild(btn);
-    }
+  for (const action of options.actions ?? []) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'di-toast-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', () => {
+      // A second click while it slides out must not act twice.
+      if (!activeToasts.includes(toast)) return;
+      action.onClick();
+      removeToast(toast);
+    });
+    el.appendChild(btn);
   }
 
   const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
   closeBtn.className = 'di-toast-close';
   closeBtn.textContent = '\u00d7'; // ×
   closeBtn.setAttribute('aria-label', 'Dismiss');
   closeBtn.addEventListener('click', () => {
-    fireOnCloseOnce();
-    removeToast(el);
+    if (activeToasts.includes(toast)) toast.expire();
   });
   el.appendChild(closeBtn);
 
+  // Pointer events, not mouse ones: a finger leaves when it lifts, where a
+  // tap's emulated mouse would stay on the toast and hold it for good.
+  const hover = (on: boolean) => () => {
+    toast.hovered = on;
+    updateTimers();
+  };
+  el.addEventListener('pointerenter', hover(true));
+  el.addEventListener('pointerleave', hover(false));
+  el.addEventListener('pointercancel', hover(false));
+  el.addEventListener('focusin', updateTimers);
+  // The focus has not moved yet when focusout fires.
+  el.addEventListener('focusout', () => setTimeout(updateTimers, 0));
+
   parent.appendChild(el);
-  activeToasts.push(el);
+  activeToasts.push(toast);
 
   // Trigger enter animation on next frame.
   requestAnimationFrame(() => {
     el.classList.add('di-toast-visible');
   });
 
-  // Auto-dismiss.
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const arm = (): void => {
-    if (duration <= 0) return;
-    if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (document.body.contains(el)) {
-        fireOnCloseOnce();
-        removeToast(el);
-      }
-    }, duration);
-  };
-  arm();
-  if (key !== undefined) {
-    el.dataset.toastKey = key;
-    keyedToasts.set(key, {el, rearm: arm});
-  }
+  updateTimers();
 }

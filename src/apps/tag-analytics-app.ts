@@ -1537,7 +1537,8 @@ export class TagAnalyticsApp {
         log.error('Failed to delete cache:', {error: err});
         showToast({
           type: 'error',
-          message: 'Failed to reset data. Check console for details.',
+          message:
+            'Could not clear this tag’s saved report. Try again in a moment.',
         });
       }
     };
@@ -1820,7 +1821,8 @@ export class TagAnalyticsApp {
       }
       btn.onclick = () => {
         showToast({
-          type: 'warn',
+          type: 'info',
+          key: 'tag-preparing',
           message: `The report is still being prepared (${progress ?? 0}%). It opens when it is ready.`,
         });
       };
