@@ -267,7 +267,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // is second), with the user's place among its uploaders from the tag's
     // report.
     await expect(widget.locator('.di-sig-lead')).toHaveText(
-      'of everything Danbooru has of houshou marine was uploaded by fixture_user.',
+      'of everything Danbooru has of Houshou Marine was uploaded by fixture_user.',
     );
     await expect(widget.locator('.di-sig-facts')).toContainText(
       '319 of 1,050 posts',
@@ -285,9 +285,9 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       );
     expect(sizes()).toHaveLength(1);
 
-    // Three rows of a list, the rest behind "Show all".
+    // Three rows of a list, all of them in a window over the dashboard.
     const rows = widget.locator('.di-sig-list').first().locator('.di-sig-row');
-    await expect(rows.filter({visible: true})).toHaveCount(3);
+    await expect(rows).toHaveCount(3);
     // Danbooru's own hover rule for buttons (the harness loads none of its
     // stylesheet) must not repaint ours: a phone keeps the hover after a tap.
     await page.addStyleTag({
@@ -297,24 +297,53 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     });
     const more = widget.getByRole('button', {name: 'Show all 4'});
     const resting = await more.evaluate(el => getComputedStyle(el).background);
-    await more.click();
-    await expect(rows.filter({visible: true})).toHaveCount(4);
-    const hovered = widget.getByRole('button', {name: 'Show fewer'});
-    // The opened list moved the button from under the mouse.
-    await hovered.hover();
-    expect(await hovered.evaluate(el => el.matches(':hover'))).toBe(true);
-    expect(await hovered.evaluate(el => getComputedStyle(el).background)).toBe(
+    await more.hover();
+    expect(await more.evaluate(el => el.matches(':hover'))).toBe(true);
+    expect(await more.evaluate(el => getComputedStyle(el).background)).toBe(
       resting,
     );
-    expect(await hovered.evaluate(el => getComputedStyle(el).boxShadow)).toBe(
+    expect(await more.evaluate(el => getComputedStyle(el).boxShadow)).toBe(
       'none',
     );
 
-    // A row's tag opens the tag's uploaders, as At a glance's do.
+    const dialog = page.getByRole('dialog', {name: 'Signature characters'});
+    const card = page.locator('#di-tag-rank-card');
+    const dashboard = page.locator(CONTENT);
+    await more.click();
+    await expect(dialog.locator('.di-sig-row')).toHaveCount(4);
+    // A row's tag opens the tag's uploaders, as At a glance's do, over the
+    // window; Escape closes the card, then the window, not the dashboard.
+    await dialog.locator('a[data-di-rank-tag]').nth(3).hover();
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
+    expect(
+      await card.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + 20, box.y + 12);
+        return el.contains(hit);
+      }),
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await expect(dashboard).toBeVisible();
+    // So do a click outside it and the browser's back.
+    await more.click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(dialog).toHaveCount(0);
+    await more.click();
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    await expect(dashboard).toBeVisible();
+
     await rows.nth(1).locator('a[data-di-rank-tag]').hover();
-    await expect(page.locator('#di-tag-rank-card .di-trc-rows')).toBeVisible();
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
     await page.mouse.move(5, 5);
-    await expect(page.locator('#di-tag-rank-card')).toHaveCount(0);
+    await expect(card).toHaveCount(0);
 
     // The other kinds, from the same counts; a dot of the map says its tag.
     await widget.getByRole('button', {name: 'Copyright'}).click();
@@ -991,6 +1020,15 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     // The shares stand in one column whatever the counts beside them, and
     // the counts fit theirs.
     await widget.getByRole('button', {name: 'Show all 4'}).tap();
+    const dialog = page.getByRole('dialog', {name: 'Signature characters'});
+    await expect(dialog.locator('.di-sig-row')).toHaveCount(4);
+    const inside = await dialog.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.left >= 0 && box.right <= document.documentElement.clientWidth;
+    });
+    expect(inside).toBe(true);
+    await dialog.getByRole('button', {name: 'Close'}).tap();
+    await expect(dialog).toHaveCount(0);
     const columns = await widget.evaluate(el => {
       const shown = (selector: string) =>
         [...el.querySelectorAll<HTMLElement>(selector)].filter(
@@ -1035,7 +1073,7 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     });
     expect(colours).toEqual([true, true]);
     await widget.locator('.di-sig-dot--on').last().tap();
-    await expect(widget.locator('.di-sig-tip')).toContainText('houshou marine');
+    await expect(widget.locator('.di-sig-tip')).toContainText('Houshou Marine');
     expectCleanRun(mock, errors);
   });
 

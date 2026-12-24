@@ -143,3 +143,15 @@ function pickVariantUrl(variants: PostVariant[]): string {
   }
   return variants[0]?.url ?? '';
 }
+
+/**
+ * A share as a percentage: whole from 10%, one decimal below, never rounded
+ * up, so 100% is all of it.
+ */
+export function sharePercent(share: number): string {
+  // 57 / 100 * 100 is 56.99999999999999.
+  const p = share * 100 + 1e-9;
+  if (share > 0 && p < 0.1) return '<0.1%';
+  if (p >= 10) return `${Math.floor(p)}%`;
+  return `${Math.floor(p * 10) / 10}%`;
+}

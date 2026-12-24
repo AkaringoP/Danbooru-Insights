@@ -120,6 +120,9 @@
           if (overlay) {
             overlay.style.display = 'flex';
             overlay.classList.add('visible');
+            // As toggleModal(true) does: a browser's back closes the
+            // dashboard only from this entry.
+            history.pushState({diModalOpen: overlay.id}, '', location.href);
           }
           await app.renderDashboard();
         }

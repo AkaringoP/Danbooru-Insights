@@ -1,7 +1,7 @@
 /**
  * Signature Characters' drawing: the lead tag in a sentence with its
- * picture, three totals, the two lists (three rows each until opened) and
- * the map of every tag with a known post count.
+ * picture, three totals, the two lists (three rows each, the whole list in
+ * a window of its own) and the map of every tag with a known post count.
  */
 import {
   leadTag,
@@ -17,10 +17,12 @@ import {
   type SignatureTag,
 } from '../../core/signature-tags';
 import {loadFailedView} from '../../ui/load-failed';
+import {openListDialog} from '../../ui/list-dialog';
 import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
+import {sharePercent} from '../../utils';
 import {drawSignatureMap, type MapDot} from './signature-map';
 
-/** Rows a list shows before "Show all". */
+/** Rows a list shows in the widget; "Show all" opens the rest. */
 const ROWS_SHOWN = 3;
 /** The map is drawn from this many dots: fewer say nothing a list does not. */
 const MAP_MIN_DOTS = 3;
@@ -61,15 +63,22 @@ export type SignatureState =
   | {kind: 'data'; data: SignatureData};
 
 const fmt = (n: number) => n.toLocaleString('en-US');
-/** `fate_(series)` → `fate (series)`. */
-const tagLabel = (tag: string) => tag.replace(/_/g, ' ');
-
-/** A share as a percentage: whole from 10%, one decimal below. */
-export function sharePercent(share: number): string {
-  const p = share * 100;
-  if (p > 0 && p < 0.1) return '<0.1%';
-  if (p >= 10) return `${Math.floor(p)}%`;
-  return `${Math.floor(p * 10) / 10}%`;
+/**
+ * A tag as words. A character's name takes capitals (`haru_haru_(koikoko)` →
+ * `Haru Haru (koikoko)`, `c.c.` → `C.C.`), not what stands in brackets after
+ * it: a series, an artist or a costume.
+ */
+export function tagLabel(tag: string, kind: SignatureKind): string {
+  const words = tag.replace(/_/g, ' ');
+  if (kind !== 'character') return words;
+  const bracket = words.indexOf(' (');
+  const end = bracket > 0 ? bracket : words.length;
+  return (
+    words
+      .slice(0, end)
+      .replace(/(^|[ .])\p{Ll}/gu, letter => letter.toUpperCase()) +
+    words.slice(end)
+  );
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -84,8 +93,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** A link to the user's uploads of `tag`, which opens the uploader ranking. */
-function tagLink(tag: string, userName: string): HTMLAnchorElement {
-  const a = el('a', 'di-sig-link', tagLabel(tag));
+function tagLink(
+  tag: string,
+  kind: SignatureKind,
+  userName: string,
+): HTMLAnchorElement {
+  const a = el('a', 'di-sig-link', tagLabel(tag, kind));
   a.href = `/posts?tags=${encodeURIComponent(`user:${userName} ${tag}`)}`;
   a.target = '_blank';
   a.rel = 'noopener';
@@ -148,7 +161,7 @@ function drawHero(
         return;
       }
       const img = el('img', 'di-sig-img');
-      img.alt = `An upload of ${tagLabel(lead.name)}`;
+      img.alt = `An upload of ${tagLabel(lead.name, data.kind)}`;
       img.src = found.url;
       picture.href = `/posts/${found.id}`;
       picture.append(img);
@@ -160,7 +173,7 @@ function drawHero(
   user.href = options.userHref;
   sentence.append(
     `of everything Danbooru has ${WORDS[data.kind].of} `,
-    tagLink(lead.name, options.userName),
+    tagLink(lead.name, data.kind, options.userName),
     ' was uploaded by ',
     user,
     '.',
@@ -242,67 +255,91 @@ function countsWidth(tags: SignatureTag[]): string {
   return `${Math.ceil(Math.max(...widths) * 10) / 10}ch`;
 }
 
-/**
- * One list: its name and count, {@link ROWS_SHOWN} rows, and the rest
- * behind "Show all". The first rows carry the numbers their dots have on
- * the map, counted on from `firstNumber`.
- */
-function drawList(
-  title: string,
-  rule: string,
-  tags: SignatureTag[],
-  firstNumber: number,
-  userName: string,
-  counts: string,
-): HTMLElement {
-  const section = el('section', 'di-sig-list');
-  section.style.setProperty('--di-sig-counts', counts);
-  const head = el('h4', 'di-sig-list-title', title);
-  head.append(el('span', 'di-sig-list-count', ` · ${fmt(tags.length)}`));
-  const top = el('div', 'di-sig-list-head');
-  top.append(
-    head,
-    el('span', 'di-sig-list-rule', `${rule} · by uploads × share`),
+/** One of the two lists. */
+interface TagList {
+  title: string;
+  rule: string;
+  tags: SignatureTag[];
+  kind: SignatureKind;
+  /** The number of its first row's dot on the map. */
+  firstNumber: number;
+  /** The width of its rows' last column ({@link countsWidth}). */
+  counts: string;
+}
+
+/** A list's name and count, and what puts a tag in it. */
+function listHead(list: TagList): HTMLElement {
+  const title = el('h4', 'di-sig-list-title', list.title);
+  title.append(el('span', 'di-sig-list-count', ` · ${fmt(list.tags.length)}`));
+  const head = el('div', 'di-sig-list-head');
+  head.append(
+    title,
+    el('span', 'di-sig-list-rule', `${list.rule} · by uploads × share`),
   );
-  const list = el('ol', 'di-sig-rows');
+  return head;
+}
+
+/** `tags` as rows, each with what `number` gives for its place. */
+function listRows(
+  tags: SignatureTag[],
+  list: TagList,
+  userName: string,
+  number: (i: number) => HTMLElement,
+): HTMLElement {
+  const rows = el('ol', 'di-sig-rows');
+  rows.style.setProperty('--di-sig-counts', list.counts);
   tags.forEach((tag, i) => {
     const row = el('li', 'di-sig-row');
-    row.hidden = i >= ROWS_SHOWN;
-    const no = el(
-      'span',
-      'di-sig-no',
-      i < ROWS_SHOWN ? String(firstNumber + i) : '',
-    );
-    if (i >= ROWS_SHOWN) no.classList.add('di-sig-no--none');
     const name = el('span', 'di-sig-name');
-    name.append(tagLink(tag.name, userName));
+    name.append(tagLink(tag.name, list.kind, userName));
     row.append(
-      no,
+      number(i),
       name,
       bar(tag.share, 'di-sig-rowbar'),
       el('span', 'di-sig-pct', sharePercent(tag.share)),
       el('span', 'di-sig-of', countsText(tag)),
     );
-    list.append(row);
+    rows.append(row);
   });
-  section.append(top, list);
+  return rows;
+}
+
+/**
+ * A list in the widget: {@link ROWS_SHOWN} rows, with the numbers their
+ * dots have on the map, and "Show all", which opens the whole list in a
+ * window. Opened in place, a list of some two hundred rows pushed the rest
+ * of the dashboard away, and closing it left the viewer in the widgets
+ * under it.
+ */
+function drawList(
+  list: TagList,
+  host: HTMLElement,
+  options: SignatureViewOptions,
+): HTMLElement {
+  const {tags} = list;
+  const section = el('section', 'di-sig-list');
+  section.append(
+    listHead(list),
+    listRows(tags.slice(0, ROWS_SHOWN), list, options.userName, i =>
+      el('span', 'di-sig-no', String(list.firstNumber + i)),
+    ),
+  );
   if (tags.length > ROWS_SHOWN) {
-    const more = el('button', 'di-sig-more');
-    more.type = 'button';
-    const set = (open: boolean) => {
-      more.setAttribute('aria-expanded', String(open));
-      more.textContent = open
-        ? 'Show fewer ▴'
-        : `Show all ${fmt(tags.length)} ▾`;
-      list
-        .querySelectorAll<HTMLElement>('.di-sig-row')
-        .forEach((row, i) => (row.hidden = !open && i >= ROWS_SHOWN));
-    };
-    set(false);
-    more.addEventListener('click', () =>
-      set(more.getAttribute('aria-expanded') !== 'true'),
+    const all = el('button', 'di-sig-more', `Show all ${fmt(tags.length)}`);
+    all.type = 'button';
+    all.setAttribute('aria-haspopup', 'dialog');
+    all.addEventListener('click', () =>
+      openListDialog({
+        host,
+        label: list.title,
+        head: [listHead(list)],
+        body: listRows(tags, list, options.userName, i =>
+          el('span', 'di-sig-place', String(i + 1)),
+        ),
+        signal: options.signal,
+      }),
     );
-    section.append(more);
+    section.append(all);
   }
   return section;
 }
@@ -316,10 +353,15 @@ function numberedTags(data: SignatureKindData): SignatureTag[] {
 }
 
 /** What a dot says under the pointer. */
-function showTip(tip: HTMLElement, box: HTMLElement, dot: MapDot): void {
+function showTip(
+  tip: HTMLElement,
+  box: HTMLElement,
+  dot: MapDot,
+  kind: SignatureKind,
+): void {
   const {tag} = dot;
   tip.replaceChildren(
-    el('b', 'di-sig-tip-name', tagLabel(tag.name)),
+    el('b', 'di-sig-tip-name', tagLabel(tag.name, kind)),
     el(
       'span',
       'di-sig-tip-value',
@@ -382,7 +424,7 @@ function drawMap(
   const over = (e: Event) => {
     const hit = (e.target as Element | null)?.closest?.('[data-dot]');
     const dot = hit ? dots[Number(hit.getAttribute('data-dot'))] : undefined;
-    if (dot) showTip(tip, box, dot);
+    if (dot) showTip(tip, box, dot, data.kind);
     else tip.hidden = true;
   };
   box.addEventListener('mouseover', over);
@@ -435,7 +477,7 @@ function drawNone(
     const closest = el('p', 'di-sig-none-closest');
     closest.append(
       'The closest is ',
-      tagLink(t.name, options.userName),
+      tagLink(t.name, data.kind, options.userName),
       `: ${fmt(t.uploads)} of ${fmt(t.posts)} posts (${sharePercent(t.share)}).`,
     );
     box.append(closest);
@@ -447,6 +489,7 @@ function drawNone(
 function drawKind(
   data: SignatureKindData,
   uploads: number,
+  host: HTMLElement,
   frame: HTMLElement,
   options: SignatureViewOptions,
 ): void {
@@ -456,29 +499,26 @@ function drawKind(
   if (lead) {
     parts.push(drawHero(data, lead, options), drawTotals(data, uploads));
     const counts = countsWidth([...data.signature, ...data.nearlyAll]);
-    if (data.signature.length > 0) {
-      parts.push(
-        drawList(
-          `Signature ${words.many}`,
-          SIGNATURE_RULE,
-          data.signature,
-          1,
-          options.userName,
-          counts,
-        ),
-      );
-    }
-    if (data.nearlyAll.length > 0) {
-      parts.push(
-        drawList(
-          'Almost all theirs',
-          NEARLY_ALL_RULE,
-          data.nearlyAll,
-          Math.min(ROWS_SHOWN, data.signature.length) + 1,
-          options.userName,
-          counts,
-        ),
-      );
+    const lists: TagList[] = [
+      {
+        title: `Signature ${words.many}`,
+        rule: SIGNATURE_RULE,
+        tags: data.signature,
+        kind: data.kind,
+        firstNumber: 1,
+        counts,
+      },
+      {
+        title: 'Almost all theirs',
+        rule: NEARLY_ALL_RULE,
+        tags: data.nearlyAll,
+        kind: data.kind,
+        firstNumber: Math.min(ROWS_SHOWN, data.signature.length) + 1,
+        counts,
+      },
+    ];
+    for (const list of lists) {
+      if (list.tags.length > 0) parts.push(drawList(list, host, options));
     }
   } else {
     parts.push(drawNone(data, options));
@@ -490,6 +530,18 @@ function drawKind(
 
 function note(text: string): HTMLElement {
   return el('p', 'di-sig-note', text);
+}
+
+/**
+ * Puts the header and the frame in `host`, in place of the last ones. A
+ * list's window stays open: a drawing can come while it is read (the end
+ * of the stored posts' update).
+ */
+function fill(host: HTMLElement, head: HTMLElement, frame: HTMLElement): void {
+  for (const child of [...host.children]) {
+    if (!(child instanceof HTMLDialogElement)) child.remove();
+  }
+  host.prepend(head, frame);
 }
 
 /**
@@ -518,7 +570,8 @@ export function renderSignature(
         ),
       );
     }
-    host.replaceChildren(
+    fill(
+      host,
       drawHeader([], 'character', () => {}),
       frame,
     );
@@ -531,7 +584,8 @@ export function renderSignature(
   let kind: SignatureKind = tabs[0] ?? kinds[0] ?? 'character';
   const draw = () => {
     const shown = data.kinds[kind];
-    host.replaceChildren(
+    fill(
+      host,
       drawHeader(tabs, kind, k => {
         if (k === kind) return;
         kind = k;
@@ -539,7 +593,7 @@ export function renderSignature(
       }),
       frame,
     );
-    if (shown) drawKind(shown, data.uploads, frame, options);
+    if (shown) drawKind(shown, data.uploads, host, frame, options);
     else frame.replaceChildren(note('No uploads with tags to count yet.'));
   };
   draw();

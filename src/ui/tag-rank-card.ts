@@ -11,11 +11,13 @@
  *
  * The card is one element (`#di-tag-rank-card`, `role="tooltip"`) put in
  * `cardHost` — the page's `<body>`, or the preview popover, so the pointer
- * on the card is still inside the popover — at viewport coordinates
+ * on the card is still inside the popover, or the open dialog the link is
+ * in, which covers everything outside it — at viewport coordinates
  * (`position: fixed`). It takes the theme of the summary it belongs to.
  * Built with DOM nodes, never HTML strings.
  */
 import type {RankLine, TagRankCardData} from '../core/tag-uploader-rank';
+import {sharePercent} from '../utils';
 import {isTouchDevice, tapAgainHint} from './two-step-tap';
 
 const CARD_ID = 'di-tag-rank-card';
@@ -36,12 +38,6 @@ export interface TagRankCardOptions {
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
-function pct(part: number, whole: number): string {
-  const p = (part / whole) * 100;
-  if (p > 0 && p < 0.1) return '<0.1%';
-  return `${p.toFixed(p >= 10 ? 0 : 1)}%`;
-}
-
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className: string,
@@ -58,7 +54,7 @@ function shareLine(data: TagRankCardData): HTMLElement {
   const line = el('div', 'di-trc-card-share');
   if (userPosts !== null && tagPosts) {
     line.append(
-      el('strong', '', pct(userPosts, tagPosts)),
+      el('strong', '', sharePercent(userPosts / tagPosts)),
       ` of the tag's ${fmt(tagPosts)} posts (${fmt(userPosts)})`,
     );
   } else if (userPosts !== null) {
@@ -179,7 +175,6 @@ export function attachTagRankCards(
   const ac = new AbortController();
   const signal = ac.signal;
   options.signal?.addEventListener('abort', () => ac.abort(), {once: true});
-  const host = options.cardHost ?? document.body;
   const touch = isTouchDevice();
   let card: HTMLElement | null = null;
   let anchor: HTMLAnchorElement | null = null;
@@ -240,7 +235,9 @@ export function attachTagRankCards(
     const tag = link.getAttribute(RANK_TAG_ATTR) ?? '';
     const title = link.textContent ?? tag;
     draw(node, title, 'loading');
-    host.appendChild(node);
+    (link.closest('dialog') ?? options.cardHost ?? document.body).appendChild(
+      node,
+    );
     placeCard(node, link);
     link.setAttribute('aria-describedby', CARD_ID);
     options.load(tag).then(
@@ -336,6 +333,8 @@ export function attachTagRankCards(
     'keydown',
     e => {
       if (e.key !== 'Escape' || !card) return;
+      // Prevented too: a dialog the link is in closes by itself on it.
+      e.preventDefault();
       e.stopPropagation();
       close();
     },

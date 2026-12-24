@@ -13,10 +13,11 @@ import type {
 import {drawSignatureMap} from '../src/apps/user-widgets/signature-map';
 import {
   renderSignature,
-  sharePercent,
+  tagLabel,
   type SignatureState,
   type SignatureViewOptions,
 } from '../src/apps/user-widgets/signature-render';
+import {sharePercent} from '../src/utils';
 
 const tag = (name: string, uploads: number, posts: number): SignatureTag => ({
   name,
@@ -95,6 +96,27 @@ describe('sharePercent', () => {
     expect(sharePercent(0.0304)).toBe('3%');
     expect(sharePercent(0.0005)).toBe('<0.1%');
     expect(sharePercent(0)).toBe('0%');
+    // 57 / 100 * 100 falls just short of 57.
+    expect(sharePercent(57 / 100)).toBe('57%');
+    expect(sharePercent(1991 / 1992)).toBe('99%');
+  });
+});
+
+describe('tagLabel', () => {
+  it("capitalises a character's name, not what is in brackets", () => {
+    const label = (tag: string) => tagLabel(tag, 'character');
+    expect(label('haru_haru_(koikoko)')).toBe('Haru Haru (koikoko)');
+    expect(label('artoria_pendragon_(swimsuit_ruler)_(fate)')).toBe(
+      'Artoria Pendragon (swimsuit ruler) (fate)',
+    );
+    expect(label('hatsune_miku')).toBe('Hatsune Miku');
+    expect(label('c.c.')).toBe('C.C.');
+    expect(label('2b_(nier:automata)')).toBe('2b (nier:automata)');
+  });
+
+  it('leaves copyrights and artists as Danbooru writes them', () => {
+    expect(tagLabel('blue_archive', 'copyright')).toBe('blue archive');
+    expect(tagLabel('some_artist', 'artist')).toBe('some artist');
   });
 });
 
@@ -103,7 +125,7 @@ describe('the lead tag', () => {
     const host = draw(data({character: characters()}));
     expect(text(host, '.di-sig-big')).toBe('25%');
     expect(text(host, '.di-sig-lead')).toBe(
-      'of everything Danbooru has of oma kokichi was uploaded by Mochi Dango.',
+      'of everything Danbooru has of Oma Kokichi was uploaded by Mochi Dango.',
     );
     const user = host.querySelector<HTMLAnchorElement>('.di-sig-user');
     expect(user?.classList.contains('user-gold')).toBe(true);
@@ -149,7 +171,7 @@ describe('the lead tag', () => {
     const picture = host.querySelector<HTMLAnchorElement>('.di-sig-picture');
     expect(picture?.getAttribute('href')).toBe('/posts/78');
     expect(picture?.querySelector('img')?.getAttribute('alt')).toBe(
-      'An upload of oma kokichi',
+      'An upload of Oma Kokichi',
     );
   });
 
@@ -191,27 +213,63 @@ describe('the totals', () => {
 });
 
 describe('the lists', () => {
-  it('show three rows, the rest behind "Show all"', () => {
+  it('show three rows, the whole list in a window of its own', () => {
+    // jsdom has no modal dialogs.
+    const proto = HTMLDialogElement.prototype;
+    proto.showModal = function () {
+      this.setAttribute('open', '');
+    };
+    proto.close = function () {
+      this.removeAttribute('open');
+    };
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
     const host = draw(data({character: characters()}));
-    const rows = [
-      ...host
-        .querySelectorAll<HTMLElement>('.di-sig-list')[0]
-        .querySelectorAll<HTMLElement>('.di-sig-row'),
-    ];
-    expect(rows.map(r => r.hidden)).toEqual([false, false, false, true, true]);
-    const more = host.querySelector<HTMLButtonElement>('.di-sig-more')!;
-    expect(more.textContent).toBe('Show all 5 ▾');
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    more.click();
-    expect(rows.every(r => !r.hidden)).toBe(true);
-    expect(more.getAttribute('aria-expanded')).toBe('true');
-    more.click();
-    expect(rows.map(r => r.hidden)).toEqual([false, false, false, true, true]);
+    const list = host.querySelectorAll('.di-sig-list')[0];
+    expect(list.querySelectorAll('.di-sig-row')).toHaveLength(3);
+    const all = host.querySelector<HTMLButtonElement>('.di-sig-more')!;
+    expect(all.textContent).toBe('Show all 5');
+    expect(all.getAttribute('aria-haspopup')).toBe('dialog');
+    all.click();
+    const dialog = host.querySelector('dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute('aria-label')).toBe('Signature characters');
+    expect(dialog.querySelector('.di-sig-list-title')?.textContent).toBe(
+      'Signature characters · 5',
+    );
+    expect(texts(dialog, '.di-sig-place')).toEqual(['1', '2', '3', '4', '5']);
+    expect(texts(dialog, '.di-sig-link').slice(-2)).toEqual([
+      'Fourth (series)',
+      'Fifth',
+    ]);
+    // The widget itself stays as it was.
+    expect(list.querySelectorAll('.di-sig-row')).toHaveLength(3);
+
+    // Its own history entry, which closing by hand takes back.
+    expect(history.state.diListDialog).toBe(true);
+    dialog.querySelector<HTMLButtonElement>('.di-list-dialog-close')!.click();
+    expect(host.querySelector('dialog')).toBeNull();
+    expect(back).toHaveBeenCalledTimes(1);
+
+    // The browser's back has taken it already.
+    all.click();
+    history.replaceState(null, '');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(host.querySelector('dialog')).toBeNull();
+    expect(back).toHaveBeenCalledTimes(1);
+
+    // A drawing that comes while it is open leaves it.
+    all.click();
+    renderSignature(host, {kind: 'loading'}, {} as SignatureViewOptions);
+    expect(host.querySelector('dialog')?.open).toBe(true);
+    expect(host.querySelectorAll('.di-sig-frame')).toHaveLength(1);
+    history.replaceState(null, '');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    back.mockRestore();
   });
 
   it('give the counts one width in both, the longest of all rows', () => {
     const host = draw(data({character: characters()}));
-    const widths = [...host.querySelectorAll<HTMLElement>('.di-sig-list')].map(
+    const widths = [...host.querySelectorAll<HTMLElement>('.di-sig-rows')].map(
       l => l.style.getPropertyValue('--di-sig-counts'),
     );
     // "2,511 of 9,831": eight digits, two commas, " of ".
@@ -225,13 +283,13 @@ describe('the lists', () => {
 
   it('number the rows shown at first, the second list counting on', () => {
     const host = draw(data({character: characters()}));
-    expect(texts(host, '.di-sig-no')).toEqual(['1', '2', '3', '', '', '4']);
+    expect(texts(host, '.di-sig-no')).toEqual(['1', '2', '3', '4']);
   });
 
   it('give each tag its share and its uploads of the posts', () => {
     const host = draw(data({character: characters()}));
     const row = host.querySelectorAll('.di-sig-row')[2];
-    expect(row.querySelector('.di-sig-name')?.textContent).toBe('gavis bettel');
+    expect(row.querySelector('.di-sig-name')?.textContent).toBe('Gavis Bettel');
     expect(row.querySelector('.di-sig-pct')?.textContent).toBe('62%');
     expect(row.querySelector('.di-sig-of')?.textContent).toBe('617 of 982');
     expect(row.querySelector<HTMLElement>('.di-sig-fill')?.style.width).toBe(
@@ -315,7 +373,7 @@ describe('without a tag in either list', () => {
       'A character becomes one at 100 uploads that are 10% or more of its posts on Danbooru, or at 50 uploads that are 50% or more.',
     );
     expect(text(host, '.di-sig-none-closest')).toBe(
-      'The closest is near: 41 of 68 posts (60%).',
+      'The closest is Near: 41 of 68 posts (60%).',
     );
     expect(host.querySelector('.di-sig-hero')).toBeNull();
     expect(host.querySelector('.di-sig-totals')).toBeNull();

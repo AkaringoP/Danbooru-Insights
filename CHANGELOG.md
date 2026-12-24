@@ -19,7 +19,15 @@ All notable changes to Danbooru Insights are documented here.
   over the chart, the kind with more uploads shown first. A line gives the
   share of original works among the uploads.
 
+### Changed
+- **Signature Characters**: "Show all" opens the whole list in a window over
+  the dashboard instead of unrolling it in the widget, where a long one
+  pushed everything below it away and closing it left the page further down.
+  Characters' names are written with capitals ("Haru Haru (koikoko)").
+
 ### Fixed
+- The uploader ranking card rounded a share up, so 1,991 of 1,992 posts read
+  100% there and 99% in Signature Characters. Both round down now.
 - On a touch screen, a tap on a tag's uploader ranking card (Signature
   Characters, At a glance), which says "Tap again to open", closed the card.
   It opens the tag's posts, as a second tap on the link does.

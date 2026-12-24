@@ -2004,9 +2004,6 @@ const GLOBAL_CSS = `
         min-height: 30px;
         border-bottom: 1px solid var(--di-border-light, #eee);
     }
-    .di-sig-row[hidden] {
-        display: none;
-    }
     .di-sig-no {
         display: inline-flex;
         align-items: center;
@@ -2020,8 +2017,12 @@ const GLOBAL_CSS = `
         font-weight: 700;
         forced-color-adjust: none;
     }
-    .di-sig-no--none {
-        background: none;
+    /* A row's place in the whole list's window, where no map is numbered. */
+    .di-sig-place {
+        text-align: right;
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-muted, #666);
+        font-variant-numeric: tabular-nums;
     }
     .di-sig-name {
         overflow: hidden;
@@ -2059,6 +2060,76 @@ const GLOBAL_CSS = `
     button.di-sig-map-toggle:not(:disabled):active {
         background: var(--di-bg-tertiary, #f0f0f0);
         box-shadow: none;
+    }
+    /* The whole list's window (ui/list-dialog.ts). */
+    dialog.di-list-dialog {
+        position: fixed;
+        inset: 0;
+        box-sizing: border-box;
+        width: min(640px, calc(100vw - 24px));
+        max-width: none;
+        height: fit-content;
+        max-height: min(720px, calc(100vh - 48px));
+        max-height: min(720px, calc(100dvh - 48px));
+        margin: auto;
+        padding: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 8px;
+        background: var(--di-bg, #fff);
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    }
+    dialog.di-list-dialog[open] {
+        display: flex;
+    }
+    dialog.di-list-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.5);
+    }
+    .di-list-dialog-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 8px 8px 14px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+    }
+    .di-list-dialog-head .di-sig-list-head {
+        padding-bottom: 0;
+        border-bottom: 0;
+    }
+    .di-list-dialog-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0 14px 10px;
+    }
+    /* Room for a whole name, on two lines where it needs them. */
+    .di-list-dialog-body .di-sig-name {
+        padding: 5px 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    button.di-list-dialog-close,
+    button.di-list-dialog-close:not(:disabled):hover,
+    button.di-list-dialog-close:not(:disabled):active {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        box-shadow: none;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xl, 21px);
+        line-height: 1;
+        cursor: pointer;
+    }
+    button.di-list-dialog-close:not(:disabled):hover {
+        color: var(--di-text, #333);
     }
     /* The map: closed behind its button on a narrow screen only. */
     .di-sig-map {
