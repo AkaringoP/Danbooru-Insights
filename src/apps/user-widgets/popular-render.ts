@@ -2,7 +2,7 @@ import {createLogger} from '../../core/logger';
 import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 
 const log = createLogger('UserAnalyticsCharts');
-import {escapeHtml, getBestThumbnailUrl} from '../../utils';
+import {characterLabel, escapeHtml, getBestThumbnailUrl} from '../../utils';
 import type {DanbooruPost} from '../../types';
 import type {ChartContext} from './shared/chart-context';
 
@@ -162,13 +162,18 @@ export function renderTopPostsWidget(
     const link = `/posts/${data.id}`;
     const ratingLabel = RATING_NAMES[data.rating] || data.rating;
 
-    const createTagLine = (label: string, icon: string, tags: string) => {
+    const createTagLine = (
+      label: string,
+      icon: string,
+      tags: string,
+      write = (name: string) => name.replace(/_/g, ' '),
+    ) => {
       const names = tags.split(' ').filter(Boolean);
       if (names.length === 0) return '';
       const displayTags =
         names
           .slice(0, 5)
-          .map(name => name.replace(/_/g, ' '))
+          .map(name => write(name))
           .join(', ') + (names.length > 5 ? '…' : '');
       return `<div>${icon} <strong>${label}:</strong> ${escapeHtml(displayTags)}</div>`;
     };
@@ -187,6 +192,7 @@ export function renderTopPostsWidget(
       'Character',
       '👤',
       data.tag_string_character ?? '',
+      characterLabel,
     );
 
     contentDiv.innerHTML = `

@@ -19,7 +19,7 @@ import {
 import {loadFailedView} from '../../ui/load-failed';
 import {openListDialog} from '../../ui/list-dialog';
 import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
-import {sharePercent} from '../../utils';
+import {characterLabel, sharePercent} from '../../utils';
 import {drawSignatureMap, type MapDot} from './signature-map';
 
 /** Rows a list shows in the widget; "Show all" opens the rest. */
@@ -63,22 +63,9 @@ export type SignatureState =
   | {kind: 'data'; data: SignatureData};
 
 const fmt = (n: number) => n.toLocaleString('en-US');
-/**
- * A tag as words. A character's name takes capitals (`haru_haru_(koikoko)` →
- * `Haru Haru (koikoko)`, `c.c.` → `C.C.`), not what stands in brackets after
- * it: a series, an artist or a costume.
- */
+/** A tag as read: a character's with capitals, others as Danbooru has them. */
 export function tagLabel(tag: string, kind: SignatureKind): string {
-  const words = tag.replace(/_/g, ' ');
-  if (kind !== 'character') return words;
-  const bracket = words.indexOf(' (');
-  const end = bracket > 0 ? bracket : words.length;
-  return (
-    words
-      .slice(0, end)
-      .replace(/(^|[ .])\p{Ll}/gu, letter => letter.toUpperCase()) +
-    words.slice(end)
-  );
+  return kind === 'character' ? characterLabel(tag) : tag.replace(/_/g, ' ');
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(

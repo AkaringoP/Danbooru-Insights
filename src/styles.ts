@@ -2340,12 +2340,62 @@ const GLOBAL_CSS = `
         flex: 1 1 0;
         min-width: 0;
     }
+    .di-utype-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px 14px;
+        margin-bottom: 10px;
+    }
     .di-utype-tabs {
         display: flex;
         flex-wrap: wrap;
         justify-content: flex-end;
         gap: 6px;
-        margin-bottom: 10px;
+    }
+    .di-utype-all {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        padding: 4px 0;
+        font-size: var(--text-sm, 12px);
+        font-weight: 400;
+        color: var(--di-text, #333);
+        cursor: pointer;
+    }
+    input.di-utype-switch {
+        appearance: none;
+        flex: none;
+        position: relative;
+        width: 30px;
+        height: 16px;
+        margin: 0;
+        border: 1px solid var(--di-text-muted, #666);
+        border-radius: 8px;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        cursor: pointer;
+        transition: background-color 200ms ease-out, border-color 200ms ease-out;
+    }
+    input.di-utype-switch::before {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--di-text-muted, #666);
+        transition: transform 200ms ease-out, background-color 200ms ease-out;
+    }
+    input.di-utype-switch:checked {
+        border-color: var(--di-btn-active-bg, #005ac3);
+        background: var(--di-btn-active-bg, #005ac3);
+    }
+    input.di-utype-switch:checked::before {
+        background: var(--di-btn-active-text, #fff);
+        transform: translateX(14px);
     }
     .di-utype-chart {
         position: relative;
@@ -2431,9 +2481,14 @@ const GLOBAL_CSS = `
         stroke: var(--di-text-faint, #999);
         stroke-opacity: 0.6;
     }
-    .di-utype-here {
+    /* The account's own quarter, and with the switch on all four. Faint: on
+       a stronger orange the small blue dots read as green. */
+    .di-utype-quarter {
         fill: var(--di-utype);
-        /* Faint: on a stronger orange the small blue dots read as green. */
+        fill-opacity: 0;
+        transition: fill-opacity 350ms ease-out;
+    }
+    .di-utype-quarter--here, .di-utype-chart--all .di-utype-quarter {
         fill-opacity: 0.16;
     }
     .di-utype-name {
@@ -2445,7 +2500,8 @@ const GLOBAL_CSS = `
         fill: var(--di-text-muted, #666);
         font-size: 11px;
     }
-    /* Grey, but those of the account's own type and those the mouse is on,
+    /* Grey, but those of the account's own type (with the switch on, of
+       every type) and those the mouse is on,
        which take their user level's colour (the level class's color). No
        pointer events: the chart finds the dot itself, and the level class's
        hover colour would come at once, not over the transition. */
@@ -2463,7 +2519,8 @@ const GLOBAL_CSS = `
         fill-opacity: 0.9;
         stroke: currentColor;
     }
-    .di-utype-dot--same {
+    .di-utype-dot--same,
+    .di-utype-chart--all .di-utype-dot:not(.di-utype-dot--near) {
         fill: currentColor;
         fill-opacity: 0.9;
         stroke: var(--di-chart-bg, #fff);
@@ -5892,6 +5949,17 @@ const GLOBAL_CSS = `
             color: HighlightText !important;
             border-color: Highlight !important;
         }
+        input.di-utype-switch {
+            forced-color-adjust: none;
+            border-color: ButtonText;
+            background: Canvas;
+        }
+        input.di-utype-switch::before { background: ButtonText; }
+        input.di-utype-switch:checked {
+            border-color: Highlight;
+            background: Highlight;
+        }
+        input.di-utype-switch:checked::before { background: HighlightText; }
     }
 
     /* -- Seasonal backdrop (v10, ui/seasonal-backdrop.ts) --

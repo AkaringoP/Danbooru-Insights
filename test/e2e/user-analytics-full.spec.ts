@@ -162,7 +162,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     const cloud = page.locator('.di-tag-cloud-container').locator('xpath=..');
     await cloud.getByText('Character', {exact: true}).click();
     await expect(
-      cloud.locator('.di-tag-cloud-word', {hasText: 'hatsune miku'}),
+      cloud.locator('.di-tag-cloud-word', {hasText: 'Hatsune Miku'}),
     ).toBeVisible();
     await expect
       .soft(page)
@@ -171,6 +171,8 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
         clip: await blockAround(page, '.di-tag-cloud-container'),
       });
 
+    // With the widgets above opened, the last one ends below the window.
+    await page.setViewportSize({width: 1280, height: 4800});
     await page.getByRole('button', {name: 'Tag Count'}).click();
     await expect.soft(page).toHaveScreenshot('dashboard-scatter-tags.png', {
       ...EXACT,
@@ -398,7 +400,13 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       'Other works · 79%',
       'Original works · 21%',
     ]);
-    const sent = mock.requests.length;
+    // Once the dashboard's own requests are through (its catch-up on changed
+    // posts runs after the paint, a page after another).
+    let sent = -1;
+    while (sent !== mock.requests.length) {
+      sent = mock.requests.length;
+      await page.waitForTimeout(700);
+    }
     await tabs.nth(1).click();
     await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'true');
     await expect(tabs.nth(1)).toBeFocused();
@@ -411,7 +419,19 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(tip).toHaveText(
       /by one artist\s*\S+ by a little-known artist$/,
     );
-    expect(mock.requests.length).toBe(sent);
+    // The switch colours the other quarters and their dots too, and back.
+    const quarter = widget.locator('.di-utype-quarter').first();
+    const dot = widget.locator('.di-utype-dot:not(.di-utype-dot--same)').last();
+    const all = widget.getByRole('switch', {name: 'Color all'});
+    await expect(quarter).toHaveCSS('fill-opacity', '0');
+    await all.click();
+    await expect(all).toBeChecked();
+    await expect(quarter).toHaveCSS('fill-opacity', '0.16');
+    await expect(dot).toHaveCSS('fill-opacity', '0.9');
+    await all.press('Space');
+    await expect(quarter).toHaveCSS('fill-opacity', '0');
+    await expect(dot).toHaveCSS('fill-opacity', '0.22');
+    expect(mock.requests.slice(sent)).toEqual([]);
     await widget.locator('.di-utype-big').hover();
     await expect(tip).toBeHidden();
     expectCleanRun(mock, errors);

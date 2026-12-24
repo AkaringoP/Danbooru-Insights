@@ -13,6 +13,7 @@ import {
 import type {DanbooruPost} from '../../types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
 import {motionMs} from '../../ui/motion';
+import {characterLabel} from '../../utils';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {TwoStepTapController} from '../../ui/two-step-tap';
 import type {D3Any} from '../../types';
@@ -106,8 +107,9 @@ export function yearSegments(
   return segments;
 }
 
-/** `fate_(series)` → `fate (series)`. */
-const tagLabel = (tag: string) => tag.replace(/_/g, ' ');
+/** `fate_(series)` → `fate (series)`; a character's name takes capitals. */
+const tagLabel = (tag: string, kind: Kind) =>
+  kind === 'character' ? characterLabel(tag) : tag.replace(/_/g, ' ');
 
 /**
  * A tag's share of a year's uploads, to one decimal. A whole number is
@@ -154,6 +156,7 @@ function drawPlot(
 ): SVGSVGElement {
   const width = AXIS_WIDTH + column * data.years.length;
   const height = PLOT_TOP + PLOT_HEIGHT + PLOT_BOTTOM;
+  const name = kind === data.character ? 'character' : 'copyright';
   const svg = svgEl('svg', {
     class: 'di-taste-svg',
     width,
@@ -212,7 +215,7 @@ function drawPlot(
         ...(s.tag ? {} : {'data-others': ''}),
       });
       const title = svgEl('title', {});
-      title.textContent = `${s.tag ? tagLabel(s.tag) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${sharePercent(s.count, data.posts[i])})`;
+      title.textContent = `${s.tag ? tagLabel(s.tag, name) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${sharePercent(s.count, data.posts[i])})`;
       rect.append(title);
       g.append(rect);
       if (s.tag && s.count / fill >= LABEL_MIN_SHARE && bar >= 26) {
@@ -366,14 +369,18 @@ function moveSelection(
 /** A segment's series, as its rect, its share and its legend item say it. */
 const seriesKey = (k: number | null) => (k === null ? 'others' : String(k));
 
-function drawLegend(kind: TasteKind, userName: string): HTMLElement {
+function drawLegend(
+  kind: TasteKind,
+  name: Kind,
+  userName: string,
+): HTMLElement {
   const list = document.createElement('ul');
   list.className = 'di-taste-legend';
   kind.series.forEach((s, k) => {
     list.append(
       legendItem(
         seriesKey(k),
-        tagLabel(s.tag),
+        tagLabel(s.tag, name),
         TASTE_COLORS[k % TASTE_COLORS.length],
         searchUrl(`user:${userName} ${s.tag}`),
       ),
@@ -466,7 +473,7 @@ function wireLegend(
 
 /** One line of the detail: a heading over its tags, each a search. */
 function detailTags(
-  heading: string,
+  kind: Kind,
   tags: TasteTagCount[],
   posts: number,
   userName: string,
@@ -476,7 +483,7 @@ function detailTags(
   box.className = 'di-taste-detail-part';
   const k = document.createElement('div');
   k.className = 'di-taste-detail-key';
-  k.textContent = heading;
+  k.textContent = `Top ${kind}s`;
   box.append(k);
   if (tags.length === 0) {
     box.append('—');
@@ -488,7 +495,7 @@ function detailTags(
     a.className = 'di-taste-link';
     a.href = searchUrl(`user:${userName} ${tag} ${yearTerm(year)}`);
     a.target = '_blank';
-    a.textContent = tagLabel(tag);
+    a.textContent = tagLabel(tag, kind);
     // The count shows why shares can pass 100% together: a crossover counts
     // for each of its copyrights. A no-break space keeps the two on one line.
     box.append(
@@ -528,14 +535,14 @@ function drawDetail(
   box.append(
     head,
     detailTags(
-      'Top copyrights',
+      'copyright',
       data.copyright.top[i],
       posts,
       options.userName,
       year,
     ),
     detailTags(
-      'Top characters',
+      'character',
       data.character.top[i],
       posts,
       options.userName,
@@ -670,7 +677,7 @@ export function renderTasteTimeline(
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
     const plot = drawPlot(data, series, column, selected, pick);
-    const legend = drawLegend(series, options.userName);
+    const legend = drawLegend(series, kind, options.userName);
     legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));
     frame.append(sub, scroll, legend, drawDetail(data, selected, options));

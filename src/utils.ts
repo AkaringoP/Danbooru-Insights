@@ -145,6 +145,24 @@ function pickVariantUrl(variants: PostVariant[]): string {
 }
 
 /**
+ * A character's tag as a name: `haru_haru_(koikoko)` → "Haru Haru
+ * (koikoko)". Danbooru writes tags in lower case; what is in brackets says
+ * which one of that name it is (a copyright, an artist or a costume) and is
+ * left so. Takes a tag with its underscores already spaces too.
+ */
+export function characterLabel(tag: string): string {
+  const words = tag.replace(/_/g, ' ');
+  const bracket = words.indexOf(' (');
+  const end = bracket > 0 ? bracket : words.length;
+  return (
+    words
+      .slice(0, end)
+      .replace(/(^|[ .])\p{Ll}/gu, letter => letter.toUpperCase()) +
+    words.slice(end)
+  );
+}
+
+/**
  * A share as a percentage: whole from 10%, one decimal below, never rounded
  * up, so 100% is all of it.
  */

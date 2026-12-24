@@ -347,7 +347,7 @@ describe('line 2 — recent vs usual', () => {
     expect(links).toEqual([
       ['blue archive', 'copyright'],
       ['wuthering waves', 'copyright'],
-      ['camellya (wuthering waves)', 'character'],
+      ['Camellya (wuthering waves)', 'character'],
     ]);
   });
 
@@ -387,7 +387,7 @@ describe('line 2 — recent vs usual', () => {
     );
     expect(line2(input({window: w}))).toContain(
       'lately shifted from blue archive to wuthering waves (60% of recent ' +
-        'uploads) (mostly camellya (wuthering waves))',
+        'uploads) (mostly Camellya (wuthering waves))',
     );
   });
 
@@ -559,7 +559,7 @@ describe('lifetime focus (dashboard line 1)', () => {
     );
     expect(head(over)).toBe(
       'Uploading since 2021-03, mainly idolmaster (31%) and blue archive ' +
-        '(10%), above all hoshino (blue archive) (10%).',
+        '(10%), above all Hoshino (blue archive) (10%).',
     );
     const links = line1(over).filter(p => p.category);
     expect(links.map(p => [p.href, p.category])).toEqual([

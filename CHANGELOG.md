@@ -17,13 +17,16 @@ All notable changes to Danbooru Insights are documented here.
   apart, by their artists (one artist or many, few little-known artists or
   many): an account with 100 uploads of both kinds changes the plane with tabs
   over the chart, the kind with more uploads shown first. A line gives the
-  share of original works among the uploads.
+  share of original works among the uploads. "Color all" colours the other
+  three quarters and their dots too.
 
 ### Changed
 - **Signature Characters**: "Show all" opens the whole list in a window over
   the dashboard instead of unrolling it in the widget, where a long one
   pushed everything below it away and closing it left the page further down.
-  Characters' names are written with capitals ("Haru Haru (koikoko)").
+- Characters' names are written with capitals ("Haru Haru (koikoko)") in the
+  widgets and cards of both dashboards and in the preview popover. Copyrights
+  and artists stay as Danbooru writes them.
 
 ### Fixed
 - The uploader ranking card rounded a share up, so 1,991 of 1,992 posts read

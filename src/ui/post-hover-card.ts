@@ -1,4 +1,4 @@
-import {getBestThumbnailUrl} from '../utils';
+import {characterLabel, getBestThumbnailUrl} from '../utils';
 import type {PostVariant} from '../types';
 import {bodyOffset} from './popover-utils';
 import {isTouchDevice} from './two-step-tap';
@@ -100,7 +100,7 @@ const buildCardHtml = (post: PostDetails): string => {
     : '?';
   const artist = firstTag(post.tag_string_artist);
   const copyright = firstTag(post.tag_string_copyright);
-  const character = firstTag(post.tag_string_character);
+  const character = characterLabel(firstTag(post.tag_string_character));
 
   const tagLine = (icon: string, label: string, value: string) =>
     value

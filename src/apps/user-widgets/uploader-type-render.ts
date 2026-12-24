@@ -285,17 +285,29 @@ function drawPlane(
     {width, height: TOP + PLOT_HEIGHT + BOTTOM, 'aria-hidden': 'true'},
     'di-utype-svg',
   );
+  const corners: Array<[UploaderTypeName, number, number]> = [
+    ['Explorer', 0, 1],
+    ['Archivist', 1, 1],
+    ['Curator', 0, 0],
+    ['Devotee', 1, 0],
+  ];
+  // The account's own quarter is filled; the switch fills the others.
+  for (const [name, cx, cy] of corners) {
+    svg.append(
+      svgNode(
+        'rect',
+        {
+          x: x(cx / 2),
+          y: y((cy + 1) / 2),
+          width: w / 2,
+          height: PLOT_HEIGHT / 2,
+        },
+        `di-utype-quarter ${typeClass(name)}` +
+          (name === data.type ? ' di-utype-quarter--here' : ''),
+      ),
+    );
+  }
   svg.append(
-    svgNode(
-      'rect',
-      {
-        x: x(data.focus.place > 0.5 ? 0.5 : 0),
-        y: y(data.rare.place > 0.5 ? 1 : 0.5),
-        width: w / 2,
-        height: PLOT_HEIGHT / 2,
-      },
-      'di-utype-here',
-    ),
     svgNode(
       'rect',
       {x: LEFT, y: TOP, width: w, height: PLOT_HEIGHT},
@@ -304,12 +316,6 @@ function drawPlane(
     svgNode('path', {d: `M${x(0.5)} ${TOP}v${PLOT_HEIGHT}`}, 'di-utype-mid'),
     svgNode('path', {d: `M${LEFT} ${y(0.5)}h${w}`}, 'di-utype-mid'),
   );
-  const corners: Array<[UploaderTypeName, number, number]> = [
-    ['Explorer', 0, 1],
-    ['Archivist', 1, 1],
-    ['Curator', 0, 0],
-    ['Devotee', 1, 0],
-  ];
   for (const [name, cx, cy] of corners) {
     svg.append(
       svgNode(
@@ -421,11 +427,11 @@ function nearest(
   return best;
 }
 
-/** What the colours of the dots in the account's quarter say. */
-function drawKey(plane: TypePlane): HTMLElement {
+/** What the colours of the dots say: the account's quarter's, or all. */
+function drawKey(plane: TypePlane, all: boolean): HTMLElement {
   const there = new Set(
     sampleDots(plane.plane)
-      .filter(dot => dot.type === plane.type)
+      .filter(dot => all || dot.type === plane.type)
       .map(dot => dot.level),
   );
   const key = el('p', 'di-utype-note di-utype-key', 'User levels: ');
@@ -471,6 +477,18 @@ function drawTabs(
     tabs.append(tab);
   }
   return tabs;
+}
+
+/** The switch that colours all four quarters, or the account's alone. */
+function drawSwitch(on: boolean, change: (on: boolean) => void): HTMLElement {
+  const label = el('label', 'di-utype-all', 'Color all');
+  const input = el('input', 'di-utype-switch');
+  input.type = 'checkbox';
+  input.setAttribute('role', 'switch');
+  input.checked = on;
+  input.addEventListener('change', () => change(input.checked));
+  label.append(input);
+  return label;
 }
 
 function drawChart(
@@ -558,18 +576,33 @@ export function renderUploaderType(
   }
   const data = state.data;
   let chart: ReturnType<typeof drawChart> | null = null;
+  // Kept over a change of plane, not over an open, as the charts' switches.
+  let all = false;
   const paint = (plane: TypePlane, focus = false) => {
     const cols = el('div', `di-utype-cols ${typeClass(plane.type)}`);
     const side = el('div', 'di-utype-side');
     chart = drawChart(plane, data.uploads, options);
+    const box = chart.box;
+    let key = drawKey(plane, all);
+    box.classList.toggle('di-utype-chart--all', all);
+    const bar = el('div', 'di-utype-bar');
     if (data.planes.length > 1) {
-      side.append(drawTabs(data, plane, next => paint(next, true)));
+      bar.append(drawTabs(data, plane, next => paint(next, true)));
     }
-    side.append(chart.box);
+    bar.append(
+      drawSwitch(all, on => {
+        all = on;
+        box.classList.toggle('di-utype-chart--all', on);
+        const next = drawKey(plane, on);
+        key.replaceWith(next);
+        key = next;
+      }),
+    );
+    side.append(bar, box);
     cols.append(drawWords(data, plane, options), side);
     frame.replaceChildren(
       cols,
-      drawKey(plane),
+      key,
       el('p', 'di-utype-note', dotsNote(plane.plane)),
     );
     // The tab clicked was drawn anew: the keyboard stays on it.

@@ -7,7 +7,7 @@
  * kept by the app for the open; 🔄 asks for another random post.
  */
 import {accountDayOf} from '../../core/monthly-report';
-import {getBestThumbnailUrl} from '../../utils';
+import {characterLabel, getBestThumbnailUrl} from '../../utils';
 import {THUMB_FALLBACK_CLASS} from '../../ui/thumb-fallback';
 import {popularPostsSearch, type PopularPostMode} from '../tag-analytics-data';
 import type {DanbooruPost} from '../../types';
@@ -59,10 +59,18 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function tagLine(icon: string, label: string, tags?: string): HTMLElement[] {
+function tagLine(
+  icon: string,
+  label: string,
+  tags?: string,
+  write = (name: string) => name.replace(/_/g, ' '),
+): HTMLElement[] {
   if (!tags) return [];
   const names = tags.split(' ').filter(Boolean);
-  const shown = names.slice(0, 5).join(', ').replace(/_/g, ' ');
+  const shown = names
+    .slice(0, 5)
+    .map(name => write(name))
+    .join(', ');
   const line = el('div', '');
   line.append(`${icon} `, el('strong', '', `${label}:`));
   line.append(` ${shown}${names.length > 5 ? '…' : ''}`);
@@ -122,7 +130,7 @@ function drawPost(
   tags.append(
     ...tagLine('🎨', 'Artist', post.tag_string_artist),
     ...tagLine('©️', 'Copyright', post.tag_string_copyright),
-    ...tagLine('👤', 'Character', post.tag_string_character),
+    ...tagLine('👤', 'Character', post.tag_string_character, characterLabel),
   );
   if (tags.childElementCount > 0) details.append(tags);
   info.append(title, details);

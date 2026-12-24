@@ -2,7 +2,7 @@ import {loadFailedView} from './load-failed';
 import * as d3 from 'd3';
 import {createLogger} from '../core/logger';
 import {bodyOffset, createBodyTooltip} from './popover-utils';
-import {escapeHtml} from '../utils';
+import {characterLabel, escapeHtml} from '../utils';
 import type {D3Any, TagCloudItem} from '../types';
 import {
   isTouchDevice,
@@ -36,6 +36,8 @@ export interface TagCloudOptions {
   categories: TagCloudCategory[];
 }
 
+/** Danbooru's number for character tags, whose names take capitals. */
+const CHARACTER_CATEGORY = 4;
 const CLOUD_HEIGHT = 320;
 const TOP_WEIGHT_PERCENTILE = 0.2;
 /** Longest stretch of word placing at a time. */
@@ -471,7 +473,12 @@ export function renderTagCloudWidget(
       // the page can scroll and answer between them.
       .timeInterval(LAYOUT_SLICE_MS)
       .size([width, CLOUD_HEIGHT])
-      .words(words.map(w => ({...w})))
+      .words(
+        words.map(w => ({
+          ...w,
+          text: tab === CHARACTER_CATEGORY ? characterLabel(w.text) : w.text,
+        })),
+      )
       .padding(4)
       .rotate(() => 0)
       .font('sans-serif')

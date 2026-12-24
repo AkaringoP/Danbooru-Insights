@@ -178,12 +178,39 @@ describe('Uploader Type', () => {
     expect(
       host.querySelectorAll('.di-utype-key-dot.di-utype-lv--approver'),
     ).toHaveLength(1);
-    const here = host.querySelector('.di-utype-here')!;
+    const here = host.querySelector('.di-utype-quarter--here')!;
     const plot = host.querySelector('.di-utype-plot')!;
     expect(Number(here.getAttribute('x'))).toBeGreaterThan(
       Number(plot.getAttribute('x')),
     );
     expect(here.getAttribute('y')).toBe(plot.getAttribute('y'));
+  });
+
+  it('colours every quarter by a switch, kept over a change of plane', async () => {
+    const host = draw({kind: 'data', data: BOTH});
+    await Promise.resolve();
+    const all = () => !!host.querySelector('.di-utype-chart--all');
+    const input = () => host.querySelector<HTMLInputElement>('[role=switch]')!;
+    const levels = () => host.querySelectorAll('.di-utype-key-dot').length;
+    expect(host.querySelectorAll('.di-utype-quarter')).toHaveLength(4);
+    expect(host.querySelectorAll('.di-utype-quarter--here')).toHaveLength(1);
+    expect(input().closest('label')!.textContent).toBe('Color all');
+    expect(input().checked).toBe(false);
+    expect(all()).toBe(false);
+    const own = levels();
+
+    const chart = host.querySelector('.di-utype-svg');
+    input().click();
+    expect(all()).toBe(true);
+    // The key names the levels of every quarter; the chart is not redrawn.
+    expect(levels()).toBeGreaterThan(own);
+    expect(host.querySelector('.di-utype-svg')).toBe(chart);
+
+    host.querySelectorAll<HTMLElement>('.di-utype-tabs button')[1].click();
+    expect(input().checked).toBe(true);
+    expect(all()).toBe(true);
+    input().click();
+    expect(all()).toBe(false);
   });
 
   it('says the numbers of the dot nearest to the pointer, and no name', async () => {

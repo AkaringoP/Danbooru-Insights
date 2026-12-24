@@ -29,7 +29,7 @@ import {
   MINTAG_MAX,
   SUSPICIOUS_SCORE_MAX,
 } from './dashboard-preview';
-import {numericExtent} from '../utils';
+import {characterLabel, numericExtent} from '../utils';
 import {siteSearchTerms, sourceHostOf, tallySources} from './source-sites';
 
 const DAY = 86_400_000;
@@ -1125,7 +1125,7 @@ function focusLink(
   category: SummaryTagCategory = 'copyright',
 ): SummaryPart {
   return {
-    text: displayTag(tag),
+    text: category === 'character' ? characterLabel(tag) : displayTag(tag),
     href: userSearchUrl(name, tag),
     category,
     tag,
