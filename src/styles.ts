@@ -2433,7 +2433,8 @@ const GLOBAL_CSS = `
     }
     .di-utype-here {
         fill: var(--di-utype);
-        fill-opacity: 0.24;
+        /* Faint: on a stronger orange the small blue dots read as green. */
+        fill-opacity: 0.16;
     }
     .di-utype-name {
         fill: var(--di-utype-text);
