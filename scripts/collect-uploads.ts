@@ -78,12 +78,30 @@ async function fetchDayCount(session: Session, day: string) {
   return typeof count === 'number' ? count : null;
 }
 
+/**
+ * The day's posts and Danbooru's own count of them. Fewer posts than it
+ * counts is a wrong answer (a short page that was no last page): the day is
+ * read once more, and a second short reading ends the run with nothing
+ * written, so that the day is not taken for read.
+ */
+async function readDay(session: Session, day: string) {
+  for (let reading = 1; ; reading++) {
+    const startedAt = Date.now();
+    const posts = await fetchDayPosts(session, day);
+    const readTo = new Date().toISOString();
+    const count = await fetchDayCount(session, day);
+    if (count === null || posts.length >= count) {
+      return {posts, count, readTo, startedAt};
+    }
+    const short = `${day}: ${posts.length} posts where Danbooru counts ${count}`;
+    if (reading === 2) throw new StopRun(short);
+    console.warn(`  ${short}: reading the day again`);
+  }
+}
+
 async function collectDay(session: Session, outDir: string, day: string) {
-  const startedAt = Date.now();
   const before = session.requests;
-  const posts = await fetchDayPosts(session, day);
-  const readTo = new Date().toISOString();
-  const count = await fetchDayCount(session, day);
+  const {posts, count, readTo, startedAt} = await readDay(session, day);
   const readFrom = new Date(startedAt).toISOString();
   const file = toDayFile(day, posts, {readFrom, readTo, count});
   const path = join(outDir, dayFilePath(day));
@@ -114,6 +132,22 @@ async function storedDays(outDir: string): Promise<Set<string>> {
   return days;
 }
 
+/** The longest a run may be told to go on for: the job ends at 350 minutes. */
+const MAX_MINUTES = 300;
+
+/**
+ * An option that is a number above 0. A mistyped one must not pass as
+ * `NaN`, which every comparison lets through: no pause, no time limit.
+ */
+function positive(name: string, text: string | undefined, unset: number) {
+  if (text === undefined || text === '') return unset;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`--${name} takes a number above 0, not "${text}"`);
+  }
+  return value;
+}
+
 function readOptions() {
   const {values} = parseArgs({
     options: {
@@ -131,14 +165,22 @@ function readOptions() {
   if (!values.out || !values.from) {
     throw new Error('--out <dir> and --from <YYYY-MM-DD> are required');
   }
-  const newest = latestCollectableDay(new Date(), Number(values['lag-days']));
+  const lagDays = positive('lag-days', values['lag-days'], 7);
+  const newest = latestCollectableDay(new Date(), lagDays);
   return {
     outDir: values.out,
     from: values.from,
     to: values.to && values.to < newest ? values.to : newest,
-    maxDays: Number(values['max-days'] ?? Infinity),
-    maxMs: Number(values['max-minutes'] ?? Infinity) * 60_000,
-    intervalMs: Math.max(MIN_INTERVAL_MS, Number(values['interval-ms'])),
+    maxDays: Math.ceil(positive('max-days', values['max-days'], Infinity)),
+    maxMs:
+      Math.min(
+        MAX_MINUTES,
+        positive('max-minutes', values['max-minutes'], MAX_MINUTES),
+      ) * 60_000,
+    intervalMs: Math.max(
+      MIN_INTERVAL_MS,
+      positive('interval-ms', values['interval-ms'], MIN_INTERVAL_MS),
+    ),
     userAgent: values['user-agent'],
     dryRun: values['dry-run'],
   };

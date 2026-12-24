@@ -127,11 +127,28 @@ async function main(): Promise<void> {
     days.push(file.day);
     countPosts(tally, dayFilePosts(file), known);
   }
+  // A year of days in a row: a folder of the archive left out, or a day
+  // missing in it, would pass for a year of another length.
+  const span =
+    (Date.parse(days.at(-1) ?? '') - Date.parse(days[0] ?? '')) / 86_400_000;
+  if (days.length !== DAYS || span !== DAYS - 1) {
+    throw new Error(
+      `The archive's latest ${DAYS} files are ${days.length} days from ` +
+        `${days[0]} to ${days.at(-1)}: not ${DAYS} days in a row`,
+    );
+  }
   const compared = compareUploaders(tally, MIN_UPLOADS);
   const levels = await levelsOf(session, [
     ...compared.works,
     ...compared.original,
   ]);
+
+  const unknown = [...compared.works, ...compared.original].filter(
+    user => !levels.has(user.id),
+  ).length;
+  if (unknown > 0) {
+    console.warn(`${unknown} uploaders without a level: written as Member`);
+  }
 
   const plane = (name: 'works' | 'original') => ({
     uploaders: compared[name].length,

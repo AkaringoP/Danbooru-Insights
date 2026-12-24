@@ -78,8 +78,19 @@ export function newSession(
 export async function getJson(session: Session, url: string): Promise<unknown> {
   for (let attempt = 1; ; attempt++) {
     await sleep(Math.max(0, session.nextAt - Date.now()));
-    const {info, body} = await curl(url, session.userAgent);
+    const answer = await curl(url, session.userAgent);
     session.requests++;
+    // A 200 that is not JSON (a maintenance page, an interstitial) is no
+    // answer: tried again as a request that got none.
+    let parsed: unknown;
+    let info = answer.info;
+    if (info.status === 200) {
+      try {
+        parsed = JSON.parse(answer.body);
+      } catch {
+        info = {status: 0};
+      }
+    }
     const {decision, state} = decide(
       info,
       attempt,
@@ -89,7 +100,7 @@ export async function getJson(session: Session, url: string): Promise<unknown> {
     session.pacing = state;
     if (decision.kind === 'stop') throw new StopRun(decision.why);
     session.nextAt = Date.now() + decision.waitMs;
-    if (decision.kind === 'ok') return JSON.parse(body);
+    if (decision.kind === 'ok') return parsed;
     const seconds = Math.round(decision.waitMs / 1000);
     console.warn(`  ${decision.why}: waiting ${seconds} s (try ${attempt})`);
   }

@@ -57,12 +57,21 @@ jobs:
 
       - name: Check out the archive
         run: |
-          if git fetch --quiet --depth 1 origin "$ARCHIVE_BRANCH" 2>/dev/null; then
+          # Whether the branch exists is asked on its own: a fetch that failed
+          # (the network, GitHub) is not "no branch yet", and a run that took
+          # it for one would read every day again and fail at its push.
+          status=0
+          git ls-remote --exit-code --heads origin "$ARCHIVE_BRANCH" >/dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            git fetch --quiet --depth 1 origin "$ARCHIVE_BRANCH"
             git worktree add --quiet -B "$ARCHIVE_BRANCH" archive FETCH_HEAD
-          else
+          elif [ "$status" -eq 2 ]; then
             # The first run: a branch with no history and no files.
             git worktree add --quiet --detach archive
             git -C archive switch --quiet --orphan "$ARCHIVE_BRANCH"
+          else
+            echo "Could not ask for the $ARCHIVE_BRANCH branch (git ls-remote: $status)."
+            exit 1
           fi
 
       - name: Collect
@@ -80,6 +89,8 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: archive
         run: |
+          # The days alone: a file a stopped write left behind is not one.
+          find . -name '*.json.gz.tmp' -delete
           git add --all
           if git diff --cached --quiet; then
             echo "No new days."
@@ -110,8 +121,11 @@ jobs:
           ARCHIVE_TO: ${{ steps.sample.outputs.archive_to }}
           DAYS: ${{ steps.sample.outputs.days }}
         run: |
-          if gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 500 \
-            --json title --jq '.[].title' | grep -Fxq "$TITLE"; then
+          # On its own line: a search that failed ends the step, and is not
+          # read as "not asked yet".
+          titles=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all \
+            --limit 500 --json title --jq '.[].title')
+          if printf '%s\n' "$titles" | grep -Fxq "$TITLE"; then
             echo "Already asked."
             exit 0
           fi
