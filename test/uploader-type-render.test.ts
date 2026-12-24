@@ -1,8 +1,12 @@
 /**
  * @vitest-environment jsdom
  */
-import {describe, expect, it, vi} from 'vitest';
-import type {TypePlane, UploaderType} from '../src/core/uploader-type';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  sampleDots,
+  type TypePlane,
+  type UploaderType,
+} from '../src/core/uploader-type';
 import {
   placeWords,
   renderUploaderType,
@@ -35,11 +39,17 @@ const DATA: UploaderType = {
 };
 const BOTH: UploaderType = {...DATA, planes: [WORKS, ORIGINAL]};
 
-function draw(state: UploaderTypeState): HTMLElement {
+function draw(
+  state: UploaderTypeState,
+  names = new Map<number, string>(),
+  userId = 1,
+): HTMLElement {
   const host = document.createElement('div');
   document.body.replaceChildren(host);
   renderUploaderType(host, state, {
+    userId,
     userName: 'some_one',
+    names,
     userLabel: 'some one',
     userHref: '/users/1',
     levelClass: 'user-gold',
@@ -61,6 +71,10 @@ describe('the words for a place', () => {
 });
 
 describe('Uploader Type', () => {
+  // A mouse, unless a test says otherwise.
+  beforeEach(() => vi.stubGlobal('matchMedia', () => ({matches: false})));
+  afterEach(() => vi.unstubAllGlobals());
+
   it('names the type, what it means and the measures', () => {
     const host = draw({kind: 'data', data: DATA});
     expect(host.querySelector('.di-utype-big')!.textContent).toBe('Archivist');
@@ -211,7 +225,7 @@ describe('Uploader Type', () => {
     expect(all()).toBe(false);
   });
 
-  it('says the numbers of the dot nearest to the pointer, and no name', async () => {
+  it('says the numbers of the dot nearest to the pointer', async () => {
     const host = draw({kind: 'data', data: DATA});
     await Promise.resolve();
     const box = host.querySelector<HTMLElement>('.di-utype-chart')!;
@@ -231,6 +245,64 @@ describe('Uploader Type', () => {
     box.dispatchEvent(new MouseEvent('mouseleave'));
     expect(tip.hidden).toBe(true);
     expect(host.querySelector('.di-utype-dot--near')).toBeNull();
+  });
+
+  /** The pointer beside the `n`-th dot, as a mouse or as a finger. */
+  const at = (host: HTMLElement, type: string, n = 0) => {
+    const dot = host.querySelectorAll('.di-utype-dot')[n];
+    host.querySelector('.di-utype-chart')!.dispatchEvent(
+      new MouseEvent(type, {
+        clientX: Number(dot.getAttribute('cx')),
+        clientY: Number(dot.getAttribute('cy')),
+      }),
+    );
+  };
+  it('names the dot, and opens its profile with a click', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    const {id} = sampleDots('works')[0];
+    const host = draw({kind: 'data', data: DATA}, new Map([[id, 'large <b>']]));
+    await Promise.resolve();
+    at(host, 'pointermove');
+    expect(host.querySelector('.di-utype-tip-name')!.textContent).toBe(
+      'large <b>',
+    );
+    expect(host.querySelector('.di-utype-chart--link')).not.toBeNull();
+    at(host, 'click');
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      `/users/${id}`,
+      '_blank',
+      'noopener',
+    );
+  });
+
+  it('opens it with a second tap, on the dot or on its tip', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    vi.stubGlobal('matchMedia', () => ({matches: true}));
+    const host = draw({kind: 'data', data: DATA});
+    await Promise.resolve();
+    const tip = host.querySelector<HTMLElement>('.di-utype-tip')!;
+    at(host, 'click');
+    expect(open).not.toHaveBeenCalled();
+    // Its name is not in yet: the numbers alone, and the way on.
+    expect(tip.querySelector('.di-utype-tip-name')).toBeNull();
+    expect(tip.textContent).toContain('Tap again to open');
+    // Another dot is shown first, too.
+    at(host, 'click', 1);
+    expect(open).not.toHaveBeenCalled();
+    at(host, 'click', 1);
+    tip.click();
+    const url = `/users/${sampleDots('works')[1].id}`;
+    expect(open.mock.calls.map(call => call[0])).toEqual([url, url]);
+  });
+
+  it('does not draw the account among the others too', async () => {
+    const {id} = sampleDots('works')[5];
+    const host = draw({kind: 'data', data: DATA}, new Map(), id);
+    await Promise.resolve();
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(119);
+    expect(text(host)).toContain('Each dot is one of 119 of these');
   });
 
   it('lights the dots a mouse touches where they are, and none for a finger', async () => {

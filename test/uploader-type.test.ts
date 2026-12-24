@@ -3,6 +3,7 @@ import {createSignatureScan} from '../src/core/signature-tags';
 import {
   buildUploaderType,
   sampleDots,
+  sampleIds,
   spreadCircles,
   typeAt,
   uploaderTypeSample,
@@ -49,7 +50,7 @@ const build = (
 describe('the sample', () => {
   const {period, works, original} = UPLOADER_TYPE_SAMPLE;
 
-  it('is of a year at most, and names nobody', () => {
+  it('is of a year at most, and holds no exact upload count', () => {
     const days =
       (Date.parse(period.to) - Date.parse(period.from)) / 86_400_000 + 1;
     expect(days).toBeGreaterThan(300);
@@ -63,9 +64,10 @@ describe('the sample', () => {
     for (const plane of [works, original]) {
       expect(plane.uploaders).toBeGreaterThan(300);
       expect(plane.dots).toHaveLength(120);
-      for (const [uploads, focus, rare] of plane.dots) {
+      for (const [id, uploads, focus, rare] of plane.dots) {
         expect(uploads).toBeGreaterThanOrEqual(period.minUploads);
-        // Two figures: the exact number could name an account.
+        expect(Number.isInteger(id) && id > 0).toBe(true);
+        // Two figures.
         expect(String(uploads)).toMatch(/^\d\d0*$/);
         expect(focus > 0 && focus <= 1 && rare >= 0 && rare <= 1).toBe(true);
       }
@@ -97,8 +99,18 @@ describe('the sample', () => {
     },
   );
 
+  it('draws each uploader once, and leaves out the account itself', () => {
+    const ids = sampleDots('works').map(d => d.id);
+    expect(new Set(ids).size).toBe(120);
+    const others = sampleDots('works', ids[3]).map(d => d.id);
+    expect(others).toEqual(ids.filter(id => id !== ids[3]));
+    const all = sampleIds();
+    expect(new Set(all).size).toBe(all.length);
+    expect(all).toEqual(expect.arrayContaining(ids));
+  });
+
   it('names a Danbooru user level for each', () => {
-    const levels = new Set([...works.dots, ...original.dots].map(p => p[3]));
+    const levels = new Set([...works.dots, ...original.dots].map(p => p[4]));
     for (const level of levels) {
       expect([
         'Admin',

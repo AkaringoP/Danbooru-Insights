@@ -305,6 +305,8 @@ export function buildUploaderType(
 
 /** A dot of the chart: both places, and the size its uploads give it. */
 export interface TypeDot {
+  /** The user id. */
+  id: number;
   type: UploaderTypeName;
   /** The user level (`Contributor`). */
   level: string;
@@ -321,16 +323,20 @@ export interface TypeDot {
 const dotRadius = (uploads: number) =>
   3 + 9 * placeOf(UPLOADER_TYPE_SAMPLE.uploads, uploads) ** 2;
 
-/** A plane's compared uploaders, the largest first (the small ones lie on top). */
-export function sampleDots(plane: TypePlaneName): TypeDot[] {
+/**
+ * A plane's compared uploaders, the largest first (the small ones lie on
+ * top), without the account itself (`own`), which has a dot of its own.
+ */
+export function sampleDots(plane: TypePlaneName, own?: number): TypeDot[] {
   const {focus, rare, dots} = UPLOADER_TYPE_SAMPLE[plane];
   return dots
-    .map(([uploads, focusShare, rareShare, level]) => {
+    .filter(([id]) => id !== own)
+    .map(([id, uploads, focusShare, rareShare, level]) => {
       const x = placeOf(focus, focusShare);
       const y = placeOf(rare, rareShare);
       const r = dotRadius(uploads);
       const type = typeAt(x, y);
-      return {type, level, uploads, focusShare, rareShare, x, y, r};
+      return {id, type, level, uploads, focusShare, rareShare, x, y, r};
     })
     .sort((a, b) => b.uploads - a.uploads);
 }
@@ -395,3 +401,13 @@ export function spreadCircles<T extends SpreadCircle>(
   }
   return at;
 }
+
+/** Everybody drawn on either plane, by user id. */
+export const sampleIds = (): number[] => [
+  ...new Set(
+    [
+      ...UPLOADER_TYPE_SAMPLE.works.dots,
+      ...UPLOADER_TYPE_SAMPLE.original.dots,
+    ].map(([id]) => id),
+  ),
+];

@@ -682,6 +682,12 @@ const ENDPOINTS: Record<string, Endpoint> = {
     const word = (params.get('search[body_matches]') ?? '').split(' ')[0];
     return LEVEL_FEEDBACK.filter(f => f.body.includes(word));
   },
+  // The uploaders Uploader Type draws.
+  '/users.json': (_posts, params) =>
+    (params.get('search[id]') ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map(id => ({id: Number(id), name: `uploader_${id}`})),
   [`/users/${SEED_USER.id}.json`]: posts => ({
     id: SEED_USER.id,
     name: SEED_USER.name,

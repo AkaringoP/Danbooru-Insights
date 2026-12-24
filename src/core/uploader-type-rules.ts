@@ -42,9 +42,15 @@ interface SamplePlane {
   /** The 0th to the 100th percentile of each measure among all of them. */
   focus: readonly number[];
   rare: readonly number[];
-  /** Some of them, nameless; the uploads are to two figures. */
+  /** Some of them by user id; the uploads are to two figures. */
   dots: ReadonlyArray<
-    readonly [uploads: number, focus: number, rare: number, level: string]
+    readonly [
+      id: number,
+      uploads: number,
+      focus: number,
+      rare: number,
+      level: string,
+    ]
   >;
 }
 

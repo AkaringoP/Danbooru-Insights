@@ -4088,6 +4088,27 @@ export class AnalyticsDataManager extends DataManager {
     return buildUploaderType(rows, sample, sizes);
   }
 
+  /** The names of the users with these ids, as Danbooru writes them. */
+  async getUserNames(ids: number[]): Promise<Map<number, string>> {
+    const query = new URLSearchParams({
+      'search[id]': ids.join(','),
+      only: 'id,name',
+      limit: String(ids.length),
+    });
+    const resp = await this.rateLimiter.fetch(`/users.json?${query}`, {
+      headers: {Accept: 'application/json'},
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const users = (await resp.json()) as Array<{id: number; name: string}>;
+    // `User#pretty_name`: an underscore within a name reads as a space.
+    return new Map(
+      users.map(user => [
+        user.id,
+        user.name.replace(/([^_])_+(?=[^_])/g, '$1 '),
+      ]),
+    );
+  }
+
   /**
    * The post counts of `names`, from the day's saved ones and, for the
    * names those lack, from Danbooru. The saved set keeps its day, so a tag

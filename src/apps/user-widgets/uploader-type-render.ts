@@ -1,7 +1,7 @@
 /**
  * Uploader Type's drawing: the type in a sentence, the measures it is made
  * of, each on a line of its own, and the plane two of them make with the
- * other uploaders on it as nameless dots. An account with enough of both
+ * other uploaders on it as dots, each a way to its profile. An account with enough of both
  * kinds of uploads has two planes, and tabs over the chart to change them.
  */
 import {
@@ -21,6 +21,7 @@ import {
 } from '../../core/uploader-type-rules';
 import {UPLOADER_TYPE_SAMPLE} from '../../core/uploader-type-sample';
 import {loadFailedView} from '../../ui/load-failed';
+import {isTouchDevice, tapAgainHint} from '../../ui/two-step-tap';
 import {getLevelClass} from '../../utils';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -84,7 +85,10 @@ const WORDS = {
 
 export interface UploaderTypeOptions {
   /** The account's name as a search term (`user:<name>`). */
+  userId: number;
   userName: string;
+  /** The other uploaders' names by id, those known so far. */
+  names: ReadonlyMap<number, string>;
   userLabel: string;
   userHref: string;
   levelClass: string;
@@ -278,7 +282,7 @@ interface PlacedDot extends TypeDot {
 
 function drawPlane(
   data: TypePlane,
-  label: string,
+  options: UploaderTypeOptions,
   width: number,
 ): {svg: SVGSVGElement; dots: PlacedDot[]} {
   const w = width - LEFT - RIGHT;
@@ -356,7 +360,7 @@ function drawPlane(
   // The account's dot stays whole inside the plane, at its edges too.
   const cx = Math.min(x(1) - r, Math.max(x(0) + r, x(data.focus.place)));
   const cy = Math.min(y(0) - r, Math.max(y(1) + r, y(data.rare.place)));
-  const placed = sampleDots(data.plane).map(dot => {
+  const placed = sampleDots(data.plane, options.userId).map(dot => {
     // Moved apart, a dot stays in its own quarter.
     const box = {
       left: x(dot.x > 0.5 ? 0.5 : 0),
@@ -394,7 +398,7 @@ function drawPlane(
         'text-anchor': side,
       },
       'di-utype-you-name',
-      label,
+      options.userLabel,
     ),
   );
   return {svg, dots};
@@ -432,9 +436,9 @@ function nearest(
 }
 
 /** What the colours of the dots say: the account's quarter's, or all. */
-function drawKey(plane: TypePlane, all: boolean): HTMLElement {
+function drawKey(plane: TypePlane, own: number, all: boolean): HTMLElement {
   const there = new Set(
-    sampleDots(plane.plane)
+    sampleDots(plane.plane, own)
       .filter(dot => all || dot.type === plane.type)
       .map(dot => dot.level),
   );
@@ -448,9 +452,11 @@ function drawKey(plane: TypePlane, all: boolean): HTMLElement {
 }
 
 /** Who the account and the dots of a plane are. */
-function dotsNote(plane: TypePlaneName, label: string): string {
+function dotsNote(plane: TypePlaneName, options: UploaderTypeOptions): string {
+  const label = options.userLabel;
+  const dots = sampleDots(plane, options.userId);
   const {from, to, minUploads} = UPLOADER_TYPE_SAMPLE.period;
-  const {uploaders, dots} = UPLOADER_TYPE_SAMPLE[plane];
+  const {uploaders} = UPLOADER_TYPE_SAMPLE[plane];
   const kind = plane === 'original' ? 'original' : 'other';
   return (
     `All uploads of ${label}, among the ${fmt(uploaders)} uploaders with ` +
@@ -511,13 +517,18 @@ function drawChart(
     shown?.circle.classList.remove('di-utype-dot--near');
     shown = dot;
     tip.hidden = !dot;
+    box.classList.toggle('di-utype-chart--link', !!dot);
     if (!dot) return;
     dot.circle.classList.add('di-utype-dot--near');
-    tip.textContent =
+    const name = options.names.get(dot.id);
+    tip.replaceChildren(
+      ...(name ? [el('b', 'di-utype-tip-name', name)] : []),
       `${dot.level} · ${dot.type}\n` +
-      `About ${fmt(dot.uploads)} uploads that year\n` +
-      `${percent(dot.focusShare)} ${WORDS[data.plane].tipFocus}\n` +
-      `${percent(dot.rareShare)} ${WORDS[data.plane].tipRare}`;
+        `About ${fmt(dot.uploads)} uploads that year\n` +
+        `${percent(dot.focusShare)} ${WORDS[data.plane].tipFocus}\n` +
+        `${percent(dot.rareShare)} ${WORDS[data.plane].tipRare}`,
+      ...(isTouchDevice() ? [tapAgainHint()] : []),
+    );
     const room = box.clientWidth - tip.offsetWidth;
     tip.style.left = `${Math.max(0, Math.min(dot.cx - tip.offsetWidth / 2, room))}px`;
     const above = dot.cy - dot.r - tip.offsetHeight - 6;
@@ -525,28 +536,33 @@ function drawChart(
   };
   const draw = () => {
     show(null);
-    const plane = drawPlane(
-      data,
-      options.userLabel,
-      Math.max(240, box.clientWidth),
-    );
+    const plane = drawPlane(data, options, Math.max(240, box.clientWidth));
     dots = plane.dots;
     tip.hidden = true;
     box.replaceChildren(plane.svg, tip);
   };
-  const point = (e: MouseEvent) => {
+  const dotAt = (e: MouseEvent) => {
     const at = box.getBoundingClientRect();
     const reach = (e as PointerEvent).pointerType === 'mouse' ? MOUSE : REACH;
-    show(nearest(dots, e.clientX - at.left, e.clientY - at.top, reach));
+    return nearest(dots, e.clientX - at.left, e.clientY - at.top, reach);
   };
   // A finger has no hover: a tap shows a dot, and lights no others.
   box.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
-    point(e);
+    show(dotAt(e));
     const at = box.getBoundingClientRect();
     light(dots, {x: e.clientX - at.left, y: e.clientY - at.top});
   });
-  box.addEventListener('click', point);
+  // A click opens the dot a mouse already shows; a finger's first tap shows
+  // it, and a second on it or on its tip opens it.
+  box.addEventListener('click', e => {
+    const dot = tip.contains(e.target as Node) ? shown : dotAt(e);
+    if (dot && dot === shown) {
+      window.open(`/users/${dot.id}`, '_blank', 'noopener');
+    } else {
+      show(dot);
+    }
+  });
   box.addEventListener('mouseleave', () => {
     show(null);
     light(dots, null);
@@ -588,7 +604,7 @@ export function renderUploaderType(
     const side = el('div', 'di-utype-side');
     chart = drawChart(plane, options);
     const box = chart.box;
-    let key = drawKey(plane, all);
+    let key = drawKey(plane, options.userId, all);
     box.classList.toggle('di-utype-chart--all', all);
     const bar = el('div', 'di-utype-bar');
     if (data.planes.length > 1) {
@@ -598,7 +614,7 @@ export function renderUploaderType(
       drawSwitch(all, on => {
         all = on;
         box.classList.toggle('di-utype-chart--all', on);
-        const next = drawKey(plane, on);
+        const next = drawKey(plane, options.userId, on);
         key.replaceWith(next);
         key = next;
       }),
@@ -608,7 +624,7 @@ export function renderUploaderType(
     frame.replaceChildren(
       cols,
       key,
-      el('p', 'di-utype-note', dotsNote(plane.plane, options.userLabel)),
+      el('p', 'di-utype-note', dotsNote(plane.plane, options)),
     );
     // The tab clicked was drawn anew: the keyboard stays on it.
     if (focus) {

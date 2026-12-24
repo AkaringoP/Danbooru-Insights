@@ -2592,6 +2592,19 @@ const GLOBAL_CSS = `
     .di-utype-tip[hidden] {
         display: none;
     }
+    .di-utype-tip-name {
+        display: block;
+        overflow-wrap: anywhere;
+    }
+    .di-utype-chart--link {
+        cursor: pointer;
+    }
+    /* A finger's second tap may land on the tip. */
+    @media (hover: none) {
+        .di-utype-tip {
+            pointer-events: auto;
+        }
+    }
     @media (max-width: 768px) {
         .di-utype-cols {
             flex-direction: column;

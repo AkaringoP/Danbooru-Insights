@@ -3,6 +3,8 @@
  * many, and where that puts the account among other uploaders; its original
  * works apart, by their artists.
  */
+import {createLogger} from '../../core/logger';
+import {sampleIds} from '../../core/uploader-type';
 import {getLevelClass} from '../../utils';
 import {UPLOADER_TYPE_MIN_UPLOADS} from '../widget-gates';
 import type {UserWidgetDef} from './shared/context';
@@ -12,6 +14,8 @@ import {
   renderUploaderType,
   type UploaderTypeState,
 } from './uploader-type-render';
+
+const log = createLogger('UploaderType');
 
 export const uploaderTypeWidget: UserWidgetDef = {
   id: 'uploaderType',
@@ -29,26 +33,36 @@ export const uploaderTypeWidget: UserWidgetDef = {
   needs: [],
   mount(host, ctx) {
     host.classList.add('di-widget-spaced');
+    // Filled once they are in; a dot without one still opens its profile.
+    const names = new Map<number, string>();
     const show = (state: UploaderTypeState) => {
       if (ctx.signal.aborted) return;
       renderUploaderType(host, state, {
+        userId: Number(ctx.user.id),
         userName: ctx.user.normalizedName,
         userLabel: ctx.user.name,
         userHref: `/users/${ctx.user.id}`,
+        names,
         levelClass: getLevelClass(ctx.user.level_string),
         listen: (target, type, handler) => ctx.listen(target, type, handler),
       });
     };
     let watching = !!ctx.backfill;
+    const loadNames = () =>
+      ctx.dataManager
+        .getUserNames(sampleIds())
+        .then(all => all.forEach((name, id) => names.set(id, name)))
+        .catch(e => log.warn('Uploader names failed to load', {error: e}));
     const load = () => {
       show({kind: 'loading'});
       void ctx.dataManager
         .getUploaderType(ctx.user)
-        .then(data =>
+        .then(data => {
           show(
             data ? {kind: 'data', data} : {kind: 'none', updating: watching},
-          ),
-        )
+          );
+          if (data && !names.size) void loadNames();
+        })
         .catch(() => show({kind: 'failed', retry: load}));
     };
     const again = () => {

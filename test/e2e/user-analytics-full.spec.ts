@@ -386,13 +386,24 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       '20% of the other uploads are of touhou',
     );
     await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
-    // The dot nearest to the mouse says its numbers, and no name.
+    // The dot nearest to the mouse says whose it is and its numbers.
     const tip = widget.locator('.di-utype-tip');
     await expect(tip).toBeHidden();
     await widget.locator('.di-utype-dot').last().hover({force: true});
     await expect(tip).toHaveText(
-      /^\w+ · \w+\s*About [\d,]+ uploads that year\s*\S+ of one copyright\s*\S+ with a rare character$/,
+      /^uploader \d+\s*\w+ · \w+\s*About [\d,]+ uploads that year\s*\S+ of one copyright\s*\S+ with a rare character$/,
     );
+    // A click opens the profile, in a tab of its own.
+    const id = /^uploader (\d+)/.exec((await tip.innerText()).trim())![1];
+    await page
+      .context()
+      .route('**/users/*', route => route.fulfill({body: 'a profile'}));
+    const opened = page.context().waitForEvent('page');
+    await page.mouse.down();
+    await page.mouse.up();
+    const profile = await opened;
+    await profile.waitForURL(new RegExp(`/users/${id}$`));
+    await profile.close();
     // The original works have a plane of their own, by their artists: the
     // other tab shows it, and sends nothing.
     const tabs = widget.locator('.di-utype-tabs button');

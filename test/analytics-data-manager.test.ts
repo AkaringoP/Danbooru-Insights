@@ -6003,6 +6003,33 @@ describe('Signature Characters (getSignatureTags)', () => {
     );
   });
 
+  it('asks the names of users by id in one request', async () => {
+    const urls: string[] = [];
+    let ok = true;
+    const limiter = makeSyncRateLimiter(async url => {
+      urls.push(url);
+      return {
+        ok,
+        status: ok ? 200 : 500,
+        json: async () => [
+          {id: 5, name: 'two_words__here'},
+          {id: 9, name: '_edge_'},
+        ],
+      };
+    });
+    const adm = new AnalyticsDataManager({} as never, limiter as never);
+    expect([...(await adm.getUserNames([5, 9, 11]))]).toEqual([
+      [5, 'two words here'],
+      [9, '_edge_'],
+    ]);
+    expect(urls).toHaveLength(1);
+    const query = new URL(urls[0], 'https://danbooru.donmai.us').searchParams;
+    expect(query.get('search[id]')).toBe('5,9,11');
+    expect(query.get('limit')).toBe('3');
+    ok = false;
+    await expect(adm.getUserNames([5])).rejects.toThrow('HTTP 500');
+  });
+
   it('gives no uploader type when the rows cannot stand for the uploads', async () => {
     const {adm, asked, user} = setUp({fieldsVersion: 1});
     expect(await adm.getUploaderType(user)).toBeNull();

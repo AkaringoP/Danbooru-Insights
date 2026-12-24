@@ -9,7 +9,8 @@
 // (scripts/collect-uploads.ts). It counts the archive's latest 365 days, and
 // asks Danbooru, paced as the collector is, for what the archive lacks: the
 // characters and artists that are not rare (about 80 requests) and the user
-// levels of the uploaders drawn. The file it writes names nobody. Run
+// levels of the uploaders drawn. The file it writes holds the ids of those;
+// the widget asks for their names. Run
 // `npm run fix` after it.
 
 import {readdir, readFile, writeFile} from 'node:fs/promises';
@@ -39,6 +40,11 @@ const MIN_UPLOADS = 200;
 const DOTS = 120;
 /** Where the draw starts; the same archive always gives the same dots. */
 const DRAW_START = 0.5;
+/**
+ * Uploaders (user ids) who asked not to be shown: counted among the others,
+ * never drawn.
+ */
+const NOT_DRAWN: ReadonlySet<number> = new Set<number>([]);
 const PAGE_SIZE = 1000;
 const CHARACTER = 4;
 const ARTIST = 1;
@@ -126,9 +132,10 @@ async function main(): Promise<void> {
     countPosts(tally, dayFilePosts(file), known);
   }
   const compared = compareUploaders(tally, MIN_UPLOADS);
+  const mayDraw = (user: Measured) => !NOT_DRAWN.has(user.id);
   const dots = {
-    works: pickDots(compared.works, DOTS, DRAW_START),
-    original: pickDots(compared.original, DOTS, DRAW_START),
+    works: pickDots(compared.works.filter(mayDraw), DOTS, DRAW_START),
+    original: pickDots(compared.original.filter(mayDraw), DOTS, DRAW_START),
   };
   const levels = await levelsOf(session, [...dots.works, ...dots.original]);
 
@@ -138,13 +145,14 @@ async function main(): Promise<void> {
     rare: percentiles(compared[name].map(user => three(user.rare))),
     dots: dots[name]
       .map(user => [
+        user.id,
         twoFigures(user.uploads),
         three(user.focus),
         three(user.rare),
         levels.get(user.id) ?? 'Member',
       ])
       .sort(
-        (a, b) => Number(a[0]) - Number(b[0]) || Number(a[1]) - Number(b[1]),
+        (a, b) => Number(a[1]) - Number(b[1]) || Number(a[2]) - Number(b[2]),
       ),
   });
   const sample = {
