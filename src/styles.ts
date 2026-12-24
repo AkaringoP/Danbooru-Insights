@@ -2050,6 +2050,16 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
         cursor: pointer;
     }
+    /* Danbooru's button:not(:disabled):hover / :active (0,2,1) paint the
+       button in its page theme's hover grey with a glow, under our text
+       colour (a phone keeps the hover after a tap); these outrank it. */
+    button.di-sig-more:not(:disabled):hover,
+    button.di-sig-more:not(:disabled):active,
+    button.di-sig-map-toggle:not(:disabled):hover,
+    button.di-sig-map-toggle:not(:disabled):active {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
+    }
     /* The map: closed behind its button on a narrow screen only. */
     .di-sig-map {
         margin-top: 18px;

@@ -282,8 +282,25 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // Three rows of a list, the rest behind "Show all".
     const rows = widget.locator('.di-sig-list').first().locator('.di-sig-row');
     await expect(rows.filter({visible: true})).toHaveCount(3);
-    await widget.getByRole('button', {name: 'Show all 4'}).click();
+    // Danbooru's own hover rule for buttons (the harness loads none of its
+    // stylesheet) must not repaint ours: a phone keeps the hover after a tap.
+    await page.addStyleTag({
+      content:
+        'button:not(:disabled):hover, button:not(:disabled):active {' +
+        ' background-color: rgb(255, 0, 0); box-shadow: 0 0 2px rgb(255, 0, 0); }',
+    });
+    const more = widget.getByRole('button', {name: 'Show all 4'});
+    const resting = await more.evaluate(el => getComputedStyle(el).background);
+    await more.click();
     await expect(rows.filter({visible: true})).toHaveCount(4);
+    const hovered = widget.getByRole('button', {name: 'Show fewer'});
+    expect(await hovered.evaluate(el => el.matches(':hover'))).toBe(true);
+    expect(await hovered.evaluate(el => getComputedStyle(el).background)).toBe(
+      resting,
+    );
+    expect(await hovered.evaluate(el => getComputedStyle(el).boxShadow)).toBe(
+      'none',
+    );
 
     // A row's tag opens the tag's uploaders, as At a glance's do.
     await rows.nth(1).locator('a[data-di-rank-tag]').hover();
