@@ -436,15 +436,9 @@ function nearest(
   return best;
 }
 
-/** What the colours of the dots say: the account's quarter's, or all. */
-function drawKey(
-  plane: TypePlane,
-  dots: readonly TypeDot[],
-  all: boolean,
-): HTMLElement {
-  const there = new Set(
-    dots.filter(dot => all || dot.type === plane.type).map(dot => dot.level),
-  );
+/** What the colours of the dots say: every level on the plane. */
+function drawKey(dots: readonly TypeDot[]): HTMLElement {
+  const there = new Set(dots.map(dot => dot.level));
   const key = el('p', 'di-utype-note di-utype-key', 'User levels: ');
   for (const level of LEVELS.filter(name => there.has(name))) {
     const item = el('span', 'di-utype-key-item');
@@ -606,7 +600,6 @@ export function renderUploaderType(
     const side = el('div', 'di-utype-side');
     chart = drawChart(plane, options);
     const box = chart.box;
-    let key = drawKey(plane, options.dots[plane.plane], all);
     box.classList.toggle('di-utype-chart--all', all);
     const bar = el('div', 'di-utype-bar');
     if (data.planes.length > 1) {
@@ -616,16 +609,13 @@ export function renderUploaderType(
       drawSwitch(all, on => {
         all = on;
         box.classList.toggle('di-utype-chart--all', on);
-        const next = drawKey(plane, options.dots[plane.plane], on);
-        key.replaceWith(next);
-        key = next;
       }),
     );
     side.append(bar, box);
     cols.append(drawWords(data, plane, options), side);
     frame.replaceChildren(
       cols,
-      key,
+      drawKey(options.dots[plane.plane]),
       el('p', 'di-utype-note', dotsNote(plane.plane, options)),
     );
     // The tab clicked was drawn anew: the keyboard stays on it.

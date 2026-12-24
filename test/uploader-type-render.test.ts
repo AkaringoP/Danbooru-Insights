@@ -188,11 +188,16 @@ describe('Uploader Type', () => {
     expect(same.every(e => /\buser-\w+/.test(e.getAttribute('class')!))).toBe(
       true,
     );
-    // The key names the levels in that quarter, the three purples apart.
+    // The key names the levels of every dot (a mouse colours any of them),
+    // the three purples apart.
     const levelOf = (e: Element) =>
       /di-utype-lv--(\w+)/.exec(e.getAttribute('class')!)![1];
     const key = [...host.querySelectorAll('.di-utype-key-dot')].map(levelOf);
-    expect([...key].sort()).toEqual([...new Set(same.map(levelOf))].sort());
+    expect([...key].sort()).toEqual(
+      [
+        ...new Set([...host.querySelectorAll('.di-utype-dot')].map(levelOf)),
+      ].sort(),
+    );
     expect(text(host)).toMatch(/User levels: .*ApproverContributorBuilder/);
     const here = host.querySelector('.di-utype-quarter--here')!;
     const plot = host.querySelector('.di-utype-plot')!;
@@ -213,13 +218,13 @@ describe('Uploader Type', () => {
     expect(input().closest('label')!.textContent).toBe('Color all');
     expect(input().checked).toBe(false);
     expect(all()).toBe(false);
-    const own = levels();
+    const named = levels();
 
     const chart = host.querySelector('.di-utype-svg');
     input().click();
     expect(all()).toBe(true);
-    // The key names the levels of every quarter; the chart is not redrawn.
-    expect(levels()).toBeGreaterThan(own);
+    // The key stays as it is; the chart is not redrawn.
+    expect(levels()).toBe(named);
     expect(host.querySelector('.di-utype-svg')).toBe(chart);
 
     host.querySelectorAll<HTMLElement>('.di-utype-tabs button')[1].click();
