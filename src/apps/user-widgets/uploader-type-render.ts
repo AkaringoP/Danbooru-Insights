@@ -61,6 +61,25 @@ export type UploaderTypeState =
 /** The class that carries a type's colour (`--di-utype`, `--di-utype-text`). */
 const typeClass = (type: UploaderTypeName) => `di-utype--${type.toLowerCase()}`;
 
+/**
+ * The classes that carry a level's colour. Danbooru draws Builder,
+ * Contributor and Approver in one purple; here each has its own.
+ */
+const levelClasses = (level: string) =>
+  `${getLevelClass(level)} di-utype-lv--${level.toLowerCase()}`;
+
+/** Danbooru's levels an uploader can have, the highest first. */
+const LEVELS = [
+  'Admin',
+  'Moderator',
+  'Approver',
+  'Contributor',
+  'Builder',
+  'Platinum',
+  'Gold',
+  'Member',
+];
+
 const fmt = (n: number) => n.toLocaleString('en-US');
 const percent = (share: number) =>
   share > 0 && share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`;
@@ -255,7 +274,7 @@ function drawPlane(
     const circle = svgNode(
       'circle',
       {cx: dot.cx.toFixed(1), cy: dot.cy.toFixed(1), r: dot.r},
-      `di-utype-dot ${getLevelClass(dot.level)}` +
+      `di-utype-dot ${levelClasses(dot.level)}` +
         (dot.type === data.type ? ' di-utype-dot--same' : ''),
     );
     svg.append(circle);
@@ -328,6 +347,22 @@ function nearest(
     }
   }
   return best;
+}
+
+/** What the colours of the dots in the account's quarter say. */
+function drawKey(type: UploaderTypeName): HTMLElement {
+  const there = new Set(
+    sampleDots()
+      .filter(dot => dot.type === type)
+      .map(dot => dot.level),
+  );
+  const key = el('p', 'di-utype-note di-utype-key', 'User levels: ');
+  for (const level of LEVELS.filter(name => there.has(name))) {
+    const item = el('span', 'di-utype-key-item');
+    item.append(el('i', `di-utype-key-dot ${levelClasses(level)}`), level);
+    key.append(item);
+  }
+  return key;
 }
 
 function drawChart(
@@ -428,12 +463,12 @@ export function renderUploaderType(
   cols.append(drawWords(state.data, options), drawChart(state.data, options));
   frame.append(
     cols,
+    drawKey(state.data.type),
     el(
       'p',
       'di-utype-note',
       'Each dot is one of 120 other uploaders with 1,000 or more uploads, ' +
-        'picked at random on 2026-12-23. A bigger dot has more uploads. ' +
-        'Around this user, a dot has the colour of its user level.',
+        'picked at random on 2026-12-23. A bigger dot has more uploads.',
     ),
   );
 }

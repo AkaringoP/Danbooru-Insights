@@ -80,6 +80,13 @@ describe('Uploader Type', () => {
     expect(same.every(e => /\buser-\w+/.test(e.getAttribute('class')!))).toBe(
       true,
     );
+    // The key names the levels in that quarter, the three purples apart.
+    expect(text(host)).toContain(
+      'User levels: ModeratorApproverContributorBuilderMember',
+    );
+    expect(
+      host.querySelectorAll('.di-utype-key-dot.di-utype-lv--approver'),
+    ).toHaveLength(1);
     const here = host.querySelector('.di-utype-here')!;
     const plot = host.querySelector('.di-utype-plot')!;
     expect(Number(here.getAttribute('x'))).toBeGreaterThan(

@@ -2401,6 +2401,33 @@ const GLOBAL_CSS = `
     .di-utype-ring {
         fill: var(--di-text, #333);
     }
+    /* Danbooru's one purple for these three, in three depths (told apart by
+       colour-blind readers too). After the level classes, whose color they
+       replace. */
+    .di-utype-lv--builder.user-builder { color: #d870c8; }
+    .di-utype-lv--contributor.user-builder { color: #a800aa; }
+    .di-utype-lv--approver.user-builder { color: #3d1785; }
+    [data-di-theme="dark"] .di-utype-lv--builder.user-builder { color: #ffaef0; }
+    [data-di-theme="dark"] .di-utype-lv--contributor.user-builder { color: #b87aff; }
+    [data-di-theme="dark"] .di-utype-lv--approver.user-builder { color: #7349f5; }
+    .di-utype-key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+    }
+    .di-utype-key-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .di-utype-key-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: currentColor;
+        forced-color-adjust: none;
+        pointer-events: none;
+    }
     /* No level is drawn in the text's colour. */
     .di-utype-you {
         fill: var(--di-text, #333);

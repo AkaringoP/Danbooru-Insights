@@ -11,8 +11,8 @@ All notable changes to Danbooru Insights are documented here.
   user uploads one copyright or many, and well-known characters or rare ones,
   as one of four types (Explorer, Archivist, Curator, Devotee), and where that
   is among 120 other uploaders, drawn as nameless dots. The user's own quarter is
-  filled with its type's colour and its dots have their user levels' colours;
-  the other dots are grey until the mouse is on them.
+  filled with its type's colour and its dots have their user levels' colours
+  (Builder, Contributor and Approver in three purples); the other dots are grey until the mouse is on them.
 
 ---
 
