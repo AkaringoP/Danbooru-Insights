@@ -4,7 +4,7 @@
  * works apart, by their artists.
  */
 import {createLogger} from '../../core/logger';
-import {sampleIds} from '../../core/uploader-type';
+import {drawDots} from '../../core/uploader-type';
 import {getLevelClass} from '../../utils';
 import {UPLOADER_TYPE_MIN_UPLOADS} from '../widget-gates';
 import type {UserWidgetDef} from './shared/context';
@@ -33,12 +33,18 @@ export const uploaderTypeWidget: UserWidgetDef = {
   needs: [],
   mount(host, ctx) {
     host.classList.add('di-widget-spaced');
+    // Drawn anew at each open, and kept while the widget is there.
+    const own = Number(ctx.user.id);
+    const dots = {
+      works: drawDots('works', own),
+      original: drawDots('original', own),
+    };
     // Filled once they are in; a dot without one still opens its profile.
     const names = new Map<number, string>();
     const show = (state: UploaderTypeState) => {
       if (ctx.signal.aborted) return;
       renderUploaderType(host, state, {
-        userId: Number(ctx.user.id),
+        dots,
         userName: ctx.user.normalizedName,
         userLabel: ctx.user.name,
         userHref: `/users/${ctx.user.id}`,
@@ -50,7 +56,9 @@ export const uploaderTypeWidget: UserWidgetDef = {
     let watching = !!ctx.backfill;
     const loadNames = () =>
       ctx.dataManager
-        .getUserNames(sampleIds())
+        .getUserNames([
+          ...new Set([...dots.works, ...dots.original].map(dot => dot.id)),
+        ])
         .then(all => all.forEach((name, id) => names.set(id, name)))
         .catch(e => log.warn('Uploader names failed to load', {error: e}));
     const load = () => {

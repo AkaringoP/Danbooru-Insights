@@ -2,8 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {createSignatureScan} from '../src/core/signature-tags';
 import {
   buildUploaderType,
-  sampleDots,
-  sampleIds,
+  drawDots,
   spreadCircles,
   typeAt,
   uploaderTypeSample,
@@ -56,15 +55,17 @@ describe('the sample', () => {
     expect(days).toBeGreaterThan(300);
     expect(days).toBeLessThanOrEqual(365);
     expect(Object.keys(works).sort()).toEqual([
-      'dots',
+      'entries',
       'focus',
       'rare',
       'uploaders',
     ]);
     for (const plane of [works, original]) {
       expect(plane.uploaders).toBeGreaterThan(300);
-      expect(plane.dots).toHaveLength(120);
-      for (const [id, uploads, focus, rare] of plane.dots) {
+      // Fewer by those who asked not to be shown.
+      expect(plane.entries.length).toBeLessThanOrEqual(plane.uploaders);
+      expect(plane.entries.length).toBeGreaterThan(300);
+      for (const [id, uploads, focus, rare] of plane.entries) {
         expect(uploads).toBeGreaterThanOrEqual(period.minUploads);
         expect(Number.isInteger(id) && id > 0).toBe(true);
         // Two figures.
@@ -91,7 +92,7 @@ describe('the sample', () => {
   it.each(['works', 'original'] as const)(
     'has its dots on both sides of each line (%s)',
     plane => {
-      const dots = sampleDots(plane);
+      const dots = drawDots(plane, 0);
       const right = dots.filter(d => d.x > 0.5).length;
       const above = dots.filter(d => d.y > 0.5).length;
       expect(Math.abs(right - 60)).toBeLessThanOrEqual(3);
@@ -100,19 +101,40 @@ describe('the sample', () => {
   );
 
   it('draws each uploader once, and leaves out the account itself', () => {
-    const ids = sampleDots('works').map(d => d.id);
+    const ids = drawDots('works', 0, () => 0.5).map(d => d.id);
     expect(new Set(ids).size).toBe(120);
-    const others = sampleDots('works', ids[3]).map(d => d.id);
-    expect(others).toEqual(ids.filter(id => id !== ids[3]));
-    const all = sampleIds();
-    expect(new Set(all).size).toBe(all.length);
-    expect(all).toEqual(expect.arrayContaining(ids));
+    for (const random of [() => 0, () => 0.999999, Math.random]) {
+      const others = drawDots('works', ids[3], random).map(d => d.id);
+      expect(new Set(others).size).toBe(120);
+      expect(others).not.toContain(ids[3]);
+    }
+  });
+
+  it('draws others the next time, and everybody at some time', () => {
+    const drawn = new Set<number>();
+    for (let i = 0; i < 400; i++) {
+      for (const dot of drawDots('original', 0)) drawn.add(dot.id);
+    }
+    // 1 in 3 each time.
+    expect(drawn.size).toBe(original.entries.length);
+  });
+
+  it('draws the quarters in the proportion they have among all', () => {
+    const {entries, focus, rare} = works;
+    const all = entries.filter(e => e[2] > focus[50] && e[3] > rare[50]);
+    const drawn = drawDots('works', 0).filter(d => d.type === 'Archivist');
+    expect(
+      Math.abs(drawn.length / 120 - all.length / entries.length),
+    ).toBeLessThan(0.02);
   });
 
   it('names a Danbooru user level for each', () => {
-    const levels = new Set([...works.dots, ...original.dots].map(p => p[4]));
+    const levels = new Set(
+      [...works.entries, ...original.entries].map(p => p[4]),
+    );
     for (const level of levels) {
       expect([
+        'Superadmin',
         'Admin',
         'Moderator',
         'Approver',
@@ -127,7 +149,7 @@ describe('the sample', () => {
   });
 
   it('sizes a dot by its rank, from 3 px to 12', () => {
-    const dots = sampleDots('works');
+    const dots = drawDots('works', 0, () => 0.5);
     const radii = dots.map(d => d.r);
     expect([...radii].sort((a, b) => b - a)).toEqual(radii);
     expect(radii[0]).toBeGreaterThan(10);

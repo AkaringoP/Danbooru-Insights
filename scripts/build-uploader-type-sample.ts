@@ -9,8 +9,8 @@
 // (scripts/collect-uploads.ts). It counts the archive's latest 365 days, and
 // asks Danbooru, paced as the collector is, for what the archive lacks: the
 // characters and artists that are not rare (about 80 requests) and the user
-// levels of the uploaders drawn. The file it writes holds the ids of those;
-// the widget asks for their names. Run
+// levels of the uploaders compared. The file it writes holds their ids; the
+// widget draws some of them at each open and asks for their names. Run
 // `npm run fix` after it.
 
 import {readdir, readFile, writeFile} from 'node:fs/promises';
@@ -29,7 +29,6 @@ import {
   countPosts,
   type Measured,
   percentiles,
-  pickDots,
   type Tally,
   twoFigures,
 } from './collector/type-sample.ts';
@@ -37,9 +36,6 @@ import {
 const DAYS = 365;
 /** As the widget's own lock: `UPLOADER_TYPE_MIN_UPLOADS`. */
 const MIN_UPLOADS = 200;
-const DOTS = 120;
-/** Where the draw starts; the same archive always gives the same dots. */
-const DRAW_START = 0.5;
 /**
  * Uploaders (user ids) who asked not to be shown: counted among the others,
  * never drawn.
@@ -132,18 +128,17 @@ async function main(): Promise<void> {
     countPosts(tally, dayFilePosts(file), known);
   }
   const compared = compareUploaders(tally, MIN_UPLOADS);
-  const mayDraw = (user: Measured) => !NOT_DRAWN.has(user.id);
-  const dots = {
-    works: pickDots(compared.works.filter(mayDraw), DOTS, DRAW_START),
-    original: pickDots(compared.original.filter(mayDraw), DOTS, DRAW_START),
-  };
-  const levels = await levelsOf(session, [...dots.works, ...dots.original]);
+  const levels = await levelsOf(session, [
+    ...compared.works,
+    ...compared.original,
+  ]);
 
   const plane = (name: 'works' | 'original') => ({
     uploaders: compared[name].length,
     focus: percentiles(compared[name].map(user => three(user.focus))),
     rare: percentiles(compared[name].map(user => three(user.rare))),
-    dots: dots[name]
+    entries: compared[name]
+      .filter(user => !NOT_DRAWN.has(user.id))
       .map(user => [
         user.id,
         twoFigures(user.uploads),

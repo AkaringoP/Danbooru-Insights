@@ -5,7 +5,6 @@
  * kinds of uploads has two planes, and tabs over the chart to change them.
  */
 import {
-  sampleDots,
   spreadCircles,
   type TypeDot,
   type TypeMeasure,
@@ -85,7 +84,8 @@ const WORDS = {
 
 export interface UploaderTypeOptions {
   /** The account's name as a search term (`user:<name>`). */
-  userId: number;
+  /** The uploaders drawn on each plane. */
+  dots: Readonly<Record<TypePlaneName, readonly TypeDot[]>>;
   userName: string;
   /** The other uploaders' names by id, those known so far. */
   names: ReadonlyMap<number, string>;
@@ -113,6 +113,7 @@ const levelClasses = (level: string) =>
 
 /** Danbooru's levels an uploader can have, the highest first. */
 const LEVELS = [
+  'Superadmin',
   'Admin',
   'Moderator',
   'Approver',
@@ -360,7 +361,7 @@ function drawPlane(
   // The account's dot stays whole inside the plane, at its edges too.
   const cx = Math.min(x(1) - r, Math.max(x(0) + r, x(data.focus.place)));
   const cy = Math.min(y(0) - r, Math.max(y(1) + r, y(data.rare.place)));
-  const placed = sampleDots(data.plane, options.userId).map(dot => {
+  const placed = options.dots[data.plane].map(dot => {
     // Moved apart, a dot stays in its own quarter.
     const box = {
       left: x(dot.x > 0.5 ? 0.5 : 0),
@@ -436,11 +437,13 @@ function nearest(
 }
 
 /** What the colours of the dots say: the account's quarter's, or all. */
-function drawKey(plane: TypePlane, own: number, all: boolean): HTMLElement {
+function drawKey(
+  plane: TypePlane,
+  dots: readonly TypeDot[],
+  all: boolean,
+): HTMLElement {
   const there = new Set(
-    sampleDots(plane.plane, own)
-      .filter(dot => all || dot.type === plane.type)
-      .map(dot => dot.level),
+    dots.filter(dot => all || dot.type === plane.type).map(dot => dot.level),
   );
   const key = el('p', 'di-utype-note di-utype-key', 'User levels: ');
   for (const level of LEVELS.filter(name => there.has(name))) {
@@ -454,7 +457,6 @@ function drawKey(plane: TypePlane, own: number, all: boolean): HTMLElement {
 /** Who the account and the dots of a plane are. */
 function dotsNote(plane: TypePlaneName, options: UploaderTypeOptions): string {
   const label = options.userLabel;
-  const dots = sampleDots(plane, options.userId);
   const {from, to, minUploads} = UPLOADER_TYPE_SAMPLE.period;
   const {uploaders} = UPLOADER_TYPE_SAMPLE[plane];
   const kind = plane === 'original' ? 'original' : 'other';
@@ -462,7 +464,7 @@ function dotsNote(plane: TypePlaneName, options: UploaderTypeOptions): string {
     `All uploads of ${label}, among the ${fmt(uploaders)} uploaders with ` +
     `${minUploads} or more uploads from ${from} to ${to}, at least ` +
     `${PLANE_MIN_UPLOADS} of them ${kind} works. Each dot is one of ` +
-    `${dots.length} of these, picked at random; a bigger dot has more ` +
+    `${options.dots[plane].length} of these, picked at random each time; a bigger dot has more ` +
     'uploads that year.'
   );
 }
@@ -604,7 +606,7 @@ export function renderUploaderType(
     const side = el('div', 'di-utype-side');
     chart = drawChart(plane, options);
     const box = chart.box;
-    let key = drawKey(plane, options.userId, all);
+    let key = drawKey(plane, options.dots[plane.plane], all);
     box.classList.toggle('di-utype-chart--all', all);
     const bar = el('div', 'di-utype-bar');
     if (data.planes.length > 1) {
@@ -614,7 +616,7 @@ export function renderUploaderType(
       drawSwitch(all, on => {
         all = on;
         box.classList.toggle('di-utype-chart--all', on);
-        const next = drawKey(plane, options.userId, on);
+        const next = drawKey(plane, options.dots[plane.plane], on);
         key.replaceWith(next);
         key = next;
       }),

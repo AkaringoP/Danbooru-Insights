@@ -3,7 +3,7 @@
  */
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
-  sampleDots,
+  drawDots,
   type TypePlane,
   type UploaderType,
 } from '../src/core/uploader-type';
@@ -39,15 +39,19 @@ const DATA: UploaderType = {
 };
 const BOTH: UploaderType = {...DATA, planes: [WORKS, ORIGINAL]};
 
+const DOTS = {
+  works: drawDots('works', 1, () => 0.5),
+  original: drawDots('original', 1, () => 0.5),
+};
+
 function draw(
   state: UploaderTypeState,
   names = new Map<number, string>(),
-  userId = 1,
 ): HTMLElement {
   const host = document.createElement('div');
   document.body.replaceChildren(host);
   renderUploaderType(host, state, {
-    userId,
+    dots: DOTS,
     userName: 'some_one',
     names,
     userLabel: 'some one',
@@ -260,7 +264,7 @@ describe('Uploader Type', () => {
   it('names the dot, and opens its profile with a click', async () => {
     const open = vi.fn();
     vi.stubGlobal('open', open);
-    const {id} = sampleDots('works')[0];
+    const {id} = DOTS.works[0];
     const host = draw({kind: 'data', data: DATA}, new Map([[id, 'large <b>']]));
     await Promise.resolve();
     at(host, 'pointermove');
@@ -293,16 +297,8 @@ describe('Uploader Type', () => {
     expect(open).not.toHaveBeenCalled();
     at(host, 'click', 1);
     tip.click();
-    const url = `/users/${sampleDots('works')[1].id}`;
+    const url = `/users/${DOTS.works[1].id}`;
     expect(open.mock.calls.map(call => call[0])).toEqual([url, url]);
-  });
-
-  it('does not draw the account among the others too', async () => {
-    const {id} = sampleDots('works')[5];
-    const host = draw({kind: 'data', data: DATA}, new Map(), id);
-    await Promise.resolve();
-    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(119);
-    expect(text(host)).toContain('Each dot is one of 119 of these');
   });
 
   it('lights the dots a mouse touches where they are, and none for a finger', async () => {

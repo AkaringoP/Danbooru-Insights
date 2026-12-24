@@ -323,13 +323,22 @@ export interface TypeDot {
 const dotRadius = (uploads: number) =>
   3 + 9 * placeOf(UPLOADER_TYPE_SAMPLE.uploads, uploads) ** 2;
 
+/** Uploaders drawn on a plane. */
+const DOTS = 120;
+
 /**
- * A plane's compared uploaders, the largest first (the small ones lie on
- * top), without the account itself (`own`), which has a dot of its own.
+ * Some of a plane's compared uploaders, drawn at random: one out of each
+ * run of the list by quarter and then uploads, so that each quarter and each
+ * size is there in proportion. The largest come first (the small ones lie on
+ * top). The account itself (`own`) has a dot of its own, and is left out.
  */
-export function sampleDots(plane: TypePlaneName, own?: number): TypeDot[] {
-  const {focus, rare, dots} = UPLOADER_TYPE_SAMPLE[plane];
-  return dots
+export function drawDots(
+  plane: TypePlaneName,
+  own: number,
+  random: () => number = Math.random,
+): TypeDot[] {
+  const {focus, rare, entries} = UPLOADER_TYPE_SAMPLE[plane];
+  const all = entries
     .filter(([id]) => id !== own)
     .map(([id, uploads, focusShare, rareShare, level]) => {
       const x = placeOf(focus, focusShare);
@@ -338,7 +347,16 @@ export function sampleDots(plane: TypePlaneName, own?: number): TypeDot[] {
       const type = typeAt(x, y);
       return {id, type, level, uploads, focusShare, rareShare, x, y, r};
     })
-    .sort((a, b) => b.uploads - a.uploads);
+    .sort(
+      (a, b) =>
+        a.type.localeCompare(b.type) || a.uploads - b.uploads || a.id - b.id,
+    );
+  const n = Math.min(DOTS, all.length);
+  const startOf = (run: number) => Math.floor((run * all.length) / n);
+  return Array.from({length: n}, (_, run) => {
+    const start = startOf(run);
+    return all[start + Math.floor(random() * (startOf(run + 1) - start))];
+  }).sort((a, b) => b.uploads - a.uploads);
 }
 
 /** A circle on the chart, and the box its centre has to stay in. */
@@ -401,13 +419,3 @@ export function spreadCircles<T extends SpreadCircle>(
   }
   return at;
 }
-
-/** Everybody drawn on either plane, by user id. */
-export const sampleIds = (): number[] => [
-  ...new Set(
-    [
-      ...UPLOADER_TYPE_SAMPLE.works.dots,
-      ...UPLOADER_TYPE_SAMPLE.original.dots,
-    ].map(([id]) => id),
-  ),
-];

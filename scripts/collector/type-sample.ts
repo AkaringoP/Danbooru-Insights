@@ -119,32 +119,6 @@ export function percentiles(values: number[]): number[] {
   );
 }
 
-/**
- * `n` of them at random, each quarter of the plane and each size in it in
- * proportion: every k-th of the list in that order, from a place `start`
- * (0 to 1) picks.
- */
-export function pickDots(
-  all: Measured[],
-  n: number,
-  start: number,
-): Measured[] {
-  if (all.length <= n) return [...all];
-  const middle = (key: 'focus' | 'rare') =>
-    percentiles(all.map(user => user[key]))[50];
-  const focus = middle('focus');
-  const rare = middle('rare');
-  const quarter = (user: Measured) =>
-    (user.focus > focus ? 2 : 0) + (user.rare > rare ? 1 : 0);
-  const ordered = [...all].sort(
-    (a, b) => quarter(a) - quarter(b) || a.uploads - b.uploads || a.id - b.id,
-  );
-  return Array.from(
-    {length: n},
-    (_, i) => ordered[Math.floor(((i + start) * all.length) / n)],
-  );
-}
-
 /** An upload count to two figures: `12,892` → `13,000`. */
 export function twoFigures(n: number): number {
   const unit = 10 ** Math.max(0, String(n).length - 2);

@@ -2,9 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   compareUploaders,
   countPosts,
-  type Measured,
   percentiles,
-  pickDots,
   type Tally,
   twoFigures,
 } from '../scripts/collector/type-sample';
@@ -95,22 +93,6 @@ describe('the archive counted for Uploader Type', () => {
     const p = percentiles(values);
     expect(p).toHaveLength(101);
     expect([p[0], p[50], p[100]]).toEqual([0, 250, 500]);
-  });
-
-  it('draws dots from each quarter in proportion, always the same', () => {
-    const all: Measured[] = Array.from({length: 900}, (_, i) => ({
-      id: i,
-      uploads: 200 + ((i * 37) % 900),
-      focus: ((i * 7) % 900) / 900,
-      rare: ((i * 11) % 900) / 900,
-    }));
-    const dots = pickDots(all, 120, 0.5);
-    expect(new Set(dots.map(d => d.id)).size).toBe(120);
-    expect(dots).toEqual(pickDots([...all].reverse(), 120, 0.5));
-    const part = (list: Measured[]) =>
-      list.filter(d => d.focus > 0.5 && d.rare > 0.5).length / list.length;
-    expect(part(dots)).toBeCloseTo(part(all), 1);
-    expect(pickDots(all.slice(0, 50), 120, 0.5)).toHaveLength(50);
   });
 
   it('keeps an upload count to two figures', () => {
