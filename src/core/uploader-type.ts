@@ -36,8 +36,8 @@ import {UPLOADER_TYPE_SAMPLE} from './uploader-type-sample';
  * instead of a hundred on a large account.
  */
 const SAMPLED_UPLOADS = 1000;
-/** Nearer than this to the middle uploader, a type is a close call. */
-const CLOSE_CALL = 0.08;
+/** Nearer than this to the middle uploader, a measure is about the middle. */
+const ABOUT_MIDDLE = 0.08;
 
 export type UploaderTypeName = 'Explorer' | 'Archivist' | 'Curator' | 'Devotee';
 export type TypePlaneName = 'works' | 'original';
@@ -56,8 +56,11 @@ export interface TypePlane {
   /** The uploads of this kind. */
   uploads: number;
   type: UploaderTypeName;
-  /** The type across the line the account is close to. */
-  closeTo: UploaderTypeName | null;
+  /**
+   * The types the account is near, in the plane's order: its own alone, the
+   * two of a line it is close to, or all four in the middle of the plane.
+   */
+  near: UploaderTypeName[];
   /** The most uploaded copyright (or artist), null without one. */
   tag: string | null;
   focus: TypeMeasure;
@@ -183,14 +186,21 @@ export function typeAt(focus: number, rare: number): UploaderTypeName {
   return focus > 0.5 ? 'Devotee' : 'Curator';
 }
 
-/** The type across the nearer line, when the place is close to it. */
-function closeCall(focus: number, rare: number): UploaderTypeName | null {
-  const f = Math.abs(focus - 0.5);
-  const r = Math.abs(rare - 0.5);
-  if (Math.min(f, r) >= CLOSE_CALL) return null;
-  return f <= r
-    ? typeAt(focus > 0.5 ? 0 : 1, rare)
-    : typeAt(focus, rare > 0.5 ? 0 : 1);
+export type MeasureSide = 'low' | 'middle' | 'high';
+
+/** The side of the middle uploader a place is on, or about the middle. */
+export function sideOf(place: number): MeasureSide {
+  if (Math.abs(place - 0.5) < ABOUT_MIDDLE) return 'middle';
+  return place > 0.5 ? 'high' : 'low';
+}
+
+/** The types on each side of the lines a place is close to. */
+export function typesNear(focus: number, rare: number): UploaderTypeName[] {
+  const both = (place: number, sides: number[]) =>
+    sideOf(place) === 'middle' ? sides : [place];
+  return both(rare, [1, 0]).flatMap(r =>
+    both(focus, [0, 1]).map(f => typeAt(f, r)),
+  );
 }
 
 /** The most uploaded tag of `kind` among `all`, and its uploads. */
@@ -265,7 +275,7 @@ function buildPlane(
     plane,
     uploads: of.all.length,
     type: typeAt(focus.place, rare.place),
-    closeTo: closeCall(focus.place, rare.place),
+    near: typesNear(focus.place, rare.place),
     tag: most.tag,
     focus,
     rare,

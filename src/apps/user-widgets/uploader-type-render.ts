@@ -5,7 +5,9 @@
  * kinds of uploads has two planes, and tabs over the chart to change them.
  */
 import {
+  sideOf,
   spreadCircles,
+  type MeasureSide,
   type TypeDot,
   type TypeMeasure,
   type TypePlane,
@@ -45,22 +47,36 @@ const SPREAD = 10;
 /** Less than this of the other kind goes unsaid in a measure's words. */
 const FEW_OTHERS = 0.1;
 
+/**
+ * What each side of a measure means: a sentence is a focus and a rare, so
+ * that an account about the middle of one is not called either end of it.
+ */
 const MEANING: Readonly<
-  Record<TypePlaneName, Record<UploaderTypeName, string>>
+  Record<TypePlaneName, Record<'focus' | 'rare', Record<MeasureSide, string>>>
 > = {
   works: {
-    Explorer: 'many copyrights, and rare characters more often than most',
-    Archivist:
-      'focused on one copyright, and rare characters more often than most',
-    Curator: 'many copyrights, and few rare characters',
-    Devotee: 'focused on one copyright, and few rare characters',
+    focus: {
+      low: 'many copyrights',
+      middle: 'focused on one copyright about as much as most',
+      high: 'focused on one copyright',
+    },
+    rare: {
+      low: 'few rare characters',
+      middle: 'rare characters about as often as most',
+      high: 'rare characters more often than most',
+    },
   },
   original: {
-    Explorer: 'many artists, and little-known ones more often than most',
-    Archivist:
-      'focused on one artist, and little-known ones more often than most',
-    Curator: 'many artists, and few little-known ones',
-    Devotee: 'focused on one artist, and few little-known ones',
+    focus: {
+      low: 'many artists',
+      middle: 'focused on one artist about as much as most',
+      high: 'focused on one artist',
+    },
+    rare: {
+      low: 'few little-known ones',
+      middle: 'little-known ones about as often as most',
+      high: 'little-known ones more often than most',
+    },
   },
 };
 
@@ -236,6 +252,13 @@ function measureWords(
 const withArticle = (type: UploaderTypeName) =>
   `${/^[AE]/.test(type) ? 'an' : 'a'} ${type}`;
 
+/** "a Curator", or the types it is between. */
+function typeWords({near}: TypePlane): string {
+  if (near.length > 2) return 'in the middle of the four types';
+  const names = near.map(withArticle).join(' and ');
+  return near.length === 2 ? `between ${names}` : names;
+}
+
 function drawWords(
   data: UploaderType,
   plane: TypePlane,
@@ -246,7 +269,10 @@ function drawWords(
   user.textContent = options.userLabel;
   user.href = options.userHref;
   const lead = el('p', 'di-utype-lead');
-  const meaning = MEANING[plane.plane][plane.type];
+  const {focus: focusMeaning, rare: rareMeaning} = MEANING[plane.plane];
+  const meaning =
+    `${focusMeaning[sideOf(plane.focus.place)]}, and ` +
+    rareMeaning[sideOf(plane.rare.place)];
   // With two planes, the sentence says which uploads it is about.
   const others = data.planes.filter(other => other !== plane);
   lead.append(
@@ -256,10 +282,12 @@ function drawWords(
       : `: ${meaning}.`,
   );
   words.append(el('div', 'di-utype-big', plane.type), lead);
-  if (plane.closeTo) {
-    words.append(
-      el('p', 'di-utype-note', `Close to the line with ${plane.closeTo}.`),
-    );
+  if (plane.near.length > 1) {
+    const where =
+      plane.near.length === 2
+        ? `line between ${plane.near.join(' and ')}`
+        : 'middle, where the four types meet';
+    words.append(el('p', 'di-utype-note', `Close to the ${where}.`));
   }
   for (const other of others) {
     words.append(
@@ -268,7 +296,7 @@ function drawWords(
         'di-utype-note',
         `By the ${WORDS[other.plane].kind} ` +
           `(${percent(other.uploads / data.uploads)} of the uploads), ` +
-          `${withArticle(other.type)}.`,
+          `${typeWords(other)}.`,
       ),
     );
   }

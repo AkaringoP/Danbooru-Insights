@@ -5,6 +5,7 @@ import {
   drawDots,
   spreadCircles,
   typeAt,
+  typesNear,
   uploaderTypeSample,
 } from '../src/core/uploader-type';
 import {hasRareCharacter} from '../src/core/uploader-type-rules';
@@ -245,7 +246,7 @@ describe('the type', () => {
       uploads: 100,
       type: 'Archivist',
       tag: 'work',
-      closeTo: null,
+      near: ['Archivist'],
     });
     expect(works.focus.share).toBeCloseTo(0.9);
     // Of the uploads with a character: one without says nothing of them.
@@ -339,7 +340,24 @@ describe('the type', () => {
       ),
       {known: 9000},
     ).planes;
-    expect([works.type, works.closeTo].sort()).toEqual(['Curator', 'Devotee']);
+    expect(works.near).toEqual(['Curator', 'Devotee']);
+    expect(works.near).toContain(works.type);
+  });
+
+  it('is near two types by a line, and all four in the middle', () => {
+    expect(typesNear(0.2, 0.8)).toEqual(['Explorer']);
+    expect(typesNear(0.55, 0.8)).toEqual(['Explorer', 'Archivist']);
+    expect(typesNear(0.45, 0.2)).toEqual(['Curator', 'Devotee']);
+    expect(typesNear(0.2, 0.55)).toEqual(['Explorer', 'Curator']);
+    expect(typesNear(0.8, 0.45)).toEqual(['Archivist', 'Devotee']);
+    expect(typesNear(0.55, 0.45)).toEqual([
+      'Explorer',
+      'Archivist',
+      'Curator',
+      'Devotee',
+    ]);
+    // 8 points off the middle is a side.
+    expect(typesNear(0.59, 0.41)).toEqual(['Devotee']);
   });
 
   it('is null without a kind of 100 uploads', () => {
