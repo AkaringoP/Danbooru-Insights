@@ -23,7 +23,7 @@ import {
 } from '../../core/uploader-type-rules';
 import {UPLOADER_TYPE_SAMPLE} from '../../core/uploader-type-sample';
 import {loadFailedView} from '../../ui/load-failed';
-import {isTouchDevice, tapAgainHint} from '../../ui/two-step-tap';
+import {isFingerClick, tapAgainHint} from '../../ui/two-step-tap';
 import {getLevelClass} from '../../utils';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -187,8 +187,9 @@ function svgNode<K extends keyof SVGElementTagNameMap>(
 
 /** "higher than 8 in 10 uploaders", from a place among them. */
 export function placeWords(place: number): string {
+  // The band the sentence above calls "about average".
+  if (sideOf(place) === 'middle') return 'about the middle uploader';
   const tenths = Math.round(Math.max(place, 1 - place) * 10);
-  if (tenths <= 5) return 'about the middle uploader';
   const than = place > 0.5 ? 'higher than' : 'lower than';
   return tenths >= 10
     ? `${than} almost every uploader`
@@ -302,11 +303,16 @@ function drawWords(
   plane: TypePlane,
   options: UploaderTypeOptions,
   point: (id: number | null) => void,
+  tipId: string,
 ): HTMLElement {
   const words = el('div', 'di-utype-words');
   const user = el('a', `di-utype-user ${options.levelClass}`);
   user.textContent = options.userLabel;
+  // The profile is the page under the dashboard: opened here, it would load
+  // that page again and close the dashboard.
   user.href = options.userHref;
+  user.target = '_blank';
+  user.rel = 'noopener';
   const lead = el('p', 'di-utype-lead');
   const {focus: focusMeaning, rare: rareMeaning} = MEANING[plane.plane];
   const meaning =
@@ -339,7 +345,7 @@ function drawWords(
     drawMeasure(plane.focus, focus, WORDS[plane.plane].focusEnds),
     drawMeasure(plane.rare, [rare], WORDS[plane.plane].rareEnds),
   );
-  const similar = drawSimilar(plane, options, point);
+  const similar = drawSimilar(plane, options, point, tipId);
   if (similar) words.append(similar);
   return words;
 }
@@ -351,19 +357,33 @@ interface PlacedDot extends TypeDot {
   circle: SVGCircleElement;
 }
 
+interface PlaneDots {
+  readonly dots: readonly TypeDot[];
+  readonly similar: readonly TypeDot[];
+}
+/** Worked out once a plane: finding the similar ones reads every uploader. */
+const planeDots = new WeakMap<
+  UploaderTypeOptions,
+  WeakMap<TypePlane, PlaneDots>
+>();
+
 /**
  * The dots of a plane, the largest first: those drawn at random, and the
  * similar uploaders the words list, which are always there.
  */
-function dotsOn(
-  plane: TypePlane,
-  options: UploaderTypeOptions,
-): {dots: TypeDot[]; similar: TypeDot[]} {
-  const drawn = options.dots[plane.plane];
-  const similar = similarUploaders(plane, options.userId);
-  const there = new Set(drawn.map(dot => dot.id));
-  const dots = [...drawn, ...similar.filter(dot => !there.has(dot.id))];
-  return {dots: dots.sort((a, b) => b.uploads - a.uploads), similar};
+function dotsOn(plane: TypePlane, options: UploaderTypeOptions): PlaneDots {
+  let ofOptions = planeDots.get(options);
+  if (!ofOptions) planeDots.set(options, (ofOptions = new WeakMap()));
+  let found = ofOptions.get(plane);
+  if (!found) {
+    const drawn = options.dots[plane.plane];
+    const similar = similarUploaders(plane, options.userId);
+    const there = new Set(drawn.map(dot => dot.id));
+    const dots = [...drawn, ...similar.filter(dot => !there.has(dot.id))];
+    found = {dots: dots.sort((a, b) => b.uploads - a.uploads), similar};
+    ofOptions.set(plane, found);
+  }
+  return found;
 }
 
 const uploaderName = (id: number, options: UploaderTypeOptions) =>
@@ -377,6 +397,7 @@ function drawSimilar(
   plane: TypePlane,
   options: UploaderTypeOptions,
   point: (id: number | null) => void,
+  tipId: string,
 ): HTMLElement | null {
   const {similar} = dotsOn(plane, options);
   if (!similar.length) return null;
@@ -394,10 +415,16 @@ function drawSimilar(
       if (e.pointerType !== 'touch') point(dot.id);
     });
     user.addEventListener('pointerleave', () => point(null));
+    // The tip holds the numbers: a screen reader hears them with the name.
     user.addEventListener('focus', () => {
-      if (user.matches(':focus-visible')) point(dot.id);
+      if (!user.matches(':focus-visible')) return;
+      point(dot.id);
+      user.setAttribute('aria-describedby', tipId);
     });
-    user.addEventListener('blur', () => point(null));
+    user.addEventListener('blur', () => {
+      user.removeAttribute('aria-describedby');
+      point(null);
+    });
     row.append(
       el('i', `di-utype-similar-dot ${levelClasses(dot.level)}`),
       user,
@@ -417,7 +444,10 @@ function drawSimilar(
   return box;
 }
 
-/** Writes the names that came in since into the lists that show uploaders. */
+/**
+ * Writes the names that came in since wherever an uploader is named: the
+ * similar ones, and a tip or a list that is open.
+ */
 export function nameUploaders(
   host: HTMLElement,
   names: ReadonlyMap<number, string>,
@@ -554,12 +584,6 @@ function drawPlane(
   return {svg, dots};
 }
 
-/** Whether a click is a finger's; an older Safari's click does not say. */
-const isFinger = (e: MouseEvent) =>
-  (e as PointerEvent).pointerType
-    ? (e as PointerEvent).pointerType === 'touch'
-    : isTouchDevice();
-
 /**
  * The dots a mouse touches take their user level's colour, fading in and
  * out where they are; with no point they all go back.
@@ -594,6 +618,16 @@ function dotsAt(
 
 let keyTips = 0;
 
+interface TypeKey {
+  box: HTMLElement;
+  /** A press or a scroll at `target`: outside the key, its tip closes. */
+  away(target: Node | null): void;
+  /** Closes the tip; whether one was open. */
+  close(): boolean;
+  /** Lets go of the level a click kept: the chart as it is drawn at first. */
+  release(): void;
+}
+
 /**
  * What the colours of the dots say: every level on the plane, each a switch
  * that marks its dots (`pick`). A mouse on one, or a keyboard's focus, marks
@@ -604,11 +638,12 @@ function drawKey(
   dots: readonly TypeDot[],
   totals: ReadonlyMap<string, number>,
   pick: (level: string | null) => void,
-  signal: AbortSignal,
-): HTMLElement {
+): TypeKey {
   const drawn = new Map<string, number>();
   for (const {level} of dots) drawn.set(level, (drawn.get(level) ?? 0) + 1);
   const key = el('div', 'di-utype-note di-utype-key');
+  key.setAttribute('role', 'group');
+  key.setAttribute('aria-label', 'Mark a user level on the chart');
   const tip = el('div', 'di-utype-key-tip');
   tip.id = `di-utype-key-tip-${++keyTips}`;
   tip.setAttribute('role', 'tooltip');
@@ -628,6 +663,9 @@ function drawKey(
     const total = Math.max(totals.get(level) ?? 0, drawn.get(level) ?? 0);
     tip.textContent = `${level}: ${fmt(drawn.get(level) ?? 0)} of ${fmt(total)} shown on this chart`;
     told.setAttribute('aria-describedby', tip.id);
+    // Measured at the left (its rule's place): where it stood may have left
+    // it less room.
+    tip.style.removeProperty('left');
     const room = key.clientWidth - tip.offsetWidth;
     tip.style.left = `${Math.max(0, Math.min(told.offsetLeft, room))}px`;
     tip.style.top = `${told.offsetTop - tip.offsetHeight - 4}px`;
@@ -669,21 +707,30 @@ function drawKey(
       const on = kept !== level;
       keep(on ? level : null);
       // A finger has no hover: its tap says the numbers too.
-      if (isFinger(e)) tell(on ? level : null);
+      if (isFingerClick(e)) tell(on ? level : null);
       // A mouse is still on it, a keyboard's focus too.
       else pick(level);
     });
     key.append(item);
   }
   key.append(tip);
-  // A press elsewhere or a scroll closes a finger's tip; the level stays.
-  const away = (e: Event) => {
-    if (told && !key.contains(e.target as Node)) tell(null);
+  return {
+    box: key,
+    // A press elsewhere or a scroll closes a finger's tip; the level stays.
+    away: target => {
+      if (told && !(target && key.contains(target))) tell(null);
+    },
+    close: () => {
+      if (!told) return false;
+      tell(null);
+      return true;
+    },
+    release: () => {
+      if (kept === null) return;
+      keep(null);
+      tell(null);
+    },
   };
-  const outside = {signal, capture: true, passive: true};
-  document.addEventListener('pointerdown', away, outside);
-  window.addEventListener('scroll', away, outside);
-  return key;
 }
 
 /** The uploads no plane is about: those of a kind too few for its own. */
@@ -768,12 +815,15 @@ function drawTip(
   dot: TypeDot,
   plane: TypePlaneName,
   options: UploaderTypeOptions,
+  finger: boolean,
 ): Array<string | Node> {
-  const name = options.names.get(dot.id);
+  // Named at once, by its number until the names are in (`nameUploaders`).
+  const name = el('b', 'di-utype-tip-name', uploaderName(dot.id, options));
+  name.dataset.diUtypeUser = String(dot.id);
   return [
-    ...(name ? [el('b', 'di-utype-tip-name', name)] : []),
+    name,
     [`${dot.level} · ${dot.type}`, ...dotNumbers(dot, plane)].join('\n'),
-    ...(isTouchDevice() ? [tapAgainHint()] : []),
+    ...(finger ? [tapAgainHint()] : []),
   ];
 }
 
@@ -796,8 +846,10 @@ function drawList(
     place.append(swatch);
     const words = el('span', 'di-utype-list-words');
     const [uploads, ...shares] = dotNumbers(dot, plane);
+    const name = el('b', '', uploaderName(dot.id, options));
+    name.dataset.diUtypeUser = String(dot.id);
     words.append(
-      el('b', '', options.names.get(dot.id) ?? `User #${dot.id}`),
+      name,
       ` ${dot.level} · ${dot.type}`,
       el('span', 'di-utype-list-numbers', uploads),
       el('span', 'di-utype-list-numbers', shares.join(' · ')),
@@ -827,19 +879,34 @@ function placeList(
 
 interface TypeChart {
   box: HTMLElement;
+  /** The tip's id, for what describes itself by it. */
+  tipId: string;
+  /** Draws the chart again when its width is no longer the one drawn. */
   redraw(): void;
-  /** Closes the tip, or the list. */
-  close(): void;
+  /** Closes the tip, or the list; whether one was open. */
+  close(): boolean;
   /** Marks the dots of a user level, or none. */
   pick(level: string | null): void;
   /** Shows an uploader's dot with its tip, or none. */
   point(id: number | null): void;
 }
 
-function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
+/**
+ * The plane and its dots. `miss`: a finger's tap on the chart that meant no
+ * dot.
+ */
+function drawChart(
+  data: TypePlane,
+  options: UploaderTypeOptions,
+  miss: () => void,
+): TypeChart {
   const box = el('div', 'di-utype-chart');
   const tip = el('div', 'di-utype-tip');
+  tip.id = `di-utype-tip-${++chartTips}`;
+  tip.setAttribute('role', 'tooltip');
   let dots: PlacedDot[] = [];
+  /** The width the chart was drawn at. */
+  let drawnAt = -1;
   /** One dot with its tip, or several in a list. */
   let shown: PlacedDot[] = [];
   /** The user level marked from the key. */
@@ -851,10 +918,13 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
       dot.circle.classList.toggle('di-utype-dot--pick', dot.level === level);
     }
   };
-  const show = (next: PlacedDot[]) => {
+  // `finger`: shown by a tap, whose second one, on the dot or on the tip,
+  // opens the profile, whatever else the device has to point with.
+  const show = (next: PlacedDot[], finger = false) => {
     if (next.length === shown.length && next.every((d, i) => d === shown[i])) {
       return;
     }
+    tip.classList.toggle('di-utype-tip--tap', finger);
     for (const dot of shown) dot.circle.classList.remove('di-utype-dot--near');
     shown = next;
     tip.hidden = !next.length;
@@ -870,7 +940,10 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
       return;
     }
     const [dot] = next;
-    tip.replaceChildren(...drawTip(dot, data.plane, options));
+    tip.replaceChildren(...drawTip(dot, data.plane, options, finger));
+    // Measured at the left (its rule's place): where it stood may have left
+    // it less room.
+    tip.style.removeProperty('left');
     const room = box.clientWidth - tip.offsetWidth;
     tip.style.left = `${Math.max(0, Math.min(dot.cx - tip.offsetWidth / 2, room))}px`;
     const above = dot.cy - dot.r - tip.offsetHeight - 6;
@@ -878,7 +951,8 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
   };
   const draw = () => {
     show([]);
-    const plane = drawPlane(data, options, Math.max(240, box.clientWidth));
+    drawnAt = box.clientWidth;
+    const plane = drawPlane(data, options, Math.max(240, drawnAt));
     dots = plane.dots;
     tip.hidden = true;
     box.replaceChildren(plane.svg, tip);
@@ -901,7 +975,7 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
   box.addEventListener('click', e => {
     const onTip = tip.contains(e.target as Node);
     if (onTip && shown.length > 1) return;
-    const finger = isFinger(e);
+    const finger = isFingerClick(e);
     const found = onTip
       ? shown
       : dotsAt(
@@ -910,11 +984,14 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
           finger ? REACH : MOUSE,
           finger ? FINGER_APART : 0,
         );
-    if (shown.length === 1 && found.includes(shown[0])) {
+    // The dot shown, tapped again: not a neighbour of it, which a finger's
+    // reach finds with it and which is then listed beside it.
+    if (shown.length === 1 && found[0] === shown[0]) {
       window.open(`/users/${shown[0].id}`, '_blank', 'noopener');
     } else {
-      show(found);
+      show(found, finger);
     }
+    if (finger && found.length === 0) miss();
   });
   box.addEventListener('mouseleave', () => {
     show([]);
@@ -923,8 +1000,26 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
   // Drawn once in the page: its width is the chart's.
   queueMicrotask(draw);
   const point = (id: number | null) => show(dots.filter(dot => dot.id === id));
-  return {box, redraw: draw, close: () => show([]), pick, point};
+  return {
+    box,
+    tipId: tip.id,
+    // A change of height alone moves no dot, and would close an open tip.
+    redraw: () => {
+      if (box.clientWidth !== drawnAt) draw();
+    },
+    close: () => {
+      const open = shown.length > 0;
+      show([]);
+      return open;
+    },
+    pick,
+    point,
+  };
 }
+
+/** The lifetime of each host's current drawing. */
+const drawings = new WeakMap<HTMLElement, AbortController>();
+let chartTips = 0;
 
 export function renderUploaderType(
   host: HTMLElement,
@@ -935,6 +1030,16 @@ export function renderUploaderType(
   title.append(el('span', 'di-utype-trial', 'trial'));
   const frame = el('div', 'di-utype-frame');
   host.replaceChildren(title, frame);
+  // The listeners of the drawing this one replaces end here, and with the
+  // widget.
+  drawings.get(host)?.abort();
+  const drawing = new AbortController();
+  drawings.set(host, drawing);
+  options.signal.addEventListener('abort', () => drawing.abort(), {
+    once: true,
+  });
+  if (options.signal.aborted) drawing.abort();
+  const {signal} = drawing;
   if (state.kind === 'failed') {
     frame.append(loadFailedView('the uploader type', state.retry));
     return;
@@ -951,12 +1056,13 @@ export function renderUploaderType(
   }
   const data = state.data;
   let chart: TypeChart | null = null;
+  let key: TypeKey | null = null;
   // Kept over a change of plane, not over an open, as the charts' switches.
   let all = false;
   const paint = (plane: TypePlane, focus = false) => {
     const cols = el('div', `di-utype-cols ${typeClass(plane.type)}`);
     const side = el('div', 'di-utype-side');
-    chart = drawChart(plane, options);
+    chart = drawChart(plane, options, () => key?.release());
     const box = chart.box;
     box.classList.toggle('di-utype-chart--all', all);
     const bar = el('div', 'di-utype-bar');
@@ -971,17 +1077,17 @@ export function renderUploaderType(
     );
     side.append(bar, box);
     cols.append(
-      drawWords(data, plane, options, id => chart?.point(id)),
+      drawWords(data, plane, options, id => chart?.point(id), chart.tipId),
       side,
+    );
+    key = drawKey(
+      dotsOn(plane, options).dots,
+      options.levels[plane.plane],
+      level => chart?.pick(level),
     );
     frame.replaceChildren(
       cols,
-      drawKey(
-        dotsOn(plane, options).dots,
-        options.levels[plane.plane],
-        level => chart?.pick(level),
-        options.signal,
-      ),
+      key.box,
       el('p', 'di-utype-note', dotsNote(data, plane, options)),
     );
     // The tab clicked was drawn anew: the keyboard stays on it.
@@ -991,7 +1097,6 @@ export function renderUploaderType(
   };
   paint(data.planes[0]);
   let pending = 0;
-  const {signal} = options;
   window.addEventListener(
     'resize',
     () => {
@@ -1006,9 +1111,42 @@ export function renderUploaderType(
   // dashboard scrolls a box of its own, hence the capture); not the list's
   // own scroll.
   const away = (e: Event) => {
-    if (!chart?.box.contains(e.target as Node)) chart?.close();
+    // The scroll that brings a keyboard's focus into view comes after the
+    // focus has shown its tip, and is no reason to close it.
+    if (e.type === 'scroll' && host.querySelector(':focus-visible')) return;
+    const target = e.target instanceof Node ? e.target : null;
+    if (!(target && chart?.box.contains(target))) chart?.close();
+    key?.away(target);
   };
   const outside = {signal, capture: true, passive: true};
   document.addEventListener('pointerdown', away, outside);
   window.addEventListener('scroll', away, outside);
+  // A finger cannot leave a level as a mouse does: its tap anywhere but on
+  // the key lets go of the level kept, and the chart is as it was drawn. A
+  // tap, not a press, which also begins the scroll up to the chart; and not
+  // a tap on a dot, which names one of those marked (`miss` is the chart's
+  // word for any other tap on it).
+  document.addEventListener(
+    'click',
+    e => {
+      if (!isFingerClick(e) || !(e.target instanceof Node)) return;
+      if (key?.box.contains(e.target) || chart?.box.contains(e.target)) return;
+      key?.release();
+    },
+    {signal, capture: true},
+  );
+  // Escape closes an open tip or list and only it. Caught on the way down:
+  // the dashboard's own Escape listens on the document and would close the
+  // dashboard under it.
+  window.addEventListener(
+    'keydown',
+    e => {
+      if (e.key !== 'Escape') return;
+      const closed = [chart?.close(), key?.close()].some(Boolean);
+      if (!closed) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    {signal, capture: true},
+  );
 }

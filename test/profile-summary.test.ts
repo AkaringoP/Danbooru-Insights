@@ -801,6 +801,36 @@ describe('how much the dashboard card says', () => {
     );
   });
 
+  it('detailed writes one character and one artist in the singular', () => {
+    const s = build('detailed', {
+      breadth: {
+        copyrights: 5,
+        characters: 1,
+        artists: 1,
+        topArtist: {tag: 'some_artist', count: 30},
+      },
+    });
+    expect(text(s, 0)).toContain(
+      'across 5 copyrights, 1 character and 1 artist,',
+    );
+  });
+
+  it('detailed does not write days short of all as 100%', () => {
+    // 399 of 400 days.
+    const days = Array.from({length: 400}, (_, i) =>
+      new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10),
+    ).filter((_, i) => i !== 200);
+    expect(text(build('detailed', {uploadDays: days}), 1)).toContain(
+      'active on 99% of days',
+    );
+    const every = Array.from({length: 400}, (_, i) =>
+      new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10),
+    );
+    expect(text(build('detailed', {uploadDays: every}), 1)).toContain(
+      'active on 100% of days',
+    );
+  });
+
   it('detailed writes the rhythm and the week whether or not they stand out', () => {
     const t = text(build('detailed'), 1);
     // 200 active days of the 399 from the first to the last.

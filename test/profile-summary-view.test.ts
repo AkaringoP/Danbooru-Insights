@@ -191,14 +191,49 @@ describe('the menu of how much the card says', () => {
     button.click();
     document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}));
     expect(list.hidden).toBe(true);
-    // A second click on the arrow closes it too.
+    // A second click on the arrow closes it too, the focus back on it.
     button.click();
     button.click();
     expect(list.hidden).toBe(true);
+    expect(document.activeElement).toBe(button);
     expect(chosen).toEqual([]);
 
     // Closed, Escape is the dashboard's again.
     expect(key(document.body, 'Escape').defaultPrevented).toBe(false);
+  });
+});
+
+describe('the menu under a pointer', () => {
+  it('keeps the focus where it is on a press, so that the click still lands', () => {
+    // Safari gives a pressed button no focus: it went to the dashboard's
+    // window, and the list closed before the click chose anything.
+    const parent = document.createElement('div');
+    document.body.replaceChildren(parent);
+    const chosen: string[] = [];
+    mountProfileSummaryCard(parent, summary, {
+      value: 'standard',
+      options: [
+        {value: 'brief', label: 'Brief'},
+        {value: 'standard', label: 'Standard'},
+        {value: 'detailed', label: 'Detailed'},
+      ],
+      change: next => chosen.push(next),
+    });
+    const button = parent.querySelector<HTMLElement>('.di-ps-detail-btn')!;
+    const items = [
+      ...parent.querySelectorAll<HTMLElement>('.di-ps-detail-item'),
+    ];
+    button.click();
+    for (const pressed of [button, items[0]]) {
+      const press = new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+      });
+      pressed.dispatchEvent(press);
+      expect(press.defaultPrevented).toBe(true);
+    }
+    items[0].click();
+    expect(chosen).toEqual(['brief']);
   });
 });
 

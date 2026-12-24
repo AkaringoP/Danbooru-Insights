@@ -188,8 +188,27 @@ describe('the uploads looked at', () => {
     expect(sampleOf(scan(rowsOf(300, 'a', 'w'))).works.picked.size).toBe(300);
     const picked = [...sampleOf(scan(rowsOf(5000, 'a', 'w'))).works.picked];
     expect(picked).toHaveLength(1000);
-    expect(picked[0]).toBe(0);
-    expect(picked.at(-1)).toBe(4995);
+    // Over all of them: each fifth of the uploads holds about a fifth.
+    for (let fifth = 0; fifth < 5; fifth++) {
+      const inIt = picked.filter(row => Math.floor(row / 1000) === fifth);
+      expect(inIt.length).toBeGreaterThan(150);
+      expect(inIt.length).toBeLessThan(250);
+    }
+  });
+
+  it('stay the same ones as uploads are added', () => {
+    const before = rowsOf(5000, 'a', 'w');
+    const idsOf = (rows: ReturnType<typeof rowsOf>) => {
+      const scanned = scan(rows);
+      return [...sampleOf(scanned).works.picked].map(
+        row => scanned.postIds[row],
+      );
+    };
+    const first = new Set(idsOf(before));
+    const later = idsOf([...before, ...rowsOf(10, 'a', 'w')]);
+    expect(later.filter(id => first.has(id)).length).toBeGreaterThanOrEqual(
+      990,
+    );
   });
 
   it('are two kinds: the original works, and the others', () => {
@@ -214,12 +233,24 @@ describe('the uploads looked at', () => {
   it("ask the works' characters and the original works' artists", () => {
     const rows = scan(
       rowsOf(99, 'few', 'w', 'works_artist'),
+      rowsOf(1, 'one', 'w', 'works_artist'),
       rowsOf(50, 'oc', 'original', 'large'),
       rowsOf(49, '', 'original', 'small'),
       rowsOf(3, '', 'original', 'banned_artist'),
     );
-    expect(sampleOf(rows).unsized.sort()).toEqual(['few', 'small']);
-    expect(uploaderTypeSample(rows, false).unsized).toEqual(['few']);
+    expect(sampleOf(rows).unsized.sort()).toEqual(['few', 'one', 'small']);
+    expect(uploaderTypeSample(rows, false).unsized.sort()).toEqual([
+      'few',
+      'one',
+    ]);
+  });
+
+  it('ask nothing for a kind too small for a plane', () => {
+    const rows = scan(
+      rowsOf(340, 'mine', 'w'),
+      rowsOf(60, '', 'original', 'small'),
+    );
+    expect(sampleOf(rows).unsized).toEqual([]);
   });
 });
 
@@ -326,6 +357,16 @@ describe('the type', () => {
       rowsOf(100, '', 'original', 'gone'),
     );
     expect(build(rows).planes.map(p => p.rare.share)).toEqual([0, 0]);
+  });
+
+  it('does not call a tag with a count of 0 (renamed since) rare', () => {
+    const rows = scan(
+      rowsOf(100, 'renamed', 'work'),
+      rowsOf(100, '', 'original', 'gone'),
+    );
+    expect(
+      build(rows, {renamed: 0, gone: 0}).planes.map(p => p.rare.share),
+    ).toEqual([0, 0]);
   });
 
   it('names the type across a line it is close to', () => {

@@ -184,6 +184,26 @@ describe('the two lists', () => {
     ]);
   });
 
+  it('leave out a tag Danbooru has emptied, which would read as 100%', () => {
+    const rows = scan([
+      ...rowsOf(150, {chr: 'old_name'}),
+      ...rowsOf(150, {chr: 'miku'}),
+    ]);
+    const kind = buildSignatureKind(
+      'character',
+      rows,
+      new Map([
+        ['old_name', 0],
+        ['miku', 300],
+      ]),
+      all,
+    );
+    expect(leadTag(kind)?.name).toBe('miku');
+    expect(
+      [...kind.signature, ...kind.nearlyAll, ...kind.others].map(t => t.name),
+    ).toEqual(['miku']);
+  });
+
   it('never give a share above 100%', () => {
     const t = data.others.find(o => o.name === 'short_of_50');
     expect(t).toMatchObject({uploads: 49, posts: 49, share: 1});

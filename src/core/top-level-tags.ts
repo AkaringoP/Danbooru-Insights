@@ -18,6 +18,7 @@
  * for 180 days.
  */
 
+import {classifySyncFetchError} from './fetch-retry';
 import {createLogger} from './logger';
 import {bulkPutSafe} from './quota-manager';
 import type {Database} from './database';
@@ -207,10 +208,19 @@ async function fetchTopLevelTagsBatch(
   for (let i = 0; i < tagNames.length; i += IMPLICATIONS_BATCH_CHUNK_SIZE) {
     const chunk = tagNames.slice(i, i + IMPLICATIONS_BATCH_CHUNK_SIZE);
     const url = `/tag_implications.json?search[antecedent_name_comma]=${encodeURIComponent(chunk.join(','))}&search[status]=active&limit=1000`;
-    try {
+    const ask = async () => {
       const resp = await rateLimiter.fetch(url);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const parsed = parseImplicationsResponse(chunk, await resp.json());
+      return parseImplicationsResponse(chunk, await resp.json());
+    };
+    try {
+      // Once more after a failure that may pass (a 429, a 5xx, the network):
+      // a chunk left out reads as "all top-level", and a costume or a
+      // sub-series then stands in a list beside its parent.
+      const parsed = await ask().catch((first: unknown) => {
+        if (classifySyncFetchError(first) === 'fatal') throw first;
+        return ask();
+      });
       parsed.forEach((v, k) => result.set(k, v));
     } catch (e) {
       log.warn('Batch tag_implications fetch failed', {

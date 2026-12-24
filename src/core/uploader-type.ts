@@ -31,9 +31,9 @@ import {
 import {UPLOADER_TYPE_SAMPLE} from './uploader-type-sample';
 
 /**
- * Uploads of a kind whose tags are looked up, spread evenly over all of
- * them: the share is then within about 3 points, for a dozen requests
- * instead of a hundred on a large account.
+ * Uploads of a kind whose tags are looked up, spread over all of them: the
+ * share is then within about 3 points, for up to a dozen requests a kind
+ * (a median of 5 for the two) instead of a hundred on a large account.
  */
 const SAMPLED_UPLOADS = 1000;
 /** Nearer than this to the middle uploader, a measure is about the middle. */
@@ -116,19 +116,35 @@ function originalRows(rows: SignatureRows): boolean[] {
   return flags;
 }
 
-/** Every k-th of `all`, at most {@link SAMPLED_UPLOADS}. */
-function spreadOver(all: number[]): PlaneRows {
-  const size = Math.min(all.length, SAMPLED_UPLOADS);
-  const picked = new Set<number>();
-  for (let i = 0; i < size; i++) {
-    picked.add(all[Math.floor((i * all.length) / size)]);
-  }
-  return {all, picked};
+/** A post id's place in a fixed shuffle of every id. */
+function shuffled(id: number): number {
+  let h = Math.imul(id ^ (id >>> 16), 0x45d9f3b);
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
 /**
- * The rows of each kind, every k-th of them, and the tags on those that may
- * be rare. `withArtists`: the rows hold their artist tags.
+ * At most {@link SAMPLED_UPLOADS} of `all`, chosen by their post ids: the
+ * first of a fixed shuffle of the ids. So the choice is spread over all of
+ * the uploads, and a new upload replaces one row at most, where every k-th
+ * row moved with the total (ten new uploads replaced 824 of the 1,000, the
+ * share moved by 2 to 5 points between two opens and the saved post counts
+ * were asked again).
+ */
+function spreadOver(all: number[], postIds: readonly number[]): PlaneRows {
+  if (all.length <= SAMPLED_UPLOADS) return {all, picked: new Set(all)};
+  const order = all
+    .map(row => ({row, at: shuffled(postIds[row])}))
+    .sort((a, b) => a.at - b.at || a.row - b.row);
+  return {
+    all,
+    picked: new Set(order.slice(0, SAMPLED_UPLOADS).map(o => o.row)),
+  };
+}
+
+/**
+ * The rows of each kind, those of them that are looked at, and the tags on
+ * those that may be rare. `withArtists`: the rows hold their artist tags.
  */
 export function uploaderTypeSample(
   rows: SignatureRows,
@@ -139,15 +155,17 @@ export function uploaderTypeSample(
   const original: number[] = [];
   isOriginal.forEach((flag, row) => (flag ? original : works).push(row));
   const sample: UploaderTypeSample = {
-    works: spreadOver(works),
-    original: withArtists ? spreadOver(original) : null,
+    works: spreadOver(works, rows.postIds),
+    original: withArtists ? spreadOver(original, rows.postIds) : null,
     counts: new Map(),
     unsized: [],
   };
   const unsized = new Set<string>();
   for (const plane of ['works', 'original'] as const) {
-    const picked = sample[plane]?.picked;
-    if (!picked?.size) continue;
+    // A kind too small for a plane is not read: no count is asked for it.
+    const of = sample[plane];
+    if (!of || of.all.length < PLANE_MIN_UPLOADS) continue;
+    const {picked} = of;
     const counts = signatureCounts(rows, RARE_KIND[plane]);
     for (const [name, count] of counts) sample.counts.set(name, count);
     eachRow(rows, RARE_KIND[plane], (row, from, to) => {
@@ -293,11 +311,12 @@ export function buildUploaderType(
   for (const plane of ['works', 'original'] as const) {
     const of = sample[plane];
     if (!of || of.all.length < PLANE_MIN_UPLOADS) continue;
-    // A tag Danbooru gave no count for (renamed since) is not called rare.
+    // A tag without a count, or with one of 0 (renamed since: Danbooru
+    // keeps the old name, emptied), is not called rare.
     const postsOf = (tag: string) =>
       Math.max(
         sample.counts.get(tag) ?? 0,
-        sizes.get(tag) ?? RARE_BELOW[plane],
+        sizes.get(tag) || RARE_BELOW[plane],
       );
     planes.push(buildPlane(rows, plane, of, postsOf));
   }
@@ -329,12 +348,6 @@ const dotRadius = (uploads: number) =>
 /** Uploaders drawn on a plane. */
 const DOTS = 120;
 
-/**
- * Some of a plane's compared uploaders, drawn at random: one out of each
- * run of the list by quarter and then uploads, so that each quarter and each
- * size is there in proportion. The largest come first (the small ones lie on
- * top). The account itself (`own`) has a dot of its own, and is left out.
- */
 /** Every compared uploader of a plane but the account itself (`own`). */
 function everybody(plane: TypePlaneName, own: number): TypeDot[] {
   const {focus, rare, entries} = UPLOADER_TYPE_SAMPLE[plane];
@@ -367,6 +380,12 @@ export function similarUploaders(plane: TypePlane, own: number): TypeDot[] {
     .slice(0, SIMILAR_MOST);
 }
 
+/**
+ * Some of a plane's compared uploaders, drawn at random: one out of each
+ * run of the list by quarter and then uploads, so that each quarter and each
+ * size is there in proportion. The largest come first (the small ones lie on
+ * top). The account itself (`own`) has a dot of its own, and is left out.
+ */
 export function drawDots(
   plane: TypePlaneName,
   own: number,

@@ -5920,6 +5920,10 @@ describe('Signature Characters (getSignatureTags)', () => {
       fieldsVersion?: number;
       saved?: {at: number; sizes: Record<string, number>} | null;
       tagsStatus?: number;
+      /** The status of each `/tags.json` answer in turn, 200 after them. */
+      tagsStatuses?: number[];
+      /** What Danbooru answers now, where it differs from `SIZES`. */
+      now?: Record<string, number>;
     } = {},
   ) {
     const asked: string[][] = [];
@@ -5932,14 +5936,16 @@ describe('Signature Characters (getSignatureTags)', () => {
           ',',
         );
         asked.push(names);
-        const status = options.tagsStatus ?? 200;
+        const status =
+          options.tagsStatuses?.[asked.length - 1] ?? options.tagsStatus ?? 200;
+        const sizes = {...SIZES, ...options.now};
         return {
           ok: status === 200,
           status,
           json: async () =>
             names
-              .filter(name => name in SIZES)
-              .map(name => ({name, post_count: SIZES[name]})),
+              .filter(name => name in sizes)
+              .map(name => ({name, post_count: sizes[name]})),
         };
       }
       if (u.pathname === '/tag_implications.json') {
@@ -6206,6 +6212,51 @@ describe('Signature Characters (getSignatureTags)', () => {
         c => ((c as unknown[])[0] as {key: string}).key === 'signature_sizes',
       ),
     ).toBe(false);
+  });
+
+  it('asks a lost batch once more', async () => {
+    const {adm, asked, user} = setUp({tagsStatuses: [502]});
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual(asked[0]);
+    expect(data!.kinds.character!.signature[0]).toMatchObject({name: 'hero'});
+  });
+
+  it('does not ask again after an answer that cannot change', async () => {
+    const {adm, asked, user} = setUp({tagsStatuses: [403]});
+
+    await expect(adm.getSignatureTags(user)).rejects.toThrow('HTTP 403');
+    expect(asked).toHaveLength(1);
+  });
+
+  it('leaves out a tag Danbooru has emptied (renamed since)', async () => {
+    // 120 uploads of a tag with no post would read as 100% of it.
+    const {adm, db, user} = setUp({now: {hero: 0}});
+
+    const data = await adm.getSignatureTags(user);
+
+    const character = data!.kinds.character!;
+    expect(
+      [...character.signature, ...character.nearlyAll, ...character.others].map(
+        t => t.name,
+      ),
+    ).not.toContain('hero');
+    const put = db.piestats.put.mock.calls
+      .map(c => (c as unknown[])[0] as {key: string; data: unknown})
+      .find(r => r.key === 'signature_sizes')!;
+    expect((put.data as {sizes: object}).sizes).not.toHaveProperty('hero');
+  });
+
+  it('does not trust a saved count of 0', async () => {
+    const {adm, asked, user} = setUp({
+      saved: {at: Date.now() - 3_600_000, sizes: {...SIZES, hero: 0}},
+    });
+
+    await adm.getSignatureTags(user);
+
+    expect(asked).toEqual([['hero']]);
   });
 
   it('shows the first candidate picture Danbooru gives an image for', async () => {

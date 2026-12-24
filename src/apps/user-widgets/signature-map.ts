@@ -20,6 +20,9 @@ const TOP = 12;
 const BOTTOM = 40;
 const RIGHT = 12;
 const SHARE_TICKS = [0.01, 0.1, 0.25, 0.5, 1];
+/** About a digit's width in the axis' 11px text, and the room between two labels. */
+const LABEL_CHAR = 6.2;
+const LABEL_GAP = 6;
 /** Points of the conditions' boundary, left to right. */
 const BOUNDARY_STEPS = 120;
 
@@ -28,6 +31,8 @@ export interface MapDot {
   tag: SignatureTag;
   x: number;
   y: number;
+  /** Its radius. */
+  r: number;
 }
 
 export interface SignatureMap {
@@ -88,6 +93,8 @@ function drawAxes(svg: SVGSVGElement, s: ReturnType<typeof scales>): void {
       label(`${share * 100}%`, {x: LEFT - 6, y: y + 4, 'text-anchor': 'end'}),
     );
   }
+  /** Where the last label written ends. */
+  let written = -Infinity;
   for (let power = s.lo + 1; power <= s.hi; power++) {
     const x = s.x(10 ** power);
     svg.append(
@@ -96,11 +103,21 @@ function drawAxes(svg: SVGSVGElement, s: ReturnType<typeof scales>): void {
         {x1: x, x2: x, y1: TOP + HEIGHT, y2: TOP + HEIGHT + 4},
         'di-sig-tick',
       ),
-      // A label at the plot's right end is written leftwards, inside it.
-      label((10 ** power).toLocaleString('en-US'), {
+    );
+    // A label at the plot's right end is written leftwards, inside it.
+    const text = (10 ** power).toLocaleString('en-US');
+    const atEnd = x > LEFT + s.plotWidth - 30;
+    const width = text.length * LABEL_CHAR;
+    const from = atEnd ? x - width : x - width / 2;
+    // On a narrow map the long numbers would run into each other: a tick
+    // then stands without its label.
+    if (from < written + LABEL_GAP) continue;
+    written = from + width;
+    svg.append(
+      label(text, {
         x,
         y: TOP + HEIGHT + 17,
-        'text-anchor': x > LEFT + s.plotWidth - 30 ? 'end' : 'middle',
+        'text-anchor': atEnd ? 'end' : 'middle',
       }),
     );
   }
@@ -165,14 +182,19 @@ export function drawSignatureMap(
   ];
   const dots: MapDot[] = [];
   order.forEach((tag, i) => {
-    const dot = {tag, x: s.x(tag.posts), y: s.y(tag.share)};
-    dots.push(dot);
     const no = numberOf.get(tag);
     const on = no !== undefined || listed.includes(tag);
+    const dot = {
+      tag,
+      x: s.x(tag.posts),
+      y: s.y(tag.share),
+      r: no ? 10 : on ? 5 : 3.2,
+    };
+    dots.push(dot);
     svg.append(
       node(
         'circle',
-        {cx: dot.x, cy: dot.y, r: no ? 10 : on ? 5 : 3.2, 'data-dot': i},
+        {cx: dot.x, cy: dot.y, r: dot.r, 'data-dot': i},
         'di-sig-dot' + (on ? ' di-sig-dot--on' : ''),
       ),
     );

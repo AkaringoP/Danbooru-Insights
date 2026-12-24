@@ -910,15 +910,15 @@ function breadthParts(
   const b = input.breadth;
   if (!b || b.copyrights < BREADTH_MIN_SERIES) return [];
   const artists = detail === 'detailed' ? (b.artists ?? 0) : 0;
-  const counts: Array<[number, string]> = [[b.copyrights, 'copyrights']];
-  if (b.characters > 0) counts.push([b.characters, 'characters']);
-  if (artists > 0) counts.push([artists, 'artists']);
+  const counts: Array<[number, string]> = [[b.copyrights, 'copyright']];
+  if (b.characters > 0) counts.push([b.characters, 'character']);
+  if (artists > 0) counts.push([artists, 'artist']);
   // "about" only where a number was rounded, once: "about 400 copyrights
   // and 1,900 characters", "24 copyrights and about 250 characters".
   const rounded = counts.findIndex(([count]) => count >= 100);
   const words = counts.map(
     ([count, noun], i) =>
-      `${i === rounded ? 'about ' : ''}${approxCount(count).toLocaleString('en-US')} ${noun}`,
+      `${i === rounded ? 'about ' : ''}${approxCount(count).toLocaleString('en-US')} ${noun}${count === 1 ? '' : 's'}`,
   );
   const last = words.pop();
   const parts: SummaryPart[] = [
@@ -1021,8 +1021,10 @@ function rhythmClause(input: ProfileSummaryInput): SummaryPart | null {
     rhythm.perActiveDay < 10
       ? rhythm.perActiveDay.toFixed(1)
       : Math.round(rhythm.perActiveDay).toLocaleString('en-US');
+  // Short of every day is not written as 100%.
+  const share = rhythm.activeShare < 1 ? Math.min(rhythm.activeShare, 0.99) : 1;
   return {
-    text: `active on ${formatPct(rhythm.activeShare)} of days (about ${perDay} uploads on an active day)`,
+    text: `active on ${formatPct(share)} of days (about ${perDay} uploads on an active day)`,
     title: 'Of the days from the first upload to the latest.',
   };
 }

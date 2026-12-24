@@ -1381,6 +1381,44 @@ test.describe('UserAnalyticsApp Uploader Type on a phone', () => {
     await profile.close();
     expectCleanRun(mock, errors);
   });
+
+  test('a level kept from the key is let go by a tap elsewhere, not by a scroll or a tap on a dot', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page);
+    await page.setViewportSize({width: 412, height: 839});
+    const widget = page.locator('[data-widget="uploaderType"]');
+    const chart = widget.locator('.di-utype-chart');
+    await dotsDrawn(widget);
+    const level = widget.locator('button.di-utype-key-item').first();
+    const marked = widget.locator('.di-utype-dot--pick');
+    await level.scrollIntoViewIfNeeded();
+    await level.tap();
+    await expect(level).toHaveAttribute('aria-pressed', 'true');
+    const count = await marked.count();
+    expect(count).toBeGreaterThan(0);
+
+    // The scroll up to the chart keeps it, and so does a tap on a dot of
+    // the level, which names it.
+    await chart.evaluate(el => el.scrollIntoView({block: 'center'}));
+    await expect(marked).toHaveCount(count);
+    const box = (await chart.boundingBox())!;
+    const dot = await marked.first().evaluate(el => ({
+      x: Number(el.getAttribute('cx')),
+      y: Number(el.getAttribute('cy')),
+    }));
+    await page.touchscreen.tap(box.x + dot.x, box.y + dot.y);
+    await expect(widget.locator('.di-utype-tip')).toBeVisible();
+    await expect(marked).toHaveCount(count);
+    await expect(level).toHaveAttribute('aria-pressed', 'true');
+
+    // A tap anywhere else: the chart as it was drawn.
+    await widget.locator('.di-utype-big').tap();
+    await expect(marked).toHaveCount(0);
+    await expect(level).toHaveAttribute('aria-pressed', 'false');
+    await expect(chart).not.toHaveClass(/di-utype-chart--pick/);
+    expectCleanRun(mock, errors);
+  });
 });
 
 test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {

@@ -118,6 +118,56 @@ test.describe('accessibility of the user dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  // What a press opens in the widgets added after v10.0: At a glance's
+  // menu, Signature Characters' whole list and Uploader Type's other plane
+  // with a level marked and every quarter coloured.
+  for (const theme of [undefined, 'dark'] as const) {
+    test(`desktop, ${theme ?? 'light'}: the newer widgets opened`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({width: 1280, height: 5200});
+      const {mock, errors} = await openDashboard(page, {theme});
+      const name = (what: string) => `${what}${theme ? `-${theme}` : ''}`;
+
+      const utype = page.locator('[data-widget="uploaderType"]');
+      await expect(utype.locator('.di-utype-dot').first()).toBeVisible();
+      await utype.locator('.di-utype-tabs button').nth(1).click();
+      await utype.locator('input.di-utype-switch').check();
+      await utype.locator('button.di-utype-key-item').first().click();
+      await expect(utype.locator('.di-utype-dot--pick').first()).toBeVisible();
+      await utype.locator('.di-utype-similar-user').first().hover();
+      await expect(utype.locator('.di-utype-tip')).toBeVisible();
+      await page.waitForTimeout(500);
+      expectBaseline(
+        name('uploader-type-opened'),
+        await scan(page, '[data-widget="uploaderType"]'),
+      );
+
+      const menu = page.locator('button.di-ps-detail-btn');
+      await menu.click();
+      await expect(page.locator('.di-ps-detail-menu')).toBeVisible();
+      expectBaseline(
+        name('glance-menu'),
+        await scan(page, '[data-widget="glance"]'),
+      );
+      await page.keyboard.press('Escape');
+
+      const signature = page.locator('[data-widget="signature"]');
+      await signature
+        .getByRole('button', {name: /^Show all/})
+        .first()
+        .click();
+      await expect(signature.locator('dialog')).toBeVisible();
+      expectBaseline(
+        name('signature-list'),
+        await scan(page, '[data-widget="signature"] dialog'),
+      );
+      await page.keyboard.press('Escape');
+      await expect(signature.locator('dialog')).toHaveCount(0);
+      expectCleanRun(mock, errors);
+    });
+  }
+
   test('desktop, dark: the dashboard', async ({page}) => {
     await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {theme: 'dark'});

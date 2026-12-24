@@ -56,11 +56,17 @@ export function openListDialog(options: ListDialogOptions): void {
     if (isDialogEntry()) history.back();
   };
   x.addEventListener('click', close, listening);
+  // Where the press of a click began. A drag that began in the list (a
+  // selection, the scroll bar) and ended outside is a click on the dialog
+  // too, and is not a click outside.
+  let pressed: EventTarget | null = dialog;
+  dialog.addEventListener('pointerdown', e => (pressed = e.target), listening);
   dialog.addEventListener(
     'click',
     e => {
       // The head and the body cover the dialog: only its backdrop is left.
-      if (e.target === dialog) close();
+      if (e.target === dialog && pressed === dialog) close();
+      pressed = dialog;
     },
     listening,
   );

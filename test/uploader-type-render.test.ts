@@ -88,6 +88,10 @@ describe('the words for a place', () => {
     expect(placeWords(0.8)).toBe('higher than 8 in 10 uploaders');
     expect(placeWords(0.2)).toBe('lower than 8 in 10 uploaders');
     expect(placeWords(0.52)).toBe('about the middle uploader');
+    // The band the sentence calls "about average": one verdict, not two.
+    expect(placeWords(0.57)).toBe('about the middle uploader');
+    expect(placeWords(0.43)).toBe('about the middle uploader');
+    expect(placeWords(0.59)).toBe('higher than 6 in 10 uploaders');
     expect(placeWords(1)).toBe('higher than almost every uploader');
     expect(placeWords(0)).toBe('lower than almost every uploader');
   });
@@ -382,8 +386,9 @@ describe('Uploader Type', () => {
       }),
     );
     expect(tip.hidden).toBe(false);
+    // Named by its number until the names are in.
     expect(tip.textContent).toMatch(
-      /^\w+ · (?:Explorer|Archivist|Curator|Devotee)\nAbout [\d,]+ uploads that year\n\S+ of one copyright\n\S+ with a rare character$/,
+      /^User #\d+\w+ · (?:Explorer|Archivist|Curator|Devotee)\nAbout [\d,]+ uploads that year\n\S+ of one copyright\n\S+ with a rare character$/,
     );
     box.dispatchEvent(new MouseEvent('mouseleave'));
     expect(tip.hidden).toBe(true);
@@ -428,9 +433,13 @@ describe('Uploader Type', () => {
     const tip = host.querySelector<HTMLElement>('.di-utype-tip')!;
     at(host, 'click');
     expect(open).not.toHaveBeenCalled();
-    // Its name is not in yet: the numbers alone, and the way on.
-    expect(tip.querySelector('.di-utype-tip-name')).toBeNull();
+    // Its name is not in yet: its number, and the way on.
+    const name = tip.querySelector('.di-utype-tip-name')!;
+    expect(name.textContent).toBe(`User #${DOTS.works[0].id}`);
     expect(tip.textContent).toContain('Tap again to open');
+    // The name that comes in meanwhile is written into the open tip.
+    nameUploaders(host, new Map([[DOTS.works[0].id, 'late name']]));
+    expect(name.textContent).toBe('late name');
     // Another dot is shown first, too.
     at(host, 'click', 1);
     expect(open).not.toHaveBeenCalled();
@@ -438,6 +447,102 @@ describe('Uploader Type', () => {
     tip.click();
     const url = `/users/${DOTS.works[1].id}`;
     expect(open.mock.calls.map(call => call[0])).toEqual([url, url]);
+  });
+
+  it('lists a neighbour tapped after the dot shown, and does not open that one', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    vi.stubGlobal('matchMedia', () => ({matches: true}));
+    const host = draw({kind: 'data', data: DATA});
+    await Promise.resolve();
+    const tip = host.querySelector<HTMLElement>('.di-utype-tip')!;
+    const dots = dotsOf(host);
+    /** How far a tap at `a`'s centre is from `b`'s edge, less from its own. */
+    const further = (a: number, b: number) =>
+      Math.hypot(dots[a].x - dots[b].x, dots[a].y - dots[b].y) -
+      dots[b].r +
+      dots[a].r;
+    // A dot a tap at its centre shows alone, and a neighbour whose own
+    // centre is within a finger's doubt of it.
+    let pair: [number, number] | null = null;
+    for (let a = 0; a < dots.length && !pair; a++) {
+      if (dots.some((_, b) => b !== a && further(a, b) < 6)) continue;
+      const b = dots.findIndex(
+        (_, n) =>
+          n !== a &&
+          further(n, a) < 6 &&
+          !dots.some((_, c) => c !== n && c !== a && further(n, c) < 6),
+      );
+      if (b >= 0) pair = [a, b];
+    }
+    expect(pair).not.toBeNull();
+    const [a, b] = pair!;
+    at(host, 'click', a);
+    expect(tip.classList.contains('di-utype-tip--list')).toBe(false);
+    expect(tip.hidden).toBe(false);
+    at(host, 'click', b);
+    expect(open).not.toHaveBeenCalled();
+    expect(tip.querySelectorAll('a.di-utype-list-row')).toHaveLength(2);
+  });
+
+  it('closes an open tip by Escape, and keeps the key from the dashboard', async () => {
+    const host = draw({kind: 'data', data: DATA});
+    await Promise.resolve();
+    const tip = host.querySelector<HTMLElement>('.di-utype-tip')!;
+    const escape = () => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      host.dispatchEvent(event);
+      return event;
+    };
+    const reached = vi.fn();
+    document.addEventListener('keydown', reached);
+    at(host, 'pointermove');
+    expect(tip.hidden).toBe(false);
+    expect(escape().defaultPrevented).toBe(true);
+    expect(tip.hidden).toBe(true);
+    expect(reached).not.toHaveBeenCalled();
+    // With nothing open the key is the dashboard's.
+    expect(escape().defaultPrevented).toBe(false);
+    expect(reached).toHaveBeenCalledTimes(1);
+    document.removeEventListener('keydown', reached);
+  });
+
+  it('adds no listener with a change of plane, and ends them with the next drawing', async () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const host = document.createElement('div');
+    document.body.replaceChildren(host);
+    const options = {
+      dots: DOTS,
+      levels: LEVELS,
+      userName: 'some_one',
+      userId: 1,
+      names: new Map<number, string>(),
+      userLabel: 'some one',
+      userHref: '/users/1',
+      levelClass: 'user-gold',
+      signal: new AbortController().signal,
+    };
+    renderUploaderType(host, {kind: 'data', data: BOTH}, options);
+    const first = added.mock.calls.length;
+    const signals = added.mock.calls.map(
+      call => (call[2] as AddEventListenerOptions).signal!,
+    );
+    for (let i = 0; i < 4; i++) {
+      host
+        .querySelector<HTMLButtonElement>(
+          '.di-utype-tabs [aria-pressed="false"]',
+        )!
+        .click();
+    }
+    expect(added.mock.calls.length).toBe(first);
+    expect(signals.every(signal => !signal.aborted)).toBe(true);
+    renderUploaderType(host, {kind: 'data', data: BOTH}, options);
+    expect(signals.every(signal => signal.aborted)).toBe(true);
+    added.mockRestore();
   });
 
   /** Taps the chart between the two dots nearest to each other. */
@@ -600,16 +705,50 @@ describe('Uploader Type', () => {
       null,
     );
 
-    // A finger's tap marks and tells at once; a press elsewhere closes the
-    // tip and keeps the level.
-    const tap = new MouseEvent('click', {bubbles: true});
-    Object.defineProperty(tap, 'pointerType', {value: 'touch'});
-    item('Builder').dispatchEvent(tap);
+    // A finger's tap marks and tells at once; a press elsewhere (the start
+    // of a scroll up to the chart, too) closes the tip and keeps the level.
+    const tapOn = (target: EventTarget, at?: {x: number; y: number}) => {
+      const tap = new MouseEvent('click', {
+        bubbles: true,
+        clientX: at?.x,
+        clientY: at?.y,
+      });
+      Object.defineProperty(tap, 'pointerType', {value: 'touch'});
+      target.dispatchEvent(tap);
+    };
+    tapOn(item('Builder'));
     expect(marked()).toHaveLength(builders);
     expect(tip.hidden).toBe(false);
     document.body.dispatchEvent(new MouseEvent('pointerdown', {bubbles: true}));
     expect(tip.hidden).toBe(true);
     expect(marked()).toHaveLength(builders);
+    window.dispatchEvent(new Event('scroll'));
+    expect(marked()).toHaveLength(builders);
+
+    // A tap on one of its dots names it, the level still marked.
+    const dot = marked()[0];
+    tapOn(chart, {
+      x: Number(dot.getAttribute('cx')),
+      y: Number(dot.getAttribute('cy')),
+    });
+    expect(host.querySelector<HTMLElement>('.di-utype-tip')!.hidden).toBe(
+      false,
+    );
+    expect(marked()).toHaveLength(builders);
+    // A mouse's click elsewhere leaves it: a mouse lets go on the key.
+    document.body.click();
+    expect(marked()).toHaveLength(builders);
+    // A finger's tap anywhere else lets go: the chart as it was drawn.
+    tapOn(host.querySelector('.di-utype-big')!);
+    expect(marked()).toHaveLength(0);
+    expect(chart.classList.contains('di-utype-chart--pick')).toBe(false);
+    expect(item('Builder').getAttribute('aria-pressed')).toBe('false');
+    // So does a tap on the chart that means no dot.
+    tapOn(item('Builder'));
+    expect(marked()).toHaveLength(builders);
+    tapOn(chart, {x: -500, y: -500});
+    expect(marked()).toHaveLength(0);
+    expect(item('Builder').getAttribute('aria-pressed')).toBe('false');
     vi.useRealTimers();
   });
 

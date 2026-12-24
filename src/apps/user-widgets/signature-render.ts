@@ -19,9 +19,13 @@ import {
 import {loadFailedView} from '../../ui/load-failed';
 import {openListDialog} from '../../ui/list-dialog';
 import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
+import {isFingerClick} from '../../ui/two-step-tap';
 import {characterLabel, sharePercent} from '../../utils';
 import {drawSignatureMap, type MapDot} from './signature-map';
 
+/** How far from a dot's edge a mouse and a finger still mean it, in px. */
+const MOUSE_REACH = 12;
+const FINGER_REACH = 24;
 /** Rows a list shows in the widget; "Show all" opens the rest. */
 const ROWS_SHOWN = 3;
 /** The map is drawn from this many dots: fewer say nothing a list does not. */
@@ -127,6 +131,32 @@ function drawHeader(
   return head;
 }
 
+/** The pictures found so far, by the posts asked: a tab shown again asks nothing. */
+const pictures = new WeakMap<
+  SignatureViewOptions,
+  Map<string, Promise<{id: number; url: string} | null>>
+>();
+
+function pictureOf(
+  postIds: number[],
+  options: SignatureViewOptions,
+): Promise<{id: number; url: string} | null> {
+  let found = pictures.get(options);
+  if (!found) pictures.set(options, (found = new Map()));
+  const key = postIds.join(',');
+  let picture = found.get(key);
+  if (!picture) {
+    picture = options.loadPicture(postIds);
+    found.set(key, picture);
+    // A lookup that failed, or found none, is made again the next time.
+    picture.then(
+      got => got || found.delete(key),
+      () => found.delete(key),
+    );
+  }
+  return picture;
+}
+
 /** The lead tag: its picture, the share in a sentence, and its facts. */
 function drawHero(
   data: SignatureKindData,
@@ -138,8 +168,7 @@ function drawHero(
   picture.target = '_blank';
   picture.rel = 'noopener';
   hero.append(picture);
-  void options
-    .loadPicture(data.pictureIds)
+  void pictureOf(data.pictureIds, options)
     .catch(() => null)
     .then(found => {
       if (options.signal.aborted || !picture.isConnected) return;
@@ -157,7 +186,11 @@ function drawHero(
   const text = el('div', 'di-sig-hero-text');
   const sentence = el('p', 'di-sig-lead');
   const user = el('a', `di-sig-user ${options.levelClass}`, options.userLabel);
+  // The profile is the page under the dashboard: opened here, it would load
+  // that page again and close the dashboard.
   user.href = options.userHref;
+  user.target = '_blank';
+  user.rel = 'noopener';
   sentence.append(
     `of everything Danbooru has ${WORDS[data.kind].of} `,
     tagLink(lead.name, data.kind, options.userName),
@@ -372,8 +405,9 @@ function showTip(
 function drawMap(
   data: SignatureKindData,
   frame: HTMLElement,
-  options: SignatureViewOptions,
+  view: SignatureView,
 ): HTMLElement | null {
+  view.map = null;
   const total =
     data.signature.length + data.nearlyAll.length + data.others.length;
   if (total < MAP_MIN_DOTS) return null;
@@ -384,7 +418,7 @@ function drawMap(
   const key = el(
     'p',
     'di-sig-map-key',
-    `The ${fmt(total)} ${total === 1 ? words.one : words.many} with ${SIGNATURE_MAP_MIN_UPLOADS}+ uploads, by their posts on Danbooru ` +
+    `The ${fmt(total)} ${data.capped ? 'most uploaded ' : ''}${total === 1 ? words.one : words.many} with ${SIGNATURE_MAP_MIN_UPLOADS}+ uploads, by their posts on Danbooru ` +
       'and the share uploaded here · numbers are the rows above · ',
   );
   const swatch = (className: string, text: string) => {
@@ -408,14 +442,35 @@ function drawMap(
     tip.hidden = true;
     box.replaceChildren(map.svg, tip);
   };
-  const over = (e: Event) => {
+  // The dot under the pointer, else the nearest one within reach of its
+  // edge: the grey dots are 6px across, too small to hit, a finger's more so.
+  const dotAt = (e: MouseEvent, reach: number): MapDot | undefined => {
     const hit = (e.target as Element | null)?.closest?.('[data-dot]');
-    const dot = hit ? dots[Number(hit.getAttribute('data-dot'))] : undefined;
+    if (hit) return dots[Number(hit.getAttribute('data-dot'))];
+    const at = box.getBoundingClientRect();
+    const x = e.clientX - at.left;
+    const y = e.clientY - at.top;
+    let nearest: MapDot | undefined;
+    let least = reach;
+    for (const dot of dots) {
+      const away = Math.hypot(dot.x - x, dot.y - y) - dot.r;
+      if (away <= least) {
+        least = away;
+        nearest = dot;
+      }
+    }
+    return nearest;
+  };
+  const over = (dot: MapDot | undefined) => {
     if (dot) showTip(tip, box, dot, data.kind);
     else tip.hidden = true;
   };
-  box.addEventListener('mouseover', over);
-  box.addEventListener('click', over);
+  box.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'touch') over(dotAt(e, MOUSE_REACH));
+  });
+  box.addEventListener('click', e =>
+    over(dotAt(e, isFingerClick(e) ? FINGER_REACH : MOUSE_REACH)),
+  );
   box.addEventListener('mouseleave', () => (tip.hidden = true));
 
   const set = (open: boolean) => {
@@ -432,13 +487,17 @@ function drawMap(
   section.append(toggle, key, box);
   // Drawn once the frame is in the page: its width is the map's.
   queueMicrotask(draw);
-  let pending = 0;
-  options.listen(window, 'resize', () => {
-    cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => {
+  view.map = {
+    box,
+    redraw: () => {
       if (section.isConnected) draw();
-    });
-  });
+    },
+    close: () => {
+      const open = !tip.hidden;
+      tip.hidden = true;
+      return open;
+    },
+  };
   return section;
 }
 
@@ -479,6 +538,7 @@ function drawKind(
   host: HTMLElement,
   frame: HTMLElement,
   options: SignatureViewOptions,
+  view: SignatureView,
 ): void {
   const words = WORDS[data.kind];
   const lead = leadTag(data);
@@ -510,7 +570,7 @@ function drawKind(
   } else {
     parts.push(drawNone(data, options));
   }
-  const map = drawMap(data, frame, options);
+  const map = drawMap(data, frame, view);
   if (map) parts.push(map);
   frame.replaceChildren(...parts);
 }
@@ -531,9 +591,50 @@ function fill(host: HTMLElement, head: HTMLElement, frame: HTMLElement): void {
   host.prepend(head, frame);
 }
 
+/** What a host's drawings share: the tab chosen, and the map on screen. */
+interface SignatureView {
+  /** The widget's lifetime the listeners below were bound to. */
+  signal: AbortSignal;
+  kind: SignatureKind | null;
+  map: {
+    box: HTMLElement;
+    redraw(): void;
+    /** Closes the dot's tip; whether it was open. */
+    close(): boolean;
+  } | null;
+}
+const views = new WeakMap<HTMLElement, SignatureView>();
+
+/**
+ * The host's view, made at the widget's first drawing with its listeners:
+ * one set a widget, whatever is drawn in it later.
+ */
+function viewOf(host: HTMLElement, options: SignatureViewOptions) {
+  const known = views.get(host);
+  if (known?.signal === options.signal) return known;
+  const view: SignatureView = {signal: options.signal, kind: null, map: null};
+  views.set(host, view);
+  let pending = 0;
+  options.listen(window, 'resize', () => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => view.map?.redraw());
+  });
+  // A press elsewhere or a scroll closes a dot's tip, as the other charts'
+  // (the dashboard scrolls a box of its own, hence the capture).
+  const away = (e: Event) => {
+    const target = e.target instanceof Node ? e.target : null;
+    if (!(target && view.map?.box.contains(target))) view.map?.close();
+  };
+  const outside = {signal: options.signal, capture: true, passive: true};
+  document.addEventListener('pointerdown', away, outside);
+  window.addEventListener('scroll', away, outside);
+  return view;
+}
+
 /**
  * Draws the widget into `host`, in place of what it held. The tab chosen
- * is kept on the host between drawings of the same data.
+ * is kept between the drawings of a widget: new data (the end of the stored
+ * posts' update) is shown on the tab that was being read.
  */
 export function renderSignature(
   host: HTMLElement,
@@ -541,8 +642,10 @@ export function renderSignature(
   options: SignatureViewOptions,
 ): void {
   host.classList.add('di-sig');
+  const view = viewOf(host, options);
   const frame = el('div', 'di-sig-frame');
   if (state.kind !== 'data') {
+    view.map = null;
     if (state.kind === 'loading') {
       frame.append(note('Counting…'));
       frame.setAttribute('aria-busy', 'true');
@@ -568,20 +671,32 @@ export function renderSignature(
   const {data} = state;
   const kinds = SIGNATURE_KINDS.filter(k => data.kinds[k]);
   const tabs = kinds.filter(k => leadTag(data.kinds[k]!));
-  let kind: SignatureKind = tabs[0] ?? kinds[0] ?? 'character';
-  const draw = () => {
+  let kind: SignatureKind =
+    view.kind && tabs.includes(view.kind)
+      ? view.kind
+      : (tabs[0] ?? kinds[0] ?? 'character');
+  const draw = (chosen = false) => {
     const shown = data.kinds[kind];
     fill(
       host,
       drawHeader(tabs, kind, k => {
         if (k === kind) return;
-        kind = k;
-        draw();
+        kind = view.kind = k;
+        draw(true);
       }),
       frame,
     );
-    if (shown) drawKind(shown, data.uploads, host, frame, options);
-    else frame.replaceChildren(note('No uploads with tags to count yet.'));
+    if (shown) drawKind(shown, data.uploads, host, frame, options, view);
+    else {
+      view.map = null;
+      frame.replaceChildren(note('No uploads with tags to count yet.'));
+    }
+    // The tab clicked was drawn anew: the keyboard stays on it.
+    if (chosen) {
+      host
+        .querySelector<HTMLElement>('.di-sig-tabs [aria-pressed="true"]')
+        ?.focus();
+    }
   };
   draw();
 }

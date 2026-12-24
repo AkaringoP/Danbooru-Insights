@@ -35,6 +35,7 @@ const kind = (over: Partial<SignatureKindData> = {}): SignatureKindData => ({
   covered: 0,
   closest: null,
   pictureIds: [],
+  capped: false,
   ...over,
 });
 
@@ -53,23 +54,27 @@ const characters = () =>
     pictureIds: [77, 78],
   });
 
+const optionsOf = (
+  over: Partial<SignatureViewOptions> = {},
+): SignatureViewOptions => ({
+  userName: 'mochi_dango',
+  userLabel: 'Mochi Dango',
+  userHref: '/users/12',
+  levelClass: 'user-gold',
+  signal: new AbortController().signal,
+  listen: () => {},
+  loadPicture: async () => null,
+  loadRank: async () => null,
+  ...over,
+});
+
 function draw(
   state: SignatureState,
   over: Partial<SignatureViewOptions> = {},
 ): HTMLElement {
   const host = document.createElement('div');
   document.body.append(host);
-  renderSignature(host, state, {
-    userName: 'mochi_dango',
-    userLabel: 'Mochi Dango',
-    userHref: '/users/12',
-    levelClass: 'user-gold',
-    signal: new AbortController().signal,
-    listen: () => {},
-    loadPicture: async () => null,
-    loadRank: async () => null,
-    ...over,
-  });
+  renderSignature(host, state, optionsOf(over));
   return host;
 }
 
@@ -250,6 +255,23 @@ describe('the lists', () => {
     expect(host.querySelector('dialog')).toBeNull();
     expect(back).toHaveBeenCalledTimes(1);
 
+    // A click on what is left of the dialog around its box closes it; a
+    // drag that began in the list and ended there does not.
+    all.click();
+    const open = () => host.querySelector('dialog')!;
+    open()
+      .querySelector('.di-list-dialog-body')!
+      .dispatchEvent(new Event('pointerdown', {bubbles: true}));
+    open().dispatchEvent(new MouseEvent('click'));
+    expect(open().open).toBe(true);
+    open().dispatchEvent(new Event('pointerdown'));
+    open().dispatchEvent(new MouseEvent('click'));
+    expect(host.querySelector('dialog')).toBeNull();
+    expect(back).toHaveBeenCalledTimes(2);
+    back.mockClear();
+    all.click();
+    open().querySelector<HTMLButtonElement>('.di-list-dialog-close')!.click();
+
     // The browser's back has taken it already.
     all.click();
     history.replaceState(null, '');
@@ -259,7 +281,7 @@ describe('the lists', () => {
 
     // A drawing that comes while it is open leaves it.
     all.click();
-    renderSignature(host, {kind: 'loading'}, {} as SignatureViewOptions);
+    renderSignature(host, {kind: 'loading'}, optionsOf());
     expect(host.querySelector('dialog')?.open).toBe(true);
     expect(host.querySelectorAll('.di-sig-frame')).toHaveLength(1);
     history.replaceState(null, '');
@@ -336,6 +358,56 @@ describe('the tabs', () => {
         .querySelectorAll('.di-sig-tabs button')[1]
         .getAttribute('aria-pressed'),
     ).toBe('true');
+  });
+
+  it('keep the keyboard on the tab chosen, which was drawn anew', () => {
+    const host = draw(data({character: characters(), copyright}));
+    const second = () =>
+      host.querySelectorAll<HTMLButtonElement>('.di-sig-tabs button')[1];
+    second().focus();
+    second().click();
+    expect(document.activeElement).toBe(second());
+  });
+
+  it('stay on the kind being read when the data is drawn again', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const options = optionsOf();
+    const state = data({character: characters(), copyright});
+    renderSignature(host, state, options);
+    host.querySelectorAll<HTMLButtonElement>('.di-sig-tabs button')[1].click();
+    // The stored posts' update ended: the same widget, new data.
+    renderSignature(host, data({character: characters(), copyright}), options);
+    expect(
+      host
+        .querySelectorAll('.di-sig-tabs button')[1]
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    // A kind the new data has no list for falls back to the first.
+    renderSignature(host, data({character: characters(), artist}), options);
+    expect(texts(host, '.di-sig-list-title')[0]).toBe(
+      'Signature characters · 5',
+    );
+  });
+
+  it('ask for a picture once, however often its tab is shown', async () => {
+    const loadPicture = vi.fn(async () => ({
+      id: 9,
+      url: 'https://cdn.donmai.us/x.jpg',
+    }));
+    const host = draw(data({character: characters(), copyright}), {
+      loadPicture,
+    });
+    const tab = (n: number) =>
+      host.querySelectorAll<HTMLButtonElement>('.di-sig-tabs button')[n];
+    await settle();
+    tab(1).click();
+    await settle();
+    tab(0).click();
+    await settle();
+    // One lookup a kind: the characters' is not made a second time.
+    expect(loadPicture).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('.di-sig-img')).not.toBeNull();
   });
 
   it('open on the first kind that has a list', () => {
@@ -451,5 +523,83 @@ describe('the map', () => {
     expect(text(host, '.di-sig-map-key')).toContain(
       'The 8 characters with 20+ uploads',
     );
+  });
+
+  it('says so when it holds the most uploaded tags only', async () => {
+    const host = draw(data({character: {...characters(), capped: true}}));
+    await settle();
+    expect(text(host, '.di-sig-map-key')).toContain(
+      'The 8 most uploaded characters with 20+ uploads',
+    );
+  });
+
+  it('names the dot nearest to the pointer, a finger reaching further', async () => {
+    const host = draw(data({character: characters()}));
+    await settle();
+    const box = host.querySelector<HTMLElement>('.di-sig-map-box')!;
+    const tip = host.querySelector<HTMLElement>('.di-sig-tip')!;
+    // `tiny`: a grey dot, 3.2px in radius.
+    const dots = [...box.querySelectorAll('.di-sig-dot')];
+    const grey = dots.find(d => !d.classList.contains('di-sig-dot--on'))!;
+    const cx = Number(grey.getAttribute('cx'));
+    const cy = Number(grey.getAttribute('cy'));
+    const others = dots
+      .filter(d => d !== grey)
+      .map(d => ({
+        x: Number(d.getAttribute('cx')),
+        y: Number(d.getAttribute('cy')),
+      }));
+    // A side of the dot no other dot is nearer on.
+    const side = [
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+    ].find(([dx, dy]) =>
+      others.every(
+        o => Math.hypot(o.x - (cx + 20 * dx), o.y - (cy + 20 * dy)) > 45,
+      ),
+    )!;
+    const press = (type: string, away: number, pointerType = '') => {
+      const event = new MouseEvent(type, {
+        clientX: cx + away * side[0],
+        clientY: cy + away * side[1],
+        bubbles: true,
+      });
+      Object.defineProperty(event, 'pointerType', {value: pointerType});
+      box.dispatchEvent(event);
+    };
+    press('pointermove', 10, 'mouse');
+    expect(tip.hidden).toBe(false);
+    press('pointermove', 20, 'mouse');
+    expect(tip.hidden).toBe(true);
+    press('click', 20, 'touch');
+    expect(tip.hidden).toBe(false);
+    press('click', 40, 'touch');
+    expect(tip.hidden).toBe(true);
+    // A press outside the map closes the tip, as a scroll does.
+    press('click', 20, 'touch');
+    document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+    expect(tip.hidden).toBe(true);
+    press('click', 20, 'touch');
+    window.dispatchEvent(new Event('scroll'));
+    expect(tip.hidden).toBe(true);
+  });
+
+  it('leaves out an axis label that would run into the one before', () => {
+    const wide = [tag('huge', 400, 5_000_000), tag('tiny', 25, 300)];
+    const labels = (width: number) =>
+      [
+        ...drawSignatureMap(
+          kind({others: wide}),
+          [],
+          width,
+        ).svg.querySelectorAll('.di-sig-axis'),
+      ]
+        .map(e => e.textContent ?? '')
+        .filter(t => /^[\d,]+$/.test(t));
+    expect(labels(900)).toEqual(['1,000', '10,000', '100,000', '1,000,000']);
+    expect(labels(300).length).toBeLessThan(4);
+    expect(labels(300)[0]).toBe('1,000');
   });
 });

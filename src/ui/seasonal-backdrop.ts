@@ -66,7 +66,8 @@ const LANE_WIDTH = 12;
 const FALL_CLASS = 'di-season-fall';
 
 /**
- * How far away a piece is drawn, a third of them each: the farther, the
+ * How far away a piece is drawn, each piece one of the three by the
+ * season's fixed draw (about a third each): the farther, the
  * smaller and fainter (`.di-season-lane--mid` / `--far`) and the slower
  * (`slow` times a near piece's fall).
  */

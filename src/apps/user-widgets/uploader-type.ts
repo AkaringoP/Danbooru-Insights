@@ -66,40 +66,58 @@ export const uploaderTypeWidget: UserWidgetDef = {
       });
     };
     let watching = !!ctx.backfill;
-    // Those drawn and those listed as similar, in one request.
-    const loadNames = (data: UploaderType) =>
+    // Those drawn and those listed as similar, in one request: the ones not
+    // named yet (a plane that came with the end of the stored posts' update
+    // lists uploaders the first request did not know of).
+    const loadNames = (data: UploaderType) => {
+      const ids = [
+        ...new Set(
+          [
+            ...dots.works,
+            ...dots.original,
+            ...data.planes.flatMap(plane => similarUploaders(plane, own)),
+          ].map(dot => dot.id),
+        ),
+      ].filter(id => !names.has(id));
+      if (ids.length === 0) return;
       ctx.dataManager
-        .getUserNames([
-          ...new Set(
-            [
-              ...dots.works,
-              ...dots.original,
-              ...data.planes.flatMap(plane => similarUploaders(plane, own)),
-            ].map(dot => dot.id),
-          ),
-        ])
+        .getUserNames(ids)
         .then(all => {
           all.forEach((name, id) => names.set(id, name));
           if (!ctx.signal.aborted) nameUploaders(host, names);
         })
         .catch(e => log.warn('Uploader names failed to load', {error: e}));
+    };
+    let runs = 0;
+    let drawn = false;
     const load = () => {
-      show({kind: 'loading'});
+      const run = ++runs;
+      // What is being read stays while it is counted again (the end of the
+      // stored posts' update), and when that fails.
+      if (!drawn) show({kind: 'loading'});
       void ctx.dataManager
         .getUploaderType(ctx.user)
         .then(data => {
+          // A later load has started (its answer is the one to show), or
+          // the widget is gone.
+          if (run !== runs || ctx.signal.aborted) return;
+          drawn = !!data;
           show(
             data ? {kind: 'data', data} : {kind: 'none', updating: watching},
           );
-          if (data && !names.size) void loadNames(data);
+          if (data) loadNames(data);
         })
-        .catch(() => show({kind: 'failed', retry: load}));
+        .catch((e: unknown) => {
+          log.warn('Uploader type failed to load', {error: e});
+          if (run === runs && !drawn) show({kind: 'failed', retry: load});
+        });
     };
     const again = () => {
       watching = false;
       load();
     };
     ctx.backfill?.watch(() => {}, again, ctx.signal, again);
-    load();
+    // An update that had already ended has loaded it just above.
+    if (runs === 0) load();
   },
 };

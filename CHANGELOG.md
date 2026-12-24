@@ -27,7 +27,9 @@ All notable changes to Danbooru Insights are documented here.
   says how many of that level's uploaders are drawn. Under the measures,
   **Similar uploaders** lists up to five of the same type nearest on the
   chart, each with its user level and a link to its profile; a mouse on a
-  name shows its dot.
+  name shows its dot. On a phone a tap anywhere but on the key lets go of a
+  level kept there; Escape closes an open tip or list. The words and the
+  chart stand in one column up to a 1000px window.
 
 - **At a glance in three lengths**: an arrow at the card's top right opens a
   short list that sets how
@@ -53,6 +55,32 @@ All notable changes to Danbooru Insights are documented here.
   fall has depth; there are half as many again.
 
 ### Fixed
+- **Signature Characters**:
+  - A tag renamed after the uploads were synced has no posts left on
+    Danbooru, and stood in the lists at 100%, at worst as the lead tag. It is
+    left out.
+  - One failed request for the post counts failed the whole widget and threw
+    away what the other requests had answered. It is asked once more, the
+    answers are kept, and a count repeated at the end of the stored posts'
+    update leaves the widget as it is when it fails.
+  - The tab being read went back to Character when that update ended, and a
+    click on a tab lost the keyboard's focus.
+  - The map: a small dot was hard to point at (the nearest dot answers now,
+    a finger reaching further), a phone's tip stayed until another dot was
+    tapped, the axis labels ran into each other on a narrow chart, and an
+    account with more than 250 tags of a kind was told the map held all of
+    them.
+  - The lead picture was asked for again at every change of tab.
+  - "Show all": selecting text in the list and letting go outside it closed
+    the window.
+- A user's name in its level colour (Signature Characters, Uploader Type, the
+  ranking cards) took Danbooru's lighter colours on our light theme, under
+  AA contrast for Gold and Platinum. It takes the darker ones the other
+  level names have.
+- A failed lookup of which tags are costumes or sub-series is asked once
+  more before every tag of it is taken for a tag of its own (the pies,
+  Taste Timeline and Signature Characters).
+- Tag names are written into the page more strictly.
 - The uploader ranking card rounded a share up, so 1,991 of 1,992 posts read
   100% there and 99% in Signature Characters. Both round down now.
 - On a touch screen, a tap on a tag's uploader ranking card (Signature
@@ -60,6 +88,13 @@ All notable changes to Danbooru Insights are documented here.
   It opens the tag's posts, as a second tap on the link does.
 
 ### Internal
+- The upload archive's collector reads a day again when it holds fewer posts
+  than Danbooru counts and stops without writing it when it still does, tries
+  a 200 that is not JSON again, and refuses options that are not numbers; its
+  workflow no longer takes a failed fetch of the archive for a first run, nor
+  a failed issue search for "not asked yet".
+- The accessibility checks also cover what a press opens in At a glance,
+  Signature Characters and Uploader Type, light and dark.
 - The uploaders Uploader Type compares with are part of the script and are
   renewed with every release, and every 90 days at the latest: the upload
   archive's workflow opens an issue when the archive is that far ahead of

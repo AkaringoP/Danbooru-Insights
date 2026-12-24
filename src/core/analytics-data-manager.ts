@@ -4116,6 +4116,15 @@ export class AnalyticsDataManager extends DataManager {
    * The post counts of `names`, from the day's saved ones and, for the
    * names those lack, from Danbooru. The saved set keeps its day, so a tag
    * that newly needs a count does not put off the others' refresh.
+   *
+   * A count of 0 is no count: a tag on one of the user's uploads has a post,
+   * so a 0 is a tag renamed or aliased since the rows were stored (Danbooru
+   * keeps the old name, emptied), and its callers leave such a tag out.
+   *
+   * A batch lost to a 429, a 5xx or the network is asked once more. When it
+   * is lost again nothing more is sent, what did arrive is saved, so that
+   * the next call asks only for the rest, and the call throws: lists and
+   * shares made from a part of the counts would read as the truth.
    */
   private async tagSizes(
     key: typeof SIGNATURE_SIZES_KEY | typeof UPLOADER_TYPE_SIZES_KEY,
@@ -4124,20 +4133,28 @@ export class AnalyticsDataManager extends DataManager {
   ): Promise<Map<string, number>> {
     const saved = (await this.getStats(key, uploaderId)) as {
       at: number;
-      sizes: Record<string, number>;
+      sizes: Record<string, unknown>;
     } | null;
     const age = saved ? Date.now() - saved.at : -1;
     const fresh = !!saved && age >= 0 && age < SIGNATURE_SIZES_TTL_MS;
-    const sizes = new Map<string, number>(
-      fresh ? Object.entries(saved.sizes) : [],
-    );
+    const sizes = new Map<string, number>();
+    const keep = (name: unknown, posts: unknown) => {
+      if (typeof name === 'string' && typeof posts === 'number' && posts > 0) {
+        sizes.set(name, posts);
+      }
+    };
+    if (fresh && saved.sizes && typeof saved.sizes === 'object') {
+      for (const [name, posts] of Object.entries(saved.sizes)) {
+        keep(name, posts);
+      }
+    }
     const missing = [...new Set(names)].filter(name => !sizes.has(name));
     if (missing.length === 0) return sizes;
     const batches: string[][] = [];
     for (let i = 0; i < missing.length; i += SIGNATURE_SIZE_BATCH) {
       batches.push(missing.slice(i, i + SIGNATURE_SIZE_BATCH));
     }
-    await this.mapConcurrent(batches, 3, async batch => {
+    const ask = async (batch: string[]) => {
       const url =
         `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}` +
         `&only=name,post_count&limit=${batch.length}`;
@@ -4147,19 +4164,33 @@ export class AnalyticsDataManager extends DataManager {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const list: unknown = await resp.json();
       if (!Array.isArray(list)) throw new Error('Not a list of tags');
-      for (const tag of list as Array<{name?: string; post_count?: number}>) {
-        if (
-          typeof tag.name === 'string' &&
-          typeof tag.post_count === 'number'
-        ) {
-          sizes.set(tag.name, tag.post_count);
+      for (const tag of list as Array<{name?: unknown; post_count?: unknown}>) {
+        keep(tag?.name, tag?.post_count);
+      }
+    };
+    let answered = 0;
+    let lost: {error: unknown} | null = null;
+    await this.mapConcurrent(batches, 3, async batch => {
+      if (lost) return;
+      try {
+        try {
+          await ask(batch);
+        } catch (first: unknown) {
+          if (classifySyncFetchError(first) === 'fatal') throw first;
+          await ask(batch);
         }
+        answered++;
+      } catch (error: unknown) {
+        lost ??= {error};
       }
     });
-    await this.saveStats(key, uploaderId, {
-      at: fresh ? saved.at : Date.now(),
-      sizes: Object.fromEntries(sizes),
-    });
+    if (answered > 0) {
+      await this.saveStats(key, uploaderId, {
+        at: fresh ? saved.at : Date.now(),
+        sizes: Object.fromEntries(sizes),
+      });
+    }
+    if (lost) throw (lost as {error: unknown}).error;
     return sizes;
   }
 

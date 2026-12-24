@@ -1077,6 +1077,25 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .user-gold { color: #ead084; } [data-di-theme="dark"] .user-gold:hover { color: #f7e7c3; }
     [data-di-theme="dark"] .user-member { color: #009be6; } [data-di-theme="dark"] .user-member:hover { color: #4bb4ff; }
 
+    /* A link in a level's colour. Danbooru's a.user-gold (0,1,1) outranks
+       the class alone, and its colour follows the page's theme, not the
+       dashboard's: a Gold name read 2.3:1 on the light dashboard. Named
+       inside our containers only: a bare a.user-gold would recolour
+       Danbooru's own names. The id also outranks Danbooru's :hover colour,
+       so a link keeps its colour under the mouse. */
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-admin { color: var(--di-level-admin, #c00004); }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-moderator { color: var(--di-level-moderator, #006e19); }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-builder { color: #a800aa; }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-platinum { color: var(--di-level-platinum, #686980); }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-gold { color: var(--di-level-gold, #8d4f00); }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-member { color: var(--di-level-member, #005ac3); }
+
     /* -- Hover Utilities -- */
     .di-hover-translate-up { transition: transform 0.2s; }
 
@@ -2721,7 +2740,16 @@ const GLOBAL_CSS = `
     .di-utype-key button.di-utype-key-item:hover,
     .di-utype-key button.di-utype-key-item:active {
         background: var(--di-bg-tertiary, #f0f0f0);
+        /* The note's muted grey is under AA on this background. */
+        color: var(--di-text, #333);
         box-shadow: none;
+    }
+    /* A finger leaves its hover on the level it has just let go. */
+    @media (hover: none) {
+        .di-utype-key button.di-utype-key-item:not([aria-pressed="true"]):hover {
+            background: transparent;
+            color: inherit;
+        }
     }
     .di-utype-key button.di-utype-key-item[aria-pressed="true"] {
         background: var(--di-btn-active-bg, #005ac3);
@@ -2729,9 +2757,6 @@ const GLOBAL_CSS = `
     }
     button.di-utype-key-item[aria-pressed="true"] > .di-utype-key-dot {
         box-shadow: 0 0 0 1.5px var(--di-btn-active-text, #fff);
-    }
-    .di-utype-key-tip {
-        white-space: nowrap;
     }
     .di-utype-key-dot, .di-utype-similar-dot {
         flex: none;
@@ -2741,6 +2766,13 @@ const GLOBAL_CSS = `
         background: currentColor;
         forced-color-adjust: none;
         pointer-events: none;
+    }
+    /* Danbooru draws its focus ring inside the control (outline-offset
+       -2px), where a chosen one's blue hides it. */
+    input.di-utype-switch:focus-visible,
+    button.di-utype-key-item:focus-visible,
+    button.di-pie-tab:focus-visible {
+        outline-offset: 2px;
     }
     /* No level is drawn in the text's colour. */
     .di-utype-you {
@@ -2758,6 +2790,8 @@ const GLOBAL_CSS = `
     }
     .di-utype-tip, .di-utype-key-tip {
         position: absolute;
+        /* Where it is measured from, before the script places it. */
+        left: 0;
         z-index: 2;
         max-width: 230px;
         padding: 6px 9px;
@@ -2833,13 +2867,19 @@ const GLOBAL_CSS = `
     .di-utype-chart--link {
         cursor: pointer;
     }
-    /* A finger's second tap may land on the tip. */
+    /* A finger's second tap may land on the tip: on a phone, and on a
+       laptop's touch screen (the tip a tap has shown). */
+    .di-utype-tip--tap {
+        pointer-events: auto;
+    }
     @media (hover: none) {
         .di-utype-tip {
             pointer-events: auto;
         }
     }
-    @media (max-width: 768px) {
+    /* One column while the chart's would be under its 240px: the dashboard
+       is 80% of the window from 769px, and the words take 300px of it. */
+    @media (max-width: 1000px) {
         .di-utype-cols {
             flex-direction: column;
         }
@@ -2852,6 +2892,8 @@ const GLOBAL_CSS = `
         .di-utype-tabs {
             justify-content: flex-start;
         }
+    }
+    @media (max-width: 768px) {
         .di-utype-similar-row {
             min-height: 32px;
         }
@@ -5071,6 +5113,14 @@ const GLOBAL_CSS = `
       }
       .di-taste-legend li {
         min-height: 32px;
+      }
+      .di-utype-all,
+      .di-utype-similar-row {
+        min-height: 36px;
+      }
+      /* The whole row's height is the link's. */
+      a.di-utype-similar-user {
+        line-height: 36px;
       }
     }
 

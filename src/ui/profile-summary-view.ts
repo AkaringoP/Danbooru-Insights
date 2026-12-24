@@ -138,6 +138,9 @@ function detailMenu(menu: SummaryDetailMenu): HTMLElement {
     document.addEventListener(
       'keydown',
       e => {
+        // The card went with its dashboard while the list was open (the
+        // browser's back): the key is not the list's any more.
+        if (!wrap.isConnected) return close(false);
         if (e.key !== 'Escape') return;
         e.preventDefault();
         e.stopPropagation();
@@ -153,7 +156,12 @@ function detailMenu(menu: SummaryDetailMenu): HTMLElement {
       listening,
     );
   };
-  button.addEventListener('click', () => (opened ? close(false) : open()));
+  // A press on the arrow or on an item must not move the focus: Safari
+  // gives it to no button but to the dashboard's window behind, and the
+  // `focusout` below then closed the list before the click chose anything.
+  wrap.addEventListener('mousedown', e => e.preventDefault());
+  // The focus was on an item, which is hidden now: back to the arrow.
+  button.addEventListener('click', () => (opened ? close(true) : open()));
   wrap.addEventListener('focusout', e => {
     const next = e.relatedTarget as Node | null;
     if (next && !wrap.contains(next)) close(false);
