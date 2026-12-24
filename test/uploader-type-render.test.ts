@@ -126,6 +126,13 @@ describe('Uploader Type', () => {
       'Franchise works (1% of the uploads) are left out.',
     );
 
+    // With a plane for each kind, the words name the kind however few.
+    const both = draw({
+      kind: 'data',
+      data: {uploads: 22000, planes: [{...WORKS, uploads: 21000}, ORIGINAL]},
+    });
+    expect(text(both)).toContain('41% of the franchise uploads are of fate');
+
     const all = draw({kind: 'data', data: {uploads: 7000, planes: [WORKS]}});
     expect(text(all)).not.toContain('left out');
   });

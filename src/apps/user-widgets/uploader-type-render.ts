@@ -210,9 +210,10 @@ function measureWords(
   options: UploaderTypeOptions,
 ): {focus: Array<string | Node>; rare: string} {
   const original = plane.plane === 'original';
-  // With hardly any of the other kind, a share of the kind is one of all.
+  // One plane, with hardly any of the other kind: its share is one of all.
+  // With two, the words say which uploads the tab is about.
   const uploads =
-    otherShare(data, plane) < FEW_OTHERS
+    data.planes.length === 1 && otherShare(data, plane) < FEW_OTHERS
       ? 'uploads'
       : `${original ? 'original' : 'franchise'} uploads`;
   const one = original ? 'one artist' : 'one copyright';
