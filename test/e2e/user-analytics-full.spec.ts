@@ -268,6 +268,55 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test('At a glance says as much as its menu asks, and keeps the choice', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 4600});
+    const {mock, errors} = await openDashboard(page);
+    const card = page.locator(`${CONTENT} .di-ps-card`);
+    const menu = card.locator('select.di-ps-detail');
+    const text = card.locator('.di-ps-text');
+    await expect(menu).toHaveValue('standard');
+    await expect(text.locator('br')).toHaveCount(1);
+    await expect(text).not.toContainText('artists');
+    const sent = mock.requests.length;
+
+    await menu.selectOption('detailed');
+    await expect(text).toContainText(
+      'across 24 copyrights, 25 characters and 6 artists, most often',
+    );
+    await expect(text).toContainText(
+      /active on \d+% of days \(about [\d.]+ uploads on an active day\)/,
+    );
+    await expect(text).toContainText(/\d+% on weekends, most often on \w+days/);
+    await expect(text).toContainText(/most active in \w+ \(/);
+    // Its two lines are paragraphs: an empty line between them.
+    await expect(text.locator('br')).toHaveCount(2);
+    // The copyrights and characters named are the standard card's.
+    await expect(card.locator('a[data-di-rank-tag]')).toHaveCount(2);
+
+    await menu.selectOption('brief');
+    await expect(text.locator('br')).toHaveCount(0);
+    await expect(text).toContainText('Uploading since');
+    await expect(text).toContainText('deleted');
+    await expect(text).not.toContainText('copyrights');
+    await expect(text).not.toContainText('streak');
+    // A level is another wording of what the open already holds. (The
+    // change catch-up may still be walking its pages behind the dashboard.)
+    expect(
+      mock.requests.slice(sent).filter(r => !r.includes('order:change')),
+    ).toEqual([]);
+
+    // The next open starts from the level chosen.
+    await page.goto('/test/e2e/harness/user-analytics-full.html');
+    await page.waitForSelector('body[data-harness-ready]', {state: 'attached'});
+    await dashboardDrawn(page);
+    await expect(menu).toHaveValue('brief');
+    await expect(text.locator('br')).toHaveCount(0);
+
+    expectCleanRun(mock, errors);
+  });
+
   test('desktop, light: Signature Characters, its lists, tabs and map', async ({
     page,
   }) => {

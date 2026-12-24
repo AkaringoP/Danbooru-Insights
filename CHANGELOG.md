@@ -29,6 +29,17 @@ All notable changes to Danbooru Insights are documented here.
   chart, each with its user level and a link to its profile; a mouse on a
   name shows its dot.
 
+- **At a glance in three lengths**: a menu at the card's top right sets how
+  much the dashboard's summary says, for every profile, and it is kept.
+  **Brief** is one line (since when, the main copyrights, the counts by
+  status, and a pace only when it has slowed or stopped). **Standard** is the
+  card as it was. **Detailed** adds how many artists the uploads are by and
+  the one with the most, how often the user uploads ("active on 62% of days
+  (about 4.3 uploads on an active day)"), and the weekend's share, the busiest
+  weekday and the busiest season even when none stands out, with an empty
+  line between its two paragraphs. The preview
+  popover's summary is unchanged.
+
 ### Changed
 - **Signature Characters**: "Show all" opens the whole list in a window over
   the dashboard instead of unrolling it in the widget, where a long one

@@ -713,6 +713,123 @@ describe('lifetime habits (dashboard, v10)', () => {
   });
 });
 
+describe('how much the dashboard card says', () => {
+  const focusInput = {
+    lifetimeFocus: {
+      copyright: [{tag: 'blue_archive', count: 600}],
+      character: [],
+    },
+    breadth: {
+      copyrights: 404,
+      characters: 1912,
+      artists: 1240,
+      topArtist: {tag: 'some_artist', count: 30},
+    },
+  };
+  // 400 uploads, two a day on every second day from 2024-01-01 (a Monday):
+  // no weekday and no season stands out.
+  const evenDays = Array.from({length: 400}, (_, i) =>
+    new Date(Date.UTC(2024, 0, 1 + 2 * Math.floor(i / 2)))
+      .toISOString()
+      .slice(0, 10),
+  );
+  const build = (
+    detail: 'brief' | 'standard' | 'detailed' | undefined,
+    extra: Partial<ProfileSummaryInput> = {},
+  ) =>
+    buildProfileSummary(
+      input({...focusInput, uploadDays: evenDays, ...extra}),
+      NOW,
+      'lifetime',
+      detail,
+    );
+
+  it('is the standard card when no level is given', () => {
+    expect(build(undefined)).toEqual(build('standard'));
+    // Only the detailed card's lines are paragraphs.
+    expect(build('standard').spaced).toBeUndefined();
+    expect(build('brief').spaced).toBeUndefined();
+    expect(build('detailed').spaced).toBe(true);
+    const standard = text(build('standard'), 0) + text(build('standard'), 1);
+    expect(standard).not.toContain('artists');
+    expect(standard).not.toContain('active on');
+    expect(standard).not.toContain('weekends');
+  });
+
+  it('brief is one line: since when, the focus and the status counts', () => {
+    const s = build('brief');
+    expect(s.lines).toHaveLength(1);
+    const t = text(s, 0);
+    expect(t).toMatch(
+      /^Uploading since 2021-03, mainly blue archive \(60%\)\. /,
+    );
+    expect(t).toContain('deleted');
+    expect(t).toContain('banned');
+    expect(t).not.toContain('across about');
+    expect(t).not.toContain('general tags');
+    expect(t).not.toContain('more)');
+    expect(s.overflow).toEqual([]);
+  });
+
+  it('brief keeps a warning about the pace on its line', () => {
+    // Nothing for 200 days: a warning.
+    const old = Array.from({length: 40}, (_, i) =>
+      pt(i + 1, (200 + i) * 24 * H),
+    );
+    const s = build('brief', {lifetimePoints: old, window: []});
+    expect(s.lines).toHaveLength(1);
+    expect(text(s, 0)).toMatch(/No uploads since \d{4}-\d{2}\.$/);
+  });
+
+  it('detailed adds the artists to the breadth, with the most uploaded', () => {
+    const s = build('detailed');
+    expect(text(s, 0)).toContain(
+      'across about 400 copyrights, 1,900 characters and 1,200 artists, most often some artist (3%).',
+    );
+    const link = s.lines[0].find(p => p.text === 'some artist');
+    expect(link?.href).toBe(userSearchUrl('tester', 'some_artist'));
+    // An artist is no copyright or character: no tag card.
+    expect(link?.tag).toBeUndefined();
+  });
+
+  it('detailed leaves the artists out when the rows do not hold them', () => {
+    const s = build('detailed', {
+      breadth: {copyrights: 404, characters: 1912},
+    });
+    expect(text(s, 0)).toContain(
+      'across about 400 copyrights and 1,900 characters.',
+    );
+  });
+
+  it('detailed writes the rhythm and the week whether or not they stand out', () => {
+    const t = text(build('detailed'), 1);
+    // 200 active days of the 399 from the first to the last.
+    expect(t).toContain(
+      'active on 50% of days (about 2.0 uploads on an active day)',
+    );
+    expect(t).toMatch(/\d+% on weekends, most often on \w+days \(\d+%\)/);
+  });
+
+  it('detailed keeps a clear lean as the standard card words it', () => {
+    const saturdays = Array.from({length: 400}, (_, i) =>
+      new Date(Date.UTC(2024, 0, 6 + 7 * (i % 40))).toISOString().slice(0, 10),
+    );
+    const t = text(build('detailed', {uploadDays: saturdays}), 1);
+    expect(t).toContain('100% on weekends');
+    expect(t).not.toContain('most often on');
+  });
+
+  it('the popover has one length whatever the level', () => {
+    const i = input({...focusInput, uploadDays: evenDays});
+    expect(buildProfileSummary(i, NOW, 'recent', 'detailed')).toEqual(
+      buildProfileSummary(i, NOW, 'recent'),
+    );
+    expect(buildProfileSummary(i, NOW, 'recent', 'brief')).toEqual(
+      buildProfileSummary(i, NOW, 'recent'),
+    );
+  });
+});
+
 describe('sources (v10)', () => {
   const life = (i: ProfileSummaryInput) =>
     text(buildProfileSummary(i, NOW, 'lifetime'), 1);

@@ -69,6 +69,49 @@ describe('mountProfileSummaryCard', () => {
   });
 });
 
+describe('the menu of how much the card says', () => {
+  const options = [
+    {value: 'brief', label: 'Brief'},
+    {value: 'standard', label: 'Standard'},
+    {value: 'detailed', label: 'Detailed'},
+  ] as const;
+
+  it('is not drawn without a menu', () => {
+    const parent = document.createElement('div');
+    mountProfileSummaryCard(parent, summary);
+    expect(parent.querySelector('select')).toBeNull();
+  });
+
+  it('shows the level chosen and reports another', () => {
+    const parent = document.createElement('div');
+    const chosen: string[] = [];
+    mountProfileSummaryCard(parent, summary, {
+      value: 'detailed',
+      options,
+      change: next => chosen.push(next),
+    });
+    const select = parent.querySelector<HTMLSelectElement>(
+      '.di-ps-head select.di-ps-detail',
+    );
+    expect(select?.value).toBe('detailed');
+    expect(select?.getAttribute('aria-label')).toBe(
+      'How much At a glance says',
+    );
+    expect([...(select?.options ?? [])].map(o => o.textContent)).toEqual([
+      'Brief',
+      'Standard',
+      'Detailed',
+    ]);
+    select!.value = 'brief';
+    select!.dispatchEvent(new Event('change'));
+    expect(chosen).toEqual(['brief']);
+    // The label stays the head's first child, the menu after it.
+    expect(
+      parent.querySelector('.di-ps-head')?.firstElementChild?.className,
+    ).toBe('di-ps-label');
+  });
+});
+
 describe('renderSummaryText', () => {
   let box: HTMLElement;
   beforeEach(() => {
@@ -79,6 +122,15 @@ describe('renderSummaryText', () => {
   it('renders one line per summary line, never clamped behind a tooltip', () => {
     expect(box.querySelectorAll('br')).toHaveLength(1);
     expect(box.title).toBe('');
+  });
+
+  it('puts an empty line between the lines of a spaced summary', () => {
+    renderSummaryText(box, {...summary, spaced: true});
+    expect(box.querySelectorAll('br')).toHaveLength(
+      2 * (summary.lines.length - 1),
+    );
+    renderSummaryText(box, summary);
+    expect(box.querySelectorAll('br')).toHaveLength(summary.lines.length - 1);
   });
 
   it('renders flags as toned links that open in a new tab', () => {

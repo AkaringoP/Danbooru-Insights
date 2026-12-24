@@ -1,6 +1,11 @@
 /**
  * "At a glance" card over every synced upload (scope `lifetime`).
  */
+import {
+  GLANCE_DETAILS,
+  readGlanceDetail,
+  saveGlanceDetail,
+} from '../../core/glance-detail';
 import {createLogger} from '../../core/logger';
 import {buildProfileSummary} from '../../core/profile-summary';
 import {
@@ -32,9 +37,28 @@ export function wireSummaryCard(
   ) => void,
 ): void {
   let current = input;
-  const build = () => buildProfileSummary(current, Date.now(), 'lifetime');
+  // The viewer's choice of how much the card says, for every profile.
+  let detail = readGlanceDetail();
+  const build = () =>
+    buildProfileSummary(current, Date.now(), 'lifetime', detail);
+  const redraw = (what: string) => {
+    try {
+      updateProfileSummaryCard(parent, build());
+    } catch (err: unknown) {
+      log.warn(`At a glance card failed to ${what}`, {error: err});
+    }
+  };
   try {
-    if (!mountProfileSummaryCard(parent, build())) return;
+    const menu = {
+      value: detail,
+      options: GLANCE_DETAILS,
+      change: (next: typeof detail) => {
+        detail = next;
+        saveGlanceDetail(next);
+        redraw('change its length');
+      },
+    };
+    if (!mountProfileSummaryCard(parent, build(), menu)) return;
   } catch (e: unknown) {
     log.warn('At a glance card failed to build', {error: e});
     return;
@@ -50,11 +74,7 @@ export function wireSummaryCard(
       lifetimeDeleted: deletedCount(data),
       lifetimeStatus: statusTriple(data),
     };
-    try {
-      updateProfileSummaryCard(parent, build());
-    } catch (err: unknown) {
-      log.warn('At a glance card failed to update', {error: err});
-    }
+    redraw('update');
   });
 }
 

@@ -43,6 +43,7 @@ import {
   type SyncMetaPatch,
 } from './sync-meta';
 import {zonedDateString} from './account-time-zone';
+import {artistBreadth} from './glance-habits';
 import type {ApiItem} from './data-manager';
 import type {Database} from './database';
 import type {RateLimitedFetch} from './rate-limiter';
@@ -172,6 +173,7 @@ import {
 import type {
   TargetUser,
   DistributionItem,
+  ProfileSummaryInput,
   SyncMetaRecord,
   SyncProgress,
   ScatterDataPoint,
@@ -3963,7 +3965,7 @@ export class AnalyticsDataManager extends DataManager {
    */
   async getGlanceHabits(userInfo: TargetUser): Promise<{
     days: string[];
-    breadth: {copyrights: number; characters: number} | null;
+    breadth: ProfileSummaryInput['breadth'] | null;
     sources: {life: SourceTally; lately: SourceTally} | null;
   }> {
     const uploaderId = parseInt(userInfo.id ?? '0');
@@ -3979,6 +3981,7 @@ export class AnalyticsDataManager extends DataManager {
         ? {
             copyrights: local.copyrights.size,
             characters: local.characters.size,
+            ...(sourced ? artistBreadth(sourced.artists) : {}),
           }
         : null,
       sources: sourced

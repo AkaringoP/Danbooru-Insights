@@ -592,6 +592,24 @@ const GLOBAL_CSS = `
         font-size: 11.5px;
         line-height: 1.45;
     }
+    /* The label, and at its right the menu of how much the card says. */
+    .di-ps-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    /* Taller than the label beside it: the margins keep the head, and so
+       every widget below, where it was without the menu. */
+    select.di-ps-detail {
+        margin: -4px 0 -5px;
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 4px;
+        padding: 1px 4px;
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-secondary, #666);
+        background-color: var(--di-bg-tertiary, #f0f0f0);
+    }
     .di-ps-label {
         font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
@@ -4932,6 +4950,11 @@ const GLOBAL_CSS = `
         min-width: 32px;
         min-height: 36px;
         justify-content: center;
+      }
+      select.di-ps-detail {
+        min-height: 36px;
+        margin: 0;
+        font-size: var(--text-sm, 12px);
       }
       .di-scatter-filter-bar,
       .di-monthly-ratings {
