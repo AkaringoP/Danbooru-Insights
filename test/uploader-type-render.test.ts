@@ -12,6 +12,7 @@ import {
   renderUploaderType,
   type UploaderTypeState,
 } from '../src/apps/user-widgets/uploader-type-render';
+import {betweenDots, dotsOf} from './helpers/between-dots';
 
 const WORKS: TypePlane = {
   plane: 'works',
@@ -56,7 +57,7 @@ function draw(
     userLabel: 'some one',
     userHref: '/users/1',
     levelClass: 'user-gold',
-    listen: () => {},
+    signal: new AbortController().signal,
   });
   return host;
 }
@@ -338,6 +339,74 @@ describe('Uploader Type', () => {
     tip.click();
     const url = `/users/${DOTS.works[1].id}`;
     expect(open.mock.calls.map(call => call[0])).toEqual([url, url]);
+  });
+
+  /** Taps the chart between the two dots nearest to each other. */
+  const tapBetween = (host: HTMLElement) => {
+    const {x, y} = betweenDots(dotsOf(host));
+    host
+      .querySelector('.di-utype-chart')!
+      .dispatchEvent(new MouseEvent('click', {clientX: x, clientY: y}));
+  };
+
+  it('lists the dots a tap could have meant, each a link', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    vi.stubGlobal('matchMedia', () => ({matches: true}));
+    const names = new Map(DOTS.works.map(d => [d.id, `name ${d.id}`]));
+    names.delete(DOTS.works[0].id);
+    const host = draw({kind: 'data', data: DATA}, names);
+    await Promise.resolve();
+    const tip = host.querySelector<HTMLElement>('.di-utype-tip')!;
+    tapBetween(host);
+    const rows = [...tip.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(rows.length).toBeGreaterThan(1);
+    expect(tip.textContent).toContain(`${rows.length} uploaders here.`);
+    expect(host.querySelectorAll('.di-utype-dot--near')).toHaveLength(
+      rows.length,
+    );
+    for (const row of rows) {
+      const id = /^\/users\/(\d+)$/.exec(row.pathname)![1];
+      expect(row.target).toBe('_blank');
+      expect(row.textContent).toMatch(
+        new RegExp(
+          `^(name |User #)${id} \\w+ · \\w+About [\\d,]+ uploads that year` +
+            '\\S+ of one copyright · \\S+ with a rare character$',
+        ),
+      );
+    }
+    // The rows open by themselves, and the list stays for another.
+    rows[0].addEventListener('click', e => e.preventDefault());
+    rows[0].click();
+    expect(open).not.toHaveBeenCalled();
+    expect(tip.hidden).toBe(false);
+  });
+
+  it('gives a mouse the nearest dot alone', async () => {
+    const host = draw({kind: 'data', data: DATA});
+    await Promise.resolve();
+    tapBetween(host);
+    expect(host.querySelectorAll('.di-utype-dot--near')).toHaveLength(1);
+    expect(host.querySelector('.di-utype-list-row')).toBeNull();
+  });
+
+  it('closes the tip by a press elsewhere or a scroll, not the list by its own', async () => {
+    vi.stubGlobal('matchMedia', () => ({matches: true}));
+    const host = draw({kind: 'data', data: DATA});
+    await Promise.resolve();
+    const tip = host.querySelector<HTMLElement>('.di-utype-tip')!;
+    tapBetween(host);
+    tip.dispatchEvent(new Event('scroll'));
+    tip.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+    expect(tip.hidden).toBe(false);
+    host.dispatchEvent(new Event('scroll'));
+    expect(tip.hidden).toBe(true);
+    expect(host.querySelector('.di-utype-dot--near')).toBeNull();
+
+    tapBetween(host);
+    expect(tip.hidden).toBe(false);
+    document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+    expect(tip.hidden).toBe(true);
   });
 
   it('lights the dots a mouse touches where they are, and none for a finger', async () => {

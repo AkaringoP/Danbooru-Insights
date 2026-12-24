@@ -2472,6 +2472,8 @@ const GLOBAL_CSS = `
     }
     .di-utype-svg {
         display: block;
+        /* A large dot at the edge is drawn whole. */
+        overflow: visible;
     }
     .di-utype-plot {
         fill: none;
@@ -2591,6 +2593,61 @@ const GLOBAL_CSS = `
     }
     .di-utype-tip[hidden] {
         display: none;
+    }
+    /* The dots a tap could have meant: a panel of links in the dashboard's
+       own colours, as the dots are. */
+    .di-utype-tip--list {
+        box-sizing: border-box;
+        width: 320px;
+        max-width: 100%;
+        padding: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border: 1px solid var(--di-border, #e1e4e8);
+        background: var(--di-chart-bg, #fff);
+        box-shadow: 0 2px 8px var(--di-shadow, rgba(0, 0, 0, 0.2));
+        color: var(--di-text, #333);
+        white-space: normal;
+        pointer-events: auto;
+    }
+    .di-utype-list-title {
+        margin: 0;
+        padding: 8px 10px;
+        color: var(--di-text-muted, #666);
+    }
+    a.di-utype-list-row, a.di-utype-list-row:visited,
+    a.di-utype-list-row:hover, a.di-utype-list-row:active {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-top: 1px solid var(--di-border-light, #eee);
+        color: var(--di-text, #333);
+        text-decoration: none;
+    }
+    a.di-utype-list-row:active {
+        background: var(--di-border-light, #eee);
+    }
+    .di-utype-list-place {
+        display: flex;
+        flex: 0 0 24px;
+        justify-content: center;
+    }
+    .di-utype-list-dot {
+        border-radius: 50%;
+        background: currentColor;
+        forced-color-adjust: none;
+    }
+    .di-utype-list-words {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .di-utype-list-words b {
+        font-size: var(--text-md, 14px);
+    }
+    .di-utype-list-numbers {
+        display: block;
+        color: var(--di-text-muted, #666);
     }
     .di-utype-tip-name {
         display: block;

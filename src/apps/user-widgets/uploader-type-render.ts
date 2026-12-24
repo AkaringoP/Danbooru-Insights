@@ -34,6 +34,10 @@ const RIGHT = 2;
 const OWN_RADIUS = 8;
 /** A tap this near a dot's edge (px) shows it: the small ones are 3 px. */
 const REACH = 24;
+/** Dots this much farther (px) than the nearest are as likely a tap's aim. */
+const FINGER_APART = 6;
+/** Kept free (px) at the window's edge, where the dashboard's × is. */
+const LIST_MARGIN = 52;
 /** A mouse shows the nearest, and lights those, within its own size (px). */
 const MOUSE = 12;
 /** Dots lying on each other are drawn at most this far (px) from their place. */
@@ -93,7 +97,8 @@ export interface UploaderTypeOptions {
   userLabel: string;
   userHref: string;
   levelClass: string;
-  listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
+  /** Ends what is listened to outside the widget. */
+  signal: AbortSignal;
 }
 
 export type UploaderTypeState =
@@ -406,6 +411,12 @@ function drawPlane(
   return {svg, dots};
 }
 
+/** Whether a click is a finger's; an older Safari's click does not say. */
+const isFinger = (e: MouseEvent) =>
+  (e as PointerEvent).pointerType
+    ? (e as PointerEvent).pointerType === 'touch'
+    : isTouchDevice();
+
 /**
  * The dots a mouse touches take their user level's colour, fading in and
  * out where they are; with no point they all go back.
@@ -418,23 +429,24 @@ function light(dots: PlacedDot[], at: {x: number; y: number} | null): void {
   }
 }
 
-/** The dot nearest to a point of the chart, within reach of its edge. */
-function nearest(
+/**
+ * The dots at a point of the chart, the nearest first: the one nearest by
+ * its edge, within `reach`, and those whose edges are less than `apart` px
+ * farther, which a finger cannot tell from it.
+ */
+function dotsAt(
   dots: PlacedDot[],
-  px: number,
-  py: number,
+  at: {x: number; y: number},
   reach: number,
-): PlacedDot | null {
-  let best: PlacedDot | null = null;
-  let least = Infinity;
-  for (const dot of dots) {
-    const d = Math.hypot(dot.cx - px, dot.cy - py) - dot.r;
-    if (d < least && d < reach) {
-      best = dot;
-      least = d;
-    }
-  }
-  return best;
+  apart: number,
+): PlacedDot[] {
+  const near = dots
+    .map(dot => ({dot, d: Math.hypot(dot.cx - at.x, dot.cy - at.y) - dot.r}))
+    .filter(({d}) => d < reach)
+    .sort((a, b) => a.d - b.d);
+  return near
+    .filter(({d}, i) => i === 0 || d - near[0].d < apart)
+    .map(({dot}) => dot);
 }
 
 /** What the colours of the dots say: every level on the plane. */
@@ -515,72 +527,159 @@ function drawSwitch(on: boolean, change: (on: boolean) => void): HTMLElement {
   return label;
 }
 
-function drawChart(
-  data: TypePlane,
+/** A dot's numbers, a line each. */
+const dotNumbers = (dot: TypeDot, plane: TypePlaneName) => [
+  `About ${fmt(dot.uploads)} uploads that year`,
+  `${percent(dot.focusShare)} ${WORDS[plane].tipFocus}`,
+  `${percent(dot.rareShare)} ${WORDS[plane].tipRare}`,
+];
+
+/** What the tip says of one dot. */
+function drawTip(
+  dot: TypeDot,
+  plane: TypePlaneName,
   options: UploaderTypeOptions,
-): {box: HTMLElement; redraw(): void} {
+): Array<string | Node> {
+  const name = options.names.get(dot.id);
+  return [
+    ...(name ? [el('b', 'di-utype-tip-name', name)] : []),
+    [`${dot.level} · ${dot.type}`, ...dotNumbers(dot, plane)].join('\n'),
+    ...(isTouchDevice() ? [tapAgainHint()] : []),
+  ];
+}
+
+/** The dots a tap could have meant, each a link to its profile. */
+function drawList(
+  dots: readonly TypeDot[],
+  plane: TypePlaneName,
+  options: UploaderTypeOptions,
+): Node[] {
+  const title = `${dots.length} uploaders here. Tap one to open its profile.`;
+  const rows = dots.map(dot => {
+    const row = el('a', 'di-utype-list-row');
+    row.href = `/users/${dot.id}`;
+    row.target = '_blank';
+    row.rel = 'noopener';
+    // As large as on the chart, which tells the rows apart there.
+    const swatch = el('i', `di-utype-list-dot ${levelClasses(dot.level)}`);
+    swatch.style.width = swatch.style.height = `${2 * dot.r}px`;
+    const place = el('span', 'di-utype-list-place');
+    place.append(swatch);
+    const words = el('span', 'di-utype-list-words');
+    const [uploads, ...shares] = dotNumbers(dot, plane);
+    words.append(
+      el('b', '', options.names.get(dot.id) ?? `User #${dot.id}`),
+      ` ${dot.level} · ${dot.type}`,
+      el('span', 'di-utype-list-numbers', uploads),
+      el('span', 'di-utype-list-numbers', shares.join(' · ')),
+    );
+    row.append(place, words);
+    return row;
+  });
+  return [el('p', 'di-utype-list-title', title), ...rows];
+}
+
+/** Beside the dots it lists, on the side of them with more of the window. */
+function placeList(
+  list: HTMLElement,
+  dots: PlacedDot[],
+  box: HTMLElement,
+): void {
+  const top = Math.min(...dots.map(dot => dot.cy - dot.r));
+  const bottom = Math.max(...dots.map(dot => dot.cy + dot.r));
+  const from = box.getBoundingClientRect().top;
+  const above = from + top - LIST_MARGIN;
+  const below = window.innerHeight - from - bottom - LIST_MARGIN;
+  const under = below >= Math.min(list.offsetHeight, above);
+  list.style.maxHeight = `${Math.max(120, under ? below : above)}px`;
+  list.style.left = `${(box.clientWidth - list.offsetWidth) / 2}px`;
+  list.style.top = `${under ? bottom + 8 : top - 8 - list.offsetHeight}px`;
+}
+
+interface TypeChart {
+  box: HTMLElement;
+  redraw(): void;
+  /** Closes the tip, or the list. */
+  close(): void;
+}
+
+function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
   const box = el('div', 'di-utype-chart');
   const tip = el('div', 'di-utype-tip');
   let dots: PlacedDot[] = [];
-  let shown: PlacedDot | null = null;
-  const show = (dot: PlacedDot | null) => {
-    if (dot === shown) return;
-    shown?.circle.classList.remove('di-utype-dot--near');
-    shown = dot;
-    tip.hidden = !dot;
-    box.classList.toggle('di-utype-chart--link', !!dot);
-    if (!dot) return;
-    dot.circle.classList.add('di-utype-dot--near');
-    const name = options.names.get(dot.id);
-    tip.replaceChildren(
-      ...(name ? [el('b', 'di-utype-tip-name', name)] : []),
-      `${dot.level} · ${dot.type}\n` +
-        `About ${fmt(dot.uploads)} uploads that year\n` +
-        `${percent(dot.focusShare)} ${WORDS[data.plane].tipFocus}\n` +
-        `${percent(dot.rareShare)} ${WORDS[data.plane].tipRare}`,
-      ...(isTouchDevice() ? [tapAgainHint()] : []),
-    );
+  /** One dot with its tip, or several in a list. */
+  let shown: PlacedDot[] = [];
+  const show = (next: PlacedDot[]) => {
+    if (next.length === shown.length && next.every((d, i) => d === shown[i])) {
+      return;
+    }
+    for (const dot of shown) dot.circle.classList.remove('di-utype-dot--near');
+    shown = next;
+    tip.hidden = !next.length;
+    box.classList.toggle('di-utype-chart--link', next.length === 1);
+    tip.classList.toggle('di-utype-tip--list', next.length > 1);
+    if (!next.length) return;
+    for (const dot of next) dot.circle.classList.add('di-utype-dot--near');
+    tip.style.maxHeight = '';
+    if (next.length > 1) {
+      tip.replaceChildren(...drawList(next, data.plane, options));
+      tip.scrollTop = 0;
+      placeList(tip, next, box);
+      return;
+    }
+    const [dot] = next;
+    tip.replaceChildren(...drawTip(dot, data.plane, options));
     const room = box.clientWidth - tip.offsetWidth;
     tip.style.left = `${Math.max(0, Math.min(dot.cx - tip.offsetWidth / 2, room))}px`;
     const above = dot.cy - dot.r - tip.offsetHeight - 6;
     tip.style.top = `${above < 0 ? dot.cy + dot.r + 6 : above}px`;
   };
   const draw = () => {
-    show(null);
+    show([]);
     const plane = drawPlane(data, options, Math.max(240, box.clientWidth));
     dots = plane.dots;
     tip.hidden = true;
     box.replaceChildren(plane.svg, tip);
   };
-  const dotAt = (e: MouseEvent) => {
+  const pointOf = (e: MouseEvent) => {
     const at = box.getBoundingClientRect();
-    const reach = (e as PointerEvent).pointerType === 'mouse' ? MOUSE : REACH;
-    return nearest(dots, e.clientX - at.left, e.clientY - at.top, reach);
+    return {x: e.clientX - at.left, y: e.clientY - at.top};
   };
   // A finger has no hover: a tap shows a dot, and lights no others.
   box.addEventListener('pointermove', e => {
-    if (e.pointerType === 'touch') return;
-    show(dotAt(e));
-    const at = box.getBoundingClientRect();
-    light(dots, {x: e.clientX - at.left, y: e.clientY - at.top});
+    // A list stays for the pointer to reach it.
+    if (e.pointerType === 'touch' || shown.length > 1) return;
+    show(dotsAt(dots, pointOf(e), MOUSE, 0));
+    light(dots, pointOf(e));
   });
   // A click opens the dot a mouse already shows; a finger's first tap shows
-  // it, and a second on it or on its tip opens it.
+  // it, and a second on it or on its tip opens it. A tap that could have
+  // meant several dots lists them, each row a link.
   box.addEventListener('click', e => {
-    const dot = tip.contains(e.target as Node) ? shown : dotAt(e);
-    if (dot && dot === shown) {
-      window.open(`/users/${dot.id}`, '_blank', 'noopener');
+    const onTip = tip.contains(e.target as Node);
+    if (onTip && shown.length > 1) return;
+    const finger = isFinger(e);
+    const found = onTip
+      ? shown
+      : dotsAt(
+          dots,
+          pointOf(e),
+          finger ? REACH : MOUSE,
+          finger ? FINGER_APART : 0,
+        );
+    if (shown.length === 1 && found.includes(shown[0])) {
+      window.open(`/users/${shown[0].id}`, '_blank', 'noopener');
     } else {
-      show(dot);
+      show(found);
     }
   });
   box.addEventListener('mouseleave', () => {
-    show(null);
+    show([]);
     light(dots, null);
   });
   // Drawn once in the page: its width is the chart's.
   queueMicrotask(draw);
-  return {box, redraw: draw};
+  return {box, redraw: draw, close: () => show([])};
 }
 
 export function renderUploaderType(
@@ -607,7 +706,7 @@ export function renderUploaderType(
     return;
   }
   const data = state.data;
-  let chart: ReturnType<typeof drawChart> | null = null;
+  let chart: TypeChart | null = null;
   // Kept over a change of plane, not over an open, as the charts' switches.
   let all = false;
   const paint = (plane: TypePlane, focus = false) => {
@@ -640,10 +739,24 @@ export function renderUploaderType(
   };
   paint(data.planes[0]);
   let pending = 0;
-  options.listen(window, 'resize', () => {
-    cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => {
-      if (chart?.box.isConnected) chart.redraw();
-    });
-  });
+  const {signal} = options;
+  window.addEventListener(
+    'resize',
+    () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        if (chart?.box.isConnected) chart.redraw();
+      });
+    },
+    {signal},
+  );
+  // A press elsewhere or a scroll closes the tip, as the other charts' (the
+  // dashboard scrolls a box of its own, hence the capture); not the list's
+  // own scroll.
+  const away = (e: Event) => {
+    if (!chart?.box.contains(e.target as Node)) chart?.close();
+  };
+  const outside = {signal, capture: true, passive: true};
+  document.addEventListener('pointerdown', away, outside);
+  window.addEventListener('scroll', away, outside);
 }

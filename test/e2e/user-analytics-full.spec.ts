@@ -7,6 +7,7 @@ import {
   pinUploadCard,
   UPLOAD_CARD_PANE_MS,
 } from './helpers/user-dashboard';
+import {betweenDots, dotsOf} from '../helpers/between-dots';
 
 /**
  * Visual baseline for the whole user dashboard, drawn from a synced
@@ -1201,6 +1202,67 @@ test.describe('UserAnalyticsApp layout editor widget cards', () => {
         .then(ids => ids.indexOf('scatter')),
     ).toBe(11);
     await expect(editor).toBeVisible();
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp Uploader Type on a phone', () => {
+  const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
+  test.use({...phone, viewport: {width: 412, height: 7000}});
+
+  test('a tap among dots lists them; a press elsewhere or a scroll closes it', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page);
+    // Opened whole; from here on a phone's screen, which scrolls it.
+    await page.setViewportSize({width: 412, height: 839});
+    const widget = page.locator('[data-widget="uploaderType"]');
+    const chart = widget.locator('.di-utype-chart');
+    await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
+    await chart.evaluate(el => el.scrollIntoView({block: 'center'}));
+    const box = (await chart.boundingBox())!;
+    const spot = betweenDots(await chart.evaluate(dotsOf));
+    const tap = () => page.touchscreen.tap(box.x + spot.x, box.y + spot.y);
+    const tip = widget.locator('.di-utype-tip');
+    const rows = tip.getByRole('link');
+    await tap();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText(/^\d uploaders here\./);
+    expect(await rows.count()).toBeGreaterThan(1);
+    await expect(rows.first()).toHaveText(
+      /^uploader \d+ \w+ · \w+\s*About [\d,]+ uploads that year\s*\S+ of one copyright · \S+ with a rare character$/,
+    );
+    // Whole on the screen, and each row large enough for a finger.
+    const at = (await tip.boundingBox())!;
+    const {width, height} = page.viewportSize()!;
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(width);
+    expect(at.y).toBeGreaterThanOrEqual(0);
+    expect(at.y + at.height).toBeLessThanOrEqual(height);
+    expect((await rows.first().boundingBox())!.height).toBeGreaterThan(43);
+
+    // A press elsewhere closes it.
+    await widget.locator('.di-utype-big').dispatchEvent('pointerdown');
+    await expect(tip).toBeHidden();
+    // So does a scroll of the dashboard.
+    await tap();
+    await expect(tip).toBeVisible();
+    await chart.evaluate(el => el.scrollIntoView({block: 'start'}));
+    await expect(tip).toBeHidden();
+    await chart.evaluate(el => el.scrollIntoView({block: 'center'}));
+    await expect(tip).toBeHidden();
+
+    // A row opens its profile, in a tab of its own.
+    await tap();
+    const url = await rows.nth(1).getAttribute('href');
+    await page
+      .context()
+      .route('**/users/*', route => route.fulfill({body: 'a profile'}));
+    const opened = page.context().waitForEvent('page');
+    await rows.nth(1).tap();
+    const profile = await opened;
+    await profile.waitForURL(new RegExp(`${url}$`));
+    await profile.close();
     expectCleanRun(mock, errors);
   });
 });

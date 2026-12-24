@@ -12,7 +12,8 @@ All notable changes to Danbooru Insights are documented here.
   as one of four types (Explorer, Archivist, Curator, Devotee), and where that
   is among everybody with 200 uploads or more in the last year, 120 of them
   drawn as dots, others at each open: one says its uploader's name and numbers, and a click opens
-  that profile. The user's own quarter is
+  that profile. On a phone a first tap shows it and a second opens it, and a
+  tap among several dots lists them all, each a link. The user's own quarter is
   filled with its type's colour and its dots have their user levels' colours
   (Builder, Contributor and Approver in three purples); the other dots are grey until the mouse is on them.
   Original works, where a copyright and a character say nothing, are placed

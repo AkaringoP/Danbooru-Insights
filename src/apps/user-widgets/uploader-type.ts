@@ -50,7 +50,7 @@ export const uploaderTypeWidget: UserWidgetDef = {
         userHref: `/users/${ctx.user.id}`,
         names,
         levelClass: getLevelClass(ctx.user.level_string),
-        listen: (target, type, handler) => ctx.listen(target, type, handler),
+        signal: ctx.signal,
       });
     };
     let watching = !!ctx.backfill;
