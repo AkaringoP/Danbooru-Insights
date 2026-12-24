@@ -52,7 +52,7 @@ export type UploaderTypeState =
   | {kind: 'failed'; retry: () => void}
   | {kind: 'data'; data: UploaderType};
 
-/** The class that carries a type's colour (`--di-utype`). */
+/** The class that carries a type's colour (`--di-utype`, `--di-utype-text`). */
 const typeClass = (type: UploaderTypeName) => `di-utype--${type.toLowerCase()}`;
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -203,22 +203,13 @@ function drawPlane(
   for (const [name, cx, cy] of corners) {
     svg.append(
       svgNode(
-        'circle',
-        {
-          cx: x(cx) + (cx ? -5 : 5),
-          cy: cy ? TOP - 13 : TOP + PLOT_HEIGHT + 12,
-          r: 5,
-        },
-        `di-utype-swatch ${typeClass(name)}`,
-      ),
-      svgNode(
         'text',
         {
-          x: x(cx) + (cx ? -15 : 15),
+          x: x(cx),
           y: cy ? TOP - 8 : TOP + PLOT_HEIGHT + 17,
           'text-anchor': cx ? 'end' : 'start',
         },
-        'di-utype-name' + (name === data.type ? ' di-utype-name--on' : ''),
+        `di-utype-name ${typeClass(name)}`,
         name,
       ),
     );

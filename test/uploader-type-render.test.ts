@@ -61,9 +61,24 @@ describe('Uploader Type', () => {
     await Promise.resolve();
     expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(120);
     expect(host.querySelectorAll('.di-utype-you')).toHaveLength(1);
-    expect(host.querySelector('.di-utype-name--on')!.textContent).toBe(
-      'Archivist',
+    // Each name in its own type's colour; the filled quadrant is the account's.
+    expect(
+      [...host.querySelectorAll('.di-utype-name')].map(e => [
+        e.textContent,
+        e.getAttribute('class'),
+      ]),
+    ).toEqual(
+      ['Explorer', 'Archivist', 'Curator', 'Devotee'].map(name => [
+        name,
+        `di-utype-name di-utype--${name.toLowerCase()}`,
+      ]),
     );
+    const here = host.querySelector('.di-utype-here')!;
+    const plot = host.querySelector('.di-utype-plot')!;
+    expect(Number(here.getAttribute('x'))).toBeGreaterThan(
+      Number(plot.getAttribute('x')),
+    );
+    expect(here.getAttribute('y')).toBe(plot.getAttribute('y'));
   });
 
   it('says the numbers of the dot nearest to the pointer, and no name', async () => {

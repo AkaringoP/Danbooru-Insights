@@ -2225,17 +2225,38 @@ const GLOBAL_CSS = `
         --di-utype-archivist: #4a3aa7;
         --di-utype-curator: #2a78d6;
         --di-utype-devotee: #eb6834;
+        /* The same as words: dark enough to read (AA). */
+        --di-utype-explorer-text: #0f7d55;
+        --di-utype-archivist-text: #4a3aa7;
+        --di-utype-curator-text: #1f68c1;
+        --di-utype-devotee-text: #b9430e;
     }
     [data-di-theme="dark"] .di-utype-frame {
         --di-utype-explorer: #17a67c;
         --di-utype-archivist: #7a5cf0;
         --di-utype-curator: #53a0f2;
         --di-utype-devotee: #e8672a;
+        --di-utype-explorer-text: #17a67c;
+        --di-utype-archivist-text: #9a83f5;
+        --di-utype-curator-text: #53a0f2;
+        --di-utype-devotee-text: #ee7a42;
     }
-    .di-utype--explorer { --di-utype: var(--di-utype-explorer); }
-    .di-utype--archivist { --di-utype: var(--di-utype-archivist); }
-    .di-utype--curator { --di-utype: var(--di-utype-curator); }
-    .di-utype--devotee { --di-utype: var(--di-utype-devotee); }
+    .di-utype--explorer {
+        --di-utype: var(--di-utype-explorer);
+        --di-utype-text: var(--di-utype-explorer-text);
+    }
+    .di-utype--archivist {
+        --di-utype: var(--di-utype-archivist);
+        --di-utype-text: var(--di-utype-archivist-text);
+    }
+    .di-utype--curator {
+        --di-utype: var(--di-utype-curator);
+        --di-utype-text: var(--di-utype-curator-text);
+    }
+    .di-utype--devotee {
+        --di-utype: var(--di-utype-devotee);
+        --di-utype-text: var(--di-utype-devotee-text);
+    }
     .di-utype-cols {
         display: flex;
         gap: 24px;
@@ -2332,37 +2353,35 @@ const GLOBAL_CSS = `
     }
     .di-utype-here {
         fill: var(--di-utype);
-        fill-opacity: 0.1;
+        fill-opacity: 0.24;
     }
     .di-utype-name {
-        fill: var(--di-text-muted, #666);
+        fill: var(--di-utype-text);
         font-size: 14px;
         font-weight: 700;
-    }
-    .di-utype-name--on {
-        fill: var(--di-text, #333);
-    }
-    .di-utype-swatch {
-        fill: var(--di-utype);
     }
     .di-utype-label {
         fill: var(--di-text-muted, #666);
         font-size: 11px;
     }
+    /* Grey, but those of the account's own type and the one pointed at. */
     .di-utype-dot {
-        fill: var(--di-utype);
+        fill: var(--di-text-faint, #999);
         fill-opacity: 0.22;
-        stroke: var(--di-utype);
-        stroke-opacity: 0.55;
+        stroke: var(--di-text-faint, #999);
+        stroke-opacity: 0.6;
         transform-box: fill-box;
         transform-origin: center;
         transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .di-utype-dot--same {
+        fill: var(--di-utype);
         fill-opacity: 0.6;
-        stroke-opacity: 0.9;
+        stroke: var(--di-utype);
+        stroke-opacity: 1;
     }
     .di-utype-dot--near {
+        fill: var(--di-utype);
         fill-opacity: 0.9;
         stroke: var(--di-text, #333);
         stroke-opacity: 1;
