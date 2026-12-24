@@ -489,15 +489,70 @@ function tagReports(): object[] {
   });
 }
 
+/**
+ * Posts on all of Danbooru for the tags Signature Characters is drawn
+ * from: a few the seeded account holds a large share of, a few it holds
+ * almost whole, and some far too large for it to matter. Any other tag has
+ * nine times the account's uploads and 1,234 more.
+ */
+const TAG_POSTS: Readonly<Record<string, number>> = {
+  'shiroko_(blue_archive)': 2300,
+  houshou_marine: 1050,
+  'amiya_(arknights)': 1700,
+  eevee: 180,
+  tohsaka_rin: 130,
+  nishizumi_miho: 61,
+  'special_week_(umamusume)': 40,
+  'artoria_pendragon_(fate)': 48000,
+  hatsune_miku: 120000,
+  hakurei_reimu: 90000,
+  kirisame_marisa: 70000,
+  pikachu: 2400,
+  blue_archive: 7800,
+  girls_und_panzer: 90,
+  touhou: 950000,
+  vocaloid: 180000,
+  fixture_artist_a: 41000,
+  fixture_artist_b: 9000,
+  fixture_artist_c: 1500,
+  fixture_artist_f: 118,
+};
+
+const sitePosts = (name: string, mine: number): number =>
+  TAG_POSTS[name] ?? mine * 9 + 1234;
+
+/** The seeded account's uploads per character, copyright and artist tag. */
+const seedTagCounts = new WeakMap<SeedPost[], Map<string, number>>();
+function seedTagCountsOf(posts: SeedPost[]): Map<string, number> {
+  let counts = seedTagCounts.get(posts);
+  if (!counts) {
+    counts = new Map();
+    for (const p of posts) {
+      const tags = `${p.tag_string_character} ${p.tag_string_copyright} ${p.tag_string_artist}`;
+      for (const tag of new Set(tags.split(' ').filter(Boolean))) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    seedTagCounts.set(posts, counts);
+  }
+  return counts;
+}
+
 function tagRecords(posts: SeedPost[], params: URLSearchParams): object[] {
   const exact = params.get('search[name]');
   if (exact !== null) {
     // At a glance's tag card: the tag's post count, site-wide.
     const mine = posts.filter(parseSearch(exact, []).matches).length;
-    return [{name: exact, post_count: mine * 9 + 1234}];
+    return [{name: exact, post_count: sitePosts(exact, mine)}];
   }
   const names = (params.get('search[name_comma]') ?? '').split(',');
+  const mine = seedTagCountsOf(posts);
   return names.flatMap(name => {
+    // Signature Characters: the post counts of the account's own tags.
+    const uploads = mine.get(name);
+    if (uploads !== undefined) {
+      return [{name, post_count: sitePosts(name, uploads)}];
+    }
     const created = CREATED_TAGS.find(t => t.name === name);
     if (created) {
       return [

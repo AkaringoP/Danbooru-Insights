@@ -1,0 +1,385 @@
+/**
+ * Signature tags: the characters, copyrights and artists whose posts on
+ * Danbooru are in large part this user's uploads. The pies ask "what share
+ * of the user's uploads is this tag"; this asks "what share of the tag's
+ * posts is this user's".
+ *
+ * A tag is a **signature** tag with {@link SIGNATURE_MIN_UPLOADS} uploads
+ * that make up {@link SIGNATURE_MIN_SHARE} of its posts, and **nearly all
+ * theirs** with {@link NEARLY_ALL_MIN_UPLOADS} uploads that make up
+ * {@link NEARLY_ALL_MIN_SHARE} (a tag that is both is a signature tag).
+ * Both lists are in the order of the uploads times the share, and the first
+ * tag of the first list that has one leads the widget. By uploads alone a
+ * tag Danbooru has plenty of from others led (a "player character" tag at
+ * 15% before a character at 36%); by share alone a tag of a few posts does.
+ * The product needs no scale: a weighted sum of the two hangs on the most
+ * uploaded tag, and reorders the others when that one goes.
+ *
+ * The uploads are counted from the synced rows, deleted ones included: a
+ * tag's `post_count` counts its deleted posts too (`Post#update_tag_post_counts`
+ * only follows tag changes; danbooru `f7128f8`), so both sides of the share
+ * count the same posts. Pure: the row scan feeds {@link createSignatureScan},
+ * and `AnalyticsDataManager.getSignatureTags` brings the tags' post counts.
+ */
+import type {PostRecord} from '../types';
+import {tagsOf} from './tag-string';
+
+export const SIGNATURE_MIN_UPLOADS = 100;
+export const SIGNATURE_MIN_SHARE = 0.1;
+export const NEARLY_ALL_MIN_UPLOADS = 50;
+export const NEARLY_ALL_MIN_SHARE = 0.5;
+/** A tag is drawn on the map, and its post count asked, from this many uploads. */
+export const SIGNATURE_MAP_MIN_UPLOADS = 20;
+/** The most tags of a kind whose post counts are asked, by uploads. */
+export const SIGNATURE_MAX_TAGS = 250;
+/** Posts offered as the lead tag's picture, the first with an image is shown. */
+const PICTURE_CANDIDATES = 3;
+
+export const SIGNATURE_KINDS = ['character', 'copyright', 'artist'] as const;
+export type SignatureKind = (typeof SIGNATURE_KINDS)[number];
+
+/** Artist tags that name no artist. */
+const NOT_AN_ARTIST = new Set([
+  'banned_artist',
+  'unknown_artist',
+  'anonymous_artist',
+]);
+
+/**
+ * What the scan keeps of each row: its tags of the three kinds as numbers
+ * (`names[n]`), its id and score, and whether it can picture a tag. About
+ * seven numbers a row, where the rows themselves are let go after the scan.
+ */
+export interface SignatureRows {
+  /** Tag names by their number. A tag has one category, so one table. */
+  names: string[];
+  /** Every row's character, copyright and artist tags, one after another. */
+  tagIds: number[];
+  /**
+   * Where each row's lists end in `tagIds`, three a row (characters,
+   * copyrights, artists): row `i`'s characters are
+   * `tagIds[ends[3i - 1] ?? 0 … ends[3i])`.
+   */
+  ends: number[];
+  postIds: number[];
+  scores: number[];
+  /** Rating g and not banned: a post anyone can be shown. */
+  pictured: boolean[];
+  /** The earliest `created_at` of a row with the tag, by the tag's number. */
+  first: string[];
+}
+
+const KIND_OFFSET: Readonly<Record<SignatureKind, number>> = {
+  character: 0,
+  copyright: 1,
+  artist: 2,
+};
+
+/** Collects {@link SignatureRows} one row at a time. */
+export function createSignatureScan(): {
+  add(row: PostRecord): void;
+  result(): SignatureRows;
+} {
+  const numberOf = new Map<string, number>();
+  const rows: SignatureRows = {
+    names: [],
+    tagIds: [],
+    ends: [],
+    postIds: [],
+    scores: [],
+    pictured: [],
+    first: [],
+  };
+  const push = (tagString: string | undefined, at: string) => {
+    for (const tag of tagsOf(tagString)) {
+      let n = numberOf.get(tag);
+      if (n === undefined) {
+        n = rows.names.length;
+        numberOf.set(tag, n);
+        rows.names.push(tag);
+        rows.first.push(at);
+      } else if (at && (!rows.first[n] || at < rows.first[n])) {
+        rows.first[n] = at;
+      }
+      rows.tagIds.push(n);
+    }
+    rows.ends.push(rows.tagIds.length);
+  };
+  return {
+    add(row) {
+      const at = row.created_at || '';
+      push(row.chr, at);
+      push(row.cpy, at);
+      push(row.art, at);
+      rows.postIds.push(row.id);
+      rows.scores.push(row.score || 0);
+      rows.pictured.push(row.rating === 'g' && !row.is_banned);
+    },
+    result: () => rows,
+  };
+}
+
+/** Calls `visit` with each row's tags of `kind` as a range of `tagIds`. */
+function eachRow(
+  rows: SignatureRows,
+  kind: SignatureKind,
+  visit: (row: number, from: number, to: number) => void,
+): void {
+  const offset = KIND_OFFSET[kind];
+  for (let i = 0; i < rows.postIds.length; i++) {
+    const at = 3 * i + offset;
+    visit(i, at === 0 ? 0 : rows.ends[at - 1], rows.ends[at]);
+  }
+}
+
+/** The user's uploads per tag of `kind`, by name. */
+export function signatureCounts(
+  rows: SignatureRows,
+  kind: SignatureKind,
+): Map<string, number> {
+  const byNumber = new Map<number, number>();
+  eachRow(rows, kind, (_row, from, to) => {
+    for (let k = from; k < to; k++) {
+      const n = rows.tagIds[k];
+      byNumber.set(n, (byNumber.get(n) ?? 0) + 1);
+    }
+  });
+  const counts = new Map<string, number>();
+  for (const [n, count] of byNumber) {
+    const name = rows.names[n];
+    if (kind === 'artist' && NOT_AN_ARTIST.has(name)) continue;
+    counts.set(name, count);
+  }
+  return counts;
+}
+
+/**
+ * The tags whose post counts are asked: those with enough uploads for the
+ * map, the most uploaded first, {@link SIGNATURE_MAX_TAGS} at most.
+ */
+export function signatureCandidates(counts: Map<string, number>): string[] {
+  return [...counts]
+    .filter(([, uploads]) => uploads >= SIGNATURE_MAP_MIN_UPLOADS)
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .slice(0, SIGNATURE_MAX_TAGS)
+    .map(([name]) => name);
+}
+
+/** One tag: the user's uploads of it against its posts on Danbooru. */
+export interface SignatureTag {
+  name: string;
+  uploads: number;
+  /** The tag's posts on Danbooru, never below `uploads`. */
+  posts: number;
+  /** `uploads / posts`, 0 to 1. */
+  share: number;
+  /** The day of the user's first upload of it (`YYYY-MM-DD`), or ''. */
+  first: string;
+}
+
+/** One tab of the widget. */
+export interface SignatureKindData {
+  kind: SignatureKind;
+  /** {@link SIGNATURE_MIN_UPLOADS} uploads and {@link SIGNATURE_MIN_SHARE}. */
+  signature: SignatureTag[];
+  /** {@link NEARLY_ALL_MIN_UPLOADS} and {@link NEARLY_ALL_MIN_SHARE}, not above. */
+  nearlyAll: SignatureTag[];
+  /** The other tags with a known post count: the map's grey dots. */
+  others: SignatureTag[];
+  /** Uploads with at least one tag of the two lists. */
+  covered: number;
+  /** Without a tag in either list: the one nearest to the conditions. */
+  closest: SignatureTag | null;
+  /** The lead tag's picture: post ids, the best first. */
+  pictureIds: number[];
+}
+
+export interface SignatureData {
+  /** The user's rows, the whole the covered uploads are a share of. */
+  uploads: number;
+  /** A kind without the fields it needs (artists before fields version 4) is absent. */
+  kinds: Partial<Record<SignatureKind, SignatureKindData>>;
+}
+
+function isSignature(t: SignatureTag): boolean {
+  return t.uploads >= SIGNATURE_MIN_UPLOADS && t.share >= SIGNATURE_MIN_SHARE;
+}
+
+function isNearlyAll(t: SignatureTag): boolean {
+  return t.uploads >= NEARLY_ALL_MIN_UPLOADS && t.share >= NEARLY_ALL_MIN_SHARE;
+}
+
+/** What the lists are ordered by, and the closest tag chosen by. */
+const weight = (t: SignatureTag) => t.uploads * t.share;
+
+const byWeight = (a: SignatureTag, b: SignatureTag) =>
+  weight(b) - weight(a) || b.uploads - a.uploads || (a.name < b.name ? -1 : 1);
+
+/** The lead tag of a kind: its first signature tag, else nearly-all tag. */
+export function leadTag(data: SignatureKindData): SignatureTag | null {
+  return data.signature[0] ?? data.nearlyAll[0] ?? null;
+}
+
+/** A character tag without its qualifiers: `x_(swimsuit)_(fate)` → `x`. */
+const baseName = (tag: string) => tag.split('_(')[0];
+
+/**
+ * The lead tag's picture candidates, the best first. Every one is rating g
+ * and not banned. For a character, a post of that character alone (its
+ * costume tags share its base name) and of its own work (no copyright but
+ * those on half or more of the character's uploads) goes before one of the
+ * character alone, which goes before any other: the best scored upload of a
+ * character is often a crossover or a group picture. Within a group the
+ * higher score, then the newer post.
+ */
+export function pickSignaturePictures(
+  rows: SignatureRows,
+  kind: SignatureKind,
+  tag: string,
+): number[] {
+  const number = rows.names.indexOf(tag);
+  if (number < 0) return [];
+  const has = (from: number, to: number) => {
+    for (let k = from; k < to; k++) if (rows.tagIds[k] === number) return true;
+    return false;
+  };
+  const withTag: number[] = [];
+  eachRow(rows, kind, (row, from, to) => {
+    if (has(from, to)) withTag.push(row);
+  });
+
+  // 0 the best group, 2 the last.
+  const group = new Map<number, number>();
+  if (kind === 'character') {
+    const range = (row: number, k: SignatureKind) => {
+      const at = 3 * row + KIND_OFFSET[k];
+      return [at === 0 ? 0 : rows.ends[at - 1], rows.ends[at]] as const;
+    };
+    const copyrightUse = new Map<number, number>();
+    for (const row of withTag) {
+      const [from, to] = range(row, 'copyright');
+      for (let k = from; k < to; k++) {
+        const c = rows.tagIds[k];
+        copyrightUse.set(c, (copyrightUse.get(c) ?? 0) + 1);
+      }
+    }
+    const base = baseName(tag);
+    for (const row of withTag) {
+      const [cFrom, cTo] = range(row, 'character');
+      let alone = true;
+      for (let k = cFrom; k < cTo; k++) {
+        if (baseName(rows.names[rows.tagIds[k]]) !== base) alone = false;
+      }
+      const [wFrom, wTo] = range(row, 'copyright');
+      let ownWork = true;
+      for (let k = wFrom; k < wTo; k++) {
+        const used = copyrightUse.get(rows.tagIds[k]) ?? 0;
+        if (used * 2 < withTag.length) ownWork = false;
+      }
+      group.set(row, alone ? (ownWork ? 0 : 1) : 2);
+    }
+  }
+
+  return withTag
+    .filter(row => rows.pictured[row])
+    .sort(
+      (a, b) =>
+        (group.get(a) ?? 0) - (group.get(b) ?? 0) ||
+        rows.scores[b] - rows.scores[a] ||
+        rows.postIds[b] - rows.postIds[a],
+    )
+    .slice(0, PICTURE_CANDIDATES)
+    .map(row => rows.postIds[row]);
+}
+
+/**
+ * One kind's lists, from the user's uploads per tag and the tags' post
+ * counts. A tag without a known post count is left out (it cannot be
+ * placed), and so is one `isTopLevel` denies: a tag that implies another
+ * (a costume of a character, a part of a series), whose posts its parent
+ * counts already, as the pies leave it out.
+ */
+export function buildSignatureKind(
+  kind: SignatureKind,
+  rows: SignatureRows,
+  sizes: ReadonlyMap<string, number>,
+  isTopLevel: (tag: string) => boolean,
+): SignatureKindData {
+  const counts = signatureCounts(rows, kind);
+  const firstOf = new Map<string, string>();
+  rows.names.forEach((name, n) => firstOf.set(name, rows.first[n] ?? ''));
+
+  const tags: SignatureTag[] = [];
+  for (const name of signatureCandidates(counts)) {
+    const size = sizes.get(name);
+    if (size === undefined || !isTopLevel(name)) continue;
+    const uploads = counts.get(name) ?? 0;
+    const posts = Math.max(size, uploads);
+    tags.push({
+      name,
+      uploads,
+      posts,
+      share: uploads / posts,
+      first: (firstOf.get(name) ?? '').slice(0, 10),
+    });
+  }
+
+  const signature = tags.filter(isSignature).sort(byWeight);
+  const nearlyAll = tags
+    .filter(t => !isSignature(t) && isNearlyAll(t))
+    .sort(byWeight);
+  const others = tags.filter(t => !isSignature(t) && !isNearlyAll(t));
+
+  const chosen = new Set(
+    [...signature, ...nearlyAll].map(t => rows.names.indexOf(t.name)),
+  );
+  let covered = 0;
+  if (chosen.size > 0) {
+    eachRow(rows, kind, (_row, from, to) => {
+      for (let k = from; k < to; k++) {
+        if (chosen.has(rows.tagIds[k])) {
+          covered++;
+          return;
+        }
+      }
+    });
+  }
+
+  const data: SignatureKindData = {
+    kind,
+    signature,
+    nearlyAll,
+    others,
+    covered,
+    closest: null,
+    pictureIds: [],
+  };
+  const lead = leadTag(data);
+  if (lead) {
+    data.pictureIds = pickSignaturePictures(rows, kind, lead.name);
+  } else {
+    data.closest = others.reduce<SignatureTag | null>(
+      (best, t) => (!best || weight(t) > weight(best) ? t : best),
+      null,
+    );
+  }
+  return data;
+}
+
+/**
+ * The share a tag of `posts` posts needs to be in either list (the map's
+ * boundary): the lower of the two conditions' shares at that size, 1 when
+ * neither can be met (fewer posts than {@link NEARLY_ALL_MIN_UPLOADS}).
+ */
+export function shareNeeded(posts: number): number {
+  if (posts < NEARLY_ALL_MIN_UPLOADS) return 1;
+  const signature = Math.max(
+    SIGNATURE_MIN_SHARE,
+    SIGNATURE_MIN_UPLOADS / posts,
+  );
+  const nearlyAll = Math.max(
+    NEARLY_ALL_MIN_SHARE,
+    NEARLY_ALL_MIN_UPLOADS / posts,
+  );
+  return Math.min(1, signature, nearlyAll);
+}

@@ -1824,6 +1824,383 @@ const GLOBAL_CSS = `
         font-weight: 700;
     }
 
+    /* Signature Characters (apps/user-widgets/signature-render.ts,
+       signature-map.ts). */
+    .di-sig-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        color: var(--di-chart-axis, #333);
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        padding-bottom: 10px;
+        margin-bottom: 15px;
+    }
+    .di-sig-title {
+        margin: 0;
+        font-size: var(--text-lg, 16px);
+        color: var(--di-chart-axis, #333);
+    }
+    .di-sig-tabs {
+        display: flex;
+        gap: 6px;
+    }
+    .di-sig-frame {
+        padding: 14px;
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 8px;
+        background-color: var(--di-chart-bg, #fff);
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+    }
+    .di-sig-note {
+        margin: 0;
+        color: var(--di-text-muted, #666);
+    }
+    a.di-sig-link,
+    a.di-sig-link:visited,
+    a.di-sig-link:hover,
+    a.di-sig-link:active {
+        color: var(--di-link, #007bff);
+        text-decoration: none;
+    }
+    /* Among a sentence's words a link needs more than its colour
+       (axe link-in-text-block). */
+    .di-sig-lead a,
+    .di-sig-none-closest a.di-sig-link {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+    /* The lead tag: its picture beside the share in a sentence. */
+    .di-sig-hero {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+    a.di-sig-picture {
+        flex: 0 0 124px;
+        width: 124px;
+        height: 124px;
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--di-bg-tertiary, #f0f0f0);
+    }
+    .di-sig-img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: top;
+    }
+    .di-sig-hero-text {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    .di-sig-big {
+        font-size: var(--text-xxl, 28px);
+        font-weight: 700;
+        line-height: 1.1;
+        color: var(--di-link, #007bff);
+    }
+    .di-sig-lead {
+        margin: 4px 0 10px;
+        font-size: var(--text-md, 14px);
+        line-height: 1.45;
+        color: var(--di-text, #333);
+    }
+    a.di-sig-user {
+        font-weight: 700;
+    }
+    .di-sig-bar, .di-sig-rowbar {
+        display: block;
+        height: 8px;
+        border-radius: 4px;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        overflow: hidden;
+    }
+    .di-sig-bar {
+        max-width: 420px;
+    }
+    .di-sig-fill {
+        display: block;
+        height: 100%;
+        min-width: 2px;
+        border-radius: 4px;
+        background: var(--di-link, #007bff);
+        forced-color-adjust: none;
+    }
+    .di-sig-facts {
+        margin: 8px 0 0;
+        color: var(--di-text-muted, #666);
+    }
+    .di-sig-strong {
+        color: var(--di-text, #333);
+    }
+    /* How many tags each list holds, and the uploads they are on. */
+    .di-sig-totals {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+        margin-top: 14px;
+    }
+    .di-sig-total {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        padding: 8px 12px;
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 6px;
+    }
+    .di-sig-total-value {
+        font-size: var(--text-xl, 21px);
+        line-height: 1.2;
+        color: var(--di-text, #333);
+    }
+    .di-sig-total-what {
+        color: var(--di-text, #333);
+    }
+    .di-sig-total-note {
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-muted, #666);
+    }
+    /* The two lists. */
+    .di-sig-list {
+        margin-top: 16px;
+    }
+    .di-sig-list-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 4px 12px;
+        flex-wrap: wrap;
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+    }
+    .di-sig-list-title {
+        margin: 0;
+        font-size: var(--text-sm, 12px);
+        font-weight: 700;
+        color: var(--di-text, #333);
+    }
+    .di-sig-list-count {
+        font-weight: 400;
+        color: var(--di-text-muted, #666);
+    }
+    .di-sig-list-rule {
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-muted, #666);
+    }
+    .di-sig-rows {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .di-sig-row {
+        display: grid;
+        grid-template-columns: 22px minmax(0, 1.2fr) minmax(40px, 1fr) 44px 120px;
+        align-items: center;
+        gap: 10px;
+        min-height: 30px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+    }
+    .di-sig-row[hidden] {
+        display: none;
+    }
+    .di-sig-no {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #fff);
+        font-size: var(--text-xs, 11px);
+        font-weight: 700;
+        forced-color-adjust: none;
+    }
+    .di-sig-no--none {
+        background: none;
+    }
+    .di-sig-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .di-sig-pct {
+        text-align: right;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+    .di-sig-of {
+        text-align: right;
+        color: var(--di-text-muted, #666);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    button.di-sig-more,
+    button.di-sig-map-toggle {
+        margin-top: 6px;
+        padding: 3px 10px;
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 4px;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+        cursor: pointer;
+    }
+    /* Danbooru's button:not(:disabled):hover / :active (0,2,1) paint the
+       button in its page theme's hover grey with a glow, under our text
+       colour (a phone keeps the hover after a tap); these outrank it. */
+    button.di-sig-more:not(:disabled):hover,
+    button.di-sig-more:not(:disabled):active,
+    button.di-sig-map-toggle:not(:disabled):hover,
+    button.di-sig-map-toggle:not(:disabled):active {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
+    }
+    /* The map: closed behind its button on a narrow screen only. */
+    .di-sig-map {
+        margin-top: 18px;
+    }
+    button.di-sig-map-toggle {
+        display: none;
+    }
+    .di-sig-map-key {
+        margin: 0 0 6px;
+        color: var(--di-text-muted, #666);
+    }
+    .di-sig-key {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-right: 10px;
+        white-space: nowrap;
+    }
+    .di-sig-swatch {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        forced-color-adjust: none;
+    }
+    /* The dots' own colours (.di-sig-dot below). */
+    .di-sig-swatch--on {
+        background: var(--di-btn-active-bg, #005ac3);
+    }
+    .di-sig-swatch--off {
+        background: var(--di-text-faint, #999);
+        opacity: 0.6;
+    }
+    .di-sig-map-box {
+        position: relative;
+    }
+    .di-sig-svg {
+        display: block;
+    }
+    .di-sig-plot {
+        fill: none;
+        stroke: var(--di-border-light, #eee);
+    }
+    .di-sig-grid, .di-sig-tick {
+        stroke: var(--di-border-light, #eee);
+    }
+    .di-sig-axis {
+        fill: var(--di-text-muted, #666);
+        font-size: 11px;
+    }
+    .di-sig-area {
+        fill: var(--di-link, #007bff);
+        fill-opacity: 0.07;
+    }
+    .di-sig-edge {
+        fill: none;
+        stroke: var(--di-link, #007bff);
+        stroke-opacity: 0.55;
+        stroke-dasharray: 4 4;
+    }
+    .di-sig-dot {
+        fill: var(--di-text-faint, #999);
+        fill-opacity: 0.6;
+    }
+    .di-sig-dot--on {
+        fill: var(--di-btn-active-bg, #005ac3);
+        fill-opacity: 1;
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 1.5;
+    }
+    .di-sig-dot:hover {
+        fill-opacity: 1;
+        stroke: var(--di-text, #333);
+        stroke-width: 1.5;
+    }
+    .di-sig-dot-no {
+        fill: var(--di-btn-active-text, #fff);
+        font-size: 11px;
+        font-weight: 700;
+        pointer-events: none;
+    }
+    .di-sig-tip {
+        position: absolute;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-width: 260px;
+        padding: 6px 9px;
+        border-radius: 4px;
+        background: rgba(30, 30, 30, 0.95);
+        color: #fff;
+        font-size: var(--text-xs, 11px);
+        pointer-events: none;
+    }
+    .di-sig-tip[hidden] {
+        display: none;
+    }
+    /* A kind without a tag in either list. */
+    .di-sig-none-title {
+        margin: 0 0 4px;
+        font-size: var(--text-md, 14px);
+        font-weight: 700;
+    }
+    .di-sig-none-rule {
+        margin: 0;
+        color: var(--di-text-muted, #666);
+    }
+    .di-sig-none-closest {
+        margin: 8px 0 0;
+    }
+    @media (max-width: 768px) {
+        .di-sig-hero {
+            align-items: flex-start;
+            gap: 12px;
+        }
+        a.di-sig-picture {
+            flex-basis: 84px;
+            width: 84px;
+            height: 84px;
+        }
+        .di-sig-row {
+            grid-template-columns: 22px minmax(0, 1fr) 44px var(--di-sig-counts, auto);
+            gap: 8px;
+        }
+        .di-sig-rowbar {
+            display: none;
+        }
+        button.di-sig-map-toggle {
+            display: inline-block;
+            margin-top: 0;
+        }
+        .di-sig-map--closed .di-sig-map-key,
+        .di-sig-map--closed .di-sig-map-box {
+            display: none;
+        }
+        .di-sig-map-key {
+            margin-top: 8px;
+        }
+    }
+
     /* Monthly Activity (apps/user-widgets/monthly-render.ts). Values moved
        from inline styles unchanged (v10 stage 1, step 9). */
     .di-monthly-chart {
@@ -4005,6 +4382,8 @@ const GLOBAL_CSS = `
       button.di-scatter-downvote-btn,
       button.di-scatter-reset,
       button.di-taste-year,
+      button.di-sig-more,
+      button.di-sig-map-toggle,
       button.di-load-failed-retry,
       .di-tag-popular-tabs button.di-tag-popular-tab {
         min-height: 36px;

@@ -151,6 +151,15 @@ import {
   type YearTagCounts,
 } from './taste-timeline';
 import {
+  buildSignatureKind,
+  createSignatureScan,
+  signatureCandidates,
+  signatureCounts,
+  SIGNATURE_KINDS,
+  type SignatureData,
+  type SignatureRows,
+} from './signature-tags';
+import {
   classifySyncFetchError,
   SYNC_PAGE_MAX_ATTEMPTS,
   syncRetryDelayMs,
@@ -449,6 +458,13 @@ const LOCAL_DISTRIBUTIONS_MEMO_MS = 10_000;
  */
 const ROW_SNAPSHOT_MEMO_MS = 60_000;
 
+/** Piestats key of the post counts Signature Characters asked for. */
+const SIGNATURE_SIZES_KEY = 'signature_sizes';
+/** How long those post counts stand: a tag's size moves slowly. */
+const SIGNATURE_SIZES_TTL_MS = 24 * 60 * 60 * 1000;
+/** Tag names per `/tags.json` request (a URL of about 2 kB). */
+const SIGNATURE_SIZE_BATCH = 80;
+
 /** What the dashboard needs from one pass over a user's rows (T-501). */
 interface RowSnapshot {
   /** One scatter point per row with a `created_at`, in the index's order. */
@@ -466,6 +482,8 @@ interface RowSnapshot {
   candidates: BackgroundCandidates;
   /** The pies' pictures; used only when the rows can count the pie. */
   best: BestPosts;
+  /** Each row's tags for Signature Characters; used only when the pies qualify. */
+  signature: SignatureRows;
   /**
    * Posts per stored source host among those of the last 365 days (at the
    * scan), At a glance's "lately"; used only when the sources qualify.
@@ -499,6 +517,7 @@ function createRowScan(): {
   const years = createYearTagCounter();
   const picker = createBackgroundPicker();
   const best = createBestPostPicker();
+  const signature = createSignatureScan();
   const recentSourceHosts = new Map<string, number>();
   const yearAgo = Date.now() - 365 * 86_400_000;
   const add = (row: PostRecord): void => {
@@ -507,6 +526,7 @@ function createRowScan(): {
     years.add(row);
     picker.add(row);
     best.add(row);
+    signature.add(row);
     if (!row.created_at) return;
     // Timestamps plot faster than date strings.
     const at = new Date(row.created_at).getTime();
@@ -538,6 +558,7 @@ function createRowScan(): {
       years: years.result(),
       candidates: picker.result(),
       best: best.result(),
+      signature: signature.result(),
       recentSourceHosts,
     }),
   };
@@ -3991,6 +4012,118 @@ export class AnalyticsDataManager extends DataManager {
       copyright: buildTasteKind(years, posts, counts.copyrights, isTopLevel),
       character: buildTasteKind(years, posts, counts.characters, isTopLevel),
     };
+  }
+
+  /**
+   * Signature Characters: the characters, copyrights and artists whose posts
+   * on Danbooru are in large part this user's uploads (`core/signature-tags.ts`).
+   * The uploads come from the open's one scan of the rows; the tags' post
+   * counts from `/tags.json` ({@link SIGNATURE_SIZE_BATCH} names a request,
+   * only the tags with enough uploads to be drawn), kept a day in piestats
+   * `signature_sizes`; those character and copyright tags are checked as the
+   * pies check theirs (a tag that implies another is left out, from the map
+   * too; the implication cache is shared, 50 names a request). Null when the rows cannot stand
+   * for the uploads ({@link getLocalDistributions}' conditions); the artists
+   * are left out below fields version 4. A post count that could not be had
+   * throws: a list missing its largest tag would read as the truth.
+   */
+  async getSignatureTags(userInfo: TargetUser): Promise<SignatureData | null> {
+    const uploaderId = parseInt(userInfo.id ?? '0');
+    if (!uploaderId) return null;
+    const local = await this.getLocalDistributions(uploaderId);
+    if (!local) return null;
+    const withArtists = !!(await this.getLocalSourceCounts(uploaderId));
+    const {signature: rows} = await this.getRowSnapshot(uploaderId);
+    const kinds = SIGNATURE_KINDS.filter(k => k !== 'artist' || withArtists);
+    const candidates = kinds.map(kind => ({
+      kind,
+      names: signatureCandidates(signatureCounts(rows, kind)),
+    }));
+    const sizes = await this.signatureSizes(
+      uploaderId,
+      candidates.flatMap(c => c.names),
+    );
+    const flags = await getTopLevelFlags(
+      this.rateLimiter,
+      this.db,
+      candidates.filter(c => c.kind !== 'artist').flatMap(c => c.names),
+    );
+    const isTopLevel = (tag: string) => flags.get(tag) !== false;
+    const data: SignatureData = {uploads: local.rows, kinds: {}};
+    for (const kind of kinds) {
+      data.kinds[kind] = buildSignatureKind(kind, rows, sizes, isTopLevel);
+    }
+    return data;
+  }
+
+  /**
+   * The post counts of `names`, from the day's saved ones and, for the
+   * names those lack, from Danbooru. The saved set keeps its day, so a tag
+   * that newly needs a count does not put off the others' refresh.
+   */
+  private async signatureSizes(
+    uploaderId: number,
+    names: string[],
+  ): Promise<Map<string, number>> {
+    const saved = (await this.getStats(SIGNATURE_SIZES_KEY, uploaderId)) as {
+      at: number;
+      sizes: Record<string, number>;
+    } | null;
+    const age = saved ? Date.now() - saved.at : -1;
+    const fresh = !!saved && age >= 0 && age < SIGNATURE_SIZES_TTL_MS;
+    const sizes = new Map<string, number>(
+      fresh ? Object.entries(saved.sizes) : [],
+    );
+    const missing = [...new Set(names)].filter(name => !sizes.has(name));
+    if (missing.length === 0) return sizes;
+    const batches: string[][] = [];
+    for (let i = 0; i < missing.length; i += SIGNATURE_SIZE_BATCH) {
+      batches.push(missing.slice(i, i + SIGNATURE_SIZE_BATCH));
+    }
+    await this.mapConcurrent(batches, 3, async batch => {
+      const url =
+        `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}` +
+        `&only=name,post_count&limit=${batch.length}`;
+      const resp = await this.rateLimiter.fetch(url, {
+        headers: {Accept: 'application/json'},
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const list: unknown = await resp.json();
+      if (!Array.isArray(list)) throw new Error('Not a list of tags');
+      for (const tag of list as Array<{name?: string; post_count?: number}>) {
+        if (
+          typeof tag.name === 'string' &&
+          typeof tag.post_count === 'number'
+        ) {
+          sizes.set(tag.name, tag.post_count);
+        }
+      }
+    });
+    await this.saveStats(SIGNATURE_SIZES_KEY, uploaderId, {
+      at: fresh ? saved.at : Date.now(),
+      sizes: Object.fromEntries(sizes),
+    });
+    return sizes;
+  }
+
+  /**
+   * The lead tag's picture: the first of `postIds` Danbooru gives an image
+   * for (a post the viewer may not see has none), in one `id:` lookup.
+   */
+  async getSignaturePicture(
+    postIds: number[],
+  ): Promise<{id: number; url: string} | null> {
+    if (postIds.length === 0) return null;
+    const posts = await this.fetchThumbnailPosts(
+      `/posts.json?tags=${encodeURIComponent(`id:${postIds.join(',')}`)}` +
+        `&limit=${postIds.length}&only=id,preview_file_url,media_asset[variants]`,
+    );
+    for (const id of postIds) {
+      const post = posts.find(p => p.id === id);
+      const url = post ? getBestThumbnailUrl(post) : '';
+      if (url) return {id, url};
+    }
+    return null;
   }
 
   /**

@@ -1,6 +1,6 @@
 # Danbooru Insights
 
-[![version](https://img.shields.io/badge/version-10.0.4-blueviolet)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-10.1.0-blueviolet)](CHANGELOG.md)
 [![docs](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/AkaringoP/Danbooru-Insights/wiki)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![platform](https://img.shields.io/badge/platform-Userscript-orange)
@@ -65,7 +65,7 @@ The [wiki](https://github.com/AkaringoP/Danbooru-Insights/wiki) covers each piec
 
 - **Contribution graph**: three metrics, a card for each month (compared with the month and the year before), a 24-hour distribution, resizable and movable, 12 themes with 4 grass colours each, thresholds you set or auto-tune.
 - **Preview popover**: a profile card, an "At a glance" summary of the newest 200 uploads, a grid of recent uploads with status and mintag / abandoned labels, and a strip of the last 200 actions with suspicious ones picked out.
-- **User dashboard**: eleven widgets, among them At a glance, a pie with 13 tabs (copyright, character, artist, favorites, status, rating, source site and more), Monthly Activity by rating with a running total, Taste Timeline, Milestones, Tag Cloud, Created Tags and Post Performance (a scatter plot with a median band).
+- **User dashboard**: twelve widgets, among them At a glance, a pie with 13 tabs (copyright, character, artist, favorites, status, rating, source site and more), Monthly Activity by rating with a running total, Taste Timeline, Milestones, Tag Cloud, Created Tags and Post Performance (a scatter plot with a median band).
 - **Tag dashboard**: monthly post history with a running total, top uploaders and approvers, Top Artists, Popular Posts, milestones, and status, rating and related-tag pies.
 - **Shared**: light and dark dashboard themes, seasonal backdrops and birthdays, phone layouts with a two-tap rule, full keyboard access, reduced motion and high contrast followed.
 - **Gentle on Danbooru**: everything is kept in your browser after the first fetch, and every request goes through one rate limiter shared by all your tabs.
@@ -81,7 +81,7 @@ The user manual lives in the [wiki](https://github.com/AkaringoP/Danbooru-Insigh
 | **GrassApp** | [The Contribution Graph](https://github.com/AkaringoP/Danbooru-Insights/wiki/The-Contribution-Graph) | Metrics, the month card, the hourly distribution, moving and resizing, themes and thresholds. |
 | **UserAnalyticsApp** | [The Preview Popover](https://github.com/AkaringoP/Danbooru-Insights/wiki/The-Preview-Popover) | The profile card, At a glance, recent uploads and their labels, the activity strip, Suspicious. |
 | | [The User Dashboard](https://github.com/AkaringoP/Danbooru-Insights/wiki/The-User-Dashboard) | The status line, opening the report, the header, loading and failures, the report's settings. |
-| | [Dashboard Widgets](https://github.com/AkaringoP/Danbooru-Insights/wiki/Dashboard-Widgets) | Each of the eleven widgets. |
+| | [Dashboard Widgets](https://github.com/AkaringoP/Danbooru-Insights/wiki/Dashboard-Widgets) | Each of the twelve widgets. |
 | | [Arranging the Dashboard](https://github.com/AkaringoP/Danbooru-Insights/wiki/Arranging-the-Dashboard) | The 🧩 layout editor. |
 | | [Syncing a User's Uploads](https://github.com/AkaringoP/Danbooru-Insights/wiki/Syncing-a-Users-Uploads) | The kinds of sync, the one-time update after v10, how fresh the numbers are. |
 | **TagAnalyticsApp** | [The Tag Dashboard](https://github.com/AkaringoP/Danbooru-Insights/wiki/The-Tag-Dashboard) | History, rankings, Top Artists, Popular Posts, milestones, what is locked logged out, its settings. |
@@ -116,6 +116,7 @@ Details: [Stored Data and Requests](https://github.com/AkaringoP/Danbooru-Insigh
 
 Major and minor versions; every release, fixes included, is in [CHANGELOG.md](CHANGELOG.md).
 
+- **v10.1** — Signature Characters: the characters Danbooru would hardly have without a user's uploads.
 - **v10.0** — A dashboard you arrange yourself (🧩 layout editor); Taste Timeline, Artist and Source pies, Monthly Activity by rating with a running total, a median band on Post Performance, uploader rankings, a profile card; the tag dashboard's Top Artists and Popular Posts; seasonal backdrops and birthdays; keyboard access, AA contrast, reduced motion, high contrast.
 - **v9.13** — The database opens after an older copy of the script touched it; PC Firefox gets the desktop layout; the tag dashboard follows the account's time zone.
 - **v9.12** — Far fewer requests: pies counted from the synced posts, tag history from Danbooru's reports, pacing per Danbooru limit.

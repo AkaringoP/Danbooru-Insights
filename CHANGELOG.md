@@ -4,6 +4,34 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## v10.1.0 — Signature Characters
+
+### Added
+- **Signature Characters**, a new dashboard widget after Taste Timeline. The
+  pies show which characters fill a user's uploads; this one shows the
+  characters Danbooru would hardly have without them: the share of each
+  character's posts on Danbooru that the user uploaded.
+  - A character counts as a **signature character** from 100 uploads that
+    are 10% or more of its posts, and as **almost all theirs** from 50
+    uploads that are 50% or more. Each list is in the order of the uploads
+    times the share.
+  - The first one leads, with a picture, the share in a sentence,
+    the day of the first upload and (logged in) the user's place among the
+    character's uploaders.
+  - A map places every character with 20 or more uploads by its size on
+    Danbooru and the share uploaded here.
+  - Copyright and Artist tabs appear when the user has such tags too.
+  - Needs synced uploads; the post counts are asked once a day.
+
+### Internal
+- An upload archive for the Recap's comparison data: a workflow reads the
+  posts of one more day into the `upload-archive` branch every day, one
+  request a second at most (`scripts/collect-uploads.ts`). The script a
+  viewer installs neither reads it nor sends anything for it.
+- Tests 2063 → 2152, 59 e2e tests. No change to the schema.
+
+---
+
 ## v10.0.4 — Danbooru's Christmas themes
 
 ### Fixed

@@ -5855,3 +5855,325 @@ describe('getProfileCard — a card cached while logged out', () => {
     expect(made).toHaveBeenCalled();
   });
 });
+
+describe('Signature Characters (getSignatureTags)', () => {
+  let storage: Map<string, string>;
+
+  beforeEach(() => {
+    AnalyticsDataManager.isGlobalSyncing = false;
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    storage = new Map([['danbooru_grass_last_sync_42', '2026-11-14']]);
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn((k: string) => storage.get(k) ?? null),
+      setItem: vi.fn((k: string, v: string) => storage.set(k, v)),
+      removeItem: vi.fn((k: string) => storage.delete(k)),
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** 120 of `hero`, 60 of `side` (30 of them in a costume), 25 of `extra`. */
+  const groups: Array<[number, string, string, string]> = [
+    [90, 'hero', 'series', 'painter'],
+    [30, 'hero side side_(swimsuit)', 'series', 'painter'],
+    [30, 'side', 'series spinoff', 'sketcher'],
+    [25, 'extra', 'other_work', 'sketcher'],
+    [10, 'rare', 'other_work', 'unknown_artist'],
+  ];
+  const rows = groups.flatMap(([n, chr, cpy, art]) =>
+    Array.from({length: n}, () => ({chr, cpy, art})),
+  );
+  const stored = rows.map((tags, i) => ({
+    id: i + 1,
+    no: i + 1,
+    uploader_id: 42,
+    created_at: `2024-0${(i % 9) + 1}-10T10:00:00.000+09:00`,
+    rating: 'g',
+    score: i,
+    tag_count_general: 20,
+    down_score: 0,
+    is_deleted: false,
+    is_banned: false,
+    pend: false,
+    flag: false,
+    tc: 25,
+    src: 'pixiv.net',
+    ...tags,
+  }));
+
+  const SIZES: Record<string, number> = {
+    hero: 400,
+    side: 100,
+    'side_(swimsuit)': 30,
+    extra: 5000,
+    series: 30000,
+    spinoff: 45,
+    other_work: 90000,
+    painter: 150,
+    sketcher: 2000,
+  };
+
+  function setUp(
+    options: {
+      fieldsVersion?: number;
+      saved?: {at: number; sizes: Record<string, number>} | null;
+      tagsStatus?: number;
+    } = {},
+  ) {
+    const asked: string[][] = [];
+    const urls: string[] = [];
+    const limiter = makeSyncRateLimiter(async url => {
+      urls.push(url);
+      const u = new URL(url, 'https://danbooru.donmai.us');
+      if (u.pathname === '/tags.json') {
+        const names = (u.searchParams.get('search[name_comma]') ?? '').split(
+          ',',
+        );
+        asked.push(names);
+        const status = options.tagsStatus ?? 200;
+        return {
+          ok: status === 200,
+          status,
+          json: async () =>
+            names
+              .filter(name => name in SIZES)
+              .map(name => ({name, post_count: SIZES[name]})),
+        };
+      }
+      if (u.pathname === '/tag_implications.json') {
+        const names = (
+          u.searchParams.get('search[antecedent_name_comma]') ?? ''
+        ).split(',');
+        return {
+          ok: true,
+          status: 200,
+          json: async () =>
+            names.includes('side_(swimsuit)')
+              ? [
+                  {
+                    antecedent_name: 'side_(swimsuit)',
+                    consequent_name: 'side',
+                  },
+                ]
+              : [],
+        };
+      }
+      return {ok: true, status: 200, json: async () => []};
+    });
+    const db = makeSyncDb(makePostsTable(stored), {
+      sync_meta: {
+        get: vi.fn(async () => ({
+          userId: 42,
+          fieldsVersion: options.fieldsVersion ?? 4,
+        })),
+      },
+    });
+    db.piestats.get = vi.fn(async (key: {key: string}) =>
+      key.key === 'signature_sizes' && options.saved
+        ? {data: options.saved, updated_at: new Date().toISOString()}
+        : null,
+    ) as never;
+    const adm = new AnalyticsDataManager(db as never, limiter as never);
+    return {adm, db, asked, urls, user: makeSyncUser({id: '42'})};
+  }
+
+  it('lists the tags by the share of their posts the user uploaded', async () => {
+    const {adm, user} = setUp();
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(data?.uploads).toBe(185);
+    const character = data!.kinds.character!;
+    // hero: 120 of 400 (30%). side: 60 of 100 (60%).
+    expect(character.signature).toEqual([
+      {name: 'hero', uploads: 120, posts: 400, share: 0.3, first: '2024-01-10'},
+    ]);
+    expect(character.nearlyAll.map(t => [t.name, t.uploads, t.posts])).toEqual([
+      ['side', 60, 100],
+    ]);
+    expect(character.others.map(t => t.name)).toEqual(['extra']);
+    // hero or side: every row but the 25 of `extra` and the 10 of `rare`.
+    expect(character.covered).toBe(150);
+    // The best scored upload of the hero alone, in its own work.
+    expect(character.pictureIds[0]).toBe(90);
+  });
+
+  it('never gives a share above the whole when Danbooru counts fewer posts', async () => {
+    const {adm, user} = setUp();
+
+    const data = await adm.getSignatureTags(user);
+
+    // spinoff: 30 uploads, 45 posts. A size below the uploads is raised.
+    const copyright = data!.kinds.copyright!;
+    expect(copyright.others.find(t => t.name === 'spinoff')).toMatchObject({
+      uploads: 30,
+      posts: 45,
+    });
+    expect(copyright.signature).toEqual([]);
+  });
+
+  it('asks the post counts once, for the tags with 20 uploads or more', async () => {
+    const {adm, asked, urls, user} = setUp();
+
+    await adm.getSignatureTags(user);
+
+    expect(asked).toHaveLength(1);
+    expect([...asked[0]].sort()).toEqual([
+      'extra',
+      'hero',
+      'other_work',
+      'painter',
+      'series',
+      'side',
+      'side_(swimsuit)',
+      'sketcher',
+      'spinoff',
+    ]);
+    const tagUrl = urls.find(u => u.startsWith('/tags.json'))!;
+    expect(tagUrl).toContain('only=name,post_count');
+    expect(tagUrl).toContain('limit=9');
+  });
+
+  it('leaves out a tag that implies another, from the map too', async () => {
+    const {adm, urls, user} = setUp();
+
+    const data = await adm.getSignatureTags(user);
+
+    const all = [
+      ...data!.kinds.character!.signature,
+      ...data!.kinds.character!.nearlyAll,
+      ...data!.kinds.character!.others,
+    ].map(t => t.name);
+    expect(all).not.toContain('side_(swimsuit)');
+    // The artists are not checked: an artist tag implies no other.
+    const checked = urls
+      .map(u => new URL(u, 'https://danbooru.donmai.us'))
+      .filter(u => u.pathname === '/tag_implications.json')
+      .flatMap(u =>
+        (u.searchParams.get('search[antecedent_name_comma]') ?? '').split(','),
+      );
+    expect(checked).not.toContain('painter');
+    expect(checked).not.toContain('sketcher');
+  });
+
+  it('counts the artists, without the tags that name none', async () => {
+    const {adm, user} = setUp();
+
+    const artist = (await adm.getSignatureTags(user))!.kinds.artist!;
+
+    // painter: 120 of 150. sketcher: 55 of 2,000.
+    expect(artist.signature.map(t => [t.name, t.uploads, t.posts])).toEqual([
+      ['painter', 120, 150],
+    ]);
+    expect(artist.others.map(t => t.name)).toEqual(['sketcher']);
+  });
+
+  it('leaves the artists out below fields version 4', async () => {
+    const {adm, asked, user} = setUp({fieldsVersion: 3});
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(Object.keys(data!.kinds)).toEqual(['character', 'copyright']);
+    expect(asked[0]).not.toContain('painter');
+  });
+
+  it('is null while the rows cannot stand for the uploads', async () => {
+    const {adm, asked, user} = setUp();
+    storage.delete('danbooru_grass_last_sync_42');
+
+    expect(await adm.getSignatureTags(user)).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it('keeps the post counts for the day', async () => {
+    const {adm, db, user} = setUp();
+    const before = Date.now();
+
+    await adm.getSignatureTags(user);
+
+    const put = db.piestats.put.mock.calls
+      .map(c => (c as unknown[])[0] as {key: string; data: unknown})
+      .find(r => r.key === 'signature_sizes')!;
+    const data = put.data as {at: number; sizes: Record<string, number>};
+    expect(data.at).toBeGreaterThanOrEqual(before);
+    expect(data.sizes).toMatchObject({hero: 400, side: 100, painter: 150});
+  });
+
+  it('asks nothing while every count is saved and fresh', async () => {
+    const {adm, asked, user} = setUp({
+      saved: {at: Date.now() - 3_600_000, sizes: {...SIZES, hero: 240}},
+    });
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(asked).toEqual([]);
+    // The saved count is used: 120 of 240.
+    expect(data!.kinds.character!.signature[0]).toMatchObject({
+      name: 'hero',
+      share: 0.5,
+    });
+  });
+
+  it('asks only the counts the saved ones lack, and keeps their day', async () => {
+    const at = Date.now() - 3_600_000;
+    const {hero: _hero, ...withoutHero} = SIZES;
+    const {adm, asked, db, user} = setUp({saved: {at, sizes: withoutHero}});
+
+    await adm.getSignatureTags(user);
+
+    expect(asked).toEqual([['hero']]);
+    const put = db.piestats.put.mock.calls
+      .map(c => (c as unknown[])[0] as {key: string; data: unknown})
+      .find(r => r.key === 'signature_sizes')!;
+    expect(put.data).toMatchObject({at, sizes: {hero: 400, side: 100}});
+  });
+
+  it('asks all of them again after a day', async () => {
+    const {adm, asked, user} = setUp({
+      saved: {at: Date.now() - 25 * 3_600_000, sizes: SIZES},
+    });
+
+    await adm.getSignatureTags(user);
+
+    expect(asked[0]).toHaveLength(9);
+  });
+
+  it('fails when Danbooru does not return the counts', async () => {
+    const {adm, db, user} = setUp({tagsStatus: 500});
+
+    await expect(adm.getSignatureTags(user)).rejects.toThrow('HTTP 500');
+    expect(
+      db.piestats.put.mock.calls.some(
+        c => ((c as unknown[])[0] as {key: string}).key === 'signature_sizes',
+      ),
+    ).toBe(false);
+  });
+
+  it('shows the first candidate picture Danbooru gives an image for', async () => {
+    const limiter = makeSyncRateLimiter(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [
+        // The best candidate is hidden from this viewer: no image.
+        {id: 7},
+        {id: 9, preview_file_url: 'https://cdn.donmai.us/180x180/9.jpg'},
+        {id: 8, preview_file_url: 'https://cdn.donmai.us/180x180/8.jpg'},
+      ],
+    }));
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      limiter as never,
+    );
+
+    expect(await adm.getSignaturePicture([7, 8, 9])).toEqual({
+      id: 8,
+      url: 'https://cdn.donmai.us/180x180/8.jpg',
+    });
+    expect(limiter.fetch.mock.calls[0][0]).toContain(
+      `tags=${encodeURIComponent('id:7,8,9')}`,
+    );
+    expect(await adm.getSignaturePicture([])).toBeNull();
+  });
+});
