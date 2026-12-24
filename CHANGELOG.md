@@ -10,7 +10,7 @@ All notable changes to Danbooru Insights are documented here.
 - **Uploader Type** (a trial), a widget after Signature Characters: whether a
   user uploads one copyright or many, and few rare characters or many,
   as one of four types (Explorer, Archivist, Curator, Devotee); near a line,
-  which type it has much in common with and which way it leans; and where that
+  which type it is similar to and how it differs from it; and where that
   is among everybody with 200 uploads or more in the last year, 120 of them
   drawn as dots, others at each open: one says its uploader's name and numbers, and a click opens
   that profile. On a phone a first tap shows it and a second opens it, and a

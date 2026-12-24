@@ -85,10 +85,10 @@ describe('Uploader Type', () => {
     const host = draw({kind: 'data', data: DATA});
     expect(host.querySelector('.di-utype-big')!.textContent).toBe('Archivist');
     expect(text(host)).toContain(
-      'some one: focused on one copyright about as much as most, and rare characters more often than most.',
+      'some one: about average focus on one copyright, and rare characters more often than most.',
     );
     expect(text(host)).toContain(
-      'Has a lot in common with an Explorer, but leans slightly towards one copyright.',
+      'Similar to an Explorer, but slightly more focused on one copyright.',
     );
     // Two measures, the chart's two axes.
     expect(host.querySelectorAll('.di-utype-axis')).toHaveLength(2);
@@ -115,26 +115,26 @@ describe('Uploader Type', () => {
   it.each([
     [
       [0.2, 0.55],
-      'many copyrights, and rare characters about as often as most.',
-      'a Curator, but leans slightly towards many rare characters.',
+      'many copyrights, and an average number of rare characters.',
+      'a Curator, but with slightly more rare characters.',
       'an Explorer, close to a Curator.',
     ],
     [
       [0.45, 0.2],
-      'focused on one copyright about as much as most, and few rare characters.',
-      'a Devotee, but leans slightly towards many copyrights.',
+      'about average focus on one copyright, and few rare characters.',
+      'a Devotee, but slightly less focused on one copyright.',
       'a Curator, close to a Devotee.',
     ],
     [
       [0.8, 0.45],
-      'focused on one copyright, and rare characters about as often as most.',
-      'an Archivist, but leans slightly towards few rare characters.',
+      'focused on one copyright, and an average number of rare characters.',
+      'an Archivist, but with slightly fewer rare characters.',
       'a Devotee, close to an Archivist.',
     ],
     [
       [0.55, 0.45],
-      'about as much as most, and rare characters about as often as most.',
-      'all four types, but leans slightly towards one copyright and few rare characters.',
+      'about average focus on one copyright, and an average number of rare characters.',
+      'all four types, but slightly more focused on one copyright and with slightly fewer rare characters.',
       'a Devotee, close to the middle.',
     ],
   ])(
@@ -150,7 +150,7 @@ describe('Uploader Type', () => {
       };
       const host = draw({kind: 'data', data: {uploads: 7000, planes: [plane]}});
       expect(text(host)).toContain(words);
-      expect(text(host)).toContain(`Has a lot in common with ${lean}`);
+      expect(text(host)).toContain(`Similar to ${lean}`);
 
       const other = {...ORIGINAL, uploads: 7500};
       const both = draw({
@@ -162,6 +162,23 @@ describe('Uploader Type', () => {
       );
     },
   );
+
+  it('says the same of the original works, by their artists', () => {
+    const plane = {
+      ...ORIGINAL,
+      near: typesNear(0.45, 0.45),
+      type: typeAt(0.45, 0.45),
+      focus: {...ORIGINAL.focus, place: 0.45},
+      rare: {...ORIGINAL.rare, place: 0.45},
+    };
+    const host = draw({kind: 'data', data: {uploads: 900, planes: [plane]}});
+    expect(text(host)).toContain(
+      'about average focus on one artist, and an average number of little-known ones.',
+    );
+    expect(text(host)).toContain(
+      'Similar to all four types, but slightly less focused on one artist and with slightly fewer little-known artists.',
+    );
+  });
 
   it('speaks of all the uploads when hardly any are of the other kind', () => {
     const works = {...WORKS, uploads: 7900};
@@ -207,7 +224,9 @@ describe('Uploader Type', () => {
       ['Franchise · 88%', 'true'],
       ['Original · 13%', 'false'],
     ]);
-    expect(text(host)).toContain("some one's franchise works: focused on one");
+    expect(text(host)).toContain(
+      "some one's franchise works: about average focus on one",
+    );
     expect(text(host)).toContain(
       'By the original works (13% of the uploads), a Curator.',
     );

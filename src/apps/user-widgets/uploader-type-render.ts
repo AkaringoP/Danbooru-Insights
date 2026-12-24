@@ -57,24 +57,24 @@ const MEANING: Readonly<
   works: {
     focus: {
       low: 'many copyrights',
-      middle: 'focused on one copyright about as much as most',
+      middle: 'about average focus on one copyright',
       high: 'focused on one copyright',
     },
     rare: {
       low: 'few rare characters',
-      middle: 'rare characters about as often as most',
+      middle: 'an average number of rare characters',
       high: 'rare characters more often than most',
     },
   },
   original: {
     focus: {
       low: 'many artists',
-      middle: 'focused on one artist about as much as most',
+      middle: 'about average focus on one artist',
       high: 'focused on one artist',
     },
     rare: {
       low: 'few little-known ones',
-      middle: 'little-known ones about as often as most',
+      middle: 'an average number of little-known ones',
       high: 'little-known ones more often than most',
     },
   },
@@ -90,6 +90,8 @@ const WORDS = {
     focusEnds: ['Many copyrights', 'One copyright'],
     rareEnds: ['Few rare characters', 'Many rare characters'],
     tipFocus: 'of one copyright',
+    leanFocus: 'focused on one copyright',
+    leanRare: 'rare characters',
     tipRare: 'with a rare character',
   },
   original: {
@@ -100,6 +102,8 @@ const WORDS = {
     focusEnds: ['Many artists', 'One artist'],
     rareEnds: ['Few little-known artists', 'Many little-known artists'],
     tipFocus: 'by one artist',
+    leanFocus: 'focused on one artist',
+    leanRare: 'little-known artists',
     tipRare: 'by a little-known artist',
   },
 } as const;
@@ -262,23 +266,28 @@ function typeWords({type, near}: TypePlane): string {
 
 /**
  * For an account about the middle of a measure: the type it is much like,
- * and the end it is a little nearer to, which makes its own. Null elsewhere.
+ * and how it differs from it, which makes its own. Null elsewhere.
  */
 function leanWords(plane: TypePlane): string | null {
   const {type, near, focus, rare} = plane;
   if (near.length < 2) return null;
-  const words = WORDS[plane.plane];
-  const ends = [
-    [focus, words.focusEnds] as const,
-    [rare, words.rareEnds] as const,
-  ]
-    .filter(([{place}]) => sideOf(place) === 'middle')
-    .map(([{place}, [low, high]]) => (place > 0.5 ? high : low).toLowerCase());
+  const {leanFocus, leanRare} = WORDS[plane.plane];
+  const differs: string[] = [];
+  if (sideOf(focus.place) === 'middle') {
+    differs.push(
+      `slightly ${focus.place > 0.5 ? 'more' : 'less'} ${leanFocus}`,
+    );
+  }
+  if (sideOf(rare.place) === 'middle') {
+    differs.push(
+      `with slightly ${rare.place > 0.5 ? 'more' : 'fewer'} ${leanRare}`,
+    );
+  }
   const like =
     near.length > 2
       ? 'all four types'
       : withArticle(near.find(name => name !== type)!);
-  return `Has a lot in common with ${like}, but leans slightly towards ${ends.join(' and ')}.`;
+  return `Similar to ${like}, but ${differs.join(' and ')}.`;
 }
 
 function drawWords(
