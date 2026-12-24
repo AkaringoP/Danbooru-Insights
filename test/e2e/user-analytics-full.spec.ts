@@ -294,6 +294,8 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await more.click();
     await expect(rows.filter({visible: true})).toHaveCount(4);
     const hovered = widget.getByRole('button', {name: 'Show fewer'});
+    // The opened list moved the button from under the mouse.
+    await hovered.hover();
     expect(await hovered.evaluate(el => el.matches(':hover'))).toBe(true);
     expect(await hovered.evaluate(el => getComputedStyle(el).background)).toBe(
       resting,
@@ -931,6 +933,26 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
   test('Signature Characters keeps its map behind a button', async ({page}) => {
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator(`${CONTENT} [data-widget="signature"]`);
+    // The shares stand in one column whatever the counts beside them, and
+    // the counts fit theirs.
+    await widget.getByRole('button', {name: 'Show all 4'}).tap();
+    const columns = await widget.evaluate(el => {
+      const shown = (selector: string) =>
+        [...el.querySelectorAll<HTMLElement>(selector)].filter(
+          e => e.offsetWidth > 0,
+        );
+      return {
+        ends: shown('.di-sig-pct').map(e =>
+          Math.round(e.getBoundingClientRect().right),
+        ),
+        cut: shown('.di-sig-of').filter(e => e.scrollWidth > e.clientWidth)
+          .length,
+      };
+    });
+    expect(columns.ends.length).toBeGreaterThan(4);
+    expect(new Set(columns.ends).size).toBe(1);
+    expect(columns.cut).toBe(0);
+
     const map = widget.locator('.di-sig-map-box');
     await expect(map).toBeHidden();
     const toggle = widget.getByRole('button', {name: 'Show the map'});
@@ -945,6 +967,18 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
       el => el.scrollWidth - el.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+    // The key's swatches are in the dots' colours.
+    const colours = await widget.evaluate(el => {
+      const read = (selector: string, prop: 'fill' | 'backgroundColor') =>
+        getComputedStyle(el.querySelector(selector)!)[prop];
+      return [
+        read('.di-sig-swatch--on', 'backgroundColor') ===
+          read('.di-sig-dot--on', 'fill'),
+        read('.di-sig-swatch--off', 'backgroundColor') ===
+          read('.di-sig-dot:not(.di-sig-dot--on)', 'fill'),
+      ];
+    });
+    expect(colours).toEqual([true, true]);
     await widget.locator('.di-sig-dot--on').last().tap();
     await expect(widget.locator('.di-sig-tip')).toContainText(
       'shiroko (blue archive)',

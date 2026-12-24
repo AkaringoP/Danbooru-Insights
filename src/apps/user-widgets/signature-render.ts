@@ -224,6 +224,24 @@ function drawTotals(data: SignatureKindData, uploads: number): HTMLElement {
   return box;
 }
 
+const countsText = (tag: SignatureTag) =>
+  `${fmt(tag.uploads)} of ${fmt(tag.posts)}`;
+
+/**
+ * The width of the rows' last column on a narrow screen, one for both
+ * lists, opened or not: each row is a grid of its own, so a column as wide
+ * as its text put the share before it somewhere else in every row. In `ch`,
+ * a digit's width: a comma is about half of one, " of " just under three.
+ */
+function countsWidth(tags: SignatureTag[]): string {
+  const widths = tags.map(tag => {
+    const text = `${fmt(tag.uploads)}${fmt(tag.posts)}`;
+    const commas = text.split(',').length - 1;
+    return text.length - commas + commas * 0.6 + 3;
+  });
+  return `${Math.ceil(Math.max(...widths) * 10) / 10}ch`;
+}
+
 /**
  * One list: its name and count, {@link ROWS_SHOWN} rows, and the rest
  * behind "Show all". The first rows carry the numbers their dots have on
@@ -235,8 +253,10 @@ function drawList(
   tags: SignatureTag[],
   firstNumber: number,
   userName: string,
+  counts: string,
 ): HTMLElement {
   const section = el('section', 'di-sig-list');
+  section.style.setProperty('--di-sig-counts', counts);
   const head = el('h4', 'di-sig-list-title', title);
   head.append(el('span', 'di-sig-list-count', ` · ${fmt(tags.length)}`));
   const top = el('div', 'di-sig-list-head');
@@ -258,7 +278,7 @@ function drawList(
       name,
       bar(tag.share, 'di-sig-rowbar'),
       el('span', 'di-sig-pct', sharePercent(tag.share)),
-      el('span', 'di-sig-of', `${fmt(tag.uploads)} of ${fmt(tag.posts)}`),
+      el('span', 'di-sig-of', countsText(tag)),
     );
     list.append(row);
   });
@@ -432,6 +452,7 @@ function drawKind(
   const parts: HTMLElement[] = [];
   if (lead) {
     parts.push(drawHero(data, lead, options), drawTotals(data, uploads));
+    const counts = countsWidth([...data.signature, ...data.nearlyAll]);
     if (data.signature.length > 0) {
       parts.push(
         drawList(
@@ -440,6 +461,7 @@ function drawKind(
           data.signature,
           1,
           options.userName,
+          counts,
         ),
       );
     }
@@ -451,6 +473,7 @@ function drawKind(
           data.nearlyAll,
           Math.min(ROWS_SHOWN, data.signature.length) + 1,
           options.userName,
+          counts,
         ),
       );
     }

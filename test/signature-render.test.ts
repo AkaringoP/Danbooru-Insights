@@ -209,6 +209,15 @@ describe('the lists', () => {
     expect(rows.map(r => r.hidden)).toEqual([false, false, false, true, true]);
   });
 
+  it('give the counts one width in both, the longest of all rows', () => {
+    const host = draw(data({character: characters()}));
+    const widths = [...host.querySelectorAll<HTMLElement>('.di-sig-list')].map(
+      l => l.style.getPropertyValue('--di-sig-counts'),
+    );
+    // "2,511 of 9,831": eight digits, two commas, " of ".
+    expect(widths).toEqual(['12.2ch', '12.2ch']);
+  });
+
   it('have no "Show all" for three rows or fewer', () => {
     const host = draw(data({character: characters()}));
     expect(host.querySelectorAll('.di-sig-more')).toHaveLength(1);

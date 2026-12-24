@@ -2085,11 +2085,13 @@ const GLOBAL_CSS = `
         border-radius: 50%;
         forced-color-adjust: none;
     }
+    /* The dots' own colours (.di-sig-dot below). */
     .di-sig-swatch--on {
-        background: var(--di-link, #007bff);
+        background: var(--di-btn-active-bg, #005ac3);
     }
     .di-sig-swatch--off {
         background: var(--di-text-faint, #999);
+        opacity: 0.6;
     }
     .di-sig-map-box {
         position: relative;
@@ -2180,7 +2182,7 @@ const GLOBAL_CSS = `
             height: 84px;
         }
         .di-sig-row {
-            grid-template-columns: 22px minmax(0, 1fr) 44px auto;
+            grid-template-columns: 22px minmax(0, 1fr) 44px var(--di-sig-counts, auto);
             gap: 8px;
         }
         .di-sig-rowbar {
