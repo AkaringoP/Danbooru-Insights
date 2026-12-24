@@ -5979,6 +5979,33 @@ describe('Signature Characters (getSignatureTags)', () => {
     return {adm, db, asked, urls, user: makeSyncUser({id: '42'})};
   }
 
+  it('gives the uploader type from the same rows, asking the small characters', async () => {
+    const {adm, db, asked, user} = setUp();
+
+    const data = await adm.getUploaderType(user);
+
+    // `hero` has 120 uploads of the user's own: not rare, not asked. The
+    // costume of `side` (100 posts) is not rare; `rare` has no count.
+    expect(asked.flat().sort()).toEqual([
+      'extra',
+      'rare',
+      'side',
+      'side_(swimsuit)',
+    ]);
+    expect(data).toMatchObject({uploads: 185, copyright: 'series'});
+    expect(data!.focus.share).toBeCloseTo(150 / 185);
+    expect(data!.rare.share).toBe(0);
+    expect(db.piestats.put).toHaveBeenCalledWith(
+      expect.objectContaining({key: 'uploader_type_sizes'}),
+    );
+  });
+
+  it('gives no uploader type when the rows cannot stand for the uploads', async () => {
+    const {adm, asked, user} = setUp({fieldsVersion: 1});
+    expect(await adm.getUploaderType(user)).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
   it('lists the tags by the share of their posts the user uploaded', async () => {
     const {adm, user} = setUp();
 

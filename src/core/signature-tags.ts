@@ -120,7 +120,7 @@ export function createSignatureScan(): {
 }
 
 /** Calls `visit` with each row's tags of `kind` as a range of `tagIds`. */
-function eachRow(
+export function eachRow(
   rows: SignatureRows,
   kind: SignatureKind,
   visit: (row: number, from: number, to: number) => void,

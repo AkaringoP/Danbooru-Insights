@@ -1,0 +1,361 @@
+/**
+ * Uploader Type's drawing: the type in a sentence, the two measures it is
+ * made of, each on a line of its own, and the plane the two make with the
+ * other uploaders on it as nameless dots.
+ */
+import {
+  dotRadius,
+  RARE_POSTS,
+  sampleDots,
+  type TypeDot,
+  type TypeMeasure,
+  type UploaderType,
+  type UploaderTypeName,
+} from '../../core/uploader-type';
+import {loadFailedView} from '../../ui/load-failed';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const PLOT_HEIGHT = 340;
+/** Room for the vertical axis' name, and for the type names. */
+const LEFT = 22;
+const TOP = 24;
+const BOTTOM = 40;
+const RIGHT = 2;
+/** A pointer this near a dot (px) shows it: the small ones are 3 px. */
+const REACH = 24;
+
+const MEANING: Readonly<Record<UploaderTypeName, string>> = {
+  Explorer: 'many copyrights, and rare characters more often than most',
+  Archivist:
+    'focused on one copyright, and rare characters more often than most',
+  Curator: 'many copyrights, and mostly well-known characters',
+  Devotee: 'focused on one copyright, and mostly well-known characters',
+};
+
+export interface UploaderTypeOptions {
+  /** The account's name as a search term (`user:<name>`). */
+  userName: string;
+  userLabel: string;
+  userHref: string;
+  levelClass: string;
+  listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
+}
+
+export type UploaderTypeState =
+  | {kind: 'loading'}
+  | {kind: 'none'; updating: boolean}
+  | {kind: 'failed'; retry: () => void}
+  | {kind: 'data'; data: UploaderType};
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+const percent = (share: number) =>
+  share > 0 && share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  name: K,
+  className: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(name);
+  e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function svgNode<K extends keyof SVGElementTagNameMap>(
+  name: K,
+  attrs: Record<string, string | number>,
+  className: string,
+  text?: string,
+): SVGElementTagNameMap[K] {
+  const e = document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  e.setAttribute('class', className);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/** "higher than 8 in 10 uploaders", from a place among them. */
+export function placeWords(place: number): string {
+  const tenths = Math.round(Math.max(place, 1 - place) * 10);
+  if (tenths <= 5) return 'about the middle uploader';
+  const than = place > 0.5 ? 'higher than' : 'lower than';
+  return tenths >= 10
+    ? `${than} almost every uploader`
+    : `${than} ${tenths} in 10 uploaders`;
+}
+
+function drawMeasure(
+  m: TypeMeasure,
+  rest: Array<string | Node>,
+  ends: [string, string],
+): HTMLElement {
+  const box = el('div', 'di-utype-axis');
+  const value = el('p', 'di-utype-value');
+  value.append(el('b', 'di-utype-share', percent(m.share)), ' ', ...rest);
+  const track = el('div', 'di-utype-track');
+  const mark = el('i', 'di-utype-mark');
+  mark.style.left = `${(m.place * 100).toFixed(1)}%`;
+  track.append(mark);
+  const endsRow = el('div', 'di-utype-ends');
+  endsRow.append(el('span', '', ends[0]), el('span', '', ends[1]));
+  box.append(
+    value,
+    track,
+    endsRow,
+    el(
+      'p',
+      'di-utype-note',
+      `${placeWords(m.place)} (typical: ${percent(m.typical)})`,
+    ),
+  );
+  return box;
+}
+
+function drawWords(
+  data: UploaderType,
+  options: UploaderTypeOptions,
+): HTMLElement {
+  const words = el('div', 'di-utype-words');
+  const user = el('a', `di-utype-user ${options.levelClass}`);
+  user.textContent = options.userLabel;
+  user.href = options.userHref;
+  const lead = el('p', 'di-utype-lead');
+  lead.append(user, `: ${MEANING[data.type]}.`);
+  words.append(el('div', 'di-utype-big', data.type), lead);
+  if (data.closeTo) {
+    words.append(
+      el('p', 'di-utype-note', `Close to the line with ${data.closeTo}.`),
+    );
+  }
+  let work: Array<string | Node> = ['of the uploads are of one copyright'];
+  if (data.copyright) {
+    const link = el('a', 'di-utype-link', data.copyright.replace(/_/g, ' '));
+    link.href = `/posts?tags=${encodeURIComponent(`user:${options.userName} ${data.copyright}`)}`;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    work = ['of the uploads are of ', link];
+  }
+  words.append(
+    drawMeasure(data.focus, work, ['Many copyrights', 'One copyright']),
+    drawMeasure(
+      data.rare,
+      [`of the uploads have a character with under ${RARE_POSTS} posts`],
+      ['Well-known characters', 'Rare characters'],
+    ),
+  );
+  return words;
+}
+
+interface PlacedDot extends TypeDot {
+  /** The dot's centre and circle on the chart. */
+  cx: number;
+  cy: number;
+  circle: SVGCircleElement;
+}
+
+function drawPlane(
+  data: UploaderType,
+  label: string,
+  width: number,
+): {svg: SVGSVGElement; dots: PlacedDot[]} {
+  const w = width - LEFT - RIGHT;
+  const x = (place: number) => LEFT + place * w;
+  const y = (place: number) => TOP + (1 - place) * PLOT_HEIGHT;
+  const svg = svgNode(
+    'svg',
+    {width, height: TOP + PLOT_HEIGHT + BOTTOM, 'aria-hidden': 'true'},
+    'di-utype-svg',
+  );
+  svg.append(
+    svgNode(
+      'rect',
+      {
+        x: x(data.focus.place > 0.5 ? 0.5 : 0),
+        y: y(data.rare.place > 0.5 ? 1 : 0.5),
+        width: w / 2,
+        height: PLOT_HEIGHT / 2,
+      },
+      'di-utype-here',
+    ),
+    svgNode(
+      'rect',
+      {x: LEFT, y: TOP, width: w, height: PLOT_HEIGHT},
+      'di-utype-plot',
+    ),
+    svgNode('path', {d: `M${x(0.5)} ${TOP}v${PLOT_HEIGHT}`}, 'di-utype-mid'),
+    svgNode('path', {d: `M${LEFT} ${y(0.5)}h${w}`}, 'di-utype-mid'),
+  );
+  const corners: Array<[UploaderTypeName, number, number]> = [
+    ['Explorer', 0, 1],
+    ['Archivist', 1, 1],
+    ['Curator', 0, 0],
+    ['Devotee', 1, 0],
+  ];
+  for (const [name, cx, cy] of corners) {
+    svg.append(
+      svgNode(
+        'text',
+        {
+          x: x(cx),
+          y: cy ? TOP - 8 : TOP + PLOT_HEIGHT + 17,
+          'text-anchor': cx ? 'end' : 'start',
+        },
+        'di-utype-name' + (name === data.type ? ' di-utype-name--on' : ''),
+        name,
+      ),
+    );
+  }
+  const midY = TOP + PLOT_HEIGHT / 2;
+  svg.append(
+    svgNode(
+      'text',
+      {x: x(0.5), y: TOP + PLOT_HEIGHT + 34, 'text-anchor': 'middle'},
+      'di-utype-label',
+      'Many copyrights ↔ One copyright',
+    ),
+    svgNode(
+      'text',
+      {
+        transform: `translate(${LEFT - 9} ${midY}) rotate(-90)`,
+        'text-anchor': 'middle',
+      },
+      'di-utype-label',
+      'Well-known ↔ Rare characters',
+    ),
+  );
+  const dots = sampleDots().map(dot => {
+    const at = {cx: x(dot.x), cy: y(dot.y)};
+    const circle = svgNode('circle', {...at, r: dot.r}, 'di-utype-dot');
+    svg.append(circle);
+    return {...dot, ...at, circle};
+  });
+  const r = Math.max(6, dotRadius(data.uploads));
+  const cx = x(data.focus.place);
+  const cy = y(data.rare.place);
+  // Above the dot, or under it at the plot's top; inward near its sides.
+  const side =
+    data.focus.place > 0.85
+      ? 'end'
+      : data.focus.place < 0.15
+        ? 'start'
+        : 'middle';
+  svg.append(
+    svgNode('circle', {cx, cy, r}, 'di-utype-you'),
+    svgNode(
+      'text',
+      {
+        x: cx,
+        y: cy - r - 6 < TOP + 12 ? cy + r + 15 : cy - r - 6,
+        'text-anchor': side,
+      },
+      'di-utype-you-name',
+      label,
+    ),
+  );
+  return {svg, dots};
+}
+
+/** The dot nearest to a point of the chart, within reach. */
+function nearest(dots: PlacedDot[], px: number, py: number): PlacedDot | null {
+  let best: PlacedDot | null = null;
+  let least = Infinity;
+  for (const dot of dots) {
+    const d = Math.hypot(dot.cx - px, dot.cy - py) - dot.r;
+    if (d < least && d < REACH) {
+      best = dot;
+      least = d;
+    }
+  }
+  return best;
+}
+
+function drawChart(
+  data: UploaderType,
+  options: UploaderTypeOptions,
+): HTMLElement {
+  const box = el('div', 'di-utype-chart');
+  const tip = el('div', 'di-utype-tip');
+  let dots: PlacedDot[] = [];
+  let shown: PlacedDot | null = null;
+  const show = (dot: PlacedDot | null) => {
+    if (dot === shown) return;
+    shown?.circle.classList.remove('di-utype-dot--near');
+    shown = dot;
+    tip.hidden = !dot;
+    if (!dot) return;
+    dot.circle.classList.add('di-utype-dot--near');
+    tip.textContent =
+      `About ${fmt(dot.uploads)} uploads\n` +
+      `${percent(dot.focusShare)} of one copyright\n` +
+      `${percent(dot.rareShare)} with a rare character`;
+    const room = box.clientWidth - tip.offsetWidth;
+    tip.style.left = `${Math.max(0, Math.min(dot.cx - tip.offsetWidth / 2, room))}px`;
+    const above = dot.cy - dot.r - tip.offsetHeight - 6;
+    tip.style.top = `${above < 0 ? dot.cy + dot.r + 6 : above}px`;
+  };
+  const draw = () => {
+    show(null);
+    const plane = drawPlane(
+      data,
+      options.userLabel,
+      Math.max(240, box.clientWidth),
+    );
+    dots = plane.dots;
+    tip.hidden = true;
+    box.replaceChildren(plane.svg, tip);
+  };
+  const point = (e: MouseEvent) => {
+    const at = box.getBoundingClientRect();
+    show(nearest(dots, e.clientX - at.left, e.clientY - at.top));
+  };
+  box.addEventListener('mousemove', point);
+  box.addEventListener('click', point);
+  box.addEventListener('mouseleave', () => show(null));
+  // Drawn once in the page: its width is the chart's.
+  queueMicrotask(draw);
+  let pending = 0;
+  options.listen(window, 'resize', () => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => {
+      if (box.isConnected) draw();
+    });
+  });
+  return box;
+}
+
+export function renderUploaderType(
+  host: HTMLElement,
+  state: UploaderTypeState,
+  options: UploaderTypeOptions,
+): void {
+  const title = el('h3', 'di-utype-title', '🧭 Uploader Type');
+  title.append(el('span', 'di-utype-trial', 'trial'));
+  const frame = el('div', 'di-utype-frame');
+  host.replaceChildren(title, frame);
+  if (state.kind === 'failed') {
+    frame.append(loadFailedView('the uploader type', state.retry));
+    return;
+  }
+  if (state.kind !== 'data') {
+    const text =
+      state.kind === 'loading'
+        ? 'Counting…'
+        : state.updating
+          ? 'Updating the stored posts. This is counted when that ends.'
+          : 'This needs all uploads synced. Sync this profile to see it.';
+    frame.append(el('p', 'di-utype-note', text));
+    return;
+  }
+  const cols = el('div', 'di-utype-cols');
+  cols.append(drawWords(state.data, options), drawChart(state.data, options));
+  frame.append(
+    cols,
+    el(
+      'p',
+      'di-utype-note',
+      'Each grey dot is one of 120 uploaders with 1,000 or more uploads, ' +
+        'picked at random on 2026-12-23. A bigger dot has more uploads.',
+    ),
+  );
+}

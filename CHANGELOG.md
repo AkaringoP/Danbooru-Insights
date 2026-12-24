@@ -22,6 +22,10 @@ All notable changes to Danbooru Insights are documented here.
     Danbooru and the share uploaded here.
   - Copyright and Artist tabs appear when the user has such tags too.
   - Needs synced uploads; the post counts are asked once a day.
+- **Uploader Type** (a trial), a widget after it: whether a user uploads one
+  copyright or many, and well-known characters or rare ones, as one of four
+  types (Explorer, Archivist, Curator, Devotee), and where that is among 120
+  other uploaders, drawn as nameless dots.
 
 ---
 

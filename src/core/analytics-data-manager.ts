@@ -160,6 +160,11 @@ import {
   type SignatureRows,
 } from './signature-tags';
 import {
+  buildUploaderType,
+  uploaderTypeSample,
+  type UploaderType,
+} from './uploader-type';
+import {
   classifySyncFetchError,
   SYNC_PAGE_MAX_ATTEMPTS,
   syncRetryDelayMs,
@@ -460,6 +465,8 @@ const ROW_SNAPSHOT_MEMO_MS = 60_000;
 
 /** Piestats key of the post counts Signature Characters asked for. */
 const SIGNATURE_SIZES_KEY = 'signature_sizes';
+/** The same for Uploader Type, a key of its own: the two load together. */
+const UPLOADER_TYPE_SIZES_KEY = 'uploader_type_sizes';
 /** How long those post counts stand: a tag's size moves slowly. */
 const SIGNATURE_SIZES_TTL_MS = 24 * 60 * 60 * 1000;
 /** Tag names per `/tags.json` request (a URL of about 2 kB). */
@@ -4039,7 +4046,8 @@ export class AnalyticsDataManager extends DataManager {
       kind,
       names: signatureCandidates(signatureCounts(rows, kind)),
     }));
-    const sizes = await this.signatureSizes(
+    const sizes = await this.tagSizes(
+      SIGNATURE_SIZES_KEY,
       uploaderId,
       candidates.flatMap(c => c.names),
     );
@@ -4057,15 +4065,38 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
+   * Uploader Type (trial): how far the uploads are of one copyright, and how
+   * many have a rare character (`core/uploader-type.ts`). Counted from the
+   * open's one scan of the rows; the post counts of the characters of up to
+   * 1,000 uploads are asked as {@link getSignatureTags} asks its own, and
+   * kept a day. Null when the rows cannot stand for the uploads.
+   */
+  async getUploaderType(userInfo: TargetUser): Promise<UploaderType | null> {
+    const uploaderId = parseInt(userInfo.id ?? '0');
+    if (!uploaderId || !(await this.getLocalDistributions(uploaderId))) {
+      return null;
+    }
+    const {signature: rows} = await this.getRowSnapshot(uploaderId);
+    const sample = uploaderTypeSample(rows);
+    const sizes = await this.tagSizes(
+      UPLOADER_TYPE_SIZES_KEY,
+      uploaderId,
+      sample.unsized,
+    );
+    return buildUploaderType(rows, sample, sizes);
+  }
+
+  /**
    * The post counts of `names`, from the day's saved ones and, for the
    * names those lack, from Danbooru. The saved set keeps its day, so a tag
    * that newly needs a count does not put off the others' refresh.
    */
-  private async signatureSizes(
+  private async tagSizes(
+    key: typeof SIGNATURE_SIZES_KEY | typeof UPLOADER_TYPE_SIZES_KEY,
     uploaderId: number,
     names: string[],
   ): Promise<Map<string, number>> {
-    const saved = (await this.getStats(SIGNATURE_SIZES_KEY, uploaderId)) as {
+    const saved = (await this.getStats(key, uploaderId)) as {
       at: number;
       sizes: Record<string, number>;
     } | null;
@@ -4099,7 +4130,7 @@ export class AnalyticsDataManager extends DataManager {
         }
       }
     });
-    await this.saveStats(SIGNATURE_SIZES_KEY, uploaderId, {
+    await this.saveStats(key, uploaderId, {
       at: fresh ? saved.at : Date.now(),
       sizes: Object.fromEntries(sizes),
     });
