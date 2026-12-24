@@ -1,0 +1,296 @@
+import {describe, expect, it} from 'vitest';
+import {
+  buildSignatureKind,
+  createSignatureScan,
+  leadTag,
+  pickSignaturePictures,
+  shareNeeded,
+  signatureCandidates,
+  signatureCounts,
+  SIGNATURE_MAX_TAGS,
+} from '../src/core/signature-tags';
+import type {PostRecord} from '../src/types';
+
+let nextId = 1;
+function row(over: Partial<PostRecord> = {}): PostRecord {
+  return {
+    id: nextId++,
+    uploader_id: 1,
+    no: 0,
+    created_at: '2024-05-01T10:00:00.000-04:00',
+    score: 0,
+    rating: 'g',
+    tag_count_general: 20,
+    ...over,
+  } as PostRecord;
+}
+
+/** `n` rows with the same fields. */
+function rowsOf(n: number, over: Partial<PostRecord>): PostRecord[] {
+  return Array.from({length: n}, () => row(over));
+}
+
+function scan(rows: PostRecord[]) {
+  const s = createSignatureScan();
+  rows.forEach(r => s.add(r));
+  return s.result();
+}
+
+const all = () => true;
+
+describe('the scan', () => {
+  it('counts the uploads of each tag by kind', () => {
+    const rows = scan([
+      row({chr: 'a b', cpy: 'w', art: 'x'}),
+      row({chr: 'a', cpy: 'w v', art: 'x'}),
+      row({chr: '', cpy: 'w', art: 'y'}),
+    ]);
+    expect([...signatureCounts(rows, 'character')]).toEqual([
+      ['a', 2],
+      ['b', 1],
+    ]);
+    expect(signatureCounts(rows, 'copyright').get('w')).toBe(3);
+    expect(signatureCounts(rows, 'copyright').get('v')).toBe(1);
+    expect(signatureCounts(rows, 'artist').get('x')).toBe(2);
+  });
+
+  it('reads a row without the artist field as a row without artists', () => {
+    const rows = scan([row({chr: 'a', cpy: 'w'}), row({chr: 'a', art: 'x'})]);
+    expect(signatureCounts(rows, 'character').get('a')).toBe(2);
+    expect([...signatureCounts(rows, 'artist')]).toEqual([['x', 1]]);
+  });
+
+  it('leaves out the artist tags that name no artist', () => {
+    const rows = scan([
+      row({art: 'banned_artist x'}),
+      row({art: 'unknown_artist'}),
+    ]);
+    expect([...signatureCounts(rows, 'artist').keys()]).toEqual(['x']);
+  });
+
+  it('keeps the day of the first upload of a tag, whatever the order', () => {
+    const rows = scan([
+      row({chr: 'a', created_at: '2024-05-01T10:00:00.000-04:00'}),
+      row({chr: 'a', created_at: '2022-01-09T23:00:00.000-05:00'}),
+      row({chr: 'a', created_at: '2023-03-03T01:00:00.000-05:00'}),
+    ]);
+    const data = buildSignatureKind('character', rows, new Map(), all);
+    expect(data.others).toEqual([]);
+    expect(rows.first[rows.names.indexOf('a')].slice(0, 10)).toBe('2022-01-09');
+  });
+});
+
+describe('the tags whose post counts are asked', () => {
+  it('are those with 20 uploads or more, the most uploaded first', () => {
+    const counts = new Map([
+      ['few', 19],
+      ['some', 20],
+      ['many', 300],
+    ]);
+    expect(signatureCandidates(counts)).toEqual(['many', 'some']);
+  });
+
+  it('are capped', () => {
+    const counts = new Map(
+      Array.from({length: SIGNATURE_MAX_TAGS + 30}, (_, i) => [
+        `t${i}`,
+        20 + i,
+      ]),
+    );
+    const names = signatureCandidates(counts);
+    expect(names).toHaveLength(SIGNATURE_MAX_TAGS);
+    expect(names[0]).toBe(`t${SIGNATURE_MAX_TAGS + 29}`);
+  });
+});
+
+describe('the two lists', () => {
+  // Uploads / posts on Danbooru.
+  const rows = scan([
+    ...rowsOf(100, {chr: 'sig_edge'}), // 100 / 1000 = 10%: signature
+    ...rowsOf(99, {chr: 'short_of_100'}), // 99 / 400 = 25%: neither
+    ...rowsOf(150, {chr: 'thin'}), // 150 / 1600 = 9%: neither
+    ...rowsOf(50, {chr: 'near_edge'}), // 50 / 100 = 50%: nearly all
+    ...rowsOf(49, {chr: 'short_of_50'}), // 49 / 49: neither
+    ...rowsOf(120, {chr: 'both'}), // 120 / 150 = 80%: signature
+    ...rowsOf(60, {chr: 'costume_(swimsuit)'}), // 60 / 60, implies another
+    ...rowsOf(30, {chr: 'unsized'}),
+  ]);
+  const sizes = new Map([
+    ['sig_edge', 1000],
+    ['short_of_100', 400],
+    ['thin', 1600],
+    ['near_edge', 100],
+    ['short_of_50', 40],
+    ['both', 150],
+    ['costume_(swimsuit)', 60],
+  ]);
+  const data = buildSignatureKind(
+    'character',
+    rows,
+    sizes,
+    tag => tag !== 'costume_(swimsuit)',
+  );
+
+  it('take a tag at exactly the conditions', () => {
+    expect(data.signature.map(t => t.name)).toEqual(['both', 'sig_edge']);
+    expect(data.nearlyAll.map(t => t.name)).toEqual(['near_edge']);
+  });
+
+  it('put a tag that meets both in the first', () => {
+    expect(data.nearlyAll.some(t => t.name === 'both')).toBe(false);
+  });
+
+  it('are in the order of the uploads, and the first tag leads', () => {
+    expect(data.signature.map(t => t.uploads)).toEqual([120, 100]);
+    expect(leadTag(data)?.name).toBe('both');
+  });
+
+  it('leave the rest to the map, without a tag that implies another or has no post count', () => {
+    expect(data.others.map(t => t.name).sort()).toEqual([
+      'short_of_100',
+      'short_of_50',
+      'thin',
+    ]);
+  });
+
+  it('never give a share above 100%', () => {
+    const t = data.others.find(o => o.name === 'short_of_50');
+    expect(t).toMatchObject({uploads: 49, posts: 49, share: 1});
+  });
+
+  it('count the uploads with a listed tag once each', () => {
+    expect(data.covered).toBe(100 + 50 + 120);
+    const overlap = scan([
+      ...rowsOf(100, {chr: 'a b'}),
+      ...rowsOf(20, {chr: 'a'}),
+      ...rowsOf(5, {chr: 'c'}),
+    ]);
+    const both = buildSignatureKind(
+      'character',
+      overlap,
+      new Map([
+        ['a', 200],
+        ['b', 200],
+      ]),
+      all,
+    );
+    expect(both.signature.map(t => t.name)).toEqual(['a', 'b']);
+    expect(both.covered).toBe(120);
+  });
+
+  it('name no closest tag while a list has one', () => {
+    expect(data.closest).toBeNull();
+  });
+});
+
+describe('without a tag in either list', () => {
+  it('names the tag nearest to the conditions, by uploads and share', () => {
+    const rows = scan([
+      ...rowsOf(40, {chr: 'small_whole'}), // 40 / 40: weight 40
+      ...rowsOf(90, {chr: 'large_part'}), // 90 / 200 = 45%: weight 40.5
+      ...rowsOf(80, {chr: 'thin'}), // 80 / 8000 → 0.8
+    ]);
+    const data = buildSignatureKind(
+      'character',
+      rows,
+      new Map([
+        ['small_whole', 40],
+        ['large_part', 200],
+        ['thin', 8000],
+      ]),
+      all,
+    );
+    expect(leadTag(data)).toBeNull();
+    expect(data.closest?.name).toBe('large_part');
+    expect(data.covered).toBe(0);
+    expect(data.pictureIds).toEqual([]);
+  });
+
+  it('has none to name when no tag has a post count', () => {
+    const rows = scan(rowsOf(30, {chr: 'a'}));
+    expect(
+      buildSignatureKind('character', rows, new Map(), all).closest,
+    ).toBeNull();
+  });
+});
+
+describe("the lead tag's picture", () => {
+  const home = {cpy: 'series series_2'};
+  it('prefers the character alone in its own work over a better scored crossover', () => {
+    const posts = [
+      row({id: 9001, chr: 'hero', ...home, score: 10}),
+      row({
+        id: 9002,
+        chr: 'hero',
+        cpy: 'series series_2 other_film',
+        score: 90,
+      }),
+      row({id: 9003, chr: 'hero friend', ...home, score: 80}),
+      row({id: 9004, chr: 'hero', ...home, score: 30}),
+      ...rowsOf(6, {chr: 'hero', ...home, score: 1, rating: 's'}),
+    ];
+    expect(pickSignaturePictures(scan(posts), 'character', 'hero')).toEqual([
+      9004, 9001, 9002,
+    ]);
+  });
+
+  it('counts a costume tag as the same character', () => {
+    const posts = [
+      row({id: 9101, chr: 'hero hero_(swimsuit)', ...home, score: 50}),
+      row({id: 9102, chr: 'hero rival', ...home, score: 70}),
+    ];
+    expect(pickSignaturePictures(scan(posts), 'character', 'hero')[0]).toBe(
+      9101,
+    );
+  });
+
+  it('takes no post that is not rating g or is banned', () => {
+    const posts = [
+      row({id: 9201, chr: 'hero', score: 99, rating: 'e'}),
+      row({id: 9202, chr: 'hero', score: 98, is_banned: true}),
+      row({id: 9203, chr: 'hero', score: 1}),
+    ];
+    expect(pickSignaturePictures(scan(posts), 'character', 'hero')).toEqual([
+      9203,
+    ]);
+  });
+
+  it('is the best scored, then the newer, for a copyright or an artist', () => {
+    const posts = [
+      row({id: 9301, cpy: 'w', chr: 'a b', score: 5}),
+      row({id: 9302, cpy: 'w', score: 7}),
+      row({id: 9303, cpy: 'w', score: 7}),
+      row({id: 9304, cpy: 'v', score: 50}),
+    ];
+    expect(pickSignaturePictures(scan(posts), 'copyright', 'w')).toEqual([
+      9303, 9302, 9301,
+    ]);
+  });
+
+  it('is set for the lead tag of a kind', () => {
+    const posts = [
+      ...rowsOf(100, {chr: 'hero', score: 1}),
+      row({id: 9401, chr: 'hero', score: 40}),
+    ];
+    const data = buildSignatureKind(
+      'character',
+      scan(posts),
+      new Map([['hero', 300]]),
+      all,
+    );
+    expect(data.pictureIds[0]).toBe(9401);
+  });
+});
+
+describe('the share a tag needs', () => {
+  it('follows the lower of the two conditions', () => {
+    expect(shareNeeded(49)).toBe(1); // 50 uploads do not fit
+    expect(shareNeeded(50)).toBe(1); // 50 of 50
+    expect(shareNeeded(80)).toBeCloseTo(50 / 80);
+    expect(shareNeeded(100)).toBe(0.5);
+    expect(shareNeeded(200)).toBe(0.5); // 100 of 200: both meet here
+    expect(shareNeeded(400)).toBe(0.25); // 100 of 400
+    expect(shareNeeded(1000)).toBe(0.1);
+    expect(shareNeeded(50000)).toBe(0.1);
+  });
+});

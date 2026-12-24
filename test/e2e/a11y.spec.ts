@@ -103,7 +103,7 @@ test.describe('accessibility of the user dashboard', () => {
   test('desktop, light: the dashboard, then every widget opened', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page);
     expectBaseline('dashboard', await scan(page, OVERLAY));
 
@@ -119,7 +119,7 @@ test.describe('accessibility of the user dashboard', () => {
   });
 
   test('desktop, dark: the dashboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page, {theme: 'dark'});
     expectBaseline('dashboard-dark', await scan(page, OVERLAY));
     expectCleanRun(mock, errors);
@@ -137,7 +137,7 @@ test.describe('accessibility of the user dashboard', () => {
     test(`${season}, ${theme ?? 'light'}: the dashboard on its backdrop`, async ({
       page,
     }) => {
-      await page.setViewportSize({width: 1280, height: 3000});
+      await page.setViewportSize({width: 1280, height: 4100});
       const {mock, errors} = await openDashboard(page, {
         theme,
         time,
@@ -160,7 +160,7 @@ test.describe('accessibility of the user dashboard', () => {
       defaultBrowserType: _browser,
       ...phone
     } = devices['Pixel 7'];
-    test.use({...phone, viewport: {width: 412, height: 4600}});
+    test.use({...phone, viewport: {width: 412, height: 6000}});
 
     test('the dashboard', async ({page}) => {
       const {mock, errors} = await openDashboard(page);
@@ -172,7 +172,7 @@ test.describe('accessibility of the user dashboard', () => {
   test('the status line, the layout editor and the sync settings', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page, {profile: true});
 
     // The harness's <h1> stands in for Danbooru's; scan only what the
@@ -286,7 +286,7 @@ test.describe('accessibility of the user dashboard', () => {
   test('a keyboard opens the report and the sync settings, and gets back', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page, {profile: true});
     const report = page.locator('.di-analytics-entry-btn');
     const gear = page.getByRole('button', {name: 'Settings', exact: true});
@@ -331,7 +331,7 @@ test.describe('accessibility of the user dashboard', () => {
   });
 
   test('the scatter plot by keyboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page);
     const count = page.locator('.di-scatter-count');
     const all = await count.textContent();
@@ -390,7 +390,7 @@ test.describe('accessibility of the user dashboard', () => {
   });
 
   test('the tag cloud by keyboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page);
     const cloud = page.getByRole('group', {name: /^Tag cloud/});
     const words = cloud.getByRole('link');
@@ -446,7 +446,7 @@ test.describe('accessibility of the user dashboard', () => {
   });
 
   test('the monthly chart by keyboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page);
     const chart = page.getByRole('group', {name: 'Monthly activity chart'});
     const months = chart.locator('.month-column');
@@ -514,7 +514,7 @@ test.describe('accessibility of the user dashboard', () => {
     page,
   }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page);
 
     // No transition or animation inside the dashboard lasts longer than
@@ -595,7 +595,7 @@ test.describe('accessibility of the user dashboard', () => {
     page,
   }) => {
     await page.emulateMedia({forcedColors: 'active'});
-    await page.setViewportSize({width: 1280, height: 3000});
+    await page.setViewportSize({width: 1280, height: 4100});
     const {mock, errors} = await openDashboard(page);
     const background = (selector: string) =>
       page
