@@ -8,4 +8,3 @@
  */
 export const TAG_CLOUD_MIN_UPLOADS = 100;
 export const SCATTER_MIN_UPLOADS = 300;
-export const UPLOADER_TYPE_MIN_UPLOADS = 200;
