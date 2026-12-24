@@ -77,12 +77,14 @@ If the choice is not obvious, note the reason briefly. This keeps the pipeline r
 - `npm run build` — `vitest run && tsc && vite build` → outputs `dist/danbooruinsights.user.js`
 - `npm run compile` — `tsc` alone (type check only, no bundle)
 - `npm run lint` / `npm run fix` — GTS lint / auto-fix
-- `npm run test` — Vitest unit tests (currently 2058 cases)
+- `npm run test` — Vitest unit tests (currently 2081 cases)
 - `npm run check:dead` — knip dead-code detection (Phase 6 gate)
 - `npm run test:e2e` — Playwright e2e tests (`test/e2e/`, 57 tests, 39 screenshot baselines: 35 of them the populated user dashboard, see Gate 8; 18 of the tests are the accessibility checks)
 - `npm run test:e2e:update` — update the e2e snapshot baselines (only for an intended visual change)
 - `npm run previews:update` — retake the layout editor's widget pictures (`apps/user-widgets/shared/previews/<id>-<light|dark>.webp`, 400px wide, and `heights.ts`, each widget's height for the editor's map, from the e2e dashboard; `test/e2e/widget-previews.spec.ts`, skipped unless `DI_UPDATE_PREVIEWS` is set). Run it after a visible change to a widget, look at the pictures, commit them
 - `npm run clean` — gts clean
+
+**The upload archive's collector** (`scripts/collect-uploads.ts`, run directly: `node scripts/collect-uploads.ts --out <dir> --from <YYYY-MM-DD>`; a first step towards the Recap's comparison data, not run on a schedule yet and not read by the userscript): every post Danbooru received on one UTC day, one file a day (`<Recap year>/<day>.json.gz`, the Recap year running December 1 to November 30; columns and a tag list, `scripts/collector/day-file.ts`), read once the day is `--lag-days` (7) old, a day written whole or not at all, so a stopped run is continued by running it again. One request at a time through the system's curl, a pause of at least a second after every answer, a refusal (429 or a Cloudflare challenge) waited out for a minute or more, the pause doubled for the rest of the run, and the run ended at the third (`scripts/collector/pacing.ts`). Scripts import each other with the `.ts` extension, which Node needs (`rewriteRelativeImportExtensions` in `tsconfig.json`)
 
 The bench tools in `scripts/` are run directly, not through npm scripts: `node scripts/bench-collect.ts <log-file> > out.json` aggregates a perf log and `bench-compare.ts` compares two results (their input is perf-logger output — see [.claude/rules/perf-logging.md](.claude/rules/perf-logging.md))
 
