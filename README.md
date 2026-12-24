@@ -1,6 +1,6 @@
 # Danbooru Insights
 
-[![version](https://img.shields.io/badge/version-10.0.4-blueviolet)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-10.1.0-blueviolet)](CHANGELOG.md)
 [![docs](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/AkaringoP/Danbooru-Insights/wiki)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![platform](https://img.shields.io/badge/platform-Userscript-orange)
@@ -116,6 +116,7 @@ Details: [Stored Data and Requests](https://github.com/AkaringoP/Danbooru-Insigh
 
 Major and minor versions; every release, fixes included, is in [CHANGELOG.md](CHANGELOG.md).
 
+- **v10.1** — Signature Characters: the characters Danbooru would hardly have without a user's uploads.
 - **v10.0** — A dashboard you arrange yourself (🧩 layout editor); Taste Timeline, Artist and Source pies, Monthly Activity by rating with a running total, a median band on Post Performance, uploader rankings, a profile card; the tag dashboard's Top Artists and Popular Posts; seasonal backdrops and birthdays; keyboard access, AA contrast, reduced motion, high contrast.
 - **v9.13** — The database opens after an older copy of the script touched it; PC Firefox gets the desktop layout; the tag dashboard follows the account's time zone.
 - **v9.12** — Far fewer requests: pies counted from the synced posts, tag history from Danbooru's reports, pacing per Danbooru limit.
