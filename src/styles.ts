@@ -2364,7 +2364,7 @@ const GLOBAL_CSS = `
         fill: var(--di-text-muted, #666);
         font-size: 11px;
     }
-    /* Grey, but those of the account's own type and those around the mouse,
+    /* Grey, but those of the account's own type and those the mouse is on,
        which take their user level's colour (the level class's color). No
        pointer events: the chart finds the dot itself, and the level class's
        hover colour would come at once, not over the transition. */
@@ -2380,10 +2380,9 @@ const GLOBAL_CSS = `
             stroke 350ms ease-out, stroke-opacity 350ms ease-out;
         pointer-events: none;
     }
-    /* From the grey's strength at the edge to nearly full beside the mouse. */
     .di-utype-dot--lit {
         fill: currentColor;
-        fill-opacity: calc(0.22 + 0.68 * var(--di-utype-pull, 0));
+        fill-opacity: 0.9;
         stroke: currentColor;
     }
     .di-utype-dot--same {

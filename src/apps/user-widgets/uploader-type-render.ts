@@ -24,8 +24,10 @@ const LEFT = 22;
 const TOP = 24;
 const BOTTOM = 40;
 const RIGHT = 2;
-/** A pointer this near a dot (px) shows it: the small ones are 3 px. */
+/** A tap this near a dot's edge (px) shows it: the small ones are 3 px. */
 const REACH = 24;
+/** A mouse shows the nearest, and lights those, within its own size (px). */
+const MOUSE = 12;
 /** The dots this near a mouse (px) swell and lean away from it. */
 const STIR = 90;
 const LEAN = 10;
@@ -284,10 +286,10 @@ function drawPlane(
 }
 
 /**
- * The dots around a mouse take their user level's colour, the nearer the
- * stronger, swell and lean away from it, so those lying on each other come
- * apart; `near` keeps its place. With no point they all go back. `still`
- * colours them and moves nothing (reduced motion).
+ * The dots around a mouse swell, the nearer the more, and lean away from
+ * it, so those lying on each other come apart; `near` keeps its place. Those
+ * the mouse touches take their user level's colour. With no point they all
+ * go back. `still` colours them and moves nothing (reduced motion).
  */
 function lean(
   dots: PlacedDot[],
@@ -301,8 +303,7 @@ function lean(
     const d = Math.hypot(dx, dy);
     const pull = at ? Math.max(0, 1 - d / STIR) : 0;
     const push = dot === near || d === 0 ? 0 : (LEAN * pull) / d;
-    dot.circle.classList.toggle('di-utype-dot--lit', pull > 0);
-    dot.circle.style.setProperty('--di-utype-pull', pull.toFixed(2));
+    dot.circle.classList.toggle('di-utype-dot--lit', !!at && d - dot.r < MOUSE);
     dot.circle.style.transform =
       pull && !still
         ? `translate(${(dx * push).toFixed(1)}px, ${(dy * push).toFixed(1)}px) scale(${(1 + SWELL * pull).toFixed(2)})`
@@ -310,13 +311,18 @@ function lean(
   }
 }
 
-/** The dot nearest to a point of the chart, within reach. */
-function nearest(dots: PlacedDot[], px: number, py: number): PlacedDot | null {
+/** The dot nearest to a point of the chart, within reach of its edge. */
+function nearest(
+  dots: PlacedDot[],
+  px: number,
+  py: number,
+  reach: number,
+): PlacedDot | null {
   let best: PlacedDot | null = null;
   let least = Infinity;
   for (const dot of dots) {
     const d = Math.hypot(dot.cx - px, dot.cy - py) - dot.r;
-    if (d < least && d < REACH) {
+    if (d < least && d < reach) {
       best = dot;
       least = d;
     }
@@ -362,7 +368,8 @@ function drawChart(
   };
   const point = (e: MouseEvent) => {
     const at = box.getBoundingClientRect();
-    show(nearest(dots, e.clientX - at.left, e.clientY - at.top));
+    const reach = (e as PointerEvent).pointerType === 'mouse' ? MOUSE : REACH;
+    show(nearest(dots, e.clientX - at.left, e.clientY - at.top, reach));
   };
   // A finger has no hover: a tap shows a dot, and nothing stirs.
   let stirred = 0;

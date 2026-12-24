@@ -132,8 +132,10 @@ describe('Uploader Type', () => {
     expect(host.querySelector('.di-utype-dot--near')).toBeNull();
 
     await move('mouse');
-    // Those that move are those that take their level's colour.
-    expect([...host.querySelectorAll('.di-utype-dot--lit')]).toEqual(moved());
+    // Only those at the mouse take their level's colour.
+    const lit = [...host.querySelectorAll('.di-utype-dot--lit')];
+    expect(lit).toContain(host.querySelector('.di-utype-dot--near'));
+    expect(lit.length).toBeLessThan(moved().length);
     expect(moved().length).toBeGreaterThan(1);
     expect(moved().length).toBeLessThan(120);
     // The one pointed at swells where it is.

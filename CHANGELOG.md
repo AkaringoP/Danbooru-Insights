@@ -12,7 +12,7 @@ All notable changes to Danbooru Insights are documented here.
   as one of four types (Explorer, Archivist, Curator, Devotee), and where that
   is among 120 other uploaders, drawn as nameless dots. The user's own quarter is
   filled with its type's colour and its dots have their user levels' colours;
-  the other dots are grey until the mouse comes near.
+  the other dots are grey until the mouse is on them.
 
 ---
 
