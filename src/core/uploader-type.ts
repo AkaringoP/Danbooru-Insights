@@ -2,7 +2,7 @@
  * Uploader Type (a trial): how an account uploads, not what. Its uploads are
  * two kinds, each with a plane of its own:
  *
- * - **other works** (uploads without the `original` copyright): *focus* is
+ * - **franchise works** (uploads without the `original` copyright): *focus* is
  *   the share that has the most uploaded copyright, *rare* the share of those
  *   with a character that have one of fewer than {@link RARE_POSTS} posts;
  * - **original works**, where a copyright and a character say nothing:

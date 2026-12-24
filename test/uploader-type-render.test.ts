@@ -86,7 +86,7 @@ describe('Uploader Type', () => {
     expect(text(host)).toContain('Close to the line with Explorer.');
     expect(text(host)).toContain('13% of the uploads are original works');
     expect(text(host)).toContain(
-      '41% of the other uploads are of fate (series)',
+      '41% of the franchise uploads are of fate (series)',
     );
     expect(text(host)).toContain(
       '<1% of those with a character have one with under 100 posts',
@@ -113,10 +113,10 @@ describe('Uploader Type', () => {
     expect(
       tabs().map(t => [t.textContent, t.getAttribute('aria-pressed')]),
     ).toEqual([
-      ['Other works · 88%', 'true'],
-      ['Original works · 13%', 'false'],
+      ['Franchise · 88%', 'true'],
+      ['Original · 13%', 'false'],
     ]);
-    expect(text(host)).toContain("some one's other works: focused on one");
+    expect(text(host)).toContain("some one's franchise works: focused on one");
     expect(text(host)).toContain(
       'By the original works (13% of the uploads), a Curator.',
     );
@@ -135,7 +135,7 @@ describe('Uploader Type', () => {
       "some one's original works: many artists, and few little-known ones.",
     );
     expect(text(host)).toContain(
-      'By the other works (88% of the uploads), an Archivist.',
+      'By the franchise works (88% of the uploads), an Archivist.',
     );
     expect(text(host)).toContain(
       '7% of the original uploads are by some artist',

@@ -61,8 +61,8 @@ const MEANING: Readonly<
 /** What each plane calls its uploads, its two measures and their ends. */
 const WORDS = {
   works: {
-    tab: 'Other works',
-    kind: 'other works',
+    tab: 'Franchise',
+    kind: 'franchise works',
     across: 'Many copyrights ↔ One copyright',
     up: 'Few ↔ Many rare characters',
     focusEnds: ['Many copyrights', 'One copyright'],
@@ -71,7 +71,7 @@ const WORDS = {
     tipRare: 'with a rare character',
   },
   original: {
-    tab: 'Original works',
+    tab: 'Original',
     kind: 'original works',
     across: 'Many artists ↔ One artist',
     up: 'Few ↔ Many little-known artists',
@@ -209,7 +209,7 @@ function focusWords(
       ? ['of the original uploads are by ', tagLink(plane.tag, options)]
       : ['of the original uploads are by one artist'];
   }
-  const uploads = data.original.share > 0 ? 'other uploads' : 'uploads';
+  const uploads = data.original.share > 0 ? 'franchise uploads' : 'uploads';
   return plane.tag
     ? [`of the ${uploads} are of `, tagLink(plane.tag, options)]
     : [`of the ${uploads} are of one copyright`];
@@ -262,7 +262,7 @@ function drawWords(
     drawMeasure(
       data.original,
       ['of the uploads are ', tagLink('original', options), ' works'],
-      ['Other works', 'Original works'],
+      ['Franchise', 'Original'],
     ),
     drawMeasure(
       plane.focus,
@@ -453,7 +453,7 @@ function dotsNote(plane: TypePlaneName, options: UploaderTypeOptions): string {
   const label = options.userLabel;
   const {from, to, minUploads} = UPLOADER_TYPE_SAMPLE.period;
   const {uploaders} = UPLOADER_TYPE_SAMPLE[plane];
-  const kind = plane === 'original' ? 'original' : 'other';
+  const kind = plane === 'original' ? 'original' : 'franchise';
   return (
     `All uploads of ${label}, among the ${fmt(uploaders)} uploaders with ` +
     `${minUploads} or more uploads from ${from} to ${to}, at least ` +

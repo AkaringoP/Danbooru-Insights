@@ -383,7 +383,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       '21% of the uploads are original works',
     );
     await expect(axes.nth(1)).toContainText(
-      '20% of the other uploads are of touhou',
+      '20% of the franchise uploads are of touhou',
     );
     await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
     // The dot nearest to the mouse says whose it is and its numbers.
@@ -407,10 +407,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // The original works have a plane of their own, by their artists: the
     // other tab shows it, and sends nothing.
     const tabs = widget.locator('.di-utype-tabs button');
-    await expect(tabs).toHaveText([
-      'Other works · 79%',
-      'Original works · 21%',
-    ]);
+    await expect(tabs).toHaveText(['Franchise · 79%', 'Original · 21%']);
     // Once the dashboard's own requests are through (its catch-up on changed
     // posts runs after the paint, a page after another).
     let sent = -1;
