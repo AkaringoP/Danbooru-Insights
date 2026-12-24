@@ -140,9 +140,40 @@ describe('the two lists', () => {
     expect(data.nearlyAll.some(t => t.name === 'both')).toBe(false);
   });
 
-  it('are in the order of the uploads, and the first tag leads', () => {
+  it('are in the order of uploads × share, and the first tag leads', () => {
     expect(data.signature.map(t => t.uploads)).toEqual([120, 100]);
     expect(leadTag(data)?.name).toBe('both');
+
+    // The most uploaded is a small part of its tag; the largest share is
+    // of a small tag. Neither leads.
+    const mixed = buildSignatureKind(
+      'character',
+      scan([
+        ...rowsOf(400, {chr: 'most_uploaded'}), // 400 / 3200 = 12.5%: 50
+        ...rowsOf(300, {chr: 'much_of_it'}), // 300 / 900 = 33%: 100
+        ...rowsOf(110, {chr: 'largest_share'}), // 110 / 160 = 69%: 76
+        ...rowsOf(90, {chr: 'near_more'}), // 90 / 180 = 50%: 45
+        ...rowsOf(70, {chr: 'near_whole'}), // 70 / 70: 70
+      ]),
+      new Map([
+        ['most_uploaded', 3200],
+        ['much_of_it', 900],
+        ['largest_share', 160],
+        ['near_more', 180],
+        ['near_whole', 70],
+      ]),
+      all,
+    );
+    expect(mixed.signature.map(t => t.name)).toEqual([
+      'much_of_it',
+      'largest_share',
+      'most_uploaded',
+    ]);
+    expect(mixed.nearlyAll.map(t => t.name)).toEqual([
+      'near_whole',
+      'near_more',
+    ]);
+    expect(leadTag(mixed)?.name).toBe('much_of_it');
   });
 
   it('leave the rest to the map, without a tag that implies another or has no post count', () => {

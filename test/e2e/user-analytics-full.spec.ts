@@ -263,13 +263,14 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator(`${CONTENT} [data-widget="signature"]`);
 
-    // The most uploaded signature character leads, with the user's place
-    // among its uploaders from the tag's report.
+    // The first by uploads × share leads (the most uploaded, 421 of 2,300,
+    // is second), with the user's place among its uploaders from the tag's
+    // report.
     await expect(widget.locator('.di-sig-lead')).toHaveText(
-      'of everything Danbooru has of shiroko (blue archive) was uploaded by fixture_user.',
+      'of everything Danbooru has of houshou marine was uploaded by fixture_user.',
     );
     await expect(widget.locator('.di-sig-facts')).toContainText(
-      '421 of 2,300 posts',
+      '319 of 1,050 posts',
     );
     await expect(widget.locator('.di-sig-facts')).toContainText(
       'uploader of the character',
@@ -328,7 +329,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       .toHaveScreenshot('signature-copyright.png', EXACT);
     await widget.getByRole('button', {name: 'Artist'}).click();
     await expect(widget.locator('.di-sig-lead')).toContainText(
-      'of everything Danbooru has by fixture artist b',
+      'of everything Danbooru has by fixture artist c',
     );
     expect(sizes()).toHaveLength(1);
     expectCleanRun(mock, errors);
@@ -980,9 +981,7 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     });
     expect(colours).toEqual([true, true]);
     await widget.locator('.di-sig-dot--on').last().tap();
-    await expect(widget.locator('.di-sig-tip')).toContainText(
-      'shiroko (blue archive)',
-    );
+    await expect(widget.locator('.di-sig-tip')).toContainText('houshou marine');
     expectCleanRun(mock, errors);
   });
 

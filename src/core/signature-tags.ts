@@ -8,8 +8,12 @@
  * that make up {@link SIGNATURE_MIN_SHARE} of its posts, and **nearly all
  * theirs** with {@link NEARLY_ALL_MIN_UPLOADS} uploads that make up
  * {@link NEARLY_ALL_MIN_SHARE} (a tag that is both is a signature tag).
- * Both lists are in the order of the user's uploads, and the first tag of
- * the first list that has one leads the widget.
+ * Both lists are in the order of the uploads times the share, and the first
+ * tag of the first list that has one leads the widget. By uploads alone a
+ * tag Danbooru has plenty of from others led (a "player character" tag at
+ * 15% before a character at 36%); by share alone a tag of a few posts does.
+ * The product needs no scale: a weighted sum of the two hangs on the most
+ * uploaded tag, and reorders the others when that one goes.
  *
  * The uploads are counted from the synced rows, deleted ones included: a
  * tag's `post_count` counts its deleted posts too (`Post#update_tag_post_counts`
@@ -205,13 +209,13 @@ function isNearlyAll(t: SignatureTag): boolean {
   return t.uploads >= NEARLY_ALL_MIN_UPLOADS && t.share >= NEARLY_ALL_MIN_SHARE;
 }
 
-const byUploads = (a: SignatureTag, b: SignatureTag) =>
-  b.uploads - a.uploads || b.share - a.share || (a.name < b.name ? -1 : 1);
-
-/** How near a tag is to the conditions: its uploads weighed by its share. */
+/** What the lists are ordered by, and the closest tag chosen by. */
 const weight = (t: SignatureTag) => t.uploads * t.share;
 
-/** The lead tag of a kind: its most uploaded signature tag, else nearly-all tag. */
+const byWeight = (a: SignatureTag, b: SignatureTag) =>
+  weight(b) - weight(a) || b.uploads - a.uploads || (a.name < b.name ? -1 : 1);
+
+/** The lead tag of a kind: its first signature tag, else nearly-all tag. */
 export function leadTag(data: SignatureKindData): SignatureTag | null {
   return data.signature[0] ?? data.nearlyAll[0] ?? null;
 }
@@ -320,10 +324,10 @@ export function buildSignatureKind(
     });
   }
 
-  const signature = tags.filter(isSignature).sort(byUploads);
+  const signature = tags.filter(isSignature).sort(byWeight);
   const nearlyAll = tags
     .filter(t => !isSignature(t) && isNearlyAll(t))
-    .sort(byUploads);
+    .sort(byWeight);
   const others = tags.filter(t => !isSignature(t) && !isNearlyAll(t));
 
   const chosen = new Set(

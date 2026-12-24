@@ -260,7 +260,10 @@ function drawList(
   const head = el('h4', 'di-sig-list-title', title);
   head.append(el('span', 'di-sig-list-count', ` · ${fmt(tags.length)}`));
   const top = el('div', 'di-sig-list-head');
-  top.append(head, el('span', 'di-sig-list-rule', rule));
+  top.append(
+    head,
+    el('span', 'di-sig-list-rule', `${rule} · by uploads × share`),
+  );
   const list = el('ol', 'di-sig-rows');
   tags.forEach((tag, i) => {
     const row = el('li', 'di-sig-row');
