@@ -66,8 +66,6 @@ export interface TypePlane {
 
 export interface UploaderType {
   uploads: number;
-  /** The share of the uploads that are original works. */
-  original: TypeMeasure;
   /** The planes the account has the uploads for, the larger kind first. */
   planes: TypePlane[];
 }
@@ -295,12 +293,7 @@ export function buildUploaderType(
   }
   if (planes.length === 0) return null;
   planes.sort((a, b) => b.uploads - a.uploads);
-  const originals = uploads - sample.works.all.length;
-  const original = measure(
-    UPLOADER_TYPE_SAMPLE.originalShare,
-    originals / uploads,
-  );
-  return {uploads, original, planes};
+  return {uploads, planes};
 }
 
 /** A dot of the chart: both places, and the size its uploads give it. */

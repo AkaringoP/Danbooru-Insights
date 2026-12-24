@@ -34,7 +34,6 @@ const ORIGINAL: TypePlane = {
 /** An account with one plane: too few original works for theirs. */
 const DATA: UploaderType = {
   uploads: 8000,
-  original: {share: 0.125, place: 0.6, typical: 0.076},
   planes: [WORKS],
 };
 const BOTH: UploaderType = {...DATA, planes: [WORKS, ORIGINAL]};
@@ -84,7 +83,8 @@ describe('Uploader Type', () => {
     expect(host.querySelector('.di-utype-big')!.textContent).toBe('Archivist');
     expect(text(host)).toContain('some one: focused on one copyright');
     expect(text(host)).toContain('Close to the line with Explorer.');
-    expect(text(host)).toContain('13% of the uploads are original works');
+    // Two measures, the chart's two axes.
+    expect(host.querySelectorAll('.di-utype-axis')).toHaveLength(2);
     expect(text(host)).toContain(
       '41% of the franchise uploads are of fate (series)',
     );
@@ -95,13 +95,39 @@ describe('Uploader Type', () => {
       [...host.querySelectorAll<HTMLAnchorElement>('a.di-utype-link')].map(
         a => a.search,
       ),
-    ).toEqual([
-      '?tags=user%3Asome_one%20original',
-      '?tags=user%3Asome_one%20fate_(series)',
-    ]);
+    ).toEqual(['?tags=user%3Asome_one%20fate_(series)']);
+    // The kind without a plane is named under the chart.
+    expect(text(host)).toContain(
+      'Original works (13% of the uploads) are left out.',
+    );
     // One plane: nothing to change it to.
     expect(host.querySelector('.di-utype-tabs')).toBeNull();
     expect(text(host)).not.toContain('By the');
+  });
+
+  it('speaks of all the uploads when hardly any are of the other kind', () => {
+    const works = {...WORKS, uploads: 7900};
+    const host = draw({kind: 'data', data: {uploads: 8000, planes: [works]}});
+    expect(text(host)).toContain('41% of the uploads are of fate (series)');
+    expect(text(host)).toContain(
+      'Original works (1% of the uploads) are left out.',
+    );
+
+    const original = {...ORIGINAL, uploads: 990};
+    const other = draw({
+      kind: 'data',
+      data: {uploads: 1000, planes: [original]},
+    });
+    expect(text(other)).toContain('7% of the uploads are by some artist');
+    expect(text(other)).toContain(
+      '5% of the uploads are by an artist with under 50 posts',
+    );
+    expect(text(other)).toContain(
+      'Franchise works (1% of the uploads) are left out.',
+    );
+
+    const all = draw({kind: 'data', data: {uploads: 7000, planes: [WORKS]}});
+    expect(text(all)).not.toContain('left out');
   });
 
   it('changes the plane by the tabs of an account with both', async () => {
@@ -143,7 +169,8 @@ describe('Uploader Type', () => {
     expect(text(host)).toContain(
       '5% of the original uploads are by an artist with under 50 posts',
     );
-    expect(text(host)).toContain('13% of the uploads are original works');
+    expect(host.querySelectorAll('.di-utype-axis')).toHaveLength(2);
+    expect(text(host)).not.toContain('left out');
     expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(120);
     expect(text(host)).toContain('Many artists ↔ One artist');
     expect(text(host)).toMatch(

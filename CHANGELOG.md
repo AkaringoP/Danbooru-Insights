@@ -18,9 +18,9 @@ All notable changes to Danbooru Insights are documented here.
   Original works, where a copyright and a character say nothing, are placed
   apart, by their artists (one artist or many, few little-known artists or
   many): an account with 100 uploads of both kinds changes the plane with tabs
-  over the chart, the kind with more uploads shown first. A line gives the
-  share of original works among the uploads. "Color all" colours the other
-  three quarters and their dots too.
+  over the chart, the kind with more uploads shown first; with fewer of one
+  kind, a line under the chart says how many are left out. "Color all" colours
+  the other three quarters and their dots too.
 
 ### Changed
 - **Signature Characters**: "Show all" opens the whole list in a window over

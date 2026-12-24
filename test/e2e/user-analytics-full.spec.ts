@@ -379,10 +379,8 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     const widget = page.locator('[data-widget="uploaderType"]');
     await expect(widget.locator('.di-utype-big')).toHaveText('Curator');
     const axes = widget.locator('.di-utype-axis');
+    await expect(axes).toHaveCount(2);
     await expect(axes.nth(0)).toContainText(
-      '21% of the uploads are original works',
-    );
-    await expect(axes.nth(1)).toContainText(
       '20% of the franchise uploads are of touhou',
     );
     await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
@@ -419,7 +417,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'true');
     await expect(tabs.nth(1)).toBeFocused();
     await expect(widget.locator('.di-utype-big')).toHaveText('Devotee');
-    await expect(axes.nth(1)).toContainText(
+    await expect(axes.nth(0)).toContainText(
       '45% of the original uploads are by fixture artist a',
     );
     await expect(widget.locator('.di-utype-dot')).toHaveCount(120);

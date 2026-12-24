@@ -78,7 +78,6 @@ describe('the sample', () => {
   it('holds the percentiles a place is looked up in', () => {
     for (const values of [
       UPLOADER_TYPE_SAMPLE.uploads,
-      UPLOADER_TYPE_SAMPLE.originalShare,
       works.focus,
       works.rare,
       original.focus,
@@ -238,7 +237,7 @@ describe('the type', () => {
       rowsOf(10, '', 'other'),
     );
     const data = build(rows, {rare: 80, known: 9000});
-    expect(data).toMatchObject({uploads: 100, original: {share: 0}});
+    expect(data).toMatchObject({uploads: 100});
     expect(data.planes).toHaveLength(1);
     const [works] = data.planes;
     expect(works).toMatchObject({
@@ -272,8 +271,7 @@ describe('the type', () => {
     });
     // The kind with more uploads comes first.
     expect(data.planes.map(p => p.plane)).toEqual(['original', 'works']);
-    expect(data.original.share).toBeCloseTo(0.6);
-    expect(data.original.place).toBeGreaterThan(0.9);
+    expect(data.uploads).toBe(250);
     const [original, works] = data.planes;
     expect(original).toMatchObject({
       uploads: 150,
@@ -295,7 +293,7 @@ describe('the type', () => {
     );
     const data = build(rows, {known: 9000});
     expect(data.planes.map(p => p.plane)).toEqual(['works']);
-    expect(data.original.share).toBeCloseTo(0.475);
+    expect(data).toMatchObject({uploads: 200, planes: [{uploads: 105}]});
     expect(data.planes[0].focus.share).toBe(1);
   });
 
@@ -307,7 +305,7 @@ describe('the type', () => {
       new Map(),
     )!;
     expect(data.planes.map(p => p.plane)).toEqual(['works']);
-    expect(data.original.share).toBeCloseTo(0.75);
+    expect(data).toMatchObject({uploads: 400, planes: [{uploads: 100}]});
   });
 
   it('does not take a tag that names no artist for one', () => {

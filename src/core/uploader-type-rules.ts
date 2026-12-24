@@ -64,9 +64,8 @@ interface SamplePlane {
 export interface UploaderTypeSampleData {
   /** First and last day, UTC. */
   period: {from: string; to: string; minUploads: number};
-  /** Percentiles of the uploads, and of the share of original works. */
+  /** Percentiles of the uploads. */
   uploads: readonly number[];
-  originalShare: readonly number[];
   works: SamplePlane;
   original: SamplePlane;
 }

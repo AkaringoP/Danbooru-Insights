@@ -153,7 +153,6 @@ async function main(): Promise<void> {
   const sample = {
     period: {from: days[0], to: days.at(-1), minUploads: MIN_UPLOADS},
     uploads: percentiles(compared.uploads).map(twoFigures),
-    originalShare: percentiles(compared.originalShare).map(three),
     works: plane('works'),
     original: plane('original'),
   };

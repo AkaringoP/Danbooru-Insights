@@ -64,7 +64,6 @@ describe('the archive counted for Uploader Type', () => {
     )!;
 
     expect(compared.uploads).toEqual([245]);
-    expect(compared.originalShare[0]).toBeCloseTo(data.original.share);
     for (const plane of data.planes) {
       const [counted] = compared[plane.plane];
       expect(counted.focus).toBeCloseTo(plane.focus.share);

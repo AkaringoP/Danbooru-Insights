@@ -38,6 +38,8 @@ const REACH = 24;
 const MOUSE = 12;
 /** Dots lying on each other are drawn at most this far (px) from their place. */
 const SPREAD = 10;
+/** Less than this of the other kind goes unsaid in a measure's words. */
+const FEW_OTHERS = 0.1;
 
 const MEANING: Readonly<
   Record<TypePlaneName, Record<UploaderTypeName, string>>
@@ -83,7 +85,6 @@ const WORDS = {
 } as const;
 
 export interface UploaderTypeOptions {
-  /** The account's name as a search term (`user:<name>`). */
   /** The uploaders drawn on each plane. */
   dots: Readonly<Record<TypePlaneName, readonly TypeDot[]>>;
   userName: string;
@@ -198,21 +199,32 @@ function tagLink(tag: string, options: UploaderTypeOptions): HTMLElement {
   return link;
 }
 
-/** What a plane's share of one copyright, or one artist, is said of. */
-function focusWords(
+/** The part of the uploads that are of the other kind. */
+const otherShare = (data: UploaderType, plane: TypePlane) =>
+  1 - plane.uploads / data.uploads;
+
+/** What the shares of a plane's one copyright and rare tags are said of. */
+function measureWords(
   data: UploaderType,
   plane: TypePlane,
   options: UploaderTypeOptions,
-): Array<string | Node> {
-  if (plane.plane === 'original') {
-    return plane.tag
-      ? ['of the original uploads are by ', tagLink(plane.tag, options)]
-      : ['of the original uploads are by one artist'];
-  }
-  const uploads = data.original.share > 0 ? 'franchise uploads' : 'uploads';
-  return plane.tag
-    ? [`of the ${uploads} are of `, tagLink(plane.tag, options)]
-    : [`of the ${uploads} are of one copyright`];
+): {focus: Array<string | Node>; rare: string} {
+  const original = plane.plane === 'original';
+  // With hardly any of the other kind, a share of the kind is one of all.
+  const uploads =
+    otherShare(data, plane) < FEW_OTHERS
+      ? 'uploads'
+      : `${original ? 'original' : 'franchise'} uploads`;
+  const one = original ? 'one artist' : 'one copyright';
+  return {
+    focus: [
+      `of the ${uploads} are ${original ? 'by' : 'of'} `,
+      plane.tag ? tagLink(plane.tag, options) : one,
+    ],
+    rare: original
+      ? `of the ${uploads} are by an artist with under ${RARE_ARTIST_POSTS} posts`
+      : `of those with a character have one with under ${RARE_POSTS} posts`,
+  };
 }
 
 const withArticle = (type: UploaderTypeName) =>
@@ -254,21 +266,9 @@ function drawWords(
       ),
     );
   }
-  const rare =
-    plane.plane === 'original'
-      ? `of the original uploads are by an artist with under ${RARE_ARTIST_POSTS} posts`
-      : `of those with a character have one with under ${RARE_POSTS} posts`;
+  const {focus, rare} = measureWords(data, plane, options);
   words.append(
-    drawMeasure(
-      data.original,
-      ['of the uploads are ', tagLink('original', options), ' works'],
-      ['Franchise', 'Original'],
-    ),
-    drawMeasure(
-      plane.focus,
-      focusWords(data, plane, options),
-      WORDS[plane.plane].focusEnds,
-    ),
+    drawMeasure(plane.focus, focus, WORDS[plane.plane].focusEnds),
     drawMeasure(plane.rare, [rare], WORDS[plane.plane].rareEnds),
   );
   return words;
@@ -448,8 +448,21 @@ function drawKey(dots: readonly TypeDot[]): HTMLElement {
   return key;
 }
 
+/** The uploads no plane is about: those of a kind too few for its own. */
+function leftOut(data: UploaderType): string {
+  const [plane] = data.planes;
+  const share = otherShare(data, plane);
+  if (data.planes.length > 1 || share <= 0) return '';
+  const other = plane.plane === 'works' ? 'Original' : 'Franchise';
+  return ` ${other} works (${percent(share)} of the uploads) are left out.`;
+}
+
 /** Who the account and the dots of a plane are. */
-function dotsNote(plane: TypePlaneName, options: UploaderTypeOptions): string {
+function dotsNote(
+  data: UploaderType,
+  {plane}: TypePlane,
+  options: UploaderTypeOptions,
+): string {
   const label = options.userLabel;
   const {from, to, minUploads} = UPLOADER_TYPE_SAMPLE.period;
   const {uploaders} = UPLOADER_TYPE_SAMPLE[plane];
@@ -459,7 +472,8 @@ function dotsNote(plane: TypePlaneName, options: UploaderTypeOptions): string {
     `${minUploads} or more uploads from ${from} to ${to}, at least ` +
     `${PLANE_MIN_UPLOADS} of them ${kind} works. Each dot is one of ` +
     `${options.dots[plane].length} of these, picked at random each time; a bigger dot has more ` +
-    'uploads that year.'
+    'uploads that year.' +
+    leftOut(data)
   );
 }
 
@@ -616,7 +630,7 @@ export function renderUploaderType(
     frame.replaceChildren(
       cols,
       drawKey(options.dots[plane.plane]),
-      el('p', 'di-utype-note', dotsNote(plane.plane, options)),
+      el('p', 'di-utype-note', dotsNote(data, plane, options)),
     );
     // The tab clicked was drawn anew: the keyboard stays on it.
     if (focus) {

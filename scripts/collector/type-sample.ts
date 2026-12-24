@@ -78,7 +78,6 @@ export interface Measured {
 /** The compared uploaders: all of them, and those on each plane. */
 export interface Compared {
   uploads: number[];
-  originalShare: number[];
   works: Measured[];
   original: Measured[];
 }
@@ -86,7 +85,6 @@ export interface Compared {
 export function compareUploaders(tally: Tally, minUploads: number): Compared {
   const out: Compared = {
     uploads: [],
-    originalShare: [],
     works: [],
     original: [],
   };
@@ -94,7 +92,6 @@ export function compareUploaders(tally: Tally, minUploads: number): Compared {
     const uploads = user.works.uploads + user.original.uploads;
     if (uploads < minUploads) continue;
     out.uploads.push(uploads);
-    out.originalShare.push(user.original.uploads / uploads);
     for (const plane of ['works', 'original'] as const) {
       const kind = user[plane];
       if (kind.uploads < PLANE_MIN_UPLOADS) continue;
