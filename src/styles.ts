@@ -599,16 +599,89 @@ const GLOBAL_CSS = `
         justify-content: space-between;
         gap: 8px;
     }
-    /* Taller than the label beside it: the margins keep the head, and so
-       every widget below, where it was without the menu. */
-    select.di-ps-detail {
-        margin: -4px 0 -5px;
+    /* The arrow that opens the list of lengths. Taller than the label
+       beside it: the margins keep the head, and so every widget below,
+       where it was without it. */
+    .di-ps-detail {
+        position: relative;
+        margin: -5px -4px -4px 0;
+    }
+    button.di-ps-detail-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--di-link, #007bff);
+        cursor: pointer;
+    }
+    /* Over Danbooru's button:not(:disabled):hover (0,2,1). */
+    .di-ps-detail button.di-ps-detail-btn:hover,
+    .di-ps-detail button.di-ps-detail-btn:active,
+    .di-ps-detail button.di-ps-detail-btn[aria-expanded="true"] {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
+    }
+    .di-ps-detail-arrow {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+    .di-ps-detail-menu {
+        position: absolute;
+        top: 100%;
+        right: 0;
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        min-width: 120px;
+        margin-top: 2px;
+        padding: 4px 0;
         border: 1px solid var(--di-border-input, #ddd);
         border-radius: 4px;
-        padding: 1px 4px;
-        font-size: var(--text-xs, 11px);
-        color: var(--di-text-secondary, #666);
-        background-color: var(--di-bg-tertiary, #f0f0f0);
+        background: var(--di-bg-secondary, #f8f8f8);
+        box-shadow: 0 4px 12px var(--di-shadow, rgba(0, 0, 0, 0.15));
+    }
+    .di-ps-detail-menu[hidden] {
+        display: none;
+    }
+    button.di-ps-detail-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px 6px 10px;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        color: var(--di-link, #007bff);
+        font-size: var(--text-sm, 12px);
+        text-align: left;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    /* The level chosen has a tick; the others keep its room. */
+    button.di-ps-detail-item::before {
+        content: "✓";
+        width: 12px;
+        visibility: hidden;
+    }
+    button.di-ps-detail-item[aria-checked="true"]::before {
+        visibility: visible;
+    }
+    button.di-ps-detail-item[aria-checked="true"] {
+        font-weight: 600;
+    }
+    .di-ps-detail button.di-ps-detail-item:hover,
+    .di-ps-detail button.di-ps-detail-item:active,
+    .di-ps-detail button.di-ps-detail-item:focus-visible {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
     }
     .di-ps-label {
         font-size: var(--text-sm, 12px);
@@ -4951,10 +5024,19 @@ const GLOBAL_CSS = `
         min-height: 36px;
         justify-content: center;
       }
-      select.di-ps-detail {
-        min-height: 36px;
-        margin: 0;
-        font-size: var(--text-sm, 12px);
+      /* The room to touch reaches into the card's padding, above and at
+         the right, so the head stays as tall as its label. */
+      .di-ps-detail {
+        margin: -14px -10px -7px 0;
+      }
+      button.di-ps-detail-btn {
+        width: 36px;
+        height: 36px;
+      }
+      button.di-ps-detail-item {
+        min-height: 40px;
+        padding: 8px 20px 8px 12px;
+        font-size: var(--text-md, 14px);
       }
       .di-scatter-filter-bar,
       .di-monthly-ratings {

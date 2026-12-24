@@ -274,14 +274,23 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     const card = page.locator(`${CONTENT} .di-ps-card`);
-    const menu = card.locator('select.di-ps-detail');
+    const menu = card.locator('button.di-ps-detail-btn');
+    const list = card.locator('.di-ps-detail-menu');
+    const choose = async (level: string) => {
+      await menu.click();
+      await list.getByRole('menuitemradio', {name: level}).click();
+      await expect(list).toBeHidden();
+    };
     const text = card.locator('.di-ps-text');
-    await expect(menu).toHaveValue('standard');
+    await expect(menu).toHaveAccessibleName(
+      'How much At a glance says: Standard',
+    );
+    await expect(list).toBeHidden();
     await expect(text.locator('br')).toHaveCount(1);
     await expect(text).not.toContainText('artists');
     const sent = mock.requests.length;
 
-    await menu.selectOption('detailed');
+    await choose('Detailed');
     await expect(text).toContainText(
       'across 24 copyrights, 25 characters and 6 artists, most often',
     );
@@ -295,7 +304,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // The copyrights and characters named are the standard card's.
     await expect(card.locator('a[data-di-rank-tag]')).toHaveCount(2);
 
-    await menu.selectOption('brief');
+    await choose('Brief');
     await expect(text.locator('br')).toHaveCount(0);
     await expect(text).toContainText('Uploading since');
     await expect(text).toContainText('deleted');
@@ -307,11 +316,21 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       mock.requests.slice(sent).filter(r => !r.includes('order:change')),
     ).toEqual([]);
 
+    // Escape closes the list and leaves the dashboard open.
+    await menu.click();
+    await expect(
+      list.getByRole('menuitemradio', {name: 'Brief'}),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(menu).toBeFocused();
+    await expect(card).toBeVisible();
+
     // The next open starts from the level chosen.
     await page.goto('/test/e2e/harness/user-analytics-full.html');
     await page.waitForSelector('body[data-harness-ready]', {state: 'attached'});
     await dashboardDrawn(page);
-    await expect(menu).toHaveValue('brief');
+    await expect(menu).toHaveAccessibleName('How much At a glance says: Brief');
     await expect(text.locator('br')).toHaveCount(0);
 
     expectCleanRun(mock, errors);

@@ -29,7 +29,8 @@ All notable changes to Danbooru Insights are documented here.
   chart, each with its user level and a link to its profile; a mouse on a
   name shows its dot.
 
-- **At a glance in three lengths**: a menu at the card's top right sets how
+- **At a glance in three lengths**: an arrow at the card's top right opens a
+  short list that sets how
   much the dashboard's summary says, for every profile, and it is kept.
   **Brief** is one line (since when, the main copyrights, the counts by
   status, and a pace only when it has slowed or stopped). **Standard** is the
