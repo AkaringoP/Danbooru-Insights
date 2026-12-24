@@ -21,6 +21,7 @@ function post(id: number, over: Partial<ApiPost> = {}): ApiPost {
     uploader_id: 7,
     approver_id: null,
     created_at: '2026-12-16T03:00:00.000-05:00',
+    updated_at: '2026-12-18T10:00:00.500-05:00',
     rating: 'g',
     score: 10,
     up_score: 11,
@@ -46,7 +47,11 @@ function post(id: number, over: Partial<ApiPost> = {}): ApiPost {
   };
 }
 
-const META = {collectedAt: '2026-12-24T00:00:00.000Z', count: 2};
+const META = {
+  readFrom: '2026-12-24T00:00:00.000Z',
+  readTo: '2026-12-24T00:00:52.000Z',
+  count: 2,
+};
 
 describe('Recap years and paths', () => {
   it('counts December for the next Recap', () => {
@@ -110,7 +115,7 @@ describe('toDayFile', () => {
       tag_string_character: '',
       source: null,
       file_ext: 'png',
-      is_deleted: true,
+      is_pending: true,
       is_flagged: true,
       parent_id: 1,
       has_children: true,
@@ -130,6 +135,7 @@ describe('toDayFile', () => {
       uploaderId: 7,
       approverId: 0,
       createdAt: Date.parse('2026-12-16T08:00:00Z'),
+      updatedAt: Date.parse('2026-12-18T15:00:00Z'),
       rating: 'g',
       score: 10,
       upScore: 11,
@@ -157,11 +163,49 @@ describe('toDayFile', () => {
       characters: [],
       general: ['solo'],
       state:
-        POST_STATE.deleted |
+        POST_STATE.pending |
         POST_STATE.flagged |
         POST_STATE.child |
         POST_STATE.parent,
     });
+  });
+
+  it('says when it was read and how many posts the day had', () => {
+    const file = toDayFile('2026-12-16', [post(4)], META);
+    expect(file).toMatchObject({
+      day: '2026-12-16',
+      readFrom: '2026-12-24T00:00:00.000Z',
+      readTo: '2026-12-24T00:00:52.000Z',
+      total: 1,
+      count: 2,
+    });
+  });
+
+  it('leaves deleted and banned posts out, and counts them', () => {
+    const posts = [
+      post(1),
+      post(2, {is_deleted: true}),
+      post(3, {is_banned: true}),
+      post(4, {is_flagged: true}),
+    ];
+    const file = toDayFile('2026-12-16', posts, META);
+    expect(file.id).toEqual([1, 4]);
+    expect(file.total).toBe(4);
+    expect(file.u).toHaveLength(2);
+    expect(file.g).toHaveLength(2);
+    // A tag only a left-out post had is not written.
+    const only = post(5, {is_deleted: true, tag_string_general: 'rare_tag'});
+    expect(toDayFile('2026-12-16', [post(1), only], META).tags).not.toContain(
+      'rare_tag',
+    );
+  });
+
+  it('refuses a deleted post of another day too', () => {
+    const late = post(9, {
+      is_deleted: true,
+      created_at: '2026-12-17T00:00:00.000Z',
+    });
+    expect(() => toDayFile('2026-12-16', [late], META)).toThrow('Post 9');
   });
 
   it('keeps one copy of a post two pages returned', () => {

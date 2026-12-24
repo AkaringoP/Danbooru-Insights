@@ -1,7 +1,8 @@
 // The upload archive's day files (pure: no I/O).
 //
-// One file holds every post Danbooru received on one UTC day, as columns:
-// `id[i]`, `u[i]`, `t[i]`… describe post i. Tags and source hosts are
+// One file holds the posts Danbooru received on one UTC day, but those
+// deleted or banned when the day was read, as columns: `id[i]`, `u[i]`,
+// `t[i]`… describe post i. Tags and source hosts are
 // written once per file (`tags`, `hosts`) and referred to by index.
 //
 // Files live under the Recap year they belong to, which runs from
@@ -16,6 +17,7 @@ export const COLLECT_POST_FIELDS = [
   'uploader_id',
   'approver_id',
   'created_at',
+  'updated_at',
   'rating',
   'score',
   'up_score',
@@ -45,6 +47,7 @@ export interface ApiPost {
   uploader_id: number;
   approver_id: number | null;
   created_at: string;
+  updated_at: string;
   rating: string | null;
   score: number;
   up_score: number;
@@ -70,21 +73,25 @@ export interface ApiPost {
 
 /** Bits of a post's `st` value. */
 export const POST_STATE = {
-  deleted: 1,
-  banned: 2,
-  pending: 4,
-  flagged: 8,
-  child: 16,
-  parent: 32,
+  pending: 1,
+  flagged: 2,
+  child: 4,
+  parent: 8,
 } as const;
 
 export interface DayFile {
   v: number;
   /** The UTC day, `YYYY-MM-DD`. */
   day: string;
-  /** When the day was read (ISO, UTC). Scores and tags are as of then. */
-  collectedAt: string;
-  /** Danbooru's own count for the day, null when it gave none. */
+  /**
+   * When the reading of the day began and ended (ISO, UTC). A post's
+   * tags, score and state are as they were at some moment between the two.
+   */
+  readFrom: string;
+  readTo: string;
+  /** The day's posts as Danbooru returned them, the left-out ones included. */
+  total: number;
+  /** Danbooru's own count of them, null when it gave none. */
   count: number | null;
   /** Post ids, ascending. Every other column follows this order. */
   id: number[];
@@ -94,6 +101,12 @@ export interface DayFile {
   ap: number[];
   /** Seconds from the day's 00:00 UTC to the upload. */
   t: number[];
+  /**
+   * The post's `updated_at` when it was read, seconds since the epoch. A
+   * later `updated_at` on Danbooru means the post changed since (tags,
+   * rating, source, parent or state; a vote does not move it).
+   */
+  upd: number[];
   /** One rating letter a post (`g` `s` `q` `e`, `?` for none). */
   r: string;
   sc: number[];
@@ -212,8 +225,6 @@ function createIndex(): {of(value: string): number; values: string[]} {
 
 function stateBits(post: ApiPost): number {
   return (
-    (post.is_deleted ? POST_STATE.deleted : 0) |
-    (post.is_banned ? POST_STATE.banned : 0) |
     (post.is_pending ? POST_STATE.pending : 0) |
     (post.is_flagged ? POST_STATE.flagged : 0) |
     (post.parent_id ? POST_STATE.child : 0) |
@@ -247,45 +258,51 @@ function splitTags(tagString: string | null | undefined): string[] {
 }
 
 /**
- * Builds a day's file from its posts, in any order and with repeats (a
- * post can show up on two pages when one is created between them). Throws
- * when a post is not of that day: the search was wrong, and a file is
- * never written from a wrong search.
+ * Builds a day's file from the posts Danbooru returned for it, in any
+ * order and with repeats (a post can show up on two pages when one is
+ * created between them). Deleted and banned posts are counted in `total`
+ * and left out. Throws when a post is not of that day: the search was
+ * wrong, and a file is never written from a wrong search.
  */
 export function toDayFile(
   day: string,
   posts: readonly ApiPost[],
-  meta: {collectedAt: string; count: number | null},
+  meta: {readFrom: string; readTo: string; count: number | null},
 ): DayFile {
   const start = dayStartMs(day);
   const byId = new Map<number, ApiPost>();
   for (const post of posts) byId.set(post.id, post);
-  const sorted = [...byId.values()].sort((p, q) => p.id - q.id);
+  for (const post of byId.values()) {
+    const offset = Date.parse(post.created_at) - start;
+    if (!(offset >= 0 && offset < DAY_MS)) {
+      throw new Error(
+        `Post ${post.id} (${post.created_at}) is not of ${day} UTC`,
+      );
+    }
+  }
+  const sorted = [...byId.values()]
+    .filter(post => !post.is_deleted && !post.is_banned)
+    .sort((p, q) => p.id - q.id);
+  const secondsOf = (time: string) => Math.floor(Date.parse(time) / 1000);
 
   const tags = createIndex();
   const hosts = createIndex();
   const exts = createIndex();
   const tagColumn = (pick: (post: ApiPost) => string): number[][] =>
     sorted.map(post => splitTags(pick(post)).map(tag => tags.of(tag)));
-  const seconds = sorted.map(post => {
-    const offset = Math.floor((Date.parse(post.created_at) - start) / 1000);
-    if (!(offset >= 0 && offset < DAY_MS / 1000)) {
-      throw new Error(
-        `Post ${post.id} (${post.created_at}) is not of ${day} UTC`,
-      );
-    }
-    return offset;
-  });
 
   return {
     v: DAY_FILE_VERSION,
     day,
-    collectedAt: meta.collectedAt,
+    readFrom: meta.readFrom,
+    readTo: meta.readTo,
+    total: byId.size,
     count: meta.count,
     id: sorted.map(post => post.id),
     u: sorted.map(post => post.uploader_id),
     ap: sorted.map(post => post.approver_id ?? 0),
-    t: seconds,
+    t: sorted.map(post => secondsOf(post.created_at) - start / 1000),
+    upd: sorted.map(post => secondsOf(post.updated_at)),
     r: sorted.map(post => post.rating ?? '?').join(''),
     sc: sorted.map(post => post.score),
     up: sorted.map(post => post.up_score),
@@ -315,6 +332,8 @@ export interface ArchivedPost {
   approverId: number;
   /** The upload, ms since the epoch. */
   createdAt: number;
+  /** The post's last change when it was read, ms since the epoch. */
+  updatedAt: number;
   rating: string;
   score: number;
   upScore: number;
@@ -346,6 +365,7 @@ export function dayFilePosts(file: DayFile): ArchivedPost[] {
     uploaderId: file.u[i],
     approverId: file.ap[i],
     createdAt: start + file.t[i] * 1000,
+    updatedAt: file.upd[i] * 1000,
     rating: file.r[i],
     score: file.sc[i],
     upScore: file.up[i],

@@ -6,11 +6,13 @@
 //     [--to <day>] [--lag-days 7] [--max-days <n>] [--max-minutes <n>]
 //     [--interval-ms 1000] [--user-agent <text>] [--dry-run]
 //
-// It reads every day from `--from` to `--to` (default: the newest day at
+// It keeps the posts that are neither deleted nor banned when it reads
+// them, and reads every day from `--from` to `--to` (default: the newest day at
 // least `--lag-days` old) that `<dir>` does not hold yet, oldest first, and
 // writes `<dir>/<Recap year>/<day>.json.gz` (scripts/collector/day-file.ts).
 // A day is written whole or not at all, so a run that stops is continued
-// by running it again.
+// by running it again. A day is read once: what changes on a post later is
+// not followed, and the file says when it was read.
 //
 // Requests go out one at a time with a pause after each answer, never
 // shorter than a second, and a refusal slows the run down and then ends it
@@ -46,6 +48,10 @@ const ORIGIN = 'https://danbooru.donmai.us';
 const PAGE_SIZE = 200;
 const REQUEST_TIMEOUT_S = 30;
 const MIN_INTERVAL_MS = 1000;
+// Names the collector and where its code is, so Danbooru's operators can
+// tell whose requests these are.
+const USER_AGENT =
+  'DanbooruInsights-collector/1 (github.com/AkaringoP/Danbooru-Insights)';
 const HEADER_FORMAT =
   '\n%{http_code}\n%header{retry-after}\n%header{cf-mitigated}\n%header{x-rate-limit}';
 
@@ -140,11 +146,10 @@ async function collectDay(session: Session, outDir: string, day: string) {
   const startedAt = Date.now();
   const before = session.requests;
   const posts = await fetchDayPosts(session, day);
+  const readTo = new Date().toISOString();
   const count = await fetchDayCount(session, day);
-  const file = toDayFile(day, posts, {
-    collectedAt: new Date().toISOString(),
-    count,
-  });
+  const readFrom = new Date(startedAt).toISOString();
+  const file = toDayFile(day, posts, {readFrom, readTo, count});
   const path = join(outDir, dayFilePath(day));
   await mkdir(dirname(path), {recursive: true});
   const bytes = gzipSync(JSON.stringify(file), {level: 9});
@@ -152,9 +157,9 @@ async function collectDay(session: Session, outDir: string, day: string) {
   await rename(`${path}.tmp`, path);
   const seconds = Math.round((Date.now() - startedAt) / 1000);
   const mismatch =
-    count !== null && count !== file.id.length ? ` (count says ${count})` : '';
+    count !== null && count !== file.total ? ` (count says ${count})` : '';
   console.log(
-    `${day}: ${file.id.length} posts${mismatch}, ` +
+    `${day}: ${file.id.length} of ${file.total} posts kept${mismatch}, ` +
       `${session.requests - before} requests, ${seconds} s, ` +
       `${Math.round(bytes.length / 1024)} KB`,
   );
@@ -183,7 +188,7 @@ function readOptions() {
       'max-days': {type: 'string'},
       'max-minutes': {type: 'string'},
       'interval-ms': {type: 'string', default: `${MIN_INTERVAL_MS}`},
-      'user-agent': {type: 'string', default: 'upload-archive-collector/1'},
+      'user-agent': {type: 'string', default: USER_AGENT},
       'dry-run': {type: 'boolean', default: false},
     },
   });
