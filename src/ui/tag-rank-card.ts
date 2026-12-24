@@ -6,8 +6,8 @@
  * A mouse resting {@link OPEN_DELAY_MS} on a link opens it (moving onto the
  * card keeps it; leaving both closes it after {@link CLOSE_DELAY_MS}); a
  * keyboard focus on a link opens it at once (`aria-describedby`); on a touch
- * screen the first tap opens it and a second tap follows the link. Escape,
- * a scroll and a tap elsewhere close it.
+ * screen the first tap opens it and a second tap, on the link or on the
+ * card, follows the link. Escape, a scroll and a tap elsewhere close it.
  *
  * The card is one element (`#di-tag-rank-card`, `role="tooltip"`) put in
  * `cardHost` — the page's `<body>`, or the preview popover, so the pointer
@@ -207,6 +207,13 @@ export function attachTagRankCards(
     card.setAttribute('role', 'tooltip');
     card.addEventListener('mouseenter', () => clearTimers());
     card.addEventListener('mouseleave', () => scheduleClose());
+    if (touch) {
+      // "Tap again to open" holds on the card too. The press must not take
+      // the focus from the link, whose `focusout` would close the card
+      // before the click lands on it.
+      card.addEventListener('mousedown', e => e.preventDefault());
+      card.addEventListener('click', () => anchor?.click());
+    }
     return card;
   };
 

@@ -1052,6 +1052,30 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     expect(page.url()).toBe(url);
     await page.locator(`${CONTENT} .di-ps-label`).tap();
     await expect(page.locator('#di-tag-rank-card')).toHaveCount(0);
+
+    // "Tap again to open": on the card, or on the link itself.
+    const href = await link.evaluate(a => (a as HTMLAnchorElement).href);
+    await page
+      .context()
+      .route('**/posts?tags=**', route =>
+        route.fulfill({contentType: 'text/html', body: 'posts'}),
+      );
+    for (const target of [
+      page.locator('#di-tag-rank-card .di-tap-hint'),
+      link,
+    ]) {
+      await link.tap();
+      await expect(
+        page.locator('#di-tag-rank-card .di-trc-rows'),
+      ).toBeVisible();
+      const opened = page.waitForEvent('popup', {timeout: 5000});
+      await target.tap();
+      const tab = await opened;
+      await tab.waitForURL(href);
+      await tab.close();
+      await page.locator(`${CONTENT} .di-ps-label`).tap();
+      await expect(page.locator('#di-tag-rank-card')).toHaveCount(0);
+    }
     expectCleanRun(mock, errors);
   });
 });

@@ -150,4 +150,30 @@ describe('tag rank card', () => {
     document.body.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(card()).toBeNull();
   });
+
+  it('follows the link on a tap on the card, which keeps the focus', () => {
+    const {link} = setup(true);
+    link.click();
+    const followed: boolean[] = [];
+    link.addEventListener('click', e => followed.push(e.defaultPrevented));
+    const press = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+    });
+    const hint = card()!.querySelector<HTMLElement>('.di-tap-hint')!;
+    hint.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    hint.click();
+    expect(followed).toEqual([false]);
+  });
+
+  it('leaves a mouse click on the card alone', async () => {
+    const {link} = setup();
+    link.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    await vi.advanceTimersByTimeAsync(300);
+    const followed = vi.fn();
+    link.addEventListener('click', followed);
+    card()!.click();
+    expect(followed).not.toHaveBeenCalled();
+  });
 });

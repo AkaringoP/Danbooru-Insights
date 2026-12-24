@@ -19,6 +19,11 @@ All notable changes to Danbooru Insights are documented here.
   over the chart, the kind with more uploads shown first. A line gives the
   share of original works among the uploads.
 
+### Fixed
+- On a touch screen, a tap on a tag's uploader ranking card (Signature
+  Characters, At a glance), which says "Tap again to open", closed the card.
+  It opens the tag's posts, as a second tap on the link does.
+
 ---
 
 ## v10.1.0 — Signature Characters
