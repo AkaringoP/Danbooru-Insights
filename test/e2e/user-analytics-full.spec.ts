@@ -1,4 +1,4 @@
-import {devices, expect, test, type Page} from '@playwright/test';
+import {devices, expect, test, type Locator, type Page} from '@playwright/test';
 import {
   CONTENT,
   dashboardDrawn,
@@ -86,6 +86,15 @@ async function blockAround(page: Page, anchor: string) {
     width: Math.ceil(width),
     height: Math.ceil(height),
   };
+}
+
+/** The 120 dots drawn at random, and the similar uploaders not among them. */
+async function dotsDrawn(widget: Locator): Promise<void> {
+  const dots = widget.locator('.di-utype-dot');
+  await expect(dots.nth(119)).toBeAttached();
+  const drawn = await dots.count();
+  expect(drawn).toBeGreaterThanOrEqual(120);
+  expect(drawn).toBeLessThanOrEqual(125);
 }
 
 test.describe('UserAnalyticsApp populated dashboard', () => {
@@ -384,10 +393,22 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(axes.nth(0)).toContainText(
       '20% of the franchise uploads are of touhou',
     );
-    await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
+    await dotsDrawn(widget);
     // The dot nearest to the mouse says whose it is and its numbers.
     const tip = widget.locator('.di-utype-tip');
     await expect(tip).toBeHidden();
+    // The nearest uploaders of the type are listed, named by the one
+    // request for names, each a link; a mouse on one shows its dot.
+    const similar = widget.locator('.di-utype-similar-user');
+    await expect(similar).not.toHaveCount(0);
+    await expect(similar.first()).toHaveText(/^uploader \d+$/);
+    await expect(similar.first()).toHaveAttribute('href', /^\/users\/\d+$/);
+    expect(
+      mock.requests.filter(url => url.includes('/users.json?')),
+    ).toHaveLength(1);
+    await similar.first().hover();
+    await expect(tip).toHaveText(/^uploader \d+/);
+    await expect(widget.locator('.di-utype-dot--near')).toHaveCount(1);
     await widget.locator('.di-utype-dot').last().hover({force: true});
     await expect(tip).toHaveText(
       /^uploader \d+\s*\w+ · \w+\s*About [\d,]+ uploads that year\s*\S+ of one copyright\s*\S+ with a rare character$/,
@@ -421,7 +442,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(axes.nth(0)).toContainText(
       '45% of the original uploads are by fixture artist a',
     );
-    await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
+    await dotsDrawn(widget);
     await widget.locator('.di-utype-dot').first().hover({force: true});
     await expect(tip).toHaveText(
       /by one artist\s*\S+ by a little-known artist$/,
@@ -1245,7 +1266,7 @@ test.describe('UserAnalyticsApp Uploader Type on a phone', () => {
     await page.setViewportSize({width: 412, height: 839});
     const widget = page.locator('[data-widget="uploaderType"]');
     const chart = widget.locator('.di-utype-chart');
-    await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
+    await dotsDrawn(widget);
     await chart.evaluate(el => el.scrollIntoView({block: 'center'}));
     const box = (await chart.boundingBox())!;
     const spot = betweenDots(await chart.evaluate(dotsOf));

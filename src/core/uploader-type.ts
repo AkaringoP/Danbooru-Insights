@@ -335,13 +335,10 @@ const DOTS = 120;
  * size is there in proportion. The largest come first (the small ones lie on
  * top). The account itself (`own`) has a dot of its own, and is left out.
  */
-export function drawDots(
-  plane: TypePlaneName,
-  own: number,
-  random: () => number = Math.random,
-): TypeDot[] {
+/** Every compared uploader of a plane but the account itself (`own`). */
+function everybody(plane: TypePlaneName, own: number): TypeDot[] {
   const {focus, rare, entries} = UPLOADER_TYPE_SAMPLE[plane];
-  const all = entries
+  return entries
     .filter(([id]) => id !== own)
     .map(([id, uploads, focusShare, rareShare, level]) => {
       const x = placeOf(focus, focusShare);
@@ -349,11 +346,36 @@ export function drawDots(
       const r = dotRadius(uploads);
       const type = typeAt(x, y);
       return {id, type, level, uploads, focusShare, rareShare, x, y, r};
-    })
-    .sort(
-      (a, b) =>
-        a.type.localeCompare(b.type) || a.uploads - b.uploads || a.id - b.id,
-    );
+    });
+}
+
+/** As near as this on the plane (places), an uploader uploads alike. */
+const SIMILAR_REACH = 0.08;
+const SIMILAR_MOST = 5;
+
+/**
+ * The compared uploaders nearest to the account on its plane, the nearest
+ * first: of its own type only, within `SIMILAR_REACH`, five at most. From
+ * everybody, not from the dots drawn, so they are the same at every open.
+ */
+export function similarUploaders(plane: TypePlane, own: number): TypeDot[] {
+  const away = (dot: TypeDot) =>
+    Math.hypot(dot.x - plane.focus.place, dot.y - plane.rare.place);
+  return everybody(plane.plane, own)
+    .filter(dot => dot.type === plane.type && away(dot) <= SIMILAR_REACH)
+    .sort((a, b) => away(a) - away(b) || a.id - b.id)
+    .slice(0, SIMILAR_MOST);
+}
+
+export function drawDots(
+  plane: TypePlaneName,
+  own: number,
+  random: () => number = Math.random,
+): TypeDot[] {
+  const all = everybody(plane, own).sort(
+    (a, b) =>
+      a.type.localeCompare(b.type) || a.uploads - b.uploads || a.id - b.id,
+  );
   const n = Math.min(DOTS, all.length);
   const startOf = (run: number) => Math.floor((run * all.length) / n);
   return Array.from({length: n}, (_, run) => {

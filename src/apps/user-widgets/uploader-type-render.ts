@@ -6,6 +6,7 @@
  */
 import {
   sideOf,
+  similarUploaders,
   spreadCircles,
   type MeasureSide,
   type TypeDot,
@@ -116,6 +117,8 @@ export interface UploaderTypeOptions {
   /** How many of each plane's compared uploaders have each user level. */
   levels: Readonly<Record<TypePlaneName, ReadonlyMap<string, number>>>;
   userName: string;
+  /** The account's user id: it is not among the uploaders it is compared with. */
+  userId: number;
   /** The other uploaders' names by id, those known so far. */
   names: ReadonlyMap<number, string>;
   userLabel: string;
@@ -298,6 +301,7 @@ function drawWords(
   data: UploaderType,
   plane: TypePlane,
   options: UploaderTypeOptions,
+  point: (id: number | null) => void,
 ): HTMLElement {
   const words = el('div', 'di-utype-words');
   const user = el('a', `di-utype-user ${options.levelClass}`);
@@ -335,6 +339,8 @@ function drawWords(
     drawMeasure(plane.focus, focus, WORDS[plane.plane].focusEnds),
     drawMeasure(plane.rare, [rare], WORDS[plane.plane].rareEnds),
   );
+  const similar = drawSimilar(plane, options, point);
+  if (similar) words.append(similar);
   return words;
 }
 
@@ -343,6 +349,85 @@ interface PlacedDot extends TypeDot {
   cx: number;
   cy: number;
   circle: SVGCircleElement;
+}
+
+/**
+ * The dots of a plane, the largest first: those drawn at random, and the
+ * similar uploaders the words list, which are always there.
+ */
+function dotsOn(
+  plane: TypePlane,
+  options: UploaderTypeOptions,
+): {dots: TypeDot[]; similar: TypeDot[]} {
+  const drawn = options.dots[plane.plane];
+  const similar = similarUploaders(plane, options.userId);
+  const there = new Set(drawn.map(dot => dot.id));
+  const dots = [...drawn, ...similar.filter(dot => !there.has(dot.id))];
+  return {dots: dots.sort((a, b) => b.uploads - a.uploads), similar};
+}
+
+const uploaderName = (id: number, options: UploaderTypeOptions) =>
+  options.names.get(id) ?? `User #${id}`;
+
+/**
+ * The uploaders nearest to the account on the chart, each a link to its
+ * profile; a mouse on one, or a keyboard's focus, shows its dot (`point`).
+ */
+function drawSimilar(
+  plane: TypePlane,
+  options: UploaderTypeOptions,
+  point: (id: number | null) => void,
+): HTMLElement | null {
+  const {similar} = dotsOn(plane, options);
+  if (!similar.length) return null;
+  const box = el('div', 'di-utype-similar');
+  const list = el('ul', 'di-utype-similar-list');
+  for (const dot of similar) {
+    const row = el('li', 'di-utype-similar-row');
+    const user = el('a', `di-utype-similar-user ${getLevelClass(dot.level)}`);
+    user.href = `/users/${dot.id}`;
+    user.target = '_blank';
+    user.rel = 'noopener';
+    user.dataset.diUtypeUser = String(dot.id);
+    user.textContent = uploaderName(dot.id, options);
+    user.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'touch') point(dot.id);
+    });
+    user.addEventListener('pointerleave', () => point(null));
+    user.addEventListener('focus', () => {
+      if (user.matches(':focus-visible')) point(dot.id);
+    });
+    user.addEventListener('blur', () => point(null));
+    row.append(
+      el('i', `di-utype-similar-dot ${levelClasses(dot.level)}`),
+      user,
+      el('span', 'di-utype-similar-level', dot.level),
+    );
+    list.append(row);
+  }
+  const title = el('p', 'di-utype-similar-title', 'Similar uploaders');
+  title.append(
+    el(
+      'span',
+      'di-utype-similar-whose',
+      `the nearest ${plane.type}${similar.length === 1 ? '' : 's'} on the chart`,
+    ),
+  );
+  box.append(title, list);
+  return box;
+}
+
+/** Writes the names that came in since into the lists that show uploaders. */
+export function nameUploaders(
+  host: HTMLElement,
+  names: ReadonlyMap<number, string>,
+): void {
+  for (const user of host.querySelectorAll<HTMLElement>(
+    '[data-di-utype-user]',
+  )) {
+    const name = names.get(Number(user.dataset.diUtypeUser));
+    if (name) user.textContent = name;
+  }
 }
 
 function drawPlane(
@@ -425,7 +510,7 @@ function drawPlane(
   // The account's dot stays whole inside the plane, at its edges too.
   const cx = Math.min(x(1) - r, Math.max(x(0) + r, x(data.focus.place)));
   const cy = Math.min(y(0) - r, Math.max(y(1) + r, y(data.rare.place)));
-  const placed = options.dots[data.plane].map(dot => {
+  const placed = dotsOn(data, options).dots.map(dot => {
     // Moved apart, a dot stays in its own quarter.
     const box = {
       left: x(dot.x > 0.5 ? 0.5 : 0),
@@ -613,10 +698,14 @@ function leftOut(data: UploaderType): string {
 /** Who the account and the dots of a plane are. */
 function dotsNote(
   data: UploaderType,
-  {plane}: TypePlane,
+  shown: TypePlane,
   options: UploaderTypeOptions,
 ): string {
+  const {plane} = shown;
   const label = options.userLabel;
+  const listed = dotsOn(shown, options).similar.length
+    ? ', or one of the similar uploaders'
+    : '';
   const {from, to, minUploads} = UPLOADER_TYPE_SAMPLE.period;
   const {uploaders} = UPLOADER_TYPE_SAMPLE[plane];
   const kind = plane === 'original' ? 'original' : 'franchise';
@@ -624,7 +713,7 @@ function dotsNote(
     `All uploads of ${label}, among the ${fmt(uploaders)} uploaders with ` +
     `${minUploads} or more uploads from ${from} to ${to}, at least ` +
     `${PLANE_MIN_UPLOADS} of them ${kind} works. Each dot is one of ` +
-    `${options.dots[plane].length} of these, picked at random each time; a bigger dot has more ` +
+    `${options.dots[plane].length} of these, picked at random each time${listed}; a bigger dot has more ` +
     'uploads that year.' +
     leftOut(data)
   );
@@ -743,6 +832,8 @@ interface TypeChart {
   close(): void;
   /** Marks the dots of a user level, or none. */
   pick(level: string | null): void;
+  /** Shows an uploader's dot with its tip, or none. */
+  point(id: number | null): void;
 }
 
 function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
@@ -831,7 +922,8 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
   });
   // Drawn once in the page: its width is the chart's.
   queueMicrotask(draw);
-  return {box, redraw: draw, close: () => show([]), pick};
+  const point = (id: number | null) => show(dots.filter(dot => dot.id === id));
+  return {box, redraw: draw, close: () => show([]), pick, point};
 }
 
 export function renderUploaderType(
@@ -878,11 +970,14 @@ export function renderUploaderType(
       }),
     );
     side.append(bar, box);
-    cols.append(drawWords(data, plane, options), side);
+    cols.append(
+      drawWords(data, plane, options, id => chart?.point(id)),
+      side,
+    );
     frame.replaceChildren(
       cols,
       drawKey(
-        options.dots[plane.plane],
+        dotsOn(plane, options).dots,
         options.levels[plane.plane],
         level => chart?.pick(level),
         options.signal,

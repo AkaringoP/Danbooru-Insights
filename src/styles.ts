@@ -2403,7 +2403,7 @@ const GLOBAL_CSS = `
     .di-utype-big {
         font-size: var(--text-xxl, 28px);
         font-weight: 700;
-        line-height: 1.1;
+        line-height: 31px;
     }
     .di-utype-big::before {
         content: "";
@@ -2418,7 +2418,7 @@ const GLOBAL_CSS = `
     .di-utype-lead {
         margin: 4px 0 0;
         font-size: var(--text-md, 14px);
-        line-height: 1.45;
+        line-height: 20px;
     }
     .di-utype-note {
         margin: 6px 0 0;
@@ -2444,6 +2444,47 @@ const GLOBAL_CSS = `
         font-weight: 700;
         text-decoration: underline;
         text-underline-offset: 2px;
+    }
+    /* The uploaders nearest on the chart, under the measures. */
+    .di-utype-similar {
+        margin-top: 18px;
+    }
+    /* Whole pixels high, as its rows: the widgets below start on one. */
+    .di-utype-similar-title {
+        margin: 0;
+        line-height: 16px;
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+        font-weight: 700;
+    }
+    .di-utype-similar-whose {
+        margin-left: 6px;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xs, 11px);
+        font-weight: 400;
+    }
+    .di-utype-similar-list {
+        list-style: none;
+        margin: 4px 0 0;
+        padding: 0;
+    }
+    .di-utype-similar-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 20px;
+    }
+    a.di-utype-similar-user {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+    }
+    .di-utype-similar-level {
+        flex: none;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xs, 11px);
     }
     /* Where the account stands among the others, the middle marked. */
     .di-utype-track {
@@ -2601,7 +2642,8 @@ const GLOBAL_CSS = `
     .di-utype-key-tip {
         white-space: nowrap;
     }
-    .di-utype-key-dot {
+    .di-utype-key-dot, .di-utype-similar-dot {
+        flex: none;
         width: 9px;
         height: 9px;
         border-radius: 50%;
@@ -2718,6 +2760,9 @@ const GLOBAL_CSS = `
         }
         .di-utype-tabs {
             justify-content: flex-start;
+        }
+        .di-utype-similar-row {
+            min-height: 32px;
         }
     }
 

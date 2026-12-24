@@ -5,12 +5,14 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   countLevels,
   drawDots,
+  similarUploaders,
   typeAt,
   typesNear,
   type TypePlane,
   type UploaderType,
 } from '../src/core/uploader-type';
 import {
+  nameUploaders,
   placeWords,
   renderUploaderType,
   type UploaderTypeState,
@@ -62,6 +64,7 @@ function draw(
     dots: DOTS,
     levels: LEVELS,
     userName: 'some_one',
+    userId: 1,
     names,
     userLabel: 'some one',
     userHref: '/users/1',
@@ -70,6 +73,13 @@ function draw(
   });
   return host;
 }
+
+/** The dots of a plane: the 120 drawn and the similar ones not among them. */
+const dotCount = (plane: TypePlane) =>
+  120 +
+  similarUploaders(plane, 1).filter(
+    near => !DOTS[plane.plane].some(dot => dot.id === near.id),
+  ).length;
 
 const text = (host: HTMLElement) => host.textContent!.replace(/\s+/g, ' ');
 
@@ -237,7 +247,9 @@ describe('Uploader Type', () => {
     expect(text(host)).toContain(
       'By the original works (13% of the uploads), a Curator.',
     );
-    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(120);
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
+      dotCount(WORKS),
+    );
 
     tabs()[1].click();
     await Promise.resolve();
@@ -262,7 +274,9 @@ describe('Uploader Type', () => {
     );
     expect(host.querySelectorAll('.di-utype-axis')).toHaveLength(2);
     expect(text(host)).not.toContain('left out');
-    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(120);
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
+      dotCount(ORIGINAL),
+    );
     expect(text(host)).toContain('Many artists ↔ One artist');
     expect(text(host)).toMatch(
       /All uploads of some one, among the \d+ uploaders with 200 or more uploads from \S+ to \S+, at least 100 of them original works\./,
@@ -285,7 +299,9 @@ describe('Uploader Type', () => {
   it('draws the 120 uploaders, the account on top, and its corner', async () => {
     const host = draw({kind: 'data', data: DATA});
     await Promise.resolve();
-    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(120);
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
+      dotCount(WORKS),
+    );
     expect(host.querySelectorAll('.di-utype-you')).toHaveLength(1);
     // Each name in its own type's colour; the filled quadrant is the account's.
     expect(
@@ -608,6 +624,71 @@ describe('Uploader Type', () => {
     expect(without.reduce((a, b) => a + b, 0)).toBe(
       [...countLevels('works', -1).values()].reduce((a, b) => a + b, 0) - 1,
     );
+  });
+
+  it('lists the nearest uploaders of the type, each with its dot on the chart', async () => {
+    const similar = similarUploaders(WORKS, 1);
+    expect(similar.length).toBeGreaterThan(0);
+    expect(similar.length).toBeLessThanOrEqual(5);
+    // Of the account's own type, the nearest first, none far away.
+    const away = (dot: {x: number; y: number}) =>
+      Math.hypot(dot.x - WORKS.focus.place, dot.y - WORKS.rare.place);
+    expect(similar.every(dot => dot.type === WORKS.type)).toBe(true);
+    expect(similar.map(away)).toEqual([...similar.map(away)].sort());
+    expect(away(similar[similar.length - 1])).toBeLessThanOrEqual(0.08);
+    expect(similar.some(dot => dot.id === 1)).toBe(false);
+
+    const names = new Map([[similar[0].id, 'near one']]);
+    const host = draw({kind: 'data', data: DATA}, names);
+    await Promise.resolve();
+    const rows = [...host.querySelectorAll('.di-utype-similar-row')];
+    expect(rows).toHaveLength(similar.length);
+    const links = rows.map(row => row.querySelector('a')!);
+    expect(links[0].textContent).toBe('near one');
+    expect(links[0].getAttribute('href')).toBe(`/users/${similar[0].id}`);
+    expect(links[0].target).toBe('_blank');
+    expect(links[0].className).toMatch(/\buser-\w+/);
+    expect(rows[0].textContent).toBe(`near one${similar[0].level}`);
+    expect(text(host)).toContain(
+      `Similar uploadersthe nearest ${WORKS.type}s on the chart`,
+    );
+    // Each has a dot, drawn at random or not.
+    expect(dotCount(WORKS)).toBeGreaterThanOrEqual(120);
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
+      dotCount(WORKS),
+    );
+
+    // A mouse on a name shows its dot's tip; names that come later are
+    // written in.
+    const tip = host.querySelector<HTMLElement>('.di-utype-tip')!;
+    const over = (el: HTMLElement, type: string) => {
+      const event = new MouseEvent(type);
+      Object.defineProperty(event, 'pointerType', {value: 'mouse'});
+      el.dispatchEvent(event);
+    };
+    over(links[0], 'pointerenter');
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toContain('near one');
+    expect(host.querySelectorAll('.di-utype-dot--near')).toHaveLength(1);
+    over(links[0], 'pointerleave');
+    expect(tip.hidden).toBe(true);
+    if (links.length > 1) {
+      expect(links[1].textContent).toBe(`User #${similar[1].id}`);
+      nameUploaders(host, new Map([[similar[1].id, 'near two']]));
+      expect(links[1].textContent).toBe('near two');
+    }
+  });
+
+  it('leaves the list out when nobody of the type is near', () => {
+    const corner: TypePlane = {
+      ...WORKS,
+      focus: {...WORKS.focus, place: 0.999},
+      rare: {...WORKS.rare, place: 0.001},
+      type: 'Explorer',
+    };
+    expect(similarUploaders(corner, 1)).toEqual([]);
+    const host = draw({kind: 'data', data: {...DATA, planes: [corner]}});
+    expect(host.querySelector('.di-utype-similar')).toBeNull();
   });
 
   it('says why it is not drawn, and tries again after a failure', () => {

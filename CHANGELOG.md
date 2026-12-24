@@ -24,7 +24,10 @@ All notable changes to Danbooru Insights are documented here.
   kind, a line under the chart says how many are left out. "Color all" colours
   the other three quarters and their dots too. A level in the key under the
   chart marks its dots (a mouse on it, or a click or a tap to keep it) and
-  says how many of that level's uploaders are drawn.
+  says how many of that level's uploaders are drawn. Under the measures,
+  **Similar uploaders** lists up to five of the same type nearest on the
+  chart, each with its user level and a link to its profile; a mouse on a
+  name shows its dot.
 
 ### Changed
 - **Signature Characters**: "Show all" opens the whole list in a window over

@@ -4,13 +4,19 @@
  * works apart, by their artists.
  */
 import {createLogger} from '../../core/logger';
-import {countLevels, drawDots} from '../../core/uploader-type';
+import {
+  countLevels,
+  drawDots,
+  similarUploaders,
+  type UploaderType,
+} from '../../core/uploader-type';
 import {getLevelClass} from '../../utils';
 import {UPLOADER_TYPE_MIN_UPLOADS} from '../widget-gates';
 import type {UserWidgetDef} from './shared/context';
 import typeDark from './shared/previews/uploaderType-dark.webp?inline';
 import typeLight from './shared/previews/uploaderType-light.webp?inline';
 import {
+  nameUploaders,
   renderUploaderType,
   type UploaderTypeState,
 } from './uploader-type-render';
@@ -51,6 +57,7 @@ export const uploaderTypeWidget: UserWidgetDef = {
         dots,
         levels,
         userName: ctx.user.normalizedName,
+        userId: own,
         userLabel: ctx.user.name,
         userHref: `/users/${ctx.user.id}`,
         names,
@@ -59,12 +66,22 @@ export const uploaderTypeWidget: UserWidgetDef = {
       });
     };
     let watching = !!ctx.backfill;
-    const loadNames = () =>
+    // Those drawn and those listed as similar, in one request.
+    const loadNames = (data: UploaderType) =>
       ctx.dataManager
         .getUserNames([
-          ...new Set([...dots.works, ...dots.original].map(dot => dot.id)),
+          ...new Set(
+            [
+              ...dots.works,
+              ...dots.original,
+              ...data.planes.flatMap(plane => similarUploaders(plane, own)),
+            ].map(dot => dot.id),
+          ),
         ])
-        .then(all => all.forEach((name, id) => names.set(id, name)))
+        .then(all => {
+          all.forEach((name, id) => names.set(id, name));
+          if (!ctx.signal.aborted) nameUploaders(host, names);
+        })
         .catch(e => log.warn('Uploader names failed to load', {error: e}));
     const load = () => {
       show({kind: 'loading'});
@@ -74,7 +91,7 @@ export const uploaderTypeWidget: UserWidgetDef = {
           show(
             data ? {kind: 'data', data} : {kind: 'none', updating: watching},
           );
-          if (data && !names.size) void loadNames();
+          if (data && !names.size) void loadNames(data);
         })
         .catch(() => show({kind: 'failed', retry: load}));
     };
