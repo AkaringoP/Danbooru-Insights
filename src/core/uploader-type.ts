@@ -172,6 +172,8 @@ export function buildUploaderType(
 /** A dot of the chart: both places, and the size its uploads give it. */
 export interface TypeDot {
   type: UploaderTypeName;
+  /** The user level (`Contributor`). */
+  level: string;
   uploads: number;
   focusShare: number;
   rareShare: number;
@@ -189,10 +191,72 @@ export const dotRadius = (uploads: number) =>
 
 /** The compared uploaders, the largest first (the small ones lie on top). */
 export function sampleDots(): TypeDot[] {
-  return UPLOADER_TYPE_SAMPLE.map(([uploads, focusShare, rareShare]) => {
+  return UPLOADER_TYPE_SAMPLE.map(([uploads, focusShare, rareShare, level]) => {
     const x = placeOf(FOCUS, focusShare);
     const y = placeOf(RARE, rareShare);
     const r = dotRadius(uploads);
-    return {type: typeAt(x, y), uploads, focusShare, rareShare, x, y, r};
+    const type = typeAt(x, y);
+    return {type, level, uploads, focusShare, rareShare, x, y, r};
   }).sort((a, b) => b.uploads - a.uploads);
+}
+
+/** A circle on the chart, and the box its centre has to stay in. */
+export interface SpreadCircle {
+  cx: number;
+  cy: number;
+  r: number;
+  box: {left: number; right: number; top: number; bottom: number};
+}
+
+/** Two dots may still cover each other by this part of their radii. */
+const OVERLAP_KEPT = 0.25;
+
+/**
+ * Moves circles lying on each other apart, each by at most `reach` px and
+ * not out of its box, so that none hides another. `fixed` (the account's
+ * dot) pushes and is not moved. The same circles always end the same way.
+ */
+export function spreadCircles<T extends SpreadCircle>(
+  circles: readonly T[],
+  fixed: {cx: number; cy: number; r: number},
+  reach: number,
+): T[] {
+  const at = circles.map(c => ({...c}));
+  const push = (i: number, from: typeof fixed, share: number) => {
+    const c = at[i];
+    const dx = c.cx - from.cx;
+    const dy = c.cy - from.cy;
+    const d = Math.hypot(dx, dy);
+    const lack = (c.r + from.r) * (1 - OVERLAP_KEPT) - d;
+    if (lack <= 0) return null;
+    // Two on one spot part along a direction of their own.
+    const angle = d > 0 ? Math.atan2(dy, dx) : i * 2.4;
+    return {
+      x: Math.cos(angle) * lack * share,
+      y: Math.sin(angle) * lack * share,
+    };
+  };
+  const move = (i: number, x: number, y: number) => {
+    const c = at[i];
+    const home = circles[i];
+    const dx = c.cx + x - home.cx;
+    const dy = c.cy + y - home.cy;
+    const back = Math.min(1, reach / (Math.hypot(dx, dy) || 1));
+    const {left, right, top, bottom} = c.box;
+    c.cx = Math.max(left, Math.min(right, home.cx + dx * back));
+    c.cy = Math.max(top, Math.min(bottom, home.cy + dy * back));
+  };
+  for (let round = 0; round < 30; round++) {
+    for (let i = 0; i < at.length; i++) {
+      const own = push(i, fixed, 1);
+      if (own) move(i, own.x, own.y);
+      for (let k = i + 1; k < at.length; k++) {
+        const by = push(i, at[k], 0.5);
+        if (!by) continue;
+        move(i, by.x, by.y);
+        move(k, -by.x, -by.y);
+      }
+    }
+  }
+  return at;
 }

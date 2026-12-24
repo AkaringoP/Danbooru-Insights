@@ -7,6 +7,7 @@ import {
   dotRadius,
   RARE_POSTS,
   sampleDots,
+  spreadCircles,
   type TypeDot,
   type TypeMeasure,
   type UploaderType,
@@ -14,6 +15,7 @@ import {
 } from '../../core/uploader-type';
 import {loadFailedView} from '../../ui/load-failed';
 import {prefersReducedMotion} from '../../ui/motion';
+import {getLevelClass} from '../../utils';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PLOT_HEIGHT = 340;
@@ -28,6 +30,8 @@ const REACH = 24;
 const STIR = 90;
 const LEAN = 10;
 const SWELL = 0.3;
+/** Dots lying on each other are drawn at most this far (px) from their place. */
+const SPREAD = 10;
 
 const MEANING: Readonly<Record<UploaderTypeName, string>> = {
   Explorer: 'many copyrights, and rare characters more often than most',
@@ -232,20 +236,29 @@ function drawPlane(
       'Well-known ↔ Rare characters',
     ),
   );
-  const dots = sampleDots().map(dot => {
-    const at = {cx: x(dot.x), cy: y(dot.y)};
-    const circle = svgNode(
-      'circle',
-      {...at, r: dot.r},
-      `di-utype-dot ${typeClass(dot.type)}` +
-        (dot.type === data.type ? ' di-utype-dot--same' : ''),
-    );
-    svg.append(circle);
-    return {...dot, ...at, circle};
-  });
   const r = Math.max(6, dotRadius(data.uploads));
   const cx = x(data.focus.place);
   const cy = y(data.rare.place);
+  const placed = sampleDots().map(dot => {
+    // Moved apart, a dot stays in its own quarter.
+    const box = {
+      left: x(dot.x > 0.5 ? 0.5 : 0),
+      right: x(dot.x > 0.5 ? 1 : 0.5),
+      top: y(dot.y > 0.5 ? 1 : 0.5),
+      bottom: y(dot.y > 0.5 ? 0.5 : 0),
+    };
+    return {...dot, cx: x(dot.x), cy: y(dot.y), box};
+  });
+  const dots = spreadCircles(placed, {cx, cy, r: r + 5}, SPREAD).map(dot => {
+    const circle = svgNode(
+      'circle',
+      {cx: dot.cx.toFixed(1), cy: dot.cy.toFixed(1), r: dot.r},
+      `di-utype-dot ${getLevelClass(dot.level)}` +
+        (dot.type === data.type ? ' di-utype-dot--same' : ''),
+    );
+    svg.append(circle);
+    return {...dot, circle};
+  });
   // Above the dot, or under it at the plot's top; inward near its sides.
   const side =
     data.focus.place > 0.85
@@ -271,14 +284,16 @@ function drawPlane(
 }
 
 /**
- * The dots around a mouse swell, the nearer the more, and lean away from
- * it, so those lying on each other come apart; `near` keeps its place. With
- * no point they all go back.
+ * The dots around a mouse take their user level's colour, the nearer the
+ * stronger, swell and lean away from it, so those lying on each other come
+ * apart; `near` keeps its place. With no point they all go back. `still`
+ * colours them and moves nothing (reduced motion).
  */
 function lean(
   dots: PlacedDot[],
   near: PlacedDot | null,
   at: {x: number; y: number} | null,
+  still = false,
 ): void {
   for (const dot of dots) {
     const dx = at ? dot.cx - at.x : 0;
@@ -286,9 +301,12 @@ function lean(
     const d = Math.hypot(dx, dy);
     const pull = at ? Math.max(0, 1 - d / STIR) : 0;
     const push = dot === near || d === 0 ? 0 : (LEAN * pull) / d;
-    dot.circle.style.transform = pull
-      ? `translate(${(dx * push).toFixed(1)}px, ${(dy * push).toFixed(1)}px) scale(${(1 + SWELL * pull).toFixed(2)})`
-      : '';
+    dot.circle.classList.toggle('di-utype-dot--lit', pull > 0);
+    dot.circle.style.setProperty('--di-utype-pull', pull.toFixed(2));
+    dot.circle.style.transform =
+      pull && !still
+        ? `translate(${(dx * push).toFixed(1)}px, ${(dy * push).toFixed(1)}px) scale(${(1 + SWELL * pull).toFixed(2)})`
+        : '';
   }
 }
 
@@ -322,7 +340,7 @@ function drawChart(
     if (!dot) return;
     dot.circle.classList.add('di-utype-dot--near');
     tip.textContent =
-      `${dot.type}\n` +
+      `${dot.level} · ${dot.type}\n` +
       `About ${fmt(dot.uploads)} uploads\n` +
       `${percent(dot.focusShare)} of one copyright\n` +
       `${percent(dot.rareShare)} with a rare character`;
@@ -351,11 +369,12 @@ function drawChart(
   box.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
     point(e);
-    if (prefersReducedMotion()) return;
     const at = box.getBoundingClientRect();
     const to = {x: e.clientX - at.left, y: e.clientY - at.top};
     cancelAnimationFrame(stirred);
-    stirred = requestAnimationFrame(() => lean(dots, shown, to));
+    stirred = requestAnimationFrame(() =>
+      lean(dots, shown, to, prefersReducedMotion()),
+    );
   });
   box.addEventListener('click', point);
   box.addEventListener('mouseleave', () => {
@@ -406,7 +425,8 @@ export function renderUploaderType(
       'p',
       'di-utype-note',
       'Each dot is one of 120 other uploaders with 1,000 or more uploads, ' +
-        'picked at random on 2026-12-23. A bigger dot has more uploads.',
+        'picked at random on 2026-12-23. A bigger dot has more uploads. ' +
+        'Around this user, a dot has the colour of its user level.',
     ),
   );
 }

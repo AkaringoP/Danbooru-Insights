@@ -356,7 +356,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(tip).toBeHidden();
     await widget.locator('.di-utype-dot').last().hover({force: true});
     await expect(tip).toHaveText(
-      /^\w+\s*About [\d,]+ uploads\s*\S+ of one copyright\s*\S+ with a rare character$/,
+      /^\w+ · \w+\s*About [\d,]+ uploads\s*\S+ of one copyright\s*\S+ with a rare character$/,
     );
     await widget.locator('.di-utype-big').hover();
     await expect(tip).toBeHidden();

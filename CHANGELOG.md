@@ -10,8 +10,9 @@ All notable changes to Danbooru Insights are documented here.
 - **Uploader Type** (a trial), a widget after Signature Characters: whether a
   user uploads one copyright or many, and well-known characters or rare ones,
   as one of four types (Explorer, Archivist, Curator, Devotee), and where that
-  is among 120 other uploaders, drawn as nameless dots. The user's own quarter and its
-  dots are in the type's colour, the others' dots grey.
+  is among 120 other uploaders, drawn as nameless dots. The user's own quarter is
+  filled with its type's colour and its dots have their user levels' colours;
+  the other dots are grey until the mouse comes near.
 
 ---
 

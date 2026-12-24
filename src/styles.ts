@@ -2364,7 +2364,10 @@ const GLOBAL_CSS = `
         fill: var(--di-text-muted, #666);
         font-size: 11px;
     }
-    /* Grey, but those of the account's own type and the one pointed at. */
+    /* Grey, but those of the account's own type and those around the mouse,
+       which take their user level's colour (the level class's color). No
+       pointer events: the chart finds the dot itself, and the level class's
+       hover colour would come at once, not over the transition. */
     .di-utype-dot {
         fill: var(--di-text-faint, #999);
         fill-opacity: 0.22;
@@ -2372,16 +2375,25 @@ const GLOBAL_CSS = `
         stroke-opacity: 0.6;
         transform-box: fill-box;
         transform-origin: center;
-        transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+            fill 350ms ease-out, fill-opacity 350ms ease-out,
+            stroke 350ms ease-out, stroke-opacity 350ms ease-out;
+        pointer-events: none;
+    }
+    /* From the grey's strength at the edge to nearly full beside the mouse. */
+    .di-utype-dot--lit {
+        fill: currentColor;
+        fill-opacity: calc(0.22 + 0.68 * var(--di-utype-pull, 0));
+        stroke: currentColor;
     }
     .di-utype-dot--same {
-        fill: var(--di-utype);
-        fill-opacity: 0.6;
-        stroke: var(--di-utype);
+        fill: currentColor;
+        fill-opacity: 0.9;
+        stroke: var(--di-chart-bg, #fff);
         stroke-opacity: 1;
     }
     .di-utype-dot--near {
-        fill: var(--di-utype);
+        fill: currentColor;
         fill-opacity: 0.9;
         stroke: var(--di-text, #333);
         stroke-opacity: 1;
@@ -2390,8 +2402,9 @@ const GLOBAL_CSS = `
     .di-utype-ring {
         fill: var(--di-text, #333);
     }
+    /* No level is drawn in the text's colour. */
     .di-utype-you {
-        fill: var(--di-utype);
+        fill: var(--di-text, #333);
         stroke: var(--di-chart-bg, #fff);
         stroke-width: 2.5;
     }

@@ -5,6 +5,7 @@ import {
   dotRadius,
   hasRareCharacter,
   sampleDots,
+  spreadCircles,
   typeAt,
   uploaderTypeSample,
 } from '../src/core/uploader-type';
@@ -64,6 +65,19 @@ describe('the sample', () => {
     expect(right).toBeLessThanOrEqual(66);
     expect(above).toBeGreaterThanOrEqual(54);
     expect(above).toBeLessThanOrEqual(66);
+  });
+
+  it('names a Danbooru user level for each', () => {
+    const levels = new Set(UPLOADER_TYPE_SAMPLE.map(p => p[3]));
+    expect([...levels].sort()).toEqual([
+      'Approver',
+      'Builder',
+      'Contributor',
+      'Gold',
+      'Member',
+      'Moderator',
+      'Platinum',
+    ]);
   });
 
   it('sizes a dot by its rank, with a largest size', () => {
@@ -171,5 +185,46 @@ describe('the type', () => {
     expect(
       buildUploaderType(rows, uploaderTypeSample(rows), new Map()),
     ).toBeNull();
+  });
+});
+
+describe('spreadCircles', () => {
+  const box = {left: 0, right: 100, top: 0, bottom: 100};
+  const far = {cx: 900, cy: 900, r: 5};
+  const gap = (a: {cx: number; cy: number}, b: {cx: number; cy: number}) =>
+    Math.hypot(a.cx - b.cx, a.cy - b.cy);
+
+  it('parts circles on one spot, and leaves those that are clear', () => {
+    const circles = [
+      {cx: 50, cy: 50, r: 6, box},
+      {cx: 50, cy: 50, r: 4, box},
+      {cx: 90, cy: 10, r: 4, box},
+    ];
+    const out = spreadCircles(circles, far, 10);
+    expect(gap(out[0], out[1])).toBeGreaterThan(7.4);
+    expect(out[2]).toEqual(circles[2]);
+    expect(circles[0].cx).toBe(50);
+    expect(spreadCircles(circles, far, 10)).toEqual(out);
+  });
+
+  it('moves none farther than its reach, nor out of its box', () => {
+    const circles = Array.from({length: 12}, () => ({
+      cx: 99,
+      cy: 99,
+      r: 10,
+      box,
+    }));
+    for (const c of spreadCircles(circles, far, 10)) {
+      expect(gap(c, {cx: 99, cy: 99})).toBeLessThanOrEqual(10.001);
+      expect(c.cx).toBeLessThanOrEqual(100);
+      expect(c.cy).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it("gives way to the account's dot", () => {
+    const you = {cx: 50, cy: 50, r: 10};
+    const [c] = spreadCircles([{cx: 52, cy: 50, r: 5, box}], you, 10);
+    expect(c.cx).toBeGreaterThan(61);
+    expect(c.cy).toBe(50);
   });
 });

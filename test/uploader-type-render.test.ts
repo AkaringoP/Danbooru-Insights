@@ -73,6 +73,13 @@ describe('Uploader Type', () => {
         `di-utype-name di-utype--${name.toLowerCase()}`,
       ]),
     );
+    // A dot carries its user level's class, coloured in the account's quarter.
+    const same = [...host.querySelectorAll('.di-utype-dot--same')];
+    expect(same.length).toBeGreaterThan(10);
+    expect(same.length).toBeLessThan(60);
+    expect(same.every(e => /\buser-\w+/.test(e.getAttribute('class')!))).toBe(
+      true,
+    );
     const here = host.querySelector('.di-utype-here')!;
     const plot = host.querySelector('.di-utype-plot')!;
     expect(Number(here.getAttribute('x'))).toBeGreaterThan(
@@ -96,7 +103,7 @@ describe('Uploader Type', () => {
     );
     expect(tip.hidden).toBe(false);
     expect(tip.textContent).toMatch(
-      /^(?:Explorer|Archivist|Curator|Devotee)\nAbout [\d,]+ uploads\n\S+ of one copyright\n\S+ with a rare character$/,
+      /^\w+ · (?:Explorer|Archivist|Curator|Devotee)\nAbout [\d,]+ uploads\n\S+ of one copyright\n\S+ with a rare character$/,
     );
     box.dispatchEvent(new MouseEvent('mouseleave'));
     expect(tip.hidden).toBe(true);
@@ -125,6 +132,8 @@ describe('Uploader Type', () => {
     expect(host.querySelector('.di-utype-dot--near')).toBeNull();
 
     await move('mouse');
+    // Those that move are those that take their level's colour.
+    expect([...host.querySelectorAll('.di-utype-dot--lit')]).toEqual(moved());
     expect(moved().length).toBeGreaterThan(1);
     expect(moved().length).toBeLessThan(120);
     // The one pointed at swells where it is.
@@ -134,6 +143,7 @@ describe('Uploader Type', () => {
 
     box.dispatchEvent(new MouseEvent('mouseleave'));
     expect(moved()).toHaveLength(0);
+    expect(host.querySelector('.di-utype-dot--lit')).toBeNull();
   });
 
   it('says why it is not drawn, and tries again after a failure', () => {
