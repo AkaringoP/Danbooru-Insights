@@ -76,6 +76,10 @@ export async function dashboardDrawn(page: Page): Promise<void> {
   // tag cloud lays its words out after its data arrives.
   await expect(page.locator(`${CONTENT} .di-dashboard-footer`)).toHaveCount(1);
   await expect(page.locator('.di-tag-cloud-word').first()).toBeVisible();
+  // Signature Characters asks for its post counts after it is mounted.
+  await expect(
+    page.locator('[data-widget="signature"] .di-sig-frame[aria-busy]'),
+  ).toHaveCount(0);
   await page.waitForLoadState('networkidle');
 
   // The viewport is tall enough for the whole dashboard; a screenshot of

@@ -1,0 +1,83 @@
+name: Collect uploads
+
+# Reads Danbooru's uploads into the upload archive: the `upload-archive`
+# branch, one file a UTC day (scripts/collect-uploads.ts). A run reads the
+# days the branch lacks, oldest first, so a late, skipped or stopped run is
+# made up by the next one.
+
+on:
+  schedule:
+    # Once a day. Not at the start of an hour, when GitHub delays or drops
+    # scheduled runs most.
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      max_days:
+        description: Read at most this many days (empty for all that are missing)
+        required: false
+      max_minutes:
+        description: Stop starting new days after this many minutes
+        required: false
+        default: '300'
+
+# One collector at a time: a second run waits for the first, so two never
+# ask Danbooru together or push the branch over each other.
+concurrency:
+  group: upload-archive
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  ARCHIVE_BRANCH: upload-archive
+  # The first day of the first Recap year kept.
+  ARCHIVE_FROM: '2025-12-01'
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    # A job ends at 6 hours; the collector stops itself well before.
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check out the archive
+        run: |
+          if git fetch --quiet --depth 1 origin "$ARCHIVE_BRANCH" 2>/dev/null; then
+            git worktree add --quiet -B "$ARCHIVE_BRANCH" archive FETCH_HEAD
+          else
+            # The first run: a branch with no history and no files.
+            git worktree add --quiet --detach archive
+            git -C archive switch --quiet --orphan "$ARCHIVE_BRANCH"
+          fi
+
+      - name: Collect
+        env:
+          MAX_DAYS: ${{ inputs.max_days }}
+          MAX_MINUTES: ${{ inputs.max_minutes || '300' }}
+        run: |
+          node scripts/collect-uploads.ts --out archive \
+            --from "$ARCHIVE_FROM" --max-minutes "$MAX_MINUTES" \
+            ${MAX_DAYS:+--max-days "$MAX_DAYS"}
+
+      - name: Commit and push the new days
+        # Also after a collector that stopped early: the days it finished
+        # are whole and worth keeping.
+        if: ${{ !cancelled() }}
+        working-directory: archive
+        run: |
+          git add --all
+          if git diff --cached --quiet; then
+            echo "No new days."
+            exit 0
+          fi
+          days=$(git diff --cached --name-only | wc -l)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "data: $days days of uploads (run #${GITHUB_RUN_ID})"
+          git push --quiet origin "$ARCHIVE_BRANCH"

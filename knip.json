@@ -5,10 +5,15 @@
     "eslint.config.js",
     "scripts/bench-collect.ts",
     "scripts/bench-compare.ts",
+    "scripts/collect-uploads.ts",
     "test/**/*.test.ts",
     "test/e2e/**/*.spec.ts"
   ],
-  "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],
+  "project": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "scripts/**/*.ts"
+  ],
   "ignoreDependencies": [
     "cal-heatmap",
     "eslint"

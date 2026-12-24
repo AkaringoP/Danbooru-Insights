@@ -11,6 +11,7 @@ import {pieWidget} from './pie';
 import {popularWidget} from './popular';
 import {scatterWidget} from './scatter';
 import type {UserWidgetDef} from './shared/context';
+import {signatureWidget} from './signature';
 import {tagCloudWidget} from './tag-cloud';
 import {tasteTimelineWidget} from './taste-timeline';
 import {uploadsWidget} from './uploads';
@@ -24,6 +25,7 @@ export const USER_WIDGETS: readonly UserWidgetDef[] = [
   milestonesWidget,
   monthlyWidget,
   tasteTimelineWidget,
+  signatureWidget,
   createdTagsWidget,
   tagCloudWidget,
   scatterWidget,

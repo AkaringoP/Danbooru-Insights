@@ -12,6 +12,7 @@ export const PREVIEW_HEIGHTS: Readonly<Record<string, number>> = {
   milestones: 151,
   monthly: 252,
   tasteTimeline: 453,
+  signature: 934,
   createdTags: 149,
   tagCloud: 378,
   scatter: 378,

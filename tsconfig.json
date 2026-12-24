@@ -18,6 +18,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "strict": true,
+    "rewriteRelativeImportExtensions": true,
     "types": [
       "vite/client",
       "node",
