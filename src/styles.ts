@@ -2454,10 +2454,7 @@ const GLOBAL_CSS = `
         fill-opacity: 0.22;
         stroke: var(--di-text-faint, #999);
         stroke-opacity: 0.6;
-        transform-box: fill-box;
-        transform-origin: center;
-        transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-            fill 350ms ease-out, fill-opacity 350ms ease-out,
+        transition: fill 350ms ease-out, fill-opacity 350ms ease-out,
             stroke 350ms ease-out, stroke-opacity 350ms ease-out;
         pointer-events: none;
     }

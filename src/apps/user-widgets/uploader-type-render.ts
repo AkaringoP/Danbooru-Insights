@@ -18,7 +18,6 @@ import {
   type UploaderTypeName,
 } from '../../core/uploader-type';
 import {loadFailedView} from '../../ui/load-failed';
-import {prefersReducedMotion} from '../../ui/motion';
 import {getLevelClass} from '../../utils';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -32,10 +31,6 @@ const RIGHT = 2;
 const REACH = 24;
 /** A mouse shows the nearest, and lights those, within its own size (px). */
 const MOUSE = 12;
-/** The dots this near a mouse (px) swell and lean away from it. */
-const STIR = 90;
-const LEAN = 10;
-const SWELL = 0.3;
 /** Dots lying on each other are drawn at most this far (px) from their place. */
 const SPREAD = 10;
 
@@ -396,28 +391,14 @@ function drawPlane(
 }
 
 /**
- * The dots around a mouse swell, the nearer the more, and lean away from
- * it, so those lying on each other come apart; `near` keeps its place. Those
- * the mouse touches take their user level's colour. With no point they all
- * go back. `still` colours them and moves nothing (reduced motion).
+ * The dots a mouse touches take their user level's colour, fading in and
+ * out where they are; with no point they all go back.
  */
-function lean(
-  dots: PlacedDot[],
-  near: PlacedDot | null,
-  at: {x: number; y: number} | null,
-  still = false,
-): void {
+function light(dots: PlacedDot[], at: {x: number; y: number} | null): void {
   for (const dot of dots) {
-    const dx = at ? dot.cx - at.x : 0;
-    const dy = at ? dot.cy - at.y : 0;
-    const d = Math.hypot(dx, dy);
-    const pull = at ? Math.max(0, 1 - d / STIR) : 0;
-    const push = dot === near || d === 0 ? 0 : (LEAN * pull) / d;
-    dot.circle.classList.toggle('di-utype-dot--lit', !!at && d - dot.r < MOUSE);
-    dot.circle.style.transform =
-      pull && !still
-        ? `translate(${(dx * push).toFixed(1)}px, ${(dy * push).toFixed(1)}px) scale(${(1 + SWELL * pull).toFixed(2)})`
-        : '';
+    const lit =
+      !!at && Math.hypot(dot.cx - at.x, dot.cy - at.y) - dot.r < MOUSE;
+    dot.circle.classList.toggle('di-utype-dot--lit', lit);
   }
 }
 
@@ -535,23 +516,17 @@ function drawChart(
     const reach = (e as PointerEvent).pointerType === 'mouse' ? MOUSE : REACH;
     show(nearest(dots, e.clientX - at.left, e.clientY - at.top, reach));
   };
-  // A finger has no hover: a tap shows a dot, and nothing stirs.
-  let stirred = 0;
+  // A finger has no hover: a tap shows a dot, and lights no others.
   box.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
     point(e);
     const at = box.getBoundingClientRect();
-    const to = {x: e.clientX - at.left, y: e.clientY - at.top};
-    cancelAnimationFrame(stirred);
-    stirred = requestAnimationFrame(() =>
-      lean(dots, shown, to, prefersReducedMotion()),
-    );
+    light(dots, {x: e.clientX - at.left, y: e.clientY - at.top});
   });
   box.addEventListener('click', point);
   box.addEventListener('mouseleave', () => {
     show(null);
-    cancelAnimationFrame(stirred);
-    lean(dots, null, null);
+    light(dots, null);
   });
   // Drawn once in the page: its width is the chart's.
   queueMicrotask(draw);

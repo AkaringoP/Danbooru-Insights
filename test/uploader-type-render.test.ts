@@ -208,42 +208,33 @@ describe('Uploader Type', () => {
     expect(host.querySelector('.di-utype-dot--near')).toBeNull();
   });
 
-  it('stirs the dots around a mouse, and not for a finger', async () => {
+  it('lights the dots a mouse touches where they are, and none for a finger', async () => {
     const host = draw({kind: 'data', data: DATA});
     await Promise.resolve();
     const box = host.querySelector<HTMLElement>('.di-utype-chart')!;
     const circles = [...host.querySelectorAll<SVGElement>('.di-utype-dot')];
-    const moved = () => circles.filter(c => c.style.transform !== '');
-    const move = async (pointerType: string) => {
-      const at = {
+    const lit = () => [...host.querySelectorAll('.di-utype-dot--lit')];
+    const move = (pointerType: string) => {
+      const event = new MouseEvent('pointermove', {
         clientX: Number(circles[0].getAttribute('cx')) + 2,
         clientY: Number(circles[0].getAttribute('cy')),
-      };
-      const event = new MouseEvent('pointermove', at);
+      });
       Object.defineProperty(event, 'pointerType', {value: pointerType});
       box.dispatchEvent(event);
-      await new Promise(resolve => requestAnimationFrame(resolve));
     };
 
-    await move('touch');
-    expect(moved()).toHaveLength(0);
+    move('touch');
+    expect(lit()).toHaveLength(0);
     expect(host.querySelector('.di-utype-dot--near')).toBeNull();
 
-    await move('mouse');
-    // Only those at the mouse take their level's colour.
-    const lit = [...host.querySelectorAll('.di-utype-dot--lit')];
-    expect(lit).toContain(host.querySelector('.di-utype-dot--near'));
-    expect(lit.length).toBeLessThan(moved().length);
-    expect(moved().length).toBeGreaterThan(1);
-    expect(moved().length).toBeLessThan(120);
-    // The one pointed at swells where it is.
-    expect(
-      host.querySelector<SVGElement>('.di-utype-dot--near')!.style.transform,
-    ).toMatch(/^translate\(0\.0px, 0\.0px\) scale\(1\.\d+\)$/);
+    move('mouse');
+    expect(lit()).toContain(host.querySelector('.di-utype-dot--near'));
+    expect(lit().length).toBeLessThan(20);
+    // No dot moves or grows.
+    expect(circles.filter(c => c.getAttribute('style'))).toHaveLength(0);
 
     box.dispatchEvent(new MouseEvent('mouseleave'));
-    expect(moved()).toHaveLength(0);
-    expect(host.querySelector('.di-utype-dot--lit')).toBeNull();
+    expect(lit()).toHaveLength(0);
   });
 
   it('says why it is not drawn, and tries again after a failure', () => {
