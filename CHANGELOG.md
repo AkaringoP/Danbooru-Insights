@@ -25,6 +25,22 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## v10.0.4 — Danbooru's Christmas themes
+
+### Fixed
+- **The dark one of Danbooru's two Christmas themes is read as dark.** The
+  sync status by the 📊 button and on tag pages had the light themes' dark
+  colours on it, hard to read, and a dashboard whose theme is Auto opened
+  light. An account whose Danbooru theme is Auto gets the Christmas themes
+  on 24 and 25 December. The light one needed no change.
+
+### Internal
+- `christmas_night` (danbooru `5d95121`) joins `DANBOORU_DARK_THEMES`
+  (`ui/theme-palette.ts`) and the status lines' rule in `styles.ts`.
+- Tests 2058 → 2063 (`test/theme-palette.test.ts`).
+
+---
+
 ## v10.0.3 — Messages that wait, and stay out of the dashboard's way
 
 ### Fixed
