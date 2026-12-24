@@ -362,6 +362,21 @@ export function drawDots(
   }).sort((a, b) => b.uploads - a.uploads);
 }
 
+/**
+ * How many of a plane's compared uploaders have each user level, the
+ * account itself (`own`) left out, as `drawDots` leaves it.
+ */
+export function countLevels(
+  plane: TypePlaneName,
+  own: number,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const [id, , , , level] of UPLOADER_TYPE_SAMPLE[plane].entries) {
+    if (id !== own) counts.set(level, (counts.get(level) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** A circle on the chart, and the box its centre has to stay in. */
 export interface SpreadCircle {
   cx: number;

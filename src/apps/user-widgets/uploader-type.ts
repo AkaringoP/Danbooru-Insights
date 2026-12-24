@@ -4,7 +4,7 @@
  * works apart, by their artists.
  */
 import {createLogger} from '../../core/logger';
-import {drawDots} from '../../core/uploader-type';
+import {countLevels, drawDots} from '../../core/uploader-type';
 import {getLevelClass} from '../../utils';
 import {UPLOADER_TYPE_MIN_UPLOADS} from '../widget-gates';
 import type {UserWidgetDef} from './shared/context';
@@ -39,12 +39,17 @@ export const uploaderTypeWidget: UserWidgetDef = {
       works: drawDots('works', own),
       original: drawDots('original', own),
     };
+    const levels = {
+      works: countLevels('works', own),
+      original: countLevels('original', own),
+    };
     // Filled once they are in; a dot without one still opens its profile.
     const names = new Map<number, string>();
     const show = (state: UploaderTypeState) => {
       if (ctx.signal.aborted) return;
       renderUploaderType(host, state, {
         dots,
+        levels,
         userName: ctx.user.normalizedName,
         userLabel: ctx.user.name,
         userHref: `/users/${ctx.user.id}`,

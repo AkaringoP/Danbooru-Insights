@@ -40,6 +40,8 @@ const REACH = 24;
 const FINGER_APART = 6;
 /** Kept free (px) at the window's edge, where the dashboard's × is. */
 const LIST_MARGIN = 52;
+/** A mouse resting this long (ms) on a level of the key is told its numbers. */
+const KEY_REST = 300;
 /** A mouse shows the nearest, and lights those, within its own size (px). */
 const MOUSE = 12;
 /** Dots lying on each other are drawn at most this far (px) from their place. */
@@ -111,6 +113,8 @@ const WORDS = {
 export interface UploaderTypeOptions {
   /** The uploaders drawn on each plane. */
   dots: Readonly<Record<TypePlaneName, readonly TypeDot[]>>;
+  /** How many of each plane's compared uploaders have each user level. */
+  levels: Readonly<Record<TypePlaneName, ReadonlyMap<string, number>>>;
   userName: string;
   /** The other uploaders' names by id, those known so far. */
   names: ReadonlyMap<number, string>;
@@ -503,15 +507,97 @@ function dotsAt(
     .map(({dot}) => dot);
 }
 
-/** What the colours of the dots say: every level on the plane. */
-function drawKey(dots: readonly TypeDot[]): HTMLElement {
-  const there = new Set(dots.map(dot => dot.level));
-  const key = el('p', 'di-utype-note di-utype-key', 'User levels: ');
-  for (const level of LEVELS.filter(name => there.has(name))) {
-    const item = el('span', 'di-utype-key-item');
+let keyTips = 0;
+
+/**
+ * What the colours of the dots say: every level on the plane, each a switch
+ * that marks its dots (`pick`). A mouse on one, or a keyboard's focus, marks
+ * them meanwhile, and says how many of the level's uploaders are drawn:
+ * a mouse resting `KEY_REST` ms, a focus and a tap at once.
+ */
+function drawKey(
+  dots: readonly TypeDot[],
+  totals: ReadonlyMap<string, number>,
+  pick: (level: string | null) => void,
+  signal: AbortSignal,
+): HTMLElement {
+  const drawn = new Map<string, number>();
+  for (const {level} of dots) drawn.set(level, (drawn.get(level) ?? 0) + 1);
+  const key = el('div', 'di-utype-note di-utype-key');
+  const tip = el('div', 'di-utype-key-tip');
+  tip.id = `di-utype-key-tip-${++keyTips}`;
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  key.append(el('span', 'di-utype-key-label', 'User levels:'));
+  /** The level kept by a click, and the button the tip is for. */
+  let kept: string | null = null;
+  let told: HTMLElement | null = null;
+  let resting = 0;
+  const buttons = new Map<string, HTMLButtonElement>();
+  const tell = (level: string | null) => {
+    clearTimeout(resting);
+    told?.removeAttribute('aria-describedby');
+    told = level === null ? null : (buttons.get(level) ?? null);
+    tip.hidden = !told;
+    if (!told || level === null) return;
+    const total = Math.max(totals.get(level) ?? 0, drawn.get(level) ?? 0);
+    tip.textContent = `${level}: ${fmt(drawn.get(level) ?? 0)} of ${fmt(total)} shown on this chart`;
+    told.setAttribute('aria-describedby', tip.id);
+    const room = key.clientWidth - tip.offsetWidth;
+    tip.style.left = `${Math.max(0, Math.min(told.offsetLeft, room))}px`;
+    tip.style.top = `${told.offsetTop - tip.offsetHeight - 4}px`;
+  };
+  const keep = (level: string | null) => {
+    kept = level;
+    for (const [name, button] of buttons) {
+      button.setAttribute('aria-pressed', String(name === level));
+    }
+    pick(level);
+  };
+  for (const level of LEVELS.filter(name => drawn.has(name))) {
+    const item = el('button', 'di-utype-key-item');
+    item.type = 'button';
+    item.setAttribute('aria-pressed', 'false');
     item.append(el('i', `di-utype-key-dot ${levelClasses(level)}`), level);
+    buttons.set(level, item);
+    item.addEventListener('pointerenter', e => {
+      if (e.pointerType === 'touch') return;
+      pick(level);
+      clearTimeout(resting);
+      resting = window.setTimeout(() => tell(level), KEY_REST);
+    });
+    item.addEventListener('pointerleave', e => {
+      if (e.pointerType === 'touch') return;
+      pick(kept);
+      tell(null);
+    });
+    item.addEventListener('focus', () => {
+      if (!item.matches(':focus-visible')) return;
+      pick(level);
+      tell(level);
+    });
+    item.addEventListener('blur', () => {
+      pick(kept);
+      tell(null);
+    });
+    item.addEventListener('click', e => {
+      const on = kept !== level;
+      keep(on ? level : null);
+      // A finger has no hover: its tap says the numbers too.
+      if (isFinger(e)) tell(on ? level : null);
+      // A mouse is still on it, a keyboard's focus too.
+      else pick(level);
+    });
     key.append(item);
   }
+  key.append(tip);
+  // A press elsewhere or a scroll closes a finger's tip; the level stays.
+  const away = (e: Event) => {
+    if (told && !key.contains(e.target as Node)) tell(null);
+  };
+  const outside = {signal, capture: true, passive: true};
+  document.addEventListener('pointerdown', away, outside);
+  window.addEventListener('scroll', away, outside);
   return key;
 }
 
@@ -655,6 +741,8 @@ interface TypeChart {
   redraw(): void;
   /** Closes the tip, or the list. */
   close(): void;
+  /** Marks the dots of a user level, or none. */
+  pick(level: string | null): void;
 }
 
 function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
@@ -663,6 +751,15 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
   let dots: PlacedDot[] = [];
   /** One dot with its tip, or several in a list. */
   let shown: PlacedDot[] = [];
+  /** The user level marked from the key. */
+  let picked: string | null = null;
+  const pick = (level: string | null) => {
+    picked = level;
+    box.classList.toggle('di-utype-chart--pick', level !== null);
+    for (const dot of dots) {
+      dot.circle.classList.toggle('di-utype-dot--pick', dot.level === level);
+    }
+  };
   const show = (next: PlacedDot[]) => {
     if (next.length === shown.length && next.every((d, i) => d === shown[i])) {
       return;
@@ -694,6 +791,7 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
     dots = plane.dots;
     tip.hidden = true;
     box.replaceChildren(plane.svg, tip);
+    pick(picked);
   };
   const pointOf = (e: MouseEvent) => {
     const at = box.getBoundingClientRect();
@@ -733,7 +831,7 @@ function drawChart(data: TypePlane, options: UploaderTypeOptions): TypeChart {
   });
   // Drawn once in the page: its width is the chart's.
   queueMicrotask(draw);
-  return {box, redraw: draw, close: () => show([])};
+  return {box, redraw: draw, close: () => show([]), pick};
 }
 
 export function renderUploaderType(
@@ -783,7 +881,12 @@ export function renderUploaderType(
     cols.append(drawWords(data, plane, options), side);
     frame.replaceChildren(
       cols,
-      drawKey(options.dots[plane.plane]),
+      drawKey(
+        options.dots[plane.plane],
+        options.levels[plane.plane],
+        level => chart?.pick(level),
+        options.signal,
+      ),
       el('p', 'di-utype-note', dotsNote(data, plane, options)),
     );
     // The tab clicked was drawn anew: the keyboard stays on it.

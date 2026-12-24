@@ -22,7 +22,9 @@ All notable changes to Danbooru Insights are documented here.
   many): an account with 100 uploads of both kinds changes the plane with tabs
   over the chart, the kind with more uploads shown first; with fewer of one
   kind, a line under the chart says how many are left out. "Color all" colours
-  the other three quarters and their dots too.
+  the other three quarters and their dots too. A level in the key under the
+  chart marks its dots (a mouse on it, or a click or a tap to keep it) and
+  says how many of that level's uploaders are drawn.
 
 ### Changed
 - **Signature Characters**: "Show all" opens the whole list in a window over

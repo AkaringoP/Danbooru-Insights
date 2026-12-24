@@ -3,6 +3,7 @@
  */
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
+  countLevels,
   drawDots,
   typeAt,
   typesNear,
@@ -46,6 +47,11 @@ const DOTS = {
   original: drawDots('original', 1, () => 0.5),
 };
 
+const LEVELS = {
+  works: countLevels('works', 1),
+  original: countLevels('original', 1),
+};
+
 function draw(
   state: UploaderTypeState,
   names = new Map<number, string>(),
@@ -54,6 +60,7 @@ function draw(
   document.body.replaceChildren(host);
   renderUploaderType(host, state, {
     dots: DOTS,
+    levels: LEVELS,
     userName: 'some_one',
     names,
     userLabel: 'some one',
@@ -309,7 +316,7 @@ describe('Uploader Type', () => {
         ...new Set([...host.querySelectorAll('.di-utype-dot')].map(levelOf)),
       ].sort(),
     );
-    expect(text(host)).toMatch(/User levels: .*ApproverContributorBuilder/);
+    expect(text(host)).toMatch(/User levels:.*ApproverContributorBuilder/);
     const here = host.querySelector('.di-utype-quarter--here')!;
     const plot = host.querySelector('.di-utype-plot')!;
     expect(Number(here.getAttribute('x'))).toBeGreaterThan(
@@ -512,6 +519,95 @@ describe('Uploader Type', () => {
 
     box.dispatchEvent(new MouseEvent('mouseleave'));
     expect(lit()).toHaveLength(0);
+  });
+
+  it('marks the dots of a level from the key, and says how many are drawn', async () => {
+    vi.useFakeTimers();
+    const host = draw({kind: 'data', data: BOTH});
+    await Promise.resolve();
+    const chart = host.querySelector('.di-utype-chart')!;
+    const tip = host.querySelector<HTMLElement>('.di-utype-key-tip')!;
+    const item = (level: string) =>
+      [...host.querySelectorAll<HTMLElement>('.di-utype-key-item')].find(
+        b => b.textContent === level,
+      )!;
+    const marked = () => [...host.querySelectorAll('.di-utype-dot--pick')];
+    const over = (el: HTMLElement, type: string, pointerType = 'mouse') => {
+      const event = new MouseEvent(type);
+      Object.defineProperty(event, 'pointerType', {value: pointerType});
+      el.dispatchEvent(event);
+    };
+    const builders = DOTS.works.filter(dot => dot.level === 'Builder').length;
+    expect(builders).toBeGreaterThan(0);
+    expect(item('Builder').getAttribute('aria-pressed')).toBe('false');
+
+    // A mouse on a level marks its dots at once, the numbers after a rest.
+    over(item('Builder'), 'pointerenter');
+    expect(chart.classList.contains('di-utype-chart--pick')).toBe(true);
+    expect(marked()).toHaveLength(builders);
+    expect(
+      marked().every(c =>
+        /di-utype-lv--builder/.test(c.getAttribute('class')!),
+      ),
+    ).toBe(true);
+    expect(tip.hidden).toBe(true);
+    vi.advanceTimersByTime(300);
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toBe(
+      `Builder: ${builders} of ${LEVELS.works.get('Builder')} shown on this chart`,
+    );
+    expect(item('Builder').getAttribute('aria-describedby')).toBe(tip.id);
+    over(item('Builder'), 'pointerleave');
+    expect(marked()).toHaveLength(0);
+    expect(chart.classList.contains('di-utype-chart--pick')).toBe(false);
+    expect(tip.hidden).toBe(true);
+    expect(item('Builder').hasAttribute('aria-describedby')).toBe(false);
+
+    // A click keeps it; a mouse on another shows that one meanwhile.
+    item('Builder').click();
+    expect(item('Builder').getAttribute('aria-pressed')).toBe('true');
+    over(item('Member'), 'pointerenter');
+    expect(
+      marked().every(c => /di-utype-lv--member/.test(c.getAttribute('class')!)),
+    ).toBe(true);
+    over(item('Member'), 'pointerleave');
+    expect(marked()).toHaveLength(builders);
+    // Another level takes its place, a second click lets go.
+    item('Member').click();
+    expect(item('Builder').getAttribute('aria-pressed')).toBe('false');
+    expect(item('Member').getAttribute('aria-pressed')).toBe('true');
+    over(item('Member'), 'pointerleave');
+    item('Member').click();
+    over(item('Member'), 'pointerleave');
+    expect(marked()).toHaveLength(0);
+    expect(host.querySelector('[aria-pressed="true"].di-utype-key-item')).toBe(
+      null,
+    );
+
+    // A finger's tap marks and tells at once; a press elsewhere closes the
+    // tip and keeps the level.
+    const tap = new MouseEvent('click', {bubbles: true});
+    Object.defineProperty(tap, 'pointerType', {value: 'touch'});
+    item('Builder').dispatchEvent(tap);
+    expect(marked()).toHaveLength(builders);
+    expect(tip.hidden).toBe(false);
+    document.body.dispatchEvent(new MouseEvent('pointerdown', {bubbles: true}));
+    expect(tip.hidden).toBe(true);
+    expect(marked()).toHaveLength(builders);
+    vi.useRealTimers();
+  });
+
+  it('counts the levels of everybody compared, the account left out', () => {
+    const all = [...LEVELS.works.values()].reduce((a, b) => a + b, 0);
+    expect(all).toBeGreaterThan(DOTS.works.length);
+    for (const dot of DOTS.works) {
+      expect(LEVELS.works.get(dot.level)).toBeGreaterThan(0);
+    }
+    const [id] = DOTS.works.map(dot => dot.id);
+    const without = [...countLevels('works', id).values()];
+    expect(without.reduce((a, b) => a + b, 0)).toBe(
+      [...countLevels('works', -1).values()].reduce((a, b) => a + b, 0) - 1,
+    );
   });
 
   it('says why it is not drawn, and tries again after a failure', () => {

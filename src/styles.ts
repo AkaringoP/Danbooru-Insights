@@ -2535,6 +2535,20 @@ const GLOBAL_CSS = `
         stroke-opacity: 1;
         stroke-width: 1.5;
     }
+    /* A level marked from the key: its dots in its colour, the rest faint
+       (after the rules above, which the switch and the own type set). */
+    .di-utype-chart--pick .di-utype-dot:not(.di-utype-dot--pick):not(.di-utype-dot--near):not(.di-utype-dot--lit) {
+        fill: var(--di-text-faint, #999);
+        fill-opacity: 0.08;
+        stroke: var(--di-text-faint, #999);
+        stroke-opacity: 0.3;
+    }
+    .di-utype-chart--pick .di-utype-dot--pick:not(.di-utype-dot--near) {
+        fill: currentColor;
+        fill-opacity: 0.9;
+        stroke: var(--di-text, #333);
+        stroke-opacity: 1;
+    }
     .di-utype-ring {
         fill: var(--di-text, #333);
     }
@@ -2548,14 +2562,44 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .di-utype-lv--contributor.user-builder { color: #b87aff; }
     [data-di-theme="dark"] .di-utype-lv--approver.user-builder { color: #7349f5; }
     .di-utype-key {
+        position: relative;
         display: flex;
         flex-wrap: wrap;
-        gap: 2px 12px;
+        align-items: center;
+        gap: 2px 4px;
     }
-    .di-utype-key-item {
+    .di-utype-key-label {
+        margin-right: 4px;
+    }
+    /* Each level a switch that marks its dots on the chart. */
+    button.di-utype-key-item {
         display: inline-flex;
         align-items: center;
         gap: 5px;
+        min-height: 24px;
+        padding: 2px 8px;
+        border: none;
+        border-radius: 12px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+    }
+    /* Over Danbooru's button:not(:disabled):hover (0,2,1). */
+    .di-utype-key button.di-utype-key-item:hover,
+    .di-utype-key button.di-utype-key-item:active {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
+    }
+    .di-utype-key button.di-utype-key-item[aria-pressed="true"] {
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #fff);
+    }
+    button.di-utype-key-item[aria-pressed="true"] > .di-utype-key-dot {
+        box-shadow: 0 0 0 1.5px var(--di-btn-active-text, #fff);
+    }
+    .di-utype-key-tip {
+        white-space: nowrap;
     }
     .di-utype-key-dot {
         width: 9px;
@@ -2579,7 +2623,7 @@ const GLOBAL_CSS = `
         font-size: 12px;
         font-weight: 700;
     }
-    .di-utype-tip {
+    .di-utype-tip, .di-utype-key-tip {
         position: absolute;
         z-index: 2;
         max-width: 230px;
@@ -2591,7 +2635,7 @@ const GLOBAL_CSS = `
         white-space: pre-line;
         pointer-events: none;
     }
-    .di-utype-tip[hidden] {
+    .di-utype-tip[hidden], .di-utype-key-tip[hidden] {
         display: none;
     }
     /* The dots a tap could have meant: a panel of links in the dashboard's
@@ -4858,6 +4902,7 @@ const GLOBAL_CSS = `
       button.di-scatter-downvote-btn,
       button.di-scatter-reset,
       button.di-taste-year,
+      button.di-utype-key-item,
       button.di-sig-more,
       button.di-sig-map-toggle,
       button.di-load-failed-retry,
@@ -6012,7 +6057,7 @@ const GLOBAL_CSS = `
         button:is(.di-pie-tab, .di-scatter-toggle-btn, .di-scatter-band-btn,
             .di-taste-year, .di-scatter-downvote-btn, .di-popular-tab,
             .di-monthly-total-key, .di-history-total-btn,
-            .di-tag-popular-tab):is(.active, [aria-pressed="true"],
+            .di-utype-key-item, .di-tag-popular-tab):is(.active, [aria-pressed="true"],
             [aria-current="page"]) {
             forced-color-adjust: none;
             background: Highlight !important;

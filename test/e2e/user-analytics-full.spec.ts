@@ -438,6 +438,33 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await all.press('Space');
     await expect(quarter).toHaveCSS('fill-opacity', '0');
     await expect(dot).toHaveCSS('fill-opacity', '0.22');
+    // A level of the key marks its dots and, to a mouse that rests, says
+    // how many of its uploaders are drawn; a click keeps it, by keyboard too.
+    const level = widget.locator('.di-utype-key-item').first();
+    const name = (await level.innerText()).trim();
+    const marked = widget.locator('.di-utype-dot--pick');
+    await expect(marked).toHaveCount(0);
+    await level.hover();
+    await expect(marked).not.toHaveCount(0);
+    await expect(marked.first()).toHaveCSS('fill-opacity', '0.9');
+    await expect(
+      widget.locator('.di-utype-dot:not(.di-utype-dot--pick)').first(),
+    ).toHaveCSS('fill-opacity', '0.08');
+    const count = await marked.count();
+    await expect(widget.locator('.di-utype-key-tip')).toHaveText(
+      new RegExp(`^${name}: ${count} of \\d+ shown on this chart$`),
+    );
+    await widget.locator('.di-utype-big').hover();
+    await expect(marked).toHaveCount(0);
+    await expect(widget.locator('.di-utype-key-tip')).toBeHidden();
+    await level.focus();
+    await level.press('Enter');
+    await expect(level).toHaveAttribute('aria-pressed', 'true');
+    await all.focus();
+    await expect(marked).toHaveCount(count);
+    await level.press('Enter');
+    await all.focus();
+    await expect(marked).toHaveCount(0);
     expect(mock.requests.slice(sent)).toEqual([]);
     await widget.locator('.di-utype-big').hover();
     await expect(tip).toBeHidden();
