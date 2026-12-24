@@ -1,6 +1,7 @@
 /**
- * Uploader Type (a trial): one copyright or many, well-known characters or
- * rare ones, and where that puts the account among other uploaders.
+ * Uploader Type (a trial): one copyright or many, few rare characters or
+ * many, and where that puts the account among other uploaders; its original
+ * works apart, by their artists.
  */
 import {getLevelClass} from '../../utils';
 import {UPLOADER_TYPE_MIN_UPLOADS} from '../widget-gates';
@@ -17,7 +18,7 @@ export const uploaderTypeWidget: UserWidgetDef = {
   title: 'Uploader Type',
   icon: '🧭',
   description:
-    'A trial. How this user uploads: one copyright or many, well-known characters or rare ones, as one of four types, and where that is among 120 other uploaders.',
+    'A trial. How this user uploads: one copyright or many, few rare characters or many, as one of four types among 120 other uploaders. Original works apart, by their artists.',
   preview: {light: typeLight, dark: typeDark},
   width: 'full',
   lock: {

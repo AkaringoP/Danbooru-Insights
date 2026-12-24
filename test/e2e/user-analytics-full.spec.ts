@@ -347,8 +347,12 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator('[data-widget="uploaderType"]');
     await expect(widget.locator('.di-utype-big')).toHaveText('Curator');
-    await expect(widget.locator('.di-utype-axis').first()).toContainText(
-      '16% of the uploads are of touhou',
+    const axes = widget.locator('.di-utype-axis');
+    await expect(axes.nth(0)).toContainText(
+      '21% of the uploads are original works',
+    );
+    await expect(axes.nth(1)).toContainText(
+      '20% of the other uploads are of touhou',
     );
     await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
     // The dot nearest to the mouse says its numbers, and no name.
@@ -358,6 +362,27 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(tip).toHaveText(
       /^\w+ · \w+\s*About [\d,]+ uploads\s*\S+ of one copyright\s*\S+ with a rare character$/,
     );
+    // The original works have a plane of their own, by their artists: the
+    // other tab shows it, and sends nothing.
+    const tabs = widget.locator('.di-utype-tabs button');
+    await expect(tabs).toHaveText([
+      'Other works · 79%',
+      'Original works · 21%',
+    ]);
+    const sent = mock.requests.length;
+    await tabs.nth(1).click();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(widget.locator('.di-utype-big')).toHaveText('Devotee');
+    await expect(axes.nth(1)).toContainText(
+      '45% of the original uploads are by fixture artist a',
+    );
+    await expect(widget.locator('.di-utype-dot')).toHaveCount(79);
+    await widget.locator('.di-utype-dot').first().hover({force: true});
+    await expect(tip).toHaveText(
+      /by one artist\s*\S+ by a little-known artist$/,
+    );
+    expect(mock.requests.length).toBe(sent);
     await widget.locator('.di-utype-big').hover();
     await expect(tip).toBeHidden();
     expectCleanRun(mock, errors);

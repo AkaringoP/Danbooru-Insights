@@ -1,15 +1,19 @@
 /**
- * Uploader Type's drawing: the type in a sentence, the two measures it is
- * made of, each on a line of its own, and the plane the two make with the
- * other uploaders on it as nameless dots.
+ * Uploader Type's drawing: the type in a sentence, the measures it is made
+ * of, each on a line of its own, and the plane two of them make with the
+ * other uploaders on it as nameless dots. An account with enough of both
+ * kinds of uploads has two planes, and tabs over the chart to change them.
  */
 import {
   dotRadius,
+  RARE_ARTIST_POSTS,
   RARE_POSTS,
   sampleDots,
   spreadCircles,
   type TypeDot,
   type TypeMeasure,
+  type TypePlane,
+  type TypePlaneName,
   type UploaderType,
   type UploaderTypeName,
 } from '../../core/uploader-type';
@@ -35,13 +39,48 @@ const SWELL = 0.3;
 /** Dots lying on each other are drawn at most this far (px) from their place. */
 const SPREAD = 10;
 
-const MEANING: Readonly<Record<UploaderTypeName, string>> = {
-  Explorer: 'many copyrights, and rare characters more often than most',
-  Archivist:
-    'focused on one copyright, and rare characters more often than most',
-  Curator: 'many copyrights, and mostly well-known characters',
-  Devotee: 'focused on one copyright, and mostly well-known characters',
+const MEANING: Readonly<
+  Record<TypePlaneName, Record<UploaderTypeName, string>>
+> = {
+  works: {
+    Explorer: 'many copyrights, and rare characters more often than most',
+    Archivist:
+      'focused on one copyright, and rare characters more often than most',
+    Curator: 'many copyrights, and few rare characters',
+    Devotee: 'focused on one copyright, and few rare characters',
+  },
+  original: {
+    Explorer: 'many artists, and little-known ones more often than most',
+    Archivist:
+      'focused on one artist, and little-known ones more often than most',
+    Curator: 'many artists, and few little-known ones',
+    Devotee: 'focused on one artist, and few little-known ones',
+  },
 };
+
+/** What each plane calls its uploads, its two measures and their ends. */
+const WORDS = {
+  works: {
+    tab: 'Other works',
+    kind: 'other works',
+    across: 'Many copyrights ↔ One copyright',
+    up: 'Few ↔ Many rare characters',
+    focusEnds: ['Many copyrights', 'One copyright'],
+    rareEnds: ['Few rare characters', 'Many rare characters'],
+    tipFocus: 'of one copyright',
+    tipRare: 'with a rare character',
+  },
+  original: {
+    tab: 'Original works',
+    kind: 'original works',
+    across: 'Many artists ↔ One artist',
+    up: 'Few ↔ Many little-known artists',
+    focusEnds: ['Many artists', 'One artist'],
+    rareEnds: ['Few little-known artists', 'Many little-known artists'],
+    tipFocus: 'by one artist',
+    tipRare: 'by a little-known artist',
+  },
+} as const;
 
 export interface UploaderTypeOptions {
   /** The account's name as a search term (`user:<name>`). */
@@ -121,7 +160,7 @@ export function placeWords(place: number): string {
 function drawMeasure(
   m: TypeMeasure,
   rest: Array<string | Node>,
-  ends: [string, string],
+  ends: readonly [string, string],
 ): HTMLElement {
   const box = el('div', 'di-utype-axis');
   const value = el('p', 'di-utype-value');
@@ -145,8 +184,38 @@ function drawMeasure(
   return box;
 }
 
+/** A link to the account's uploads with `tag`. */
+function tagLink(tag: string, options: UploaderTypeOptions): HTMLElement {
+  const link = el('a', 'di-utype-link', tag.replace(/_/g, ' '));
+  link.href = `/posts?tags=${encodeURIComponent(`user:${options.userName} ${tag}`)}`;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  return link;
+}
+
+/** What a plane's share of one copyright, or one artist, is said of. */
+function focusWords(
+  data: UploaderType,
+  plane: TypePlane,
+  options: UploaderTypeOptions,
+): Array<string | Node> {
+  if (plane.plane === 'original') {
+    return plane.tag
+      ? ['of the original uploads are by ', tagLink(plane.tag, options)]
+      : ['of the original uploads are by one artist'];
+  }
+  const uploads = data.original.share > 0 ? 'other uploads' : 'uploads';
+  return plane.tag
+    ? [`of the ${uploads} are of `, tagLink(plane.tag, options)]
+    : [`of the ${uploads} are of one copyright`];
+}
+
+const withArticle = (type: UploaderTypeName) =>
+  `${/^[AE]/.test(type) ? 'an' : 'a'} ${type}`;
+
 function drawWords(
   data: UploaderType,
+  plane: TypePlane,
   options: UploaderTypeOptions,
 ): HTMLElement {
   const words = el('div', 'di-utype-words');
@@ -154,28 +223,48 @@ function drawWords(
   user.textContent = options.userLabel;
   user.href = options.userHref;
   const lead = el('p', 'di-utype-lead');
-  lead.append(user, `: ${MEANING[data.type]}.`);
-  words.append(el('div', 'di-utype-big', data.type), lead);
-  if (data.closeTo) {
+  const meaning = MEANING[plane.plane][plane.type];
+  // With two planes, the sentence says which uploads it is about.
+  const others = data.planes.filter(other => other !== plane);
+  lead.append(
+    user,
+    others.length
+      ? `'s ${WORDS[plane.plane].kind}: ${meaning}.`
+      : `: ${meaning}.`,
+  );
+  words.append(el('div', 'di-utype-big', plane.type), lead);
+  if (plane.closeTo) {
     words.append(
-      el('p', 'di-utype-note', `Close to the line with ${data.closeTo}.`),
+      el('p', 'di-utype-note', `Close to the line with ${plane.closeTo}.`),
     );
   }
-  let work: Array<string | Node> = ['of the uploads are of one copyright'];
-  if (data.copyright) {
-    const link = el('a', 'di-utype-link', data.copyright.replace(/_/g, ' '));
-    link.href = `/posts?tags=${encodeURIComponent(`user:${options.userName} ${data.copyright}`)}`;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    work = ['of the uploads are of ', link];
+  for (const other of others) {
+    words.append(
+      el(
+        'p',
+        'di-utype-note',
+        `By the ${WORDS[other.plane].kind} ` +
+          `(${percent(other.uploads / data.uploads)} of the uploads), ` +
+          `${withArticle(other.type)}.`,
+      ),
+    );
   }
+  const rare =
+    plane.plane === 'original'
+      ? `of the original uploads are by an artist with under ${RARE_ARTIST_POSTS} posts`
+      : `of those with a character have one with under ${RARE_POSTS} posts`;
   words.append(
-    drawMeasure(data.focus, work, ['Many copyrights', 'One copyright']),
     drawMeasure(
-      data.rare,
-      [`of the uploads have a character with under ${RARE_POSTS} posts`],
-      ['Well-known characters', 'Rare characters'],
+      data.original,
+      ['of the uploads are ', tagLink('original', options), ' works'],
+      ['Other works', 'Original works'],
     ),
+    drawMeasure(
+      plane.focus,
+      focusWords(data, plane, options),
+      WORDS[plane.plane].focusEnds,
+    ),
+    drawMeasure(plane.rare, [rare], WORDS[plane.plane].rareEnds),
   );
   return words;
 }
@@ -188,7 +277,8 @@ interface PlacedDot extends TypeDot {
 }
 
 function drawPlane(
-  data: UploaderType,
+  data: TypePlane,
+  uploads: number,
   label: string,
   width: number,
 ): {svg: SVGSVGElement; dots: PlacedDot[]} {
@@ -245,7 +335,7 @@ function drawPlane(
       'text',
       {x: x(0.5), y: TOP + PLOT_HEIGHT + 34, 'text-anchor': 'middle'},
       'di-utype-label',
-      'Many copyrights ↔ One copyright',
+      WORDS[data.plane].across,
     ),
     svgNode(
       'text',
@@ -254,13 +344,14 @@ function drawPlane(
         'text-anchor': 'middle',
       },
       'di-utype-label',
-      'Well-known ↔ Rare characters',
+      WORDS[data.plane].up,
     ),
   );
-  const r = Math.max(6, dotRadius(data.uploads));
-  const cx = x(data.focus.place);
-  const cy = y(data.rare.place);
-  const placed = sampleDots().map(dot => {
+  const r = Math.max(6, dotRadius(uploads));
+  // The account's dot stays whole inside the plane, at its edges too.
+  const cx = Math.min(x(1) - r, Math.max(x(0) + r, x(data.focus.place)));
+  const cy = Math.min(y(0) - r, Math.max(y(1) + r, y(data.rare.place)));
+  const placed = sampleDots(data.plane).map(dot => {
     // Moved apart, a dot stays in its own quarter.
     const box = {
       left: x(dot.x > 0.5 ? 0.5 : 0),
@@ -350,10 +441,10 @@ function nearest(
 }
 
 /** What the colours of the dots in the account's quarter say. */
-function drawKey(type: UploaderTypeName): HTMLElement {
+function drawKey(plane: TypePlane): HTMLElement {
   const there = new Set(
-    sampleDots()
-      .filter(dot => dot.type === type)
+    sampleDots(plane.plane)
+      .filter(dot => dot.type === plane.type)
       .map(dot => dot.level),
   );
   const key = el('p', 'di-utype-note di-utype-key', 'User levels: ');
@@ -365,10 +456,47 @@ function drawKey(type: UploaderTypeName): HTMLElement {
   return key;
 }
 
-function drawChart(
+/** Who the dots of a plane are. */
+function dotsNote(plane: TypePlaneName): string {
+  const dots = sampleDots(plane).length;
+  const who =
+    plane === 'original'
+      ? `Each dot is one of ${dots} other uploaders, by their original works: ` +
+        'those with enough of them among 120 with 1,000 or more uploads'
+      : `Each dot is one of ${dots} other uploaders with 1,000 or more uploads`;
+  return `${who}, picked at random on 2026-12-23. A bigger dot has more uploads.`;
+}
+
+/** The tabs that change the plane, the shown one pressed. */
+function drawTabs(
   data: UploaderType,
-  options: UploaderTypeOptions,
+  shown: TypePlane,
+  choose: (plane: TypePlane) => void,
 ): HTMLElement {
+  const tabs = el('div', 'di-utype-tabs');
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Uploads placed');
+  for (const plane of data.planes) {
+    const on = plane === shown;
+    const share = percent(plane.uploads / data.uploads);
+    const tab = el(
+      'button',
+      'di-pie-tab' + (on ? ' active' : ''),
+      `${WORDS[plane.plane].tab} · ${share}`,
+    );
+    tab.type = 'button';
+    tab.setAttribute('aria-pressed', String(on));
+    if (!on) tab.addEventListener('click', () => choose(plane));
+    tabs.append(tab);
+  }
+  return tabs;
+}
+
+function drawChart(
+  data: TypePlane,
+  uploads: number,
+  options: UploaderTypeOptions,
+): {box: HTMLElement; redraw(): void} {
   const box = el('div', 'di-utype-chart');
   const tip = el('div', 'di-utype-tip');
   let dots: PlacedDot[] = [];
@@ -383,8 +511,8 @@ function drawChart(
     tip.textContent =
       `${dot.level} · ${dot.type}\n` +
       `About ${fmt(dot.uploads)} uploads\n` +
-      `${percent(dot.focusShare)} of one copyright\n` +
-      `${percent(dot.rareShare)} with a rare character`;
+      `${percent(dot.focusShare)} ${WORDS[data.plane].tipFocus}\n` +
+      `${percent(dot.rareShare)} ${WORDS[data.plane].tipRare}`;
     const room = box.clientWidth - tip.offsetWidth;
     tip.style.left = `${Math.max(0, Math.min(dot.cx - tip.offsetWidth / 2, room))}px`;
     const above = dot.cy - dot.r - tip.offsetHeight - 6;
@@ -394,6 +522,7 @@ function drawChart(
     show(null);
     const plane = drawPlane(
       data,
+      uploads,
       options.userLabel,
       Math.max(240, box.clientWidth),
     );
@@ -426,14 +555,7 @@ function drawChart(
   });
   // Drawn once in the page: its width is the chart's.
   queueMicrotask(draw);
-  let pending = 0;
-  options.listen(window, 'resize', () => {
-    cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => {
-      if (box.isConnected) draw();
-    });
-  });
-  return box;
+  return {box, redraw: draw};
 }
 
 export function renderUploaderType(
@@ -459,16 +581,33 @@ export function renderUploaderType(
     frame.append(el('p', 'di-utype-note', text));
     return;
   }
-  const cols = el('div', `di-utype-cols ${typeClass(state.data.type)}`);
-  cols.append(drawWords(state.data, options), drawChart(state.data, options));
-  frame.append(
-    cols,
-    drawKey(state.data.type),
-    el(
-      'p',
-      'di-utype-note',
-      'Each dot is one of 120 other uploaders with 1,000 or more uploads, ' +
-        'picked at random on 2026-12-23. A bigger dot has more uploads.',
-    ),
-  );
+  const data = state.data;
+  let chart: ReturnType<typeof drawChart> | null = null;
+  const paint = (plane: TypePlane, focus = false) => {
+    const cols = el('div', `di-utype-cols ${typeClass(plane.type)}`);
+    const side = el('div', 'di-utype-side');
+    chart = drawChart(plane, data.uploads, options);
+    if (data.planes.length > 1) {
+      side.append(drawTabs(data, plane, next => paint(next, true)));
+    }
+    side.append(chart.box);
+    cols.append(drawWords(data, plane, options), side);
+    frame.replaceChildren(
+      cols,
+      drawKey(plane),
+      el('p', 'di-utype-note', dotsNote(plane.plane)),
+    );
+    // The tab clicked was drawn anew: the keyboard stays on it.
+    if (focus) {
+      side.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    }
+  };
+  paint(data.planes[0]);
+  let pending = 0;
+  options.listen(window, 'resize', () => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => {
+      if (chart?.box.isConnected) chart.redraw();
+    });
+  });
 }

@@ -5992,9 +5992,12 @@ describe('Signature Characters (getSignatureTags)', () => {
       'side',
       'side_(swimsuit)',
     ]);
-    expect(data).toMatchObject({uploads: 185, copyright: 'series'});
-    expect(data!.focus.share).toBeCloseTo(150 / 185);
-    expect(data!.rare.share).toBe(0);
+    // No original works: one plane, of all the uploads.
+    expect(data).toMatchObject({uploads: 185, original: {share: 0}});
+    expect(data!.planes).toHaveLength(1);
+    expect(data!.planes[0]).toMatchObject({plane: 'works', tag: 'series'});
+    expect(data!.planes[0].focus.share).toBeCloseTo(150 / 185);
+    expect(data!.planes[0].rare.share).toBe(0);
     expect(db.piestats.put).toHaveBeenCalledWith(
       expect.objectContaining({key: 'uploader_type_sizes'}),
     );

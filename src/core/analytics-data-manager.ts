@@ -4076,8 +4076,10 @@ export class AnalyticsDataManager extends DataManager {
     if (!uploaderId || !(await this.getLocalDistributions(uploaderId))) {
       return null;
     }
+    // The original works are read by their artists (fields version 4).
+    const withArtists = !!(await this.getLocalSourceCounts(uploaderId));
     const {signature: rows} = await this.getRowSnapshot(uploaderId);
-    const sample = uploaderTypeSample(rows);
+    const sample = uploaderTypeSample(rows, withArtists);
     const sizes = await this.tagSizes(
       UPLOADER_TYPE_SIZES_KEY,
       uploaderId,

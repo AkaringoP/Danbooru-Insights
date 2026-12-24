@@ -39,7 +39,7 @@ export const SIGNATURE_KINDS = ['character', 'copyright', 'artist'] as const;
 export type SignatureKind = (typeof SIGNATURE_KINDS)[number];
 
 /** Artist tags that name no artist. */
-const NOT_AN_ARTIST = new Set([
+export const NOT_AN_ARTIST = new Set([
   'banned_artist',
   'unknown_artist',
   'anonymous_artist',

@@ -8,11 +8,16 @@ All notable changes to Danbooru Insights are documented here.
 
 ### Added
 - **Uploader Type** (a trial), a widget after Signature Characters: whether a
-  user uploads one copyright or many, and well-known characters or rare ones,
+  user uploads one copyright or many, and few rare characters or many,
   as one of four types (Explorer, Archivist, Curator, Devotee), and where that
   is among 120 other uploaders, drawn as nameless dots. The user's own quarter is
   filled with its type's colour and its dots have their user levels' colours
   (Builder, Contributor and Approver in three purples); the other dots are grey until the mouse is on them.
+  Original works, where a copyright and a character say nothing, are placed
+  apart, by their artists (one artist or many, few little-known artists or
+  many): an account with 100 uploads of both kinds changes the plane with tabs
+  over the chart, the kind with more uploads shown first. A line gives the
+  share of original works among the uploads.
 
 ---
 

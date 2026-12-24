@@ -2265,10 +2265,19 @@ const GLOBAL_CSS = `
         flex: 0 0 300px;
         min-width: 0;
     }
-    .di-utype-chart {
-        position: relative;
+    .di-utype-side {
         flex: 1 1 0;
         min-width: 0;
+    }
+    .di-utype-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+        margin-bottom: 10px;
+    }
+    .di-utype-chart {
+        position: relative;
     }
     .di-utype-big {
         font-size: var(--text-xxl, 28px);
@@ -2464,8 +2473,11 @@ const GLOBAL_CSS = `
         .di-utype-words {
             flex: none;
         }
-        .di-utype-chart {
+        .di-utype-side {
             flex: none;
+        }
+        .di-utype-tabs {
+            justify-content: flex-start;
         }
     }
 

@@ -2,21 +2,39 @@
  * @vitest-environment jsdom
  */
 import {describe, expect, it, vi} from 'vitest';
-import type {UploaderType} from '../src/core/uploader-type';
+import type {TypePlane, UploaderType} from '../src/core/uploader-type';
+import {UPLOADER_TYPE_ORIGINAL_SAMPLE} from '../src/core/uploader-type-sample';
 import {
   placeWords,
   renderUploaderType,
   type UploaderTypeState,
 } from '../src/apps/user-widgets/uploader-type-render';
 
-const DATA: UploaderType = {
-  uploads: 8000,
+const WORKS: TypePlane = {
+  plane: 'works',
+  uploads: 7000,
   type: 'Archivist',
   closeTo: 'Explorer',
-  copyright: 'fate_(series)',
-  focus: {share: 0.41, place: 0.56, typical: 0.29},
+  tag: 'fate_(series)',
+  focus: {share: 0.41, place: 0.56, typical: 0.33},
   rare: {share: 0.004, place: 0.8, typical: 0.13},
 };
+const ORIGINAL: TypePlane = {
+  plane: 'original',
+  uploads: 1000,
+  type: 'Curator',
+  closeTo: null,
+  tag: 'some_artist',
+  focus: {share: 0.07, place: 0.28, typical: 0.12},
+  rare: {share: 0.05, place: 0.2, typical: 0.17},
+};
+/** An account with one plane: too few original works for theirs. */
+const DATA: UploaderType = {
+  uploads: 8000,
+  original: {share: 0.125, place: 0.6, typical: 0.076},
+  planes: [WORKS],
+};
+const BOTH: UploaderType = {...DATA, planes: [WORKS, ORIGINAL]};
 
 function draw(state: UploaderTypeState): HTMLElement {
   const host = document.createElement('div');
@@ -44,16 +62,89 @@ describe('the words for a place', () => {
 });
 
 describe('Uploader Type', () => {
-  it('names the type, what it means and the two measures', () => {
+  it('names the type, what it means and the measures', () => {
     const host = draw({kind: 'data', data: DATA});
     expect(host.querySelector('.di-utype-big')!.textContent).toBe('Archivist');
     expect(text(host)).toContain('some one: focused on one copyright');
     expect(text(host)).toContain('Close to the line with Explorer.');
-    expect(text(host)).toContain('41% of the uploads are of fate (series)');
-    expect(text(host)).toContain('<1% of the uploads have a character');
+    expect(text(host)).toContain('13% of the uploads are original works');
+    expect(text(host)).toContain(
+      '41% of the other uploads are of fate (series)',
+    );
+    expect(text(host)).toContain(
+      '<1% of those with a character have one with under 100 posts',
+    );
     expect(
-      host.querySelector<HTMLAnchorElement>('a.di-utype-link')!.search,
-    ).toBe('?tags=user%3Asome_one%20fate_(series)');
+      [...host.querySelectorAll<HTMLAnchorElement>('a.di-utype-link')].map(
+        a => a.search,
+      ),
+    ).toEqual([
+      '?tags=user%3Asome_one%20original',
+      '?tags=user%3Asome_one%20fate_(series)',
+    ]);
+    // One plane: nothing to change it to.
+    expect(host.querySelector('.di-utype-tabs')).toBeNull();
+    expect(text(host)).not.toContain('By the');
+  });
+
+  it('changes the plane by the tabs of an account with both', async () => {
+    const host = draw({kind: 'data', data: BOTH});
+    await Promise.resolve();
+    const tabs = () => [
+      ...host.querySelectorAll<HTMLButtonElement>('.di-utype-tabs button'),
+    ];
+    expect(
+      tabs().map(t => [t.textContent, t.getAttribute('aria-pressed')]),
+    ).toEqual([
+      ['Other works · 88%', 'true'],
+      ['Original works · 13%', 'false'],
+    ]);
+    expect(text(host)).toContain("some one's other works: focused on one");
+    expect(text(host)).toContain(
+      'By the original works (13% of the uploads), a Curator.',
+    );
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(120);
+
+    tabs()[1].click();
+    await Promise.resolve();
+    expect(tabs().map(t => t.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+    ]);
+    expect(document.activeElement).toBe(tabs()[1]);
+    expect(host.querySelector('.di-utype-big')!.textContent).toBe('Curator');
+    expect(host.querySelector('.di-utype--curator')).not.toBeNull();
+    expect(text(host)).toContain(
+      "some one's original works: many artists, and few little-known ones.",
+    );
+    expect(text(host)).toContain(
+      'By the other works (88% of the uploads), an Archivist.',
+    );
+    expect(text(host)).toContain(
+      '7% of the original uploads are by some artist',
+    );
+    expect(text(host)).toContain(
+      '5% of the original uploads are by an artist with under 50 posts',
+    );
+    expect(text(host)).toContain('13% of the uploads are original works');
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
+      UPLOADER_TYPE_ORIGINAL_SAMPLE.length,
+    );
+    expect(text(host)).toContain('Many artists ↔ One artist');
+    expect(text(host)).toContain('by their original works');
+
+    // Its dots speak of artists.
+    const box = host.querySelector<HTMLElement>('.di-utype-chart')!;
+    const dot = host.querySelector('.di-utype-dot')!;
+    box.dispatchEvent(
+      new MouseEvent('pointermove', {
+        clientX: Number(dot.getAttribute('cx')) + 3,
+        clientY: Number(dot.getAttribute('cy')),
+      }),
+    );
+    expect(host.querySelector('.di-utype-tip')!.textContent).toMatch(
+      /by one artist\n\S+ by a little-known artist$/,
+    );
   });
 
   it('draws the 120 uploaders, the account on top, and its corner', async () => {
@@ -82,7 +173,7 @@ describe('Uploader Type', () => {
     );
     // The key names the levels in that quarter, the three purples apart.
     expect(text(host)).toContain(
-      'User levels: ModeratorApproverContributorBuilderMember',
+      'User levels: ModeratorApproverContributorBuilderPlatinumMember',
     );
     expect(
       host.querySelectorAll('.di-utype-key-dot.di-utype-lv--approver'),
