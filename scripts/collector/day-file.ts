@@ -153,6 +153,11 @@ export function nextDay(day: string): string {
   return msToDay(dayStartMs(day) + DAY_MS);
 }
 
+/** The days from one day to a later one: 0 for the same day. */
+export function daysFrom(day: string, later: string): number {
+  return Math.round((dayStartMs(later) - dayStartMs(day)) / DAY_MS);
+}
+
 /**
  * The Recap year a day belongs to: December counts for the next year's
  * Recap (2026-12-01 → 2027, 2027-11-30 → 2027).

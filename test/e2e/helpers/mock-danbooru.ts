@@ -771,6 +771,26 @@ async function serveGlobalD3(page: Page): Promise<void> {
 }
 
 /**
+ * Uploader Type compares with a sample a release renews
+ * (`src/core/uploader-type-sample.ts`). The pictures must not follow it, so
+ * the page gets a sample that stays: that file as it was on 2026-12-24, its
+ * user ids replaced by made-up ones in the same order.
+ */
+async function serveFixedSample(page: Page): Promise<void> {
+  const sample = readFileSync(
+    'test/e2e/fixtures/uploader-type-sample.json',
+    'utf-8',
+  );
+  await page.route(/\/src\/core\/uploader-type-sample\.ts/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/javascript',
+      body: `export const UPLOADER_TYPE_SAMPLE = ${sample};`,
+    }),
+  );
+}
+
+/**
  * Routes the page's Danbooru API requests and thumbnail loads to the mock.
  * Call before `page.goto`.
  */
@@ -780,6 +800,7 @@ export async function mockDanbooru(
 ): Promise<MockDanbooru> {
   const seen: MockDanbooru = {requests: [], unhandled: []};
   await serveGlobalD3(page);
+  await serveFixedSample(page);
 
   await page.route(isApiRequest, async (route: Route) => {
     const url = new URL(route.request().url());

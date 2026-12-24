@@ -7,6 +7,7 @@ import {
   daySearch,
   latestCollectableDay,
   missingDays,
+  daysFrom,
   nextDay,
   POST_STATE,
   recapYearOf,
@@ -82,6 +83,10 @@ describe('days to read', () => {
   it('steps over a month and a leap day', () => {
     expect(nextDay('2026-11-30')).toBe('2026-12-01');
     expect(nextDay('2028-02-28')).toBe('2028-02-29');
+    expect(daysFrom('2026-11-13', '2026-11-13')).toBe(0);
+    expect(daysFrom('2026-11-13', '2027-02-11')).toBe(90);
+    expect(daysFrom('2028-02-28', '2028-03-01')).toBe(2);
+    expect(() => daysFrom('2026-11-13', 'soon')).toThrow('Not a day');
   });
 
   it('reads no day younger than the lag, by UTC days', () => {

@@ -39,6 +39,13 @@ All notable changes to Danbooru Insights are documented here.
   Characters, At a glance), which says "Tap again to open", closed the card.
   It opens the tag's posts, as a second tap on the link does.
 
+### Internal
+- The uploaders Uploader Type compares with are part of the script and are
+  renewed with every release, and every 90 days at the latest: the upload
+  archive's workflow opens an issue when the archive is that far ahead of
+  them (`scripts/check-sample-age.ts`). The tests draw a sample of their own,
+  so a renewal changes no picture.
+
 ---
 
 ## v10.1.0 — Signature Characters
