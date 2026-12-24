@@ -2,14 +2,17 @@ import type {PostVariant, DanbooruPost} from './types';
 
 /* --- Helper: HTML Escaping --- */
 /**
- * Escapes HTML special characters to prevent XSS when inserting into innerHTML.
+ * Escapes HTML special characters, quotes included, for text written into
+ * innerHTML as content or as an attribute's value.
  * @param {string} text The text to escape.
  * @return {string} The escaped HTML-safe string.
  */
 export function escapeHtml(text: string): string {
   const el = document.createElement('div');
   el.textContent = text;
-  return el.innerHTML;
+  // The serialiser leaves quotes alone, and the result is also written
+  // inside attribute values (`title="…"`).
+  return el.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 /* --- Helper: dates and numbers as text --- */
