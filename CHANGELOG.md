@@ -31,6 +31,9 @@ All notable changes to Danbooru Insights are documented here.
 - Characters' names are written with capitals ("Haru Haru (koikoko)") in the
   widgets and cards of both dashboards and in the preview popover. Copyrights
   and artists stay as Danbooru writes them.
+- **Seasonal backdrop**: the falling pieces (snow, petals, leaves, sparks,
+  confetti) come in three sizes, the smaller ones fainter and slower, so the
+  fall has depth; there are half as many again.
 
 ### Fixed
 - The uploader ranking card rounded a share up, so 1,991 of 1,992 posts read

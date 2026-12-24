@@ -494,8 +494,8 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     ).toBe('rgb(255, 255, 255)');
     await expect(
       win.locator(':scope > .di-season-fall .di-season-lane'),
-    ).toHaveCount(52);
-    // 26 in the margins, 26 across the middle behind the widgets.
+    ).toHaveCount(78);
+    // 39 in the margins, 39 across the middle behind the widgets.
     // Reduced motion: the pieces rest, scattered down the window.
     expect(
       await win
@@ -503,7 +503,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
         .evaluateAll(list =>
           list.map(el => getComputedStyle(el).animationName),
         ),
-    ).toEqual(Array(52).fill('none'));
+    ).toEqual(Array(78).fill('none'));
     await shootTop(page, 'season-christmas.png');
     expectCleanRun(mock, errors);
   });

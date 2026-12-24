@@ -6123,6 +6123,20 @@ const GLOBAL_CSS = `
         animation-timing-function: linear;
         animation-iteration-count: infinite;
     }
+    /* Pieces farther away: smaller, fainter, and slower (the lane's own
+       duration). The sway is inside the scale, so it shrinks with them. */
+    .di-season-lane--mid {
+        opacity: 0.85;
+    }
+    .di-season-lane--mid > .di-season-piece {
+        scale: 0.7;
+    }
+    .di-season-lane--far {
+        opacity: 0.7;
+    }
+    .di-season-lane--far > .di-season-piece {
+        scale: 0.45;
+    }
     .di-season-piece {
         position: absolute;
         bottom: 0;

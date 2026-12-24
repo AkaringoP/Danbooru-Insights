@@ -65,6 +65,17 @@ const LANE_WIDTH = 12;
 
 const FALL_CLASS = 'di-season-fall';
 
+/**
+ * How far away a piece is drawn, a third of them each: the farther, the
+ * smaller and fainter (`.di-season-lane--mid` / `--far`) and the slower
+ * (`slow` times a near piece's fall).
+ */
+const DEPTHS = [
+  {name: 'far', slow: 1.7},
+  {name: 'mid', slow: 1.3},
+  {name: 'near', slow: 1},
+] as const;
+
 /** One season's falling pieces. */
 interface Pieces {
   shape: 'petal' | 'spark' | 'leaf' | 'snow' | 'confetti';
@@ -307,7 +318,7 @@ function christmasBand(mode: Mode): string {
 const confetti = (mode: Mode): Pieces => ({
   shape: 'confetti',
   colors: PARTY_COLORS[mode],
-  count: 32,
+  count: 48,
 });
 
 const ART: Readonly<Record<SeasonId, Art>> = {
@@ -316,14 +327,14 @@ const ART: Readonly<Record<SeasonId, Art>> = {
     pieces: mode => ({
       shape: 'petal',
       colors: mode === 'dark' ? ['#f7a8c0', '#e87fa3'] : ['#ffb7c9', '#ff9cb8'],
-      count: 18,
+      count: 27,
     }),
   },
   fireworks: {
     band: fireworksBand,
     pieces: mode =>
       mode === 'dark'
-        ? {shape: 'spark', colors: ['#ffd27a', '#ffa65c', '#ff7eb6'], count: 14}
+        ? {shape: 'spark', colors: ['#ffd27a', '#ffa65c', '#ff7eb6'], count: 21}
         : null,
   },
   halloween: {
@@ -334,7 +345,7 @@ const ART: Readonly<Record<SeasonId, Art>> = {
         mode === 'dark'
           ? ['#8a5a2a', '#6e4a2a']
           : ['#d07a34', '#b8562a', '#d9a03a'],
-      count: 12,
+      count: 18,
     }),
   },
   christmas: {
@@ -342,7 +353,7 @@ const ART: Readonly<Record<SeasonId, Art>> = {
     pieces: mode => ({
       shape: 'snow',
       colors: mode === 'dark' ? ['#f4f7fa'] : ['#c9d6e3', '#b7c7d8'],
-      count: 26,
+      count: 39,
     }),
   },
   joinday: {band: cakeBand, pieces: confetti, garland: buntingUrl},
@@ -383,7 +394,11 @@ function buildFall(
     inMargins + (middle ? Math.round(pieces.count * MIDDLE_SHARE) : 0);
   for (let i = 0; i < total; i++) {
     const lane = document.createElement('div');
-    lane.className = 'di-season-lane';
+    const depth = DEPTHS[Math.floor(next() * DEPTHS.length)];
+    lane.className =
+      depth.name === 'near'
+        ? 'di-season-lane'
+        : `di-season-lane di-season-lane--${depth.name}`;
     if (i < inMargins) {
       const offset = `${Math.round(3 + next() * room)}px`;
       lane.style.setProperty(i % 2 ? 'right' : 'left', offset);
@@ -392,7 +407,7 @@ function buildFall(
       const slot = (i - inMargins + next()) / (total - inMargins);
       lane.style.left = `calc(${gutter}px + ${slot.toFixed(3)} * (100% - ${2 * gutter + LANE_WIDTH}px))`;
     }
-    const fall = 9 + next() * 8;
+    const fall = (9 + next() * 8) * depth.slow;
     lane.style.animationDuration = `${fixed(fall)}s`;
     lane.style.animationDelay = `${fixed(-next() * fall)}s`;
     // Where it rests when motion is reduced: anywhere down the margin.
