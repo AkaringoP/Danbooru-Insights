@@ -2,17 +2,13 @@ import {describe, expect, it} from 'vitest';
 import {createSignatureScan} from '../src/core/signature-tags';
 import {
   buildUploaderType,
-  dotRadius,
-  hasRareCharacter,
   sampleDots,
   spreadCircles,
   typeAt,
   uploaderTypeSample,
 } from '../src/core/uploader-type';
-import {
-  UPLOADER_TYPE_ORIGINAL_SAMPLE,
-  UPLOADER_TYPE_SAMPLE,
-} from '../src/core/uploader-type-sample';
+import {hasRareCharacter} from '../src/core/uploader-type-rules';
+import {UPLOADER_TYPE_SAMPLE} from '../src/core/uploader-type-sample';
 import type {PostRecord} from '../src/types';
 
 let nextId = 1;
@@ -51,58 +47,81 @@ const build = (
 ) => buildUploaderType(rows, sampleOf(rows), new Map(Object.entries(sizes)))!;
 
 describe('the sample', () => {
-  it('holds 120 uploaders of 1,000 uploads or more, and shares', () => {
-    expect(UPLOADER_TYPE_SAMPLE).toHaveLength(120);
-    for (const [uploads, focus, rare, , original] of UPLOADER_TYPE_SAMPLE) {
-      expect(uploads).toBeGreaterThanOrEqual(1000);
-      for (const share of [focus, rare, original]) {
-        expect(share >= 0 && share <= 1).toBe(true);
+  const {period, works, original} = UPLOADER_TYPE_SAMPLE;
+
+  it('is of a year at most, and names nobody', () => {
+    const days =
+      (Date.parse(period.to) - Date.parse(period.from)) / 86_400_000 + 1;
+    expect(days).toBeGreaterThan(300);
+    expect(days).toBeLessThanOrEqual(365);
+    expect(Object.keys(works).sort()).toEqual([
+      'dots',
+      'focus',
+      'rare',
+      'uploaders',
+    ]);
+    for (const plane of [works, original]) {
+      expect(plane.uploaders).toBeGreaterThan(300);
+      expect(plane.dots).toHaveLength(120);
+      for (const [uploads, focus, rare] of plane.dots) {
+        expect(uploads).toBeGreaterThanOrEqual(period.minUploads);
+        // Two figures: the exact number could name an account.
+        expect(String(uploads)).toMatch(/^\d\d0*$/);
+        expect(focus > 0 && focus <= 1 && rare >= 0 && rare <= 1).toBe(true);
       }
     }
   });
 
-  it('holds those of them with enough original works, by their artists', () => {
-    expect(UPLOADER_TYPE_ORIGINAL_SAMPLE.length).toBeGreaterThanOrEqual(60);
-    expect(UPLOADER_TYPE_ORIGINAL_SAMPLE.length).toBeLessThan(120);
-    const sizes = new Set(UPLOADER_TYPE_SAMPLE.map(p => p[0]));
-    for (const [uploads, focus, rare] of UPLOADER_TYPE_ORIGINAL_SAMPLE) {
-      expect(sizes.has(uploads)).toBe(true);
-      expect(focus > 0 && focus <= 1 && rare >= 0 && rare <= 1).toBe(true);
+  it('holds the percentiles a place is looked up in', () => {
+    for (const values of [
+      UPLOADER_TYPE_SAMPLE.uploads,
+      UPLOADER_TYPE_SAMPLE.originalShare,
+      works.focus,
+      works.rare,
+      original.focus,
+      original.rare,
+    ]) {
+      expect(values).toHaveLength(101);
+      expect([...values].sort((a, b) => a - b)).toEqual(values);
     }
   });
 
   it.each(['works', 'original'] as const)(
-    'is cut near its middle by both lines (%s)',
+    'has its dots on both sides of each line (%s)',
     plane => {
       const dots = sampleDots(plane);
-      const half = dots.length / 2;
       const right = dots.filter(d => d.x > 0.5).length;
       const above = dots.filter(d => d.y > 0.5).length;
-      expect(Math.abs(right - half)).toBeLessThanOrEqual(6);
-      expect(Math.abs(above - half)).toBeLessThanOrEqual(6);
+      expect(Math.abs(right - 60)).toBeLessThanOrEqual(3);
+      expect(Math.abs(above - 60)).toBeLessThanOrEqual(3);
     },
   );
 
   it('names a Danbooru user level for each', () => {
-    const levels = new Set(UPLOADER_TYPE_SAMPLE.map(p => p[3]));
-    expect([...levels].sort()).toEqual([
-      'Approver',
-      'Builder',
-      'Contributor',
-      'Gold',
-      'Member',
-      'Moderator',
-      'Platinum',
-    ]);
-    for (const row of UPLOADER_TYPE_ORIGINAL_SAMPLE) {
-      expect(levels.has(row[3])).toBe(true);
+    const levels = new Set([...works.dots, ...original.dots].map(p => p[3]));
+    for (const level of levels) {
+      expect([
+        'Admin',
+        'Moderator',
+        'Approver',
+        'Contributor',
+        'Builder',
+        'Platinum',
+        'Gold',
+        'Member',
+      ]).toContain(level);
     }
+    expect(levels.size).toBeGreaterThan(4);
   });
 
-  it('sizes a dot by its rank, with a largest size', () => {
-    expect(dotRadius(1)).toBe(3);
-    expect(dotRadius(300_000)).toBe(12);
-    expect(dotRadius(20_000)).toBeGreaterThan(dotRadius(3_000));
+  it('sizes a dot by its rank, from 3 px to 12', () => {
+    const dots = sampleDots('works');
+    const radii = dots.map(d => d.r);
+    expect([...radii].sort((a, b) => b - a)).toEqual(radii);
+    expect(radii[0]).toBeGreaterThan(10);
+    expect(radii[0]).toBeLessThanOrEqual(12);
+    expect(radii.at(-1)).toBeGreaterThanOrEqual(3);
+    expect(radii.at(-1)).toBeLessThan(4);
   });
 });
 
@@ -115,7 +134,7 @@ describe('a rare character', () => {
     ['edge', 100],
   ]);
   const rare = (...tags: string[]) =>
-    hasRareCharacter(tags, t => posts.get(t)!);
+    hasRareCharacter(tags, t => posts.get(t)! < 100);
 
   it('has fewer than 100 posts', () => {
     expect(rare('rare')).toBe(true);

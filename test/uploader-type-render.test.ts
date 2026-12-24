@@ -3,7 +3,6 @@
  */
 import {describe, expect, it, vi} from 'vitest';
 import type {TypePlane, UploaderType} from '../src/core/uploader-type';
-import {UPLOADER_TYPE_ORIGINAL_SAMPLE} from '../src/core/uploader-type-sample';
 import {
   placeWords,
   renderUploaderType,
@@ -127,11 +126,11 @@ describe('Uploader Type', () => {
       '5% of the original uploads are by an artist with under 50 posts',
     );
     expect(text(host)).toContain('13% of the uploads are original works');
-    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
-      UPLOADER_TYPE_ORIGINAL_SAMPLE.length,
-    );
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(120);
     expect(text(host)).toContain('Many artists ↔ One artist');
-    expect(text(host)).toContain('by their original works');
+    expect(text(host)).toMatch(
+      /All uploads of some one, among the \d+ uploaders with 200 or more uploads from \S+ to \S+, at least 100 of them original works\./,
+    );
 
     // Its dots speak of artists.
     const box = host.querySelector<HTMLElement>('.di-utype-chart')!;
@@ -172,12 +171,11 @@ describe('Uploader Type', () => {
       true,
     );
     // The key names the levels in that quarter, the three purples apart.
-    expect(text(host)).toContain(
-      'User levels: ModeratorApproverContributorBuilderPlatinumMember',
-    );
-    expect(
-      host.querySelectorAll('.di-utype-key-dot.di-utype-lv--approver'),
-    ).toHaveLength(1);
+    const levelOf = (e: Element) =>
+      /di-utype-lv--(\w+)/.exec(e.getAttribute('class')!)![1];
+    const key = [...host.querySelectorAll('.di-utype-key-dot')].map(levelOf);
+    expect([...key].sort()).toEqual([...new Set(same.map(levelOf))].sort());
+    expect(text(host)).toMatch(/User levels: .*ApproverContributorBuilder/);
     const here = host.querySelector('.di-utype-quarter--here')!;
     const plot = host.querySelector('.di-utype-plot')!;
     expect(Number(here.getAttribute('x'))).toBeGreaterThan(
@@ -228,7 +226,7 @@ describe('Uploader Type', () => {
     );
     expect(tip.hidden).toBe(false);
     expect(tip.textContent).toMatch(
-      /^\w+ · (?:Explorer|Archivist|Curator|Devotee)\nAbout [\d,]+ uploads\n\S+ of one copyright\n\S+ with a rare character$/,
+      /^\w+ · (?:Explorer|Archivist|Curator|Devotee)\nAbout [\d,]+ uploads that year\n\S+ of one copyright\n\S+ with a rare character$/,
     );
     box.dispatchEvent(new MouseEvent('mouseleave'));
     expect(tip.hidden).toBe(true);

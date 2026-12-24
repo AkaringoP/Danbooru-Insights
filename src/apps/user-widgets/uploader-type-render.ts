@@ -5,9 +5,6 @@
  * kinds of uploads has two planes, and tabs over the chart to change them.
  */
 import {
-  dotRadius,
-  RARE_ARTIST_POSTS,
-  RARE_POSTS,
   sampleDots,
   spreadCircles,
   type TypeDot,
@@ -17,6 +14,12 @@ import {
   type UploaderType,
   type UploaderTypeName,
 } from '../../core/uploader-type';
+import {
+  PLANE_MIN_UPLOADS,
+  RARE_ARTIST_POSTS,
+  RARE_POSTS,
+} from '../../core/uploader-type-rules';
+import {UPLOADER_TYPE_SAMPLE} from '../../core/uploader-type-sample';
 import {loadFailedView} from '../../ui/load-failed';
 import {getLevelClass} from '../../utils';
 
@@ -27,6 +30,8 @@ const LEFT = 22;
 const TOP = 24;
 const BOTTOM = 40;
 const RIGHT = 2;
+/** The account's dot: its uploads are of all time, not of the others' year. */
+const OWN_RADIUS = 8;
 /** A tap this near a dot's edge (px) shows it: the small ones are 3 px. */
 const REACH = 24;
 /** A mouse shows the nearest, and lights those, within its own size (px). */
@@ -273,7 +278,6 @@ interface PlacedDot extends TypeDot {
 
 function drawPlane(
   data: TypePlane,
-  uploads: number,
   label: string,
   width: number,
 ): {svg: SVGSVGElement; dots: PlacedDot[]} {
@@ -348,7 +352,7 @@ function drawPlane(
       WORDS[data.plane].up,
     ),
   );
-  const r = Math.max(6, dotRadius(uploads));
+  const r = OWN_RADIUS;
   // The account's dot stays whole inside the plane, at its edges too.
   const cx = Math.min(x(1) - r, Math.max(x(0) + r, x(data.focus.place)));
   const cy = Math.min(y(0) - r, Math.max(y(1) + r, y(data.rare.place)));
@@ -443,15 +447,18 @@ function drawKey(plane: TypePlane, all: boolean): HTMLElement {
   return key;
 }
 
-/** Who the dots of a plane are. */
-function dotsNote(plane: TypePlaneName): string {
-  const dots = sampleDots(plane).length;
-  const who =
-    plane === 'original'
-      ? `Each dot is one of ${dots} other uploaders, by their original works: ` +
-        'those with enough of them among 120 with 1,000 or more uploads'
-      : `Each dot is one of ${dots} other uploaders with 1,000 or more uploads`;
-  return `${who}, picked at random on 2026-12-23. A bigger dot has more uploads.`;
+/** Who the account and the dots of a plane are. */
+function dotsNote(plane: TypePlaneName, label: string): string {
+  const {from, to, minUploads} = UPLOADER_TYPE_SAMPLE.period;
+  const {uploaders, dots} = UPLOADER_TYPE_SAMPLE[plane];
+  const kind = plane === 'original' ? 'original' : 'other';
+  return (
+    `All uploads of ${label}, among the ${fmt(uploaders)} uploaders with ` +
+    `${minUploads} or more uploads from ${from} to ${to}, at least ` +
+    `${PLANE_MIN_UPLOADS} of them ${kind} works. Each dot is one of ` +
+    `${dots.length} of these, picked at random; a bigger dot has more ` +
+    'uploads that year.'
+  );
 }
 
 /** The tabs that change the plane, the shown one pressed. */
@@ -493,7 +500,6 @@ function drawSwitch(on: boolean, change: (on: boolean) => void): HTMLElement {
 
 function drawChart(
   data: TypePlane,
-  uploads: number,
   options: UploaderTypeOptions,
 ): {box: HTMLElement; redraw(): void} {
   const box = el('div', 'di-utype-chart');
@@ -509,7 +515,7 @@ function drawChart(
     dot.circle.classList.add('di-utype-dot--near');
     tip.textContent =
       `${dot.level} · ${dot.type}\n` +
-      `About ${fmt(dot.uploads)} uploads\n` +
+      `About ${fmt(dot.uploads)} uploads that year\n` +
       `${percent(dot.focusShare)} ${WORDS[data.plane].tipFocus}\n` +
       `${percent(dot.rareShare)} ${WORDS[data.plane].tipRare}`;
     const room = box.clientWidth - tip.offsetWidth;
@@ -521,7 +527,6 @@ function drawChart(
     show(null);
     const plane = drawPlane(
       data,
-      uploads,
       options.userLabel,
       Math.max(240, box.clientWidth),
     );
@@ -581,7 +586,7 @@ export function renderUploaderType(
   const paint = (plane: TypePlane, focus = false) => {
     const cols = el('div', `di-utype-cols ${typeClass(plane.type)}`);
     const side = el('div', 'di-utype-side');
-    chart = drawChart(plane, data.uploads, options);
+    chart = drawChart(plane, options);
     const box = chart.box;
     let key = drawKey(plane, all);
     box.classList.toggle('di-utype-chart--all', all);
@@ -603,7 +608,7 @@ export function renderUploaderType(
     frame.replaceChildren(
       cols,
       key,
-      el('p', 'di-utype-note', dotsNote(plane.plane)),
+      el('p', 'di-utype-note', dotsNote(plane.plane, options.userLabel)),
     );
     // The tab clicked was drawn anew: the keyboard stays on it.
     if (focus) {

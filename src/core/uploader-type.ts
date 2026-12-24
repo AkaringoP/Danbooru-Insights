@@ -9,8 +9,9 @@
  *   *focus* is the share by the most uploaded artist, *rare* the share by an
  *   artist of fewer than {@link RARE_ARTIST_POSTS} posts.
  *
- * On each plane the middle uploader of the sample on each measure cuts four
- * types. A plane needs {@link PLANE_MIN_UPLOADS} uploads of its kind; the one
+ * The account's uploads of all time are placed among the uploaders of the
+ * last year (`uploader-type-sample.ts`). On each plane the middle one of them
+ * on each measure cuts four types. A plane needs {@link PLANE_MIN_UPLOADS} uploads of its kind; the one
  * with more uploads is the account's first. Pure:
  * `AnalyticsDataManager.getUploaderType` brings the rows and the post counts.
  */
@@ -22,18 +23,13 @@ import {
   type SignatureRows,
 } from './signature-tags';
 import {
-  UPLOADER_TYPE_ORIGINAL_SAMPLE,
-  UPLOADER_TYPE_SAMPLE,
-} from './uploader-type-sample';
+  hasRareCharacter,
+  PLANE_MIN_UPLOADS,
+  RARE_ARTIST_POSTS,
+  RARE_POSTS,
+} from './uploader-type-rules';
+import {UPLOADER_TYPE_SAMPLE} from './uploader-type-sample';
 
-export const RARE_POSTS = 100;
-/**
- * Artist tags are smaller than character tags: of the sample's original
- * uploads, half are by an artist of under 170 posts.
- */
-export const RARE_ARTIST_POSTS = 50;
-/** Fewer uploads of a kind say little about a habit. */
-const PLANE_MIN_UPLOADS = 100;
 /**
  * Uploads of a kind whose tags are looked up, spread evenly over all of
  * them: the share is then within about 3 points, for a dozen requests
@@ -168,52 +164,14 @@ export function uploaderTypeSample(
   return sample;
 }
 
-/** A character tag without its qualifiers: `x_(swimsuit)_(fate)` → `x`. */
-const baseName = (tag: string) => tag.split('_(')[0];
-
-/**
- * Whether an upload has a rare character. A costume of a character that is
- * not rare (`x_(swimsuit)` beside `x`) is not one.
- */
-export function hasRareCharacter(
-  tags: string[],
-  postsOf: (tag: string) => number,
-): boolean {
-  return tags.some(
-    tag =>
-      postsOf(tag) < RARE_POSTS &&
-      !tags.some(
-        other =>
-          other !== tag &&
-          baseName(other) === baseName(tag) &&
-          postsOf(other) >= RARE_POSTS,
-      ),
-  );
-}
-
 /** The part of `values` below `x`, those equal counted half. */
-function placeOf(values: number[], x: number): number {
+function placeOf(values: readonly number[], x: number): number {
   let below = 0;
   for (const v of values) below += v < x ? 1 : v === x ? 0.5 : 0;
   return below / values.length;
 }
 
-const SAMPLES = {
-  works: UPLOADER_TYPE_SAMPLE,
-  original: UPLOADER_TYPE_ORIGINAL_SAMPLE,
-} as const;
-const FOCUS: Readonly<Record<TypePlaneName, number[]>> = {
-  works: UPLOADER_TYPE_SAMPLE.map(p => p[1]),
-  original: UPLOADER_TYPE_ORIGINAL_SAMPLE.map(p => p[1]),
-};
-const RARE: Readonly<Record<TypePlaneName, number[]>> = {
-  works: UPLOADER_TYPE_SAMPLE.map(p => p[2]),
-  original: UPLOADER_TYPE_ORIGINAL_SAMPLE.map(p => p[2]),
-};
-const UPLOADS = UPLOADER_TYPE_SAMPLE.map(p => p[0]);
-const ORIGINAL = UPLOADER_TYPE_SAMPLE.map(p => p[4]);
-
-function measure(values: number[], share: number): TypeMeasure {
+function measure(values: readonly number[], share: number): TypeMeasure {
   const sorted = [...values].sort((a, b) => a - b);
   return {
     share,
@@ -281,7 +239,7 @@ function rareShare(
     const tags = rows.tagIds.slice(from, to).map(n => rows.names[n]);
     if (plane === 'works') {
       if (tags.length) withCharacter++;
-      if (hasRareCharacter(tags, postsOf)) rare++;
+      if (hasRareCharacter(tags, tag => postsOf(tag) < RARE_POSTS)) rare++;
     } else if (
       tags.some(
         tag => !NOT_AN_ARTIST.has(tag) && postsOf(tag) < RARE_ARTIST_POSTS,
@@ -302,8 +260,9 @@ function buildPlane(
 ): TypePlane {
   const kind = plane === 'works' ? 'copyright' : 'artist';
   const most = mostUploaded(rows, kind, of.all);
-  const focus = measure(FOCUS[plane], most.uploads / of.all.length);
-  const rare = measure(RARE[plane], rareShare(rows, plane, of.picked, postsOf));
+  const among = UPLOADER_TYPE_SAMPLE[plane];
+  const focus = measure(among.focus, most.uploads / of.all.length);
+  const rare = measure(among.rare, rareShare(rows, plane, of.picked, postsOf));
   return {
     plane,
     uploads: of.all.length,
@@ -337,7 +296,11 @@ export function buildUploaderType(
   if (planes.length === 0) return null;
   planes.sort((a, b) => b.uploads - a.uploads);
   const originals = uploads - sample.works.all.length;
-  return {uploads, original: measure(ORIGINAL, originals / uploads), planes};
+  const original = measure(
+    UPLOADER_TYPE_SAMPLE.originalShare,
+    originals / uploads,
+  );
+  return {uploads, original, planes};
 }
 
 /** A dot of the chart: both places, and the size its uploads give it. */
@@ -345,6 +308,7 @@ export interface TypeDot {
   type: UploaderTypeName;
   /** The user level (`Contributor`). */
   level: string;
+  /** In the sample's year. */
   uploads: number;
   focusShare: number;
   rareShare: number;
@@ -353,19 +317,17 @@ export interface TypeDot {
   r: number;
 }
 
-/**
- * A dot's radius, 3 to 12 px by where its uploads rank among the sample's:
- * an account of 290,000 uploads is as large as the scale goes.
- */
-export const dotRadius = (uploads: number) =>
-  3 + 9 * placeOf(UPLOADS, uploads) ** 2;
+/** A dot's radius, 3 to 12 px by where its uploads rank among the sample's. */
+const dotRadius = (uploads: number) =>
+  3 + 9 * placeOf(UPLOADER_TYPE_SAMPLE.uploads, uploads) ** 2;
 
 /** A plane's compared uploaders, the largest first (the small ones lie on top). */
 export function sampleDots(plane: TypePlaneName): TypeDot[] {
-  return SAMPLES[plane]
+  const {focus, rare, dots} = UPLOADER_TYPE_SAMPLE[plane];
+  return dots
     .map(([uploads, focusShare, rareShare, level]) => {
-      const x = placeOf(FOCUS[plane], focusShare);
-      const y = placeOf(RARE[plane], rareShare);
+      const x = placeOf(focus, focusShare);
+      const y = placeOf(rare, rareShare);
       const r = dotRadius(uploads);
       const type = typeAt(x, y);
       return {type, level, uploads, focusShare, rareShare, x, y, r};

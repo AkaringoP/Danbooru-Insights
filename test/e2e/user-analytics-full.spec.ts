@@ -391,7 +391,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(tip).toBeHidden();
     await widget.locator('.di-utype-dot').last().hover({force: true});
     await expect(tip).toHaveText(
-      /^\w+ · \w+\s*About [\d,]+ uploads\s*\S+ of one copyright\s*\S+ with a rare character$/,
+      /^\w+ · \w+\s*About [\d,]+ uploads that year\s*\S+ of one copyright\s*\S+ with a rare character$/,
     );
     // The original works have a plane of their own, by their artists: the
     // other tab shows it, and sends nothing.
@@ -414,7 +414,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(axes.nth(1)).toContainText(
       '45% of the original uploads are by fixture artist a',
     );
-    await expect(widget.locator('.di-utype-dot')).toHaveCount(79);
+    await expect(widget.locator('.di-utype-dot')).toHaveCount(120);
     await widget.locator('.di-utype-dot').first().hover({force: true});
     await expect(tip).toHaveText(
       /by one artist\s*\S+ by a little-known artist$/,
