@@ -252,11 +252,33 @@ function measureWords(
 const withArticle = (type: UploaderTypeName) =>
   `${/^[AE]/.test(type) ? 'an' : 'a'} ${type}`;
 
-/** "a Curator", or the types it is between. */
-function typeWords({near}: TypePlane): string {
-  if (near.length > 2) return 'in the middle of the four types';
-  const names = near.map(withArticle).join(' and ');
-  return near.length === 2 ? `between ${names}` : names;
+/** "a Curator", and what it is close to. */
+function typeWords({type, near}: TypePlane): string {
+  const own = withArticle(type);
+  if (near.length > 2) return `${own}, close to the middle`;
+  const other = near.find(name => name !== type);
+  return other ? `${own}, close to ${withArticle(other)}` : own;
+}
+
+/**
+ * For an account about the middle of a measure: the type it is much like,
+ * and the end it is a little nearer to, which makes its own. Null elsewhere.
+ */
+function leanWords(plane: TypePlane): string | null {
+  const {type, near, focus, rare} = plane;
+  if (near.length < 2) return null;
+  const words = WORDS[plane.plane];
+  const ends = [
+    [focus, words.focusEnds] as const,
+    [rare, words.rareEnds] as const,
+  ]
+    .filter(([{place}]) => sideOf(place) === 'middle')
+    .map(([{place}, [low, high]]) => (place > 0.5 ? high : low).toLowerCase());
+  const like =
+    near.length > 2
+      ? 'all four types'
+      : withArticle(near.find(name => name !== type)!);
+  return `Has a lot in common with ${like}, but leans slightly towards ${ends.join(' and ')}.`;
 }
 
 function drawWords(
@@ -282,13 +304,8 @@ function drawWords(
       : `: ${meaning}.`,
   );
   words.append(el('div', 'di-utype-big', plane.type), lead);
-  if (plane.near.length > 1) {
-    const where =
-      plane.near.length === 2
-        ? `line between ${plane.near.join(' and ')}`
-        : 'middle, where the four types meet';
-    words.append(el('p', 'di-utype-note', `Close to the ${where}.`));
-  }
+  const lean = leanWords(plane);
+  if (lean) words.append(el('p', 'di-utype-note', lean));
   for (const other of others) {
     words.append(
       el(

@@ -4,6 +4,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   drawDots,
+  typeAt,
   typesNear,
   type TypePlane,
   type UploaderType,
@@ -87,7 +88,7 @@ describe('Uploader Type', () => {
       'some one: focused on one copyright about as much as most, and rare characters more often than most.',
     );
     expect(text(host)).toContain(
-      'Close to the line between Explorer and Archivist.',
+      'Has a lot in common with an Explorer, but leans slightly towards one copyright.',
     );
     // Two measures, the chart's two axes.
     expect(host.querySelectorAll('.di-utype-axis')).toHaveLength(2);
@@ -112,38 +113,55 @@ describe('Uploader Type', () => {
   });
 
   it.each([
-    [0.2, 0.5, 'many copyrights, and rare characters about as often as most'],
-    [0.5, 0.2, 'focused on one copyright about as much as most, and few rare'],
-    [0.8, 0.5, 'focused on one copyright, and rare characters about as often'],
-    [0.5, 0.5, 'about as much as most, and rare characters about as often as'],
-  ])('says what is about the middle (%d, %d)', (focus, rare, words) => {
-    const near = typesNear(focus, rare);
-    const plane = {
-      ...WORKS,
-      near,
-      type: near[0],
-      focus: {...WORKS.focus, place: focus},
-      rare: {...WORKS.rare, place: rare},
-    };
-    const host = draw({kind: 'data', data: {uploads: 7000, planes: [plane]}});
-    expect(text(host)).toContain(words);
-    expect(text(host)).toContain(
-      near.length === 4
-        ? 'Close to the middle, where the four types meet.'
-        : `Close to the line between ${near[0]} and ${near[1]}.`,
-    );
+    [
+      [0.2, 0.55],
+      'many copyrights, and rare characters about as often as most.',
+      'a Curator, but leans slightly towards many rare characters.',
+      'an Explorer, close to a Curator.',
+    ],
+    [
+      [0.45, 0.2],
+      'focused on one copyright about as much as most, and few rare characters.',
+      'a Devotee, but leans slightly towards many copyrights.',
+      'a Curator, close to a Devotee.',
+    ],
+    [
+      [0.8, 0.45],
+      'focused on one copyright, and rare characters about as often as most.',
+      'an Archivist, but leans slightly towards few rare characters.',
+      'a Devotee, close to an Archivist.',
+    ],
+    [
+      [0.55, 0.45],
+      'about as much as most, and rare characters about as often as most.',
+      'all four types, but leans slightly towards one copyright and few rare characters.',
+      'a Devotee, close to the middle.',
+    ],
+  ])(
+    'says which way it leans about the middle (%j)',
+    (at, words, lean, type) => {
+      const [focus, rare] = at;
+      const plane = {
+        ...WORKS,
+        near: typesNear(focus, rare),
+        type: typeAt(focus, rare),
+        focus: {...WORKS.focus, place: focus},
+        rare: {...WORKS.rare, place: rare},
+      };
+      const host = draw({kind: 'data', data: {uploads: 7000, planes: [plane]}});
+      expect(text(host)).toContain(words);
+      expect(text(host)).toContain(`Has a lot in common with ${lean}`);
 
-    const other = {...ORIGINAL, uploads: 7500};
-    const both = draw({
-      kind: 'data',
-      data: {uploads: 14500, planes: [other, plane]},
-    });
-    expect(text(both)).toMatch(
-      near.length === 4
-        ? /By the franchise works \(48% of the uploads\), in the middle of the four types\./
-        : /By the franchise works \(48% of the uploads\), between an? \w+ and a \w+\./,
-    );
-  });
+      const other = {...ORIGINAL, uploads: 7500};
+      const both = draw({
+        kind: 'data',
+        data: {uploads: 14500, planes: [other, plane]},
+      });
+      expect(text(both)).toContain(
+        `By the franchise works (48% of the uploads), ${type}`,
+      );
+    },
+  );
 
   it('speaks of all the uploads when hardly any are of the other kind', () => {
     const works = {...WORKS, uploads: 7900};
@@ -208,7 +226,7 @@ describe('Uploader Type', () => {
       "some one's original works: many artists, and few little-known ones.",
     );
     expect(text(host)).toContain(
-      'By the franchise works (88% of the uploads), between an Explorer and an Archivist.',
+      'By the franchise works (88% of the uploads), an Archivist, close to an Explorer.',
     );
     expect(text(host)).toContain(
       '7% of the original uploads are by some artist',
