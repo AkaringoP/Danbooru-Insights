@@ -77,7 +77,7 @@ If the choice is not obvious, note the reason briefly. This keeps the pipeline r
 - `npm run build` — `vitest run && tsc && vite build` → outputs `dist/danbooruinsights.user.js`
 - `npm run compile` — `tsc` alone (type check only, no bundle)
 - `npm run lint` / `npm run fix` — GTS lint / auto-fix
-- `npm run test` — Vitest unit tests (currently 2058 cases)
+- `npm run test` — Vitest unit tests (currently 2063 cases)
 - `npm run check:dead` — knip dead-code detection (Phase 6 gate)
 - `npm run test:e2e` — Playwright e2e tests (`test/e2e/`, 57 tests, 39 screenshot baselines: 35 of them the populated user dashboard, see Gate 8; 18 of the tests are the accessibility checks)
 - `npm run test:e2e:update` — update the e2e snapshot baselines (only for an intended visual change)
@@ -266,9 +266,10 @@ The baseline images are **per platform** (`…-chromium-win32.png`, `…-chromiu
 - **User manual**: the repository's [GitHub wiki](https://github.com/AkaringoP/Danbooru-Insights/wiki) (a separate `.wiki.git` repository, not reachable from a cloud session: hand the changed pages to the user as files). Pages are grouped as GrassApp / UserAnalyticsApp / TagAnalyticsApp / Common; its footer names the version it describes. The README is the short entry (install, quick start, links to the wiki and CHANGELOG), so a change users can see goes into the CHANGELOG and the wiki page for it, not into the README
 
 ## Current release state
-Current version **v10.0.3** (`APP_VERSION` in [src/version.ts](src/version.ts) is the single source of truth — bump only there on release). No active issue. "v9.12" in the docs means v9.12.0 and its hotfixes; "v10" means v10.0.0 and what follows it.
+Current version **v10.0.4** (`APP_VERSION` in [src/version.ts](src/version.ts) is the single source of truth — bump only there on release). No active issue. "v9.12" in the docs means v9.12.0 and its hotfixes; "v10" means v10.0.0 and what follows it.
 
 Recent releases (details in [CHANGELOG.md](CHANGELOG.md)):
+- **v10.0.4** (hotfix) — Danbooru's dark Christmas theme (`christmas_night`, danbooru `5d95121`; an account on `auto` gets it on 24 and 25 December) is read as dark: the status lines' colours (`styles.ts`) and a dashboard on Auto (`DANBOORU_DARK_THEMES`, `ui/theme-palette.ts`). A dark theme Danbooru adds goes in both places. No change to the data, the requests or the schema. Tests 2058 → 2063
 - **v10.0.3** (hotfix) — the graph's tuning suggestions are asked under the graph (`ui/grass-notice.ts`), not in toasts that lay over an open dashboard and stacked up, and a "no" lasts 30 days; toasts wait while the tab is hidden or the pointer or focus is on one, stay by their length, and read at AA; a Grass load that failed recovers on Retry; a widget that fails to draw says so. No change to the data, the requests or the schema. Tests 2036 → 2058, 57 e2e tests
 - **v10.0.2** (hotfix) — the profile's 📊 and status line keep their size and font on a profile customised with Danbooru Profile Customizer, which moves them under the name and enlarges them with `transform: scale(1.7)`: they lay over the card below and ran off a phone's screen (`.di-profile-status`, see Notes). 54 e2e tests
 - **v10.0.1** (hotfix) — what v10.0.0 looked like in use: User History and the pie's legend no longer stretch the card beside them; "Cumulative" is a switch on both dashboards' monthly charts; the Taste Timeline shows the change of year; the tag dashboard's window takes the season's colour and its milestone stars are back along the chart's top; the Grass month card gives the counts it compares with. No change to the data, the requests or the schema. Tests 2034 → 2036

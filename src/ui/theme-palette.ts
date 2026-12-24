@@ -129,14 +129,17 @@ const DASHBOARD_CONTAINERS = [
 
 /**
  * The values of `<body data-current-user-theme>` that Danbooru draws with
- * its dark palette (`040_colors.scss`, danbooru `f7128f8`). The others
- * (`light`, `pumpkin_spice`) are light. An account on `auto` never keeps
- * that value: Danbooru's own script replaces it with `dark` / `light`, or
- * on 31 October with `halloween_night` / `pumpkin_spice`.
+ * its dark palette (`040_colors.css`, danbooru `5d95121`). The others
+ * (`light`, `pumpkin_spice`, `candy_cane`) are light. An account on `auto`
+ * never keeps that value: Danbooru's own script replaces it with `dark` /
+ * `light`, on 31 October with `halloween_night` / `pumpkin_spice`, and on
+ * 24 and 25 December with `christmas_night` / `candy_cane`. The status
+ * lines' rule in `styles.ts` names the same dark themes.
  */
 const DANBOORU_DARK_THEMES: ReadonlySet<string> = new Set([
   'dark',
   'halloween_night',
+  'christmas_night',
 ]);
 
 /**
