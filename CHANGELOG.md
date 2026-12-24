@@ -4,6 +4,16 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+## Unreleased
+
+### Added
+- **Uploader Type** (a trial), a widget after Signature Characters: whether a
+  user uploads one copyright or many, and well-known characters or rare ones,
+  as one of four types (Explorer, Archivist, Curator, Devotee), and where that
+  is among 120 other uploaders, drawn as nameless dots in their type's colour.
+
+---
+
 ## v10.1.0 — Signature Characters
 
 ### Added

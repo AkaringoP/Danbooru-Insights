@@ -2201,6 +2201,216 @@ const GLOBAL_CSS = `
         }
     }
 
+    /* Uploader Type (apps/user-widgets/uploader-type-render.ts), a trial. */
+    .di-utype-title {
+        margin: 0 0 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        font-size: var(--text-lg, 16px);
+        color: var(--di-chart-axis, #333);
+    }
+    .di-utype-trial {
+        margin-left: 6px;
+        font-size: var(--text-xs, 11px);
+        font-weight: 400;
+    }
+    .di-utype-frame {
+        padding: 14px;
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 8px;
+        background-color: var(--di-chart-bg, #fff);
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+        --di-utype-explorer: #1baf7a;
+        --di-utype-archivist: #4a3aa7;
+        --di-utype-curator: #2a78d6;
+        --di-utype-devotee: #eb6834;
+    }
+    [data-di-theme="dark"] .di-utype-frame {
+        --di-utype-explorer: #17a67c;
+        --di-utype-archivist: #7a5cf0;
+        --di-utype-curator: #53a0f2;
+        --di-utype-devotee: #e8672a;
+    }
+    .di-utype--explorer { --di-utype: var(--di-utype-explorer); }
+    .di-utype--archivist { --di-utype: var(--di-utype-archivist); }
+    .di-utype--curator { --di-utype: var(--di-utype-curator); }
+    .di-utype--devotee { --di-utype: var(--di-utype-devotee); }
+    .di-utype-cols {
+        display: flex;
+        gap: 24px;
+    }
+    .di-utype-words {
+        flex: 0 0 300px;
+        min-width: 0;
+    }
+    .di-utype-chart {
+        position: relative;
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    .di-utype-big {
+        font-size: var(--text-xxl, 28px);
+        font-weight: 700;
+        line-height: 1.1;
+    }
+    .di-utype-big::before {
+        content: "";
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: var(--di-utype);
+        forced-color-adjust: none;
+    }
+    .di-utype-lead {
+        margin: 4px 0 0;
+        font-size: var(--text-md, 14px);
+        line-height: 1.45;
+    }
+    .di-utype-note {
+        margin: 6px 0 0;
+        color: var(--di-text-muted, #666);
+    }
+    .di-utype-axis {
+        margin-top: 18px;
+    }
+    .di-utype-value {
+        margin: 0;
+    }
+    .di-utype-share {
+        font-size: var(--text-xl, 21px);
+        font-weight: 700;
+    }
+    a.di-utype-link, a.di-utype-link:visited,
+    a.di-utype-link:hover, a.di-utype-link:active {
+        color: var(--di-link, #007bff);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+    a.di-utype-user {
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+    /* Where the account stands among the others, the middle marked. */
+    .di-utype-track {
+        position: relative;
+        height: 8px;
+        margin: 8px 6px 4px;
+        border-radius: 4px;
+        background: linear-gradient(var(--di-text-faint, #999), var(--di-text-faint, #999)) center / 2px 100% no-repeat var(--di-bg-tertiary, #f0f0f0);
+        forced-color-adjust: none;
+    }
+    .di-utype-mark {
+        position: absolute;
+        top: -2px;
+        width: 12px;
+        height: 12px;
+        margin-left: -6px;
+        border-radius: 50%;
+        background: var(--di-utype);
+        box-shadow: 0 0 0 2px var(--di-chart-bg, #fff);
+    }
+    .di-utype-ends {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-muted, #666);
+    }
+    .di-utype-svg {
+        display: block;
+    }
+    .di-utype-plot {
+        fill: none;
+        stroke: var(--di-border-light, #ddd);
+    }
+    .di-utype-mid {
+        stroke: var(--di-text-faint, #999);
+        stroke-opacity: 0.6;
+    }
+    .di-utype-here {
+        fill: var(--di-utype);
+        fill-opacity: 0.1;
+    }
+    .di-utype-name {
+        fill: var(--di-text-muted, #666);
+        font-size: 14px;
+        font-weight: 700;
+    }
+    .di-utype-name--on {
+        fill: var(--di-text, #333);
+    }
+    .di-utype-swatch {
+        fill: var(--di-utype);
+    }
+    .di-utype-label {
+        fill: var(--di-text-muted, #666);
+        font-size: 11px;
+    }
+    .di-utype-dot {
+        fill: var(--di-utype);
+        fill-opacity: 0.22;
+        stroke: var(--di-utype);
+        stroke-opacity: 0.55;
+        transform-box: fill-box;
+        transform-origin: center;
+        transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .di-utype-dot--same {
+        fill-opacity: 0.6;
+        stroke-opacity: 0.9;
+    }
+    .di-utype-dot--near {
+        fill-opacity: 0.9;
+        stroke: var(--di-text, #333);
+        stroke-opacity: 1;
+        stroke-width: 1.5;
+    }
+    .di-utype-ring {
+        fill: var(--di-text, #333);
+    }
+    .di-utype-you {
+        fill: var(--di-utype);
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 2.5;
+    }
+    .di-utype-you-name {
+        fill: var(--di-text, #333);
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 4;
+        paint-order: stroke;
+        font-size: 12px;
+        font-weight: 700;
+    }
+    .di-utype-tip {
+        position: absolute;
+        z-index: 2;
+        max-width: 230px;
+        padding: 6px 9px;
+        border-radius: 4px;
+        background: rgba(30, 30, 30, 0.95);
+        color: #fff;
+        font-size: var(--text-xs, 11px);
+        white-space: pre-line;
+        pointer-events: none;
+    }
+    .di-utype-tip[hidden] {
+        display: none;
+    }
+    @media (max-width: 768px) {
+        .di-utype-cols {
+            flex-direction: column;
+        }
+        .di-utype-words {
+            flex: none;
+        }
+        .di-utype-chart {
+            flex: none;
+        }
+    }
+
     /* Monthly Activity (apps/user-widgets/monthly-render.ts). Values moved
        from inline styles unchanged (v10 stage 1, step 9). */
     .di-monthly-chart {

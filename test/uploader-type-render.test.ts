@@ -1,0 +1,132 @@
+/**
+ * @vitest-environment jsdom
+ */
+import {describe, expect, it, vi} from 'vitest';
+import type {UploaderType} from '../src/core/uploader-type';
+import {
+  placeWords,
+  renderUploaderType,
+  type UploaderTypeState,
+} from '../src/apps/user-widgets/uploader-type-render';
+
+const DATA: UploaderType = {
+  uploads: 8000,
+  type: 'Archivist',
+  closeTo: 'Explorer',
+  copyright: 'fate_(series)',
+  focus: {share: 0.41, place: 0.56, typical: 0.29},
+  rare: {share: 0.004, place: 0.8, typical: 0.13},
+};
+
+function draw(state: UploaderTypeState): HTMLElement {
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  renderUploaderType(host, state, {
+    userName: 'some_one',
+    userLabel: 'some one',
+    userHref: '/users/1',
+    levelClass: 'user-gold',
+    listen: () => {},
+  });
+  return host;
+}
+
+const text = (host: HTMLElement) => host.textContent!.replace(/\s+/g, ' ');
+
+describe('the words for a place', () => {
+  it('count in tenths, from the side the account is on', () => {
+    expect(placeWords(0.8)).toBe('higher than 8 in 10 uploaders');
+    expect(placeWords(0.2)).toBe('lower than 8 in 10 uploaders');
+    expect(placeWords(0.52)).toBe('about the middle uploader');
+    expect(placeWords(1)).toBe('higher than almost every uploader');
+    expect(placeWords(0)).toBe('lower than almost every uploader');
+  });
+});
+
+describe('Uploader Type', () => {
+  it('names the type, what it means and the two measures', () => {
+    const host = draw({kind: 'data', data: DATA});
+    expect(host.querySelector('.di-utype-big')!.textContent).toBe('Archivist');
+    expect(text(host)).toContain('some one: focused on one copyright');
+    expect(text(host)).toContain('Close to the line with Explorer.');
+    expect(text(host)).toContain('41% of the uploads are of fate (series)');
+    expect(text(host)).toContain('<1% of the uploads have a character');
+    expect(
+      host.querySelector<HTMLAnchorElement>('a.di-utype-link')!.search,
+    ).toBe('?tags=user%3Asome_one%20fate_(series)');
+  });
+
+  it('draws the 120 uploaders, the account on top, and its corner', async () => {
+    const host = draw({kind: 'data', data: DATA});
+    await Promise.resolve();
+    expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(120);
+    expect(host.querySelectorAll('.di-utype-you')).toHaveLength(1);
+    expect(host.querySelector('.di-utype-name--on')!.textContent).toBe(
+      'Archivist',
+    );
+  });
+
+  it('says the numbers of the dot nearest to the pointer, and no name', async () => {
+    const host = draw({kind: 'data', data: DATA});
+    await Promise.resolve();
+    const box = host.querySelector<HTMLElement>('.di-utype-chart')!;
+    const dot = host.querySelector('.di-utype-dot')!;
+    const tip = host.querySelector<HTMLElement>('.di-utype-tip')!;
+    expect(tip.hidden).toBe(true);
+    box.dispatchEvent(
+      new MouseEvent('pointermove', {
+        clientX: Number(dot.getAttribute('cx')) + 3,
+        clientY: Number(dot.getAttribute('cy')),
+      }),
+    );
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toMatch(
+      /^(?:Explorer|Archivist|Curator|Devotee)\nAbout [\d,]+ uploads\n\S+ of one copyright\n\S+ with a rare character$/,
+    );
+    box.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(tip.hidden).toBe(true);
+    expect(host.querySelector('.di-utype-dot--near')).toBeNull();
+  });
+
+  it('stirs the dots around a mouse, and not for a finger', async () => {
+    const host = draw({kind: 'data', data: DATA});
+    await Promise.resolve();
+    const box = host.querySelector<HTMLElement>('.di-utype-chart')!;
+    const circles = [...host.querySelectorAll<SVGElement>('.di-utype-dot')];
+    const moved = () => circles.filter(c => c.style.transform !== '');
+    const move = async (pointerType: string) => {
+      const at = {
+        clientX: Number(circles[0].getAttribute('cx')) + 2,
+        clientY: Number(circles[0].getAttribute('cy')),
+      };
+      const event = new MouseEvent('pointermove', at);
+      Object.defineProperty(event, 'pointerType', {value: pointerType});
+      box.dispatchEvent(event);
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    };
+
+    await move('touch');
+    expect(moved()).toHaveLength(0);
+    expect(host.querySelector('.di-utype-dot--near')).toBeNull();
+
+    await move('mouse');
+    expect(moved().length).toBeGreaterThan(1);
+    expect(moved().length).toBeLessThan(120);
+    // The one pointed at swells where it is.
+    expect(
+      host.querySelector<SVGElement>('.di-utype-dot--near')!.style.transform,
+    ).toMatch(/^translate\(0\.0px, 0\.0px\) scale\(1\.\d+\)$/);
+
+    box.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(moved()).toHaveLength(0);
+  });
+
+  it('says why it is not drawn, and tries again after a failure', () => {
+    expect(text(draw({kind: 'loading'}))).toContain('Counting…');
+    expect(text(draw({kind: 'none', updating: true}))).toContain('Updating');
+    expect(text(draw({kind: 'none', updating: false}))).toContain('Sync');
+    const retry = vi.fn();
+    draw({kind: 'failed', retry}).querySelector('button')!.click();
+    expect(retry).toHaveBeenCalledOnce();
+  });
+});

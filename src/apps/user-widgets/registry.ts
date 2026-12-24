@@ -14,6 +14,7 @@ import type {UserWidgetDef} from './shared/context';
 import {signatureWidget} from './signature';
 import {tagCloudWidget} from './tag-cloud';
 import {tasteTimelineWidget} from './taste-timeline';
+import {uploaderTypeWidget} from './uploader-type';
 import {uploadsWidget} from './uploads';
 
 export const USER_WIDGETS: readonly UserWidgetDef[] = [
@@ -26,6 +27,7 @@ export const USER_WIDGETS: readonly UserWidgetDef[] = [
   monthlyWidget,
   tasteTimelineWidget,
   signatureWidget,
+  uploaderTypeWidget,
   createdTagsWidget,
   tagCloudWidget,
   scatterWidget,
