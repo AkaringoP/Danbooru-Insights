@@ -54,7 +54,6 @@ export const signatureWidget: UserWidgetDef = {
     const options: SignatureViewOptions = {
       userName: ctx.user.normalizedName,
       userLabel: ctx.user.name,
-      userHref: `/users/${ctx.user.id}`,
       levelClass: getLevelClass(ctx.user.level_string),
       signal: ctx.signal,
       listen: (target, type, handler) => ctx.listen(target, type, handler),

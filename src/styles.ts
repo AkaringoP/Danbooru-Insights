@@ -2019,8 +2019,11 @@ const GLOBAL_CSS = `
         line-height: 1.45;
         color: var(--di-text, #333);
     }
-    a.di-sig-user {
+    /* The account's name in its level's colour, not a link: no hover
+       colour either (the .user-* rules have one). */
+    .di-sig-user {
         font-weight: 700;
+        pointer-events: none;
     }
     .di-sig-bar, .di-sig-rowbar {
         display: block;
@@ -2569,10 +2572,9 @@ const GLOBAL_CSS = `
         text-decoration: underline;
         text-underline-offset: 2px;
     }
-    a.di-utype-user {
+    .di-utype-user {
         font-weight: 700;
-        text-decoration: underline;
-        text-underline-offset: 2px;
+        pointer-events: none;
     }
     /* The uploaders nearest on the chart, under the measures. */
     .di-utype-similar {

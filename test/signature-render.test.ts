@@ -59,7 +59,6 @@ const optionsOf = (
 ): SignatureViewOptions => ({
   userName: 'mochi_dango',
   userLabel: 'Mochi Dango',
-  userHref: '/users/12',
   levelClass: 'user-gold',
   signal: new AbortController().signal,
   listen: () => {},
@@ -132,9 +131,10 @@ describe('the lead tag', () => {
     expect(text(host, '.di-sig-lead')).toBe(
       'of everything Danbooru has of Oma Kokichi was uploaded by Mochi Dango.',
     );
-    const user = host.querySelector<HTMLAnchorElement>('.di-sig-user');
+    // The colour alone, no link: the profile is the page underneath.
+    const user = host.querySelector('.di-sig-user');
     expect(user?.classList.contains('user-gold')).toBe(true);
-    expect(user?.getAttribute('href')).toBe('/users/12');
+    expect(user?.tagName).toBe('SPAN');
     const link = host.querySelector<HTMLAnchorElement>(
       '.di-sig-lead .di-sig-link',
     );

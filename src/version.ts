@@ -15,6 +15,3 @@ export const APP_AUTHOR = 'AkaringoP';
 
 /** The author's Danbooru user id. */
 export const APP_AUTHOR_ID = 701499;
-
-/** Author's Danbooru profile URL. */
-export const APP_AUTHOR_URL = `https://danbooru.donmai.us/users/${APP_AUTHOR_ID}`;

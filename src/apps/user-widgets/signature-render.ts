@@ -46,8 +46,6 @@ export interface SignatureViewOptions {
   userName: string;
   /** The account's name as written. */
   userLabel: string;
-  /** The account's profile. */
-  userHref: string;
   /** Danbooru's class for the account's level (`user-gold`). */
   levelClass: string;
   signal: AbortSignal;
@@ -185,12 +183,12 @@ function drawHero(
 
   const text = el('div', 'di-sig-hero-text');
   const sentence = el('p', 'di-sig-lead');
-  const user = el('a', `di-sig-user ${options.levelClass}`, options.userLabel);
-  // The profile is the page under the dashboard: opened here, it would load
-  // that page again and close the dashboard.
-  user.href = options.userHref;
-  user.target = '_blank';
-  user.rel = 'noopener';
+  // No link: the profile is the page under the dashboard.
+  const user = el(
+    'span',
+    `di-sig-user ${options.levelClass}`,
+    options.userLabel,
+  );
   sentence.append(
     `of everything Danbooru has ${WORDS[data.kind].of} `,
     tagLink(lead.name, data.kind, options.userName),

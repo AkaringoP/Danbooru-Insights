@@ -128,7 +128,6 @@ export interface UploaderTypeOptions {
   /** The other uploaders' names by id, those known so far. */
   names: ReadonlyMap<number, string>;
   userLabel: string;
-  userHref: string;
   levelClass: string;
   /**
    * On the account's own dashboard: the address of Danbooru's DMail form,
@@ -319,13 +318,9 @@ function drawWords(
   tipId: string,
 ): HTMLElement {
   const words = el('div', 'di-utype-words');
-  const user = el('a', `di-utype-user ${options.levelClass}`);
+  // No link: the profile is the page under the dashboard.
+  const user = el('span', `di-utype-user ${options.levelClass}`);
   user.textContent = options.userLabel;
-  // The profile is the page under the dashboard: opened here, it would load
-  // that page again and close the dashboard.
-  user.href = options.userHref;
-  user.target = '_blank';
-  user.rel = 'noopener';
   const lead = el('p', 'di-utype-lead');
   const {focus: focusMeaning, rare: rareMeaning} = MEANING[plane.plane];
   const meaning =

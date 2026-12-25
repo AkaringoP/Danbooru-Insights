@@ -62,7 +62,6 @@ export const uploaderTypeWidget: UserWidgetDef = {
         userName: ctx.user.normalizedName,
         userId: own,
         userLabel: ctx.user.name,
-        userHref: `/users/${ctx.user.id}`,
         names,
         levelClass: getLevelClass(ctx.user.level_string),
         ask,

@@ -8,6 +8,16 @@ describe('dashboardFooterHtml', () => {
     expect(dashboardFooterHtml()).not.toContain('di-dashboard-footer-note');
   });
 
+  it('names the author without a link: the version alone is one', () => {
+    const footer = document.createElement('div');
+    footer.innerHTML = dashboardFooterHtml();
+    expect(footer.textContent).toContain('made by AkaringoP');
+    expect(footer.querySelectorAll('a')).toHaveLength(1);
+    expect(footer.querySelector('a')?.textContent).toContain(
+      'DanbooruInsights v',
+    );
+  });
+
   it('adds the note as escaped text (the tag dashboard UTC line)', () => {
     const html = dashboardFooterHtml('Months are UTC <b>calendar</b> months');
     expect(html).toContain('di-dashboard-footer-note');

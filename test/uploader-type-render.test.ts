@@ -67,7 +67,6 @@ function draw(
     userId: 1,
     names,
     userLabel: 'some one',
-    userHref: '/users/1',
     levelClass: 'user-gold',
     signal: new AbortController().signal,
   });
@@ -522,7 +521,6 @@ describe('Uploader Type', () => {
       userId: 1,
       names: new Map<number, string>(),
       userLabel: 'some one',
-      userHref: '/users/1',
       levelClass: 'user-gold',
       signal: new AbortController().signal,
     };
@@ -897,6 +895,13 @@ describe('Uploader Type', () => {
     ).toBeNull();
   });
 
+  it("writes the account's name in its level's colour, without a link", () => {
+    const host = draw({kind: 'data', data: DATA});
+    const user = host.querySelector('.di-utype-user');
+    expect(user?.tagName).toBe('SPAN');
+    expect(user?.className).toMatch(/\buser-\w+/);
+  });
+
   it('offers the account itself the DMail form, nobody else', () => {
     const drawWith = (ask?: string) => {
       const host = document.createElement('div');
@@ -911,7 +916,6 @@ describe('Uploader Type', () => {
           userId: 1,
           names: new Map(),
           userLabel: 'some one',
-          userHref: '/users/1',
           levelClass: 'user-gold',
           signal: new AbortController().signal,
           ask,
