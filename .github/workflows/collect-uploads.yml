@@ -7,10 +7,15 @@ name: Collect uploads
 
 on:
   schedule:
-    # Once a day at 02:07 in Korea (17:07 UTC, the day before). Not at the
-    # start of an hour, when GitHub delays or drops scheduled runs most. A
-    # second reading of a whole Recap year belongs on this schedule too.
-    - cron: '7 17 * * *'
+    # Twice a day, at 09:37 and 15:23 in Korea (00:37 and 06:23 UTC). GitHub
+    # starts scheduled runs late, or drops them, when it is busy: the start of
+    # an hour, and the American day (at 17:07 UTC a run came almost five hours
+    # late). A new day can be read from 00:00 UTC, so the first run takes it;
+    # the second makes up for a first one that did not come, and otherwise
+    # finds nothing to read. A second reading of a whole Recap year belongs on
+    # this schedule too.
+    - cron: '37 0 * * *'
+    - cron: '23 6 * * *'
   # At once when this file reaches main: the first run fills the archive.
   push:
     branches: [main]
