@@ -889,8 +889,8 @@ describe('Uploader Type', () => {
     ).toBeNull();
   });
 
-  it('offers the account itself the DMail forms, nobody else', () => {
-    const drawWith = (ask?: {hide: string; show: string}) => {
+  it('offers the account itself the DMail form, nobody else', () => {
+    const drawWith = (ask?: string) => {
       const host = document.createElement('div');
       document.body.replaceChildren(host);
       renderUploaderType(
@@ -912,10 +912,10 @@ describe('Uploader Type', () => {
       return host;
     };
     expect(drawWith().querySelector('.di-utype-ask')).toBeNull();
-    const line = drawWith({hide: '/dmails/new?a', show: '/dmails/new?b'});
+    const line = drawWith('/dmails/new?a');
     expect(text(line)).toContain(
-      "Rather not be a dot on other people's charts? Ask AkaringoP by DMail " +
-        "(or ask to be drawn again). It shows with the script's next release.",
+      "Rather not be a dot on other people's charts? Ask by DMail. " +
+        "It shows with the script's next release.",
     );
     const links = [
       ...line.querySelectorAll<HTMLAnchorElement>('.di-utype-ask a'),
@@ -923,7 +923,6 @@ describe('Uploader Type', () => {
     // Danbooru's own form, in a tab of its own: the dashboard stays open.
     expect(links.map(a => [a.getAttribute('href'), a.target, a.rel])).toEqual([
       ['/dmails/new?a', '_blank', 'noopener'],
-      ['/dmails/new?b', '_blank', 'noopener'],
     ]);
   });
 

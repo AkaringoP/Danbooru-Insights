@@ -51,10 +51,7 @@ export const uploaderTypeWidget: UserWidgetDef = {
       original: countLevels('original', own),
     };
     // Only the account itself can ask not to be drawn elsewhere.
-    const ask =
-      viewerUserId() === own
-        ? {hide: chartRequestUrl('hide'), show: chartRequestUrl('show')}
-        : undefined;
+    const ask = viewerUserId() === own ? chartRequestUrl() : undefined;
     // Filled once they are in; a dot without one still opens its profile.
     const names = new Map<number, string>();
     const show = (state: UploaderTypeState) => {

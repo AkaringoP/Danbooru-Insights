@@ -464,25 +464,18 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // script itself sends nothing.
     const {mock, errors} = await openDashboard(page, {own: true});
     await dotsDrawn(widget);
-    const links = widget.locator('.di-utype-ask a');
-    await expect(links).toHaveText([
-      'Ask AkaringoP by DMail',
-      'ask to be drawn again',
-    ]);
-    for (const [index, title] of [
+    const link = widget.locator('.di-utype-ask a');
+    await expect(link).toHaveText(['Ask by DMail']);
+    await expect(link).toHaveAttribute('target', '_blank');
+    const url = new URL(
+      (await link.getAttribute('href'))!,
+      'https://danbooru.donmai.us',
+    );
+    expect(url.pathname).toBe('/dmails/new');
+    expect(url.searchParams.get('dmail[to_id]')).toBe('701499');
+    expect(url.searchParams.get('dmail[title]')).toBe(
       'DanbooruInsights: leave me out of Uploader Type',
-      'DanbooruInsights: draw me in Uploader Type again',
-    ].entries()) {
-      const link = links.nth(index);
-      await expect(link).toHaveAttribute('target', '_blank');
-      const url = new URL(
-        (await link.getAttribute('href'))!,
-        'https://danbooru.donmai.us',
-      );
-      expect(url.pathname).toBe('/dmails/new');
-      expect(url.searchParams.get('dmail[to_id]')).toBe('701499');
-      expect(url.searchParams.get('dmail[title]')).toBe(title);
-    }
+    );
     expect(mock.requests.filter(r => r.includes('dmail'))).toEqual([]);
     expect(errors).toEqual([]);
   });

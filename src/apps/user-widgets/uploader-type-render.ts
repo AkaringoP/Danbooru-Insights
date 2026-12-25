@@ -29,7 +29,6 @@ import {
   tapAgainHint,
 } from '../../ui/two-step-tap';
 import {getLevelClass} from '../../utils';
-import {APP_AUTHOR} from '../../version';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PLOT_HEIGHT = 340;
@@ -132,10 +131,10 @@ export interface UploaderTypeOptions {
   userHref: string;
   levelClass: string;
   /**
-   * On the account's own dashboard: Danbooru's DMail form filled in to ask
-   * not to be drawn on other people's charts, and to be drawn again.
+   * On the account's own dashboard: the address of Danbooru's DMail form,
+   * filled in to ask not to be drawn on other people's charts.
    */
-  ask?: {hide: string; show: string};
+  ask?: string;
   /** Ends what is listened to outside the widget. */
   signal: AbortSignal;
 }
@@ -812,24 +811,19 @@ function drawHint(): HTMLElement {
 
 /**
  * For the account itself: how to ask not to be a dot on other people's
- * charts. The links open Danbooru's own DMail form, filled in, and the
+ * charts. The link opens Danbooru's own DMail form, filled in, and the
  * account sends it: only it can, so the request is known to be its own.
  */
-function drawAsk(ask: NonNullable<UploaderTypeOptions['ask']>): HTMLElement {
-  const link = (text: string, href: string) => {
-    const a = el('a', 'di-utype-link', text);
-    a.href = href;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    return a;
-  };
+function drawAsk(href: string): HTMLElement {
+  const link = el('a', 'di-utype-link', 'Ask by DMail');
+  link.href = href;
+  link.target = '_blank';
+  link.rel = 'noopener';
   const line = el('p', 'di-utype-note di-utype-ask');
   line.append(
     "Rather not be a dot on other people's charts? ",
-    link(`Ask ${APP_AUTHOR} by DMail`, ask.hide),
-    ' (or ',
-    link('ask to be drawn again', ask.show),
-    "). It shows with the script's next release.",
+    link,
+    ". It shows with the script's next release.",
   );
   return line;
 }
