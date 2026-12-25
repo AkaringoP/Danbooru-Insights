@@ -27,10 +27,16 @@ function pick(rows: PostRecord[]) {
 
 describe('createBestPostPicker', () => {
   it('keeps the best scored post of each tag, the newer on a tie', () => {
-    const best = pick([row(1, 5), row(2, 9, {chr: 'reimu'}), row(3, 5)]);
-    expect(bestPostFor(best.characters, 'reimu')).toBe(2);
-    expect(bestPostFor(best.characters, 'marisa')).toBe(3);
+    const best = pick([
+      row(1, 5),
+      row(2, 9),
+      row(4, 9, {cpy: 'x', art: 'y'}),
+      row(3, 5),
+    ]);
     expect(bestPostFor(best.copyrights, 'touhou')).toBe(2);
+    expect(bestPostFor(pick([row(1, 5), row(3, 5)]).copyrights, 'touhou')).toBe(
+      3,
+    );
     expect(bestPostFor(best.artists, 'zun')).toBe(2);
     expect(bestPostFor(best.artists, 'nobody')).toBeNull();
   });
@@ -44,7 +50,7 @@ describe('createBestPostPicker', () => {
       row(4, 50, {is_banned: true}),
       row(5, 30, {pend: true}),
     ]);
-    expect(bestPostFor(best.characters, 'reimu')).toBe(3);
+    expect(bestPostFor(best.copyrights, 'touhou')).toBe(3);
   });
 
   it('answers a slice of several tags with the best of them all', () => {

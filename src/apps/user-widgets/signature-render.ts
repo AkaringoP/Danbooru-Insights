@@ -51,7 +51,7 @@ export interface SignatureViewOptions {
   signal: AbortSignal;
   listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
   /** The first of these posts with an image. */
-  loadPicture(postIds: number[]): Promise<{id: number; url: string} | null>;
+  loadPicture(groups: number[][]): Promise<{id: number; url: string} | null>;
   /** The user's place among the tag's uploaders, null when not known. */
   loadRank(tag: SignatureTag): Promise<number | null>;
 }
@@ -136,15 +136,15 @@ const pictures = new WeakMap<
 >();
 
 function pictureOf(
-  postIds: number[],
+  groups: number[][],
   options: SignatureViewOptions,
 ): Promise<{id: number; url: string} | null> {
   let found = pictures.get(options);
   if (!found) pictures.set(options, (found = new Map()));
-  const key = postIds.join(',');
+  const key = groups.join(';');
   let picture = found.get(key);
   if (!picture) {
-    picture = options.loadPicture(postIds);
+    picture = options.loadPicture(groups);
     found.set(key, picture);
     // A lookup that failed, or found none, is made again the next time.
     picture.then(

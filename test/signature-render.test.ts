@@ -51,7 +51,7 @@ const characters = () =>
     nearlyAll: [tag('small_one', 54, 62)],
     others: [tag('big_one', 400, 90000), tag('tiny', 25, 3000)],
     covered: 4274,
-    pictureIds: [77, 78],
+    pictureIds: [[77, 78]],
   });
 
 const optionsOf = (
@@ -172,7 +172,7 @@ describe('the lead tag', () => {
     }));
     const host = draw(data({character: characters()}), {loadPicture});
     await settle();
-    expect(loadPicture).toHaveBeenCalledWith([77, 78]);
+    expect(loadPicture).toHaveBeenCalledWith([[77, 78]]);
     const picture = host.querySelector<HTMLAnchorElement>('.di-sig-picture');
     expect(picture?.getAttribute('href')).toBe('/posts/78');
     expect(picture?.querySelector('img')?.getAttribute('alt')).toBe(

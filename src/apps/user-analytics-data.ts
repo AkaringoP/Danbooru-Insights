@@ -417,6 +417,10 @@ export type PieDetails =
       isOther?: boolean;
       count: number;
       thumb?: string | null;
+      /** The post `thumb` is of (`DistributionItem.thumbPost`). */
+      thumbPost?: number;
+      /** The terms that find it (`DistributionItem.thumbTerms`). */
+      thumbTerms?: string;
       color?: string;
       frequency?: number;
       name?: string;

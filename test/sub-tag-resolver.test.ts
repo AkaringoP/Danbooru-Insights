@@ -211,11 +211,9 @@ describe('fetchSubTagsForParents', () => {
     const result = await fetchSubTagsForParents(rl, db, ['idolmaster']);
 
     expect(result.get('idolmaster')).toEqual(new Set());
-    // On failure we still write the empty set (caches the "tried, nothing"
-    // outcome — this is a documented design choice to avoid retry storms).
-    // If we wanted to NOT cache on failure, we'd skip bulkPut. Current
-    // behaviour: cache. Verify both branches as documentation.
-    expect(bulkPut).toHaveBeenCalled();
+    // Kept, it would read as "no sub-tags" for the cache's 180 days. The next
+    // open asks again: one request for the whole list.
+    expect(bulkPut).not.toHaveBeenCalled();
   });
 
   it('handles null db (works without persistence)', async () => {

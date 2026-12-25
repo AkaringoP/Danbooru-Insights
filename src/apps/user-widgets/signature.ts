@@ -57,7 +57,7 @@ export const signatureWidget: UserWidgetDef = {
       levelClass: getLevelClass(ctx.user.level_string),
       signal: ctx.signal,
       listen: (target, type, handler) => ctx.listen(target, type, handler),
-      loadPicture: ids => ctx.dataManager.getSignaturePicture(ids),
+      loadPicture: groups => ctx.dataManager.getSignaturePicture(groups),
       loadRank: tag => rankOf(ctx, tag),
     };
     const show = (state: SignatureState) => {

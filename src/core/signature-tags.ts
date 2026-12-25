@@ -22,6 +22,7 @@
  * and `AnalyticsDataManager.getSignatureTags` brings the tags' post counts.
  */
 import type {PostRecord} from '../types';
+import {sameCharacter} from './character-picture';
 import {tagsOf} from './tag-string';
 
 export const SIGNATURE_MIN_UPLOADS = 100;
@@ -32,8 +33,13 @@ export const NEARLY_ALL_MIN_SHARE = 0.5;
 export const SIGNATURE_MAP_MIN_UPLOADS = 20;
 /** The most tags of a kind whose post counts are asked, by uploads. */
 export const SIGNATURE_MAX_TAGS = 250;
-/** Posts offered as the lead tag's picture, the first with an image is shown. */
-const PICTURE_CANDIDATES = 3;
+/**
+ * Posts offered as the lead tag's picture: of a character enough to find a
+ * `solo` one among them (a tag the rows do not hold), of another kind the
+ * first with an image is shown.
+ */
+const CHARACTER_PICTURES = 20;
+const OTHER_PICTURES = 3;
 
 export const SIGNATURE_KINDS = ['character', 'copyright', 'artist'] as const;
 export type SignatureKind = (typeof SIGNATURE_KINDS)[number];
@@ -203,8 +209,12 @@ export interface SignatureKindData {
   capped: boolean;
   /** Without a tag in either list: the one nearest to the conditions. */
   closest: SignatureTag | null;
-  /** The lead tag's picture: post ids, the best first. */
-  pictureIds: number[];
+  /**
+   * The lead tag's picture: post ids in groups, the best first
+   * ({@link pickSignaturePictures}, which the caller of
+   * {@link buildSignatureKind} asks once it knows the tag's forms).
+   */
+  pictureIds: number[][];
 }
 
 export interface SignatureData {
@@ -233,76 +243,97 @@ export function leadTag(data: SignatureKindData): SignatureTag | null {
   return data.signature[0] ?? data.nearlyAll[0] ?? null;
 }
 
-/** A character tag without its qualifiers: `x_(swimsuit)_(fate)` → `x`. */
-const baseName = (tag: string) => tag.split('_(')[0];
+/** The tags of `kind` on `row`, as numbers into `rows.names`. */
+function tagsOn(rows: SignatureRows, row: number, kind: SignatureKind) {
+  const at = 3 * row + KIND_OFFSET[kind];
+  return rows.tagIds.slice(at === 0 ? 0 : rows.ends[at - 1], rows.ends[at]);
+}
 
 /**
- * The lead tag's picture candidates, the best first. Every one is rating g
- * and not banned. For a character, a post of that character alone (its
- * costume tags share its base name) and of its own work (no copyright but
- * those on half or more of the character's uploads) goes before one of the
- * character alone, which goes before any other: the best scored upload of a
- * character is often a crossover or a group picture. Within a group the
- * higher score, then the newer post.
+ * The posts of `withTag` that hold no character but `tag`, in two groups:
+ * those of its own work (no copyright but the ones on half or more of the
+ * character's uploads), then the rest, crossovers. Its costumes and `forms`
+ * are the character ({@link sameCharacter}).
+ */
+function aloneGroups(
+  rows: SignatureRows,
+  withTag: number[],
+  tag: string,
+  forms: ReadonlySet<string>,
+): [number[], number[]] {
+  const copyrightUse = new Map<number, number>();
+  for (const row of withTag) {
+    for (const c of tagsOn(rows, row, 'copyright')) {
+      copyrightUse.set(c, (copyrightUse.get(c) ?? 0) + 1);
+    }
+  }
+  const usual = (c: number) => (copyrightUse.get(c) ?? 0) * 2 >= withTag.length;
+  const isOwn = sameCharacter(tag, forms);
+  const groups: [number[], number[]] = [[], []];
+  for (const row of withTag) {
+    const alone = tagsOn(rows, row, 'character').every(c =>
+      isOwn(rows.names[c]),
+    );
+    if (!alone) continue;
+    groups[tagsOn(rows, row, 'copyright').every(usual) ? 0 : 1].push(row);
+  }
+  return groups;
+}
+
+/**
+ * A tag's picture candidates in groups, the best first (Signature
+ * Characters' lead tag; for a character, the Character pie and the profile
+ * card too, the card taking only `live` ones). Every one is
+ * rating g and not banned, and one of a character is of that character
+ * alone ({@link aloneGroups}): the best scored upload of a character is
+ * often a crossover or a group picture, and in one with somebody else, solo
+ * or not, the other may be the one drawn. Without such a post there is no
+ * picture. Within a group the fewer character tags, then the higher score,
+ * then the newer post; the lookup
+ * takes a group's first `solo` post before its others, so a post of another
+ * kind is a group of its own.
  */
 export function pickSignaturePictures(
   rows: SignatureRows,
   kind: SignatureKind,
   tag: string,
-): number[] {
+  forms: ReadonlySet<string> = new Set(),
+  {live = false} = {},
+): number[][] {
   const number = rows.names.indexOf(tag);
   if (number < 0) return [];
-  const has = (from: number, to: number) => {
-    for (let k = from; k < to; k++) if (rows.tagIds[k] === number) return true;
-    return false;
-  };
   const withTag: number[] = [];
   eachRow(rows, kind, (row, from, to) => {
-    if (has(from, to)) withTag.push(row);
+    for (let k = from; k < to; k++) {
+      if (rows.tagIds[k] === number) {
+        withTag.push(row);
+        return;
+      }
+    }
   });
+  // A character's go by how few character tags they carry first: the tag
+  // alone, then with one of its forms, as `chartags:1`, `chartags:2` would.
+  const tagCount = (row: number) =>
+    kind === 'character' ? tagsOn(rows, row, 'character').length : 0;
+  const best = (posts: number[], count: number) =>
+    posts
+      .filter(row => rows.pictured[row] && (!live || rows.live[row]))
+      .sort(
+        (a, b) =>
+          tagCount(a) - tagCount(b) ||
+          rows.scores[b] - rows.scores[a] ||
+          rows.postIds[b] - rows.postIds[a],
+      )
+      .slice(0, count)
+      .map(row => rows.postIds[row]);
 
-  // 0 the best group, 2 the last.
-  const group = new Map<number, number>();
-  if (kind === 'character') {
-    const range = (row: number, k: SignatureKind) => {
-      const at = 3 * row + KIND_OFFSET[k];
-      return [at === 0 ? 0 : rows.ends[at - 1], rows.ends[at]] as const;
-    };
-    const copyrightUse = new Map<number, number>();
-    for (const row of withTag) {
-      const [from, to] = range(row, 'copyright');
-      for (let k = from; k < to; k++) {
-        const c = rows.tagIds[k];
-        copyrightUse.set(c, (copyrightUse.get(c) ?? 0) + 1);
-      }
-    }
-    const base = baseName(tag);
-    for (const row of withTag) {
-      const [cFrom, cTo] = range(row, 'character');
-      let alone = true;
-      for (let k = cFrom; k < cTo; k++) {
-        if (baseName(rows.names[rows.tagIds[k]]) !== base) alone = false;
-      }
-      const [wFrom, wTo] = range(row, 'copyright');
-      let ownWork = true;
-      for (let k = wFrom; k < wTo; k++) {
-        const used = copyrightUse.get(rows.tagIds[k]) ?? 0;
-        if (used * 2 < withTag.length) ownWork = false;
-      }
-      group.set(row, alone ? (ownWork ? 0 : 1) : 2);
-    }
+  if (kind !== 'character') {
+    return best(withTag, OTHER_PICTURES).map(id => [id]);
   }
-
-  return withTag
-    .filter(row => rows.pictured[row])
-    .sort(
-      (a, b) =>
-        (group.get(a) ?? 0) - (group.get(b) ?? 0) ||
-        rows.scores[b] - rows.scores[a] ||
-        rows.postIds[b] - rows.postIds[a],
-    )
-    .slice(0, PICTURE_CANDIDATES)
-    .map(row => rows.postIds[row]);
+  const [home, crossover] = aloneGroups(rows, withTag, tag, forms);
+  const first = best(home, CHARACTER_PICTURES);
+  const second = best(crossover, CHARACTER_PICTURES - first.length);
+  return [first, second].filter(ids => ids.length > 0);
 }
 
 /**
@@ -374,10 +405,7 @@ export function buildSignatureKind(
     closest: null,
     pictureIds: [],
   };
-  const lead = leadTag(data);
-  if (lead) {
-    data.pictureIds = pickSignaturePictures(rows, kind, lead.name);
-  } else {
+  if (!leadTag(data)) {
     data.closest = others.reduce<SignatureTag | null>(
       (best, t) => (!best || weight(t) > weight(best) ? t : best),
       null,

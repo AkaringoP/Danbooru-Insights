@@ -18,6 +18,7 @@ import {
   computePercentages,
   pickFittingPosition,
   safeColor,
+  pictureUrl,
   safeThumbUrl,
 } from './pie-helpers';
 import type {D3Any, DistributionItem, TargetUser} from '../../types';
@@ -223,6 +224,8 @@ export function processSlices(
       color?: string;
       frequency?: number;
       thumb?: string | null;
+      thumbPost?: number;
+      thumbTerms?: string;
       count: number;
       unknown?: boolean;
       locked?: boolean;
@@ -239,6 +242,8 @@ export function processSlices(
       locked: item.locked,
       estimated: item.estimated,
       thumb: item.thumb,
+      thumbPost: item.thumbPost,
+      thumbTerms: item.thumbTerms,
       color: item.color,
       frequency: item.frequency,
       name: item.name,
@@ -762,9 +767,19 @@ function bindDesktopPieInteractions(args: {
     });
 }
 
+/** What a tap on a slice's tooltip opens, as its last line. */
+function sliceTapHint(pictured: boolean): HTMLElement {
+  const hint = tapAgainHint();
+  if (pictured) {
+    hint.textContent = 'Tap to search, or the picture for its post';
+  }
+  return hint;
+}
+
 /**
  * Wire up the touch-only interaction model: tap slice → preview
- * (highlight + tooltip), tap it again (or the tooltip) → navigate. Uses createTwoStepTap +
+ * (highlight + tooltip), tap it again (or the tooltip) → navigate; a tap on
+ * the tooltip's picture opens the post it is of. Uses createTwoStepTap +
  * TapTracker so synthetic click after touchend doesn't double-fire, and
  * captures the slice datum at touchstart (elementFromPoint is unreliable
  * on the 3D-rotated SVG and was silently no-op-ing many taps before
@@ -782,6 +797,8 @@ function bindTouchPieInteractions(args: {
   handlePieClick: (d: d3.PieArcDatum<PieSlice>) => void;
   /** Whether a slice has a search of its own (Others has none). */
   canOpen: (d: d3.PieArcDatum<PieSlice>) => boolean;
+  /** The address of the post its tooltip pictures, if any. */
+  pictureUrlOf: (d: d3.PieArcDatum<PieSlice>) => string | null;
   hideTooltip: () => void;
 }): void {
   const {
@@ -795,6 +812,7 @@ function bindTouchPieInteractions(args: {
     pctFor,
     handlePieClick,
     canOpen,
+    pictureUrlOf,
     hideTooltip,
   } = args;
 
@@ -890,7 +908,8 @@ function bindTouchPieInteractions(args: {
     // because offsetWidth/offsetHeight reads below force a render
     // before the new style.left / style.top take effect ("ghost flash").
     tooltip.html(html);
-    if (canOpen(datum)) tooltip.node()?.append(tapAgainHint());
+    if (canOpen(datum))
+      tooltip.node()?.append(sliceTapHint(!!pictureUrlOf(datum)));
 
     // Pick the first candidate position that fits the tooltip's
     // natural size entirely inside (card-horizontal × wrapper-vertical
@@ -1015,9 +1034,17 @@ function bindTouchPieInteractions(args: {
       tooltipTapTracker.onTouchMove(event);
     })
     .on('touchend', (event: TouchEvent) => {
-      if (tooltipTapTracker.onTouchEnd(event)) {
+      if (!tooltipTapTracker.onTouchEnd(event)) return;
+      const onPicture =
+        event.target instanceof Element &&
+        event.target.closest('.di-pie-tip-thumb');
+      const post = onPicture && pieTap.active && pictureUrlOf(pieTap.active);
+      if (!post) {
         pieTap.navigateActive();
+        return;
       }
+      window.open(post, '_blank', 'noopener,noreferrer');
+      pieTap.reset();
     });
 }
 
@@ -1776,6 +1803,13 @@ function renderPieFrame(args: {
         handlePieClick,
         canOpen: d =>
           !!buildSearchQuery(
+            d.data.details,
+            d.data.label,
+            context.targetUser.normalizedName,
+            currentPieTab,
+          ),
+        pictureUrlOf: d =>
+          pictureUrl(
             d.data.details,
             d.data.label,
             context.targetUser.normalizedName,

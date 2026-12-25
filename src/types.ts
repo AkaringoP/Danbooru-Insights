@@ -267,6 +267,27 @@ export interface DistributionItem {
    */
   frequency: number;
   thumb: string | null;
+  /**
+   * The rule that picked a character's thumbnail among the uploads of the
+   * character alone (v10.2, `CHARACTER_PICTURE_RULE`). One kept without the
+   * current number is picked again.
+   */
+  thumbRule?: number;
+  /**
+   * When a thumbnail picked from the synced rows was picked (ms). A day
+   * later, or without it, the pie's next lookup picks it again.
+   */
+  thumbAt?: number;
+  /**
+   * The post the thumbnail is of (v10.2), opened by a tap on it. A thumbnail
+   * kept from before has none and is asked for again.
+   */
+  thumbPost?: number;
+  /**
+   * What narrows a search for the tag down to that post, for a character
+   * (`chartags:2 solo`); others are found by their score alone.
+   */
+  thumbTerms?: string;
   isOther: boolean;
   color?: string;
   /**
@@ -672,6 +693,7 @@ export interface DanbooruPost {
   down_score?: number;
   fav_count?: number;
   tag_count_general?: number;
+  tag_count_character?: number;
   /** Tags of every category. */
   tag_count?: number;
 
