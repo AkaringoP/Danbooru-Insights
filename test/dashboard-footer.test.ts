@@ -8,14 +8,16 @@ describe('dashboardFooterHtml', () => {
     expect(dashboardFooterHtml()).not.toContain('di-dashboard-footer-note');
   });
 
-  it('names the author without a link: the version alone is one', () => {
+  it('links the version to the repository and the author to their profile', () => {
     const footer = document.createElement('div');
     footer.innerHTML = dashboardFooterHtml();
     expect(footer.textContent).toContain('made by AkaringoP');
-    expect(footer.querySelectorAll('a')).toHaveLength(1);
-    expect(footer.querySelector('a')?.textContent).toContain(
-      'DanbooruInsights v',
-    );
+    expect(
+      [...footer.querySelectorAll('a')].map(a => a.getAttribute('href')),
+    ).toEqual([
+      'https://github.com/AkaringoP/Danbooru-Insights',
+      'https://danbooru.donmai.us/users/701499',
+    ]);
   });
 
   it('adds the note as escaped text (the tag dashboard UTC line)', () => {

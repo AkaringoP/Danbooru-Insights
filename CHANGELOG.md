@@ -55,8 +55,7 @@ All notable changes to Danbooru Insights are documented here.
 ### Changed
 - The account's own name in Signature Characters' sentence is no longer a
   link (it led to the profile the dashboard is opened on), only written in
-  its level's colour, and the footer names the script's author without a
-  link.
+  its level's colour.
 - **Signature Characters**: "Show all" opens the whole list in a window over
   the dashboard instead of unrolling it in the widget, where a long one
   pushed everything below it away and closing it left the page further down.
