@@ -449,6 +449,44 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test("Uploader Type offers the account itself Danbooru's DMail form", async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 4600});
+    // Somebody else's dashboard: nothing to ask for.
+    const other = await openDashboard(page);
+    const widget = page.locator('[data-widget="uploaderType"]');
+    await dotsDrawn(widget);
+    await expect(widget.locator('.di-utype-ask')).toHaveCount(0);
+    expect(other.errors).toEqual([]);
+
+    // The account's own: a form to the author, filled in, in a new tab. The
+    // script itself sends nothing.
+    const {mock, errors} = await openDashboard(page, {own: true});
+    await dotsDrawn(widget);
+    const links = widget.locator('.di-utype-ask a');
+    await expect(links).toHaveText([
+      'Ask AkaringoP by DMail',
+      'ask to be drawn again',
+    ]);
+    for (const [index, title] of [
+      'DanbooruInsights: leave me out of Uploader Type',
+      'DanbooruInsights: draw me in Uploader Type again',
+    ].entries()) {
+      const link = links.nth(index);
+      await expect(link).toHaveAttribute('target', '_blank');
+      const url = new URL(
+        (await link.getAttribute('href'))!,
+        'https://danbooru.donmai.us',
+      );
+      expect(url.pathname).toBe('/dmails/new');
+      expect(url.searchParams.get('dmail[to_id]')).toBe('701499');
+      expect(url.searchParams.get('dmail[title]')).toBe(title);
+    }
+    expect(mock.requests.filter(r => r.includes('dmail'))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   test('desktop, light: Uploader Type, its words and its dots', async ({
     page,
   }) => {

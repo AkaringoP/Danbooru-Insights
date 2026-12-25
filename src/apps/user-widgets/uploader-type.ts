@@ -3,6 +3,7 @@
  * many, and where that puts the account among other uploaders; its original
  * works apart, by their artists.
  */
+import {chartRequestUrl, viewerUserId} from '../../core/chart-request';
 import {createLogger} from '../../core/logger';
 import {
   countLevels,
@@ -49,6 +50,11 @@ export const uploaderTypeWidget: UserWidgetDef = {
       works: countLevels('works', own),
       original: countLevels('original', own),
     };
+    // Only the account itself can ask not to be drawn elsewhere.
+    const ask =
+      viewerUserId() === own
+        ? {hide: chartRequestUrl('hide'), show: chartRequestUrl('show')}
+        : undefined;
     // Filled once they are in; a dot without one still opens its profile.
     const names = new Map<number, string>();
     const show = (state: UploaderTypeState) => {
@@ -62,6 +68,7 @@ export const uploaderTypeWidget: UserWidgetDef = {
         userHref: `/users/${ctx.user.id}`,
         names,
         levelClass: getLevelClass(ctx.user.level_string),
+        ask,
         signal: ctx.signal,
       });
     };

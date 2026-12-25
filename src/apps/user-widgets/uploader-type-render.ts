@@ -29,6 +29,7 @@ import {
   tapAgainHint,
 } from '../../ui/two-step-tap';
 import {getLevelClass} from '../../utils';
+import {APP_AUTHOR} from '../../version';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PLOT_HEIGHT = 340;
@@ -130,6 +131,11 @@ export interface UploaderTypeOptions {
   userLabel: string;
   userHref: string;
   levelClass: string;
+  /**
+   * On the account's own dashboard: Danbooru's DMail form filled in to ask
+   * not to be drawn on other people's charts, and to be drawn again.
+   */
+  ask?: {hide: string; show: string};
   /** Ends what is listened to outside the widget. */
   signal: AbortSignal;
 }
@@ -804,6 +810,30 @@ function drawHint(): HTMLElement {
   );
 }
 
+/**
+ * For the account itself: how to ask not to be a dot on other people's
+ * charts. The links open Danbooru's own DMail form, filled in, and the
+ * account sends it: only it can, so the request is known to be its own.
+ */
+function drawAsk(ask: NonNullable<UploaderTypeOptions['ask']>): HTMLElement {
+  const link = (text: string, href: string) => {
+    const a = el('a', 'di-utype-link', text);
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    return a;
+  };
+  const line = el('p', 'di-utype-note di-utype-ask');
+  line.append(
+    "Rather not be a dot on other people's charts? ",
+    link(`Ask ${APP_AUTHOR} by DMail`, ask.hide),
+    ' (or ',
+    link('ask to be drawn again', ask.show),
+    "). It shows with the script's next release.",
+  );
+  return line;
+}
+
 /** The tabs that change the plane, the shown one pressed. */
 function drawTabs(
   data: UploaderType,
@@ -1131,6 +1161,7 @@ export function renderUploaderType(
       cols,
       key.box,
       el('p', 'di-utype-note', dotsNote(data, plane, options)),
+      ...(options.ask ? [drawAsk(options.ask)] : []),
     );
     // The tab clicked was drawn anew: the keyboard stays on it.
     if (focus) {

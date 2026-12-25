@@ -33,6 +33,12 @@ All notable changes to Danbooru Insights are documented here.
   words they change. A line under the chart says that a dot and a level can
   be pressed. Deleted and banned uploads are not counted, as they are not for
   the uploaders the account is compared with.
+  An account that would rather not be a dot on other people's charts can ask
+  the author by DMail: on its own dashboard a line under the chart opens
+  Danbooru's message form, filled in, to send (and another to be drawn
+  again). It is left out with the script's next release, still counted in
+  the middles. Whoever opens that account's profile still sees its type
+  there, counted from its uploads like the rest of the dashboard.
 
 - **At a glance in three lengths**: an arrow at the card's top right opens a
   short list that sets how

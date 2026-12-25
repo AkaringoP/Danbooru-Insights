@@ -889,6 +889,44 @@ describe('Uploader Type', () => {
     ).toBeNull();
   });
 
+  it('offers the account itself the DMail forms, nobody else', () => {
+    const drawWith = (ask?: {hide: string; show: string}) => {
+      const host = document.createElement('div');
+      document.body.replaceChildren(host);
+      renderUploaderType(
+        host,
+        {kind: 'data', data: DATA},
+        {
+          dots: DOTS,
+          levels: LEVELS,
+          userName: 'some_one',
+          userId: 1,
+          names: new Map(),
+          userLabel: 'some one',
+          userHref: '/users/1',
+          levelClass: 'user-gold',
+          signal: new AbortController().signal,
+          ask,
+        },
+      );
+      return host;
+    };
+    expect(drawWith().querySelector('.di-utype-ask')).toBeNull();
+    const line = drawWith({hide: '/dmails/new?a', show: '/dmails/new?b'});
+    expect(text(line)).toContain(
+      "Rather not be a dot on other people's charts? Ask AkaringoP by DMail " +
+        "(or ask to be drawn again). It shows with the script's next release.",
+    );
+    const links = [
+      ...line.querySelectorAll<HTMLAnchorElement>('.di-utype-ask a'),
+    ];
+    // Danbooru's own form, in a tab of its own: the dashboard stays open.
+    expect(links.map(a => [a.getAttribute('href'), a.target, a.rel])).toEqual([
+      ['/dmails/new?a', '_blank', 'noopener'],
+      ['/dmails/new?b', '_blank', 'noopener'],
+    ]);
+  });
+
   it('says why it is not drawn, and tries again after a failure', () => {
     expect(text(draw({kind: 'loading'}))).toContain('Counting…');
     expect(text(draw({kind: 'none', updating: true}))).toContain('Updating');

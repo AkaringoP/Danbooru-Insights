@@ -13,5 +13,8 @@ export const APP_REPO_URL = 'https://github.com/AkaringoP/Danbooru-Insights';
 /** Author credit shown in the dashboard footer. */
 export const APP_AUTHOR = 'AkaringoP';
 
+/** The author's Danbooru user id. */
+export const APP_AUTHOR_ID = 701499;
+
 /** Author's Danbooru profile URL. */
-export const APP_AUTHOR_URL = 'https://danbooru.donmai.us/users/701499';
+export const APP_AUTHOR_URL = `https://danbooru.donmai.us/users/${APP_AUTHOR_ID}`;
