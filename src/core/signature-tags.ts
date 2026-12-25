@@ -39,7 +39,7 @@ export const SIGNATURE_KINDS = ['character', 'copyright', 'artist'] as const;
 export type SignatureKind = (typeof SIGNATURE_KINDS)[number];
 
 /** Artist tags that name no artist. */
-const NOT_AN_ARTIST = new Set([
+export const NOT_AN_ARTIST = new Set([
   'banned_artist',
   'unknown_artist',
   'anonymous_artist',
@@ -65,6 +65,12 @@ export interface SignatureRows {
   scores: number[];
   /** Rating g and not banned: a post anyone can be shown. */
   pictured: boolean[];
+  /**
+   * Neither deleted nor banned. Signature Characters counts every row (a
+   * tag's post count keeps its deleted posts); Uploader Type these alone, as
+   * the archive its other uploaders are counted from holds no others.
+   */
+  live: boolean[];
   /** The earliest `created_at` of a row with the tag, by the tag's number. */
   first: string[];
 }
@@ -88,6 +94,7 @@ export function createSignatureScan(): {
     postIds: [],
     scores: [],
     pictured: [],
+    live: [],
     first: [],
   };
   const push = (tagString: string | undefined, at: string) => {
@@ -114,13 +121,14 @@ export function createSignatureScan(): {
       rows.postIds.push(row.id);
       rows.scores.push(row.score || 0);
       rows.pictured.push(row.rating === 'g' && !row.is_banned);
+      rows.live.push(!row.is_deleted && !row.is_banned);
     },
     result: () => rows,
   };
 }
 
 /** Calls `visit` with each row's tags of `kind` as a range of `tagIds`. */
-function eachRow(
+export function eachRow(
   rows: SignatureRows,
   kind: SignatureKind,
   visit: (row: number, from: number, to: number) => void,
@@ -188,6 +196,11 @@ export interface SignatureKindData {
   others: SignatureTag[];
   /** Uploads with at least one tag of the two lists. */
   covered: number;
+  /**
+   * More tags have the map's uploads than are looked at
+   * ({@link SIGNATURE_MAX_TAGS}): the tags here are the most uploaded ones.
+   */
+  capped: boolean;
   /** Without a tag in either list: the one nearest to the conditions. */
   closest: SignatureTag | null;
   /** The lead tag's picture: post ids, the best first. */
@@ -294,8 +307,8 @@ export function pickSignaturePictures(
 
 /**
  * One kind's lists, from the user's uploads per tag and the tags' post
- * counts. A tag without a known post count is left out (it cannot be
- * placed), and so is one `isTopLevel` denies: a tag that implies another
+ * counts. A tag without a known post count, or with one of 0, is left out
+ * (it cannot be placed), and so is one `isTopLevel` denies: a tag that implies another
  * (a costume of a character, a part of a series), whose posts its parent
  * counts already, as the pies leave it out.
  */
@@ -309,10 +322,16 @@ export function buildSignatureKind(
   const firstOf = new Map<string, string>();
   rows.names.forEach((name, n) => firstOf.set(name, rows.first[n] ?? ''));
 
+  let enough = 0;
+  for (const uploads of counts.values()) {
+    if (uploads >= SIGNATURE_MAP_MIN_UPLOADS) enough++;
+  }
   const tags: SignatureTag[] = [];
   for (const name of signatureCandidates(counts)) {
+    // No count, or one of 0: a tag renamed since the rows were stored,
+    // which Danbooru keeps emptied. Its share would read as 100%.
     const size = sizes.get(name);
-    if (size === undefined || !isTopLevel(name)) continue;
+    if (!size || !isTopLevel(name)) continue;
     const uploads = counts.get(name) ?? 0;
     const posts = Math.max(size, uploads);
     tags.push({
@@ -351,6 +370,7 @@ export function buildSignatureKind(
     nearlyAll,
     others,
     covered,
+    capped: enough > SIGNATURE_MAX_TAGS,
     closest: null,
     pictureIds: [],
   };

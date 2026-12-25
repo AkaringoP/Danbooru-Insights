@@ -569,18 +569,50 @@ describe('createDashboardPreviewPopover', () => {
     }
   });
 
-  it('hides on Escape when pinned', () => {
-    const anchor = anchorWithRect({});
-    const pop = createDashboardPreviewPopover({
-      anchor,
-      fetchPosts: async () => samplePosts,
-    });
-    pop.show({pinned: true});
-    const el = document.querySelector<HTMLElement>('.di-preview-popover');
-    expect(el?.style.display).toBe('block');
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
-    expect(el?.style.display).toBe('none');
-    pop.destroy();
+  it('fades out on Escape when pinned, and a pointer does not bring it back', () => {
+    vi.useFakeTimers();
+    try {
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts: async () => samplePosts,
+      });
+      pop.show({pinned: true});
+      const el = document.querySelector<HTMLElement>('.di-preview-popover')!;
+      expect(el.style.display).toBe('block');
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      expect(el.style.display).toBe('block');
+      expect(el.classList.contains('di-preview-popover--fading')).toBe(true);
+      // A tap's mouse events on it, while it fades.
+      el.dispatchEvent(new MouseEvent('mouseenter'));
+      el.dispatchEvent(new MouseEvent('mouseleave'));
+      expect(el.classList.contains('di-preview-popover--fading')).toBe(true);
+      vi.advanceTimersByTime(350);
+      expect(el.style.display).toBe('none');
+      pop.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opened again while it fades out, stays open', () => {
+    vi.useFakeTimers();
+    try {
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts: async () => samplePosts,
+      });
+      pop.show({pinned: true});
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      vi.advanceTimersByTime(100);
+      pop.show({pinned: true});
+      vi.advanceTimersByTime(1000);
+      const el = document.querySelector<HTMLElement>('.di-preview-popover')!;
+      expect(el.style.display).toBe('block');
+      expect(el.classList.contains('di-preview-popover--fading')).toBe(false);
+      pop.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lingers then fades out (not instant) when the cursor leaves (transient)', async () => {

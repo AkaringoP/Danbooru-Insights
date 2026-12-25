@@ -1,4 +1,4 @@
-import {devices, expect, test, type Page} from '@playwright/test';
+import {devices, expect, test, type Locator, type Page} from '@playwright/test';
 import {
   CONTENT,
   dashboardDrawn,
@@ -7,6 +7,7 @@ import {
   pinUploadCard,
   UPLOAD_CARD_PANE_MS,
 } from './helpers/user-dashboard';
+import {betweenDots, dotsOf} from '../helpers/between-dots';
 
 /**
  * Visual baseline for the whole user dashboard, drawn from a synced
@@ -87,11 +88,20 @@ async function blockAround(page: Page, anchor: string) {
   };
 }
 
+/** The 120 dots drawn at random, and the similar uploaders not among them. */
+async function dotsDrawn(widget: Locator): Promise<void> {
+  const dots = widget.locator('.di-utype-dot');
+  await expect(dots.nth(119)).toBeAttached();
+  const drawn = await dots.count();
+  expect(drawn).toBeGreaterThanOrEqual(120);
+  expect(drawn).toBeLessThanOrEqual(125);
+}
+
 test.describe('UserAnalyticsApp populated dashboard', () => {
   test('desktop, light: the dashboard and each widget state', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
 
     await expect.soft(page).toHaveScreenshot('dashboard-light.png', EXACT);
@@ -162,7 +172,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     const cloud = page.locator('.di-tag-cloud-container').locator('xpath=..');
     await cloud.getByText('Character', {exact: true}).click();
     await expect(
-      cloud.locator('.di-tag-cloud-word', {hasText: 'hatsune miku'}),
+      cloud.locator('.di-tag-cloud-word', {hasText: 'Hatsune Miku'}),
     ).toBeVisible();
     await expect
       .soft(page)
@@ -171,6 +181,8 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
         clip: await blockAround(page, '.di-tag-cloud-container'),
       });
 
+    // With the widgets above opened, the last one ends below the window.
+    await page.setViewportSize({width: 1280, height: 4800});
     await page.getByRole('button', {name: 'Tag Count'}).click();
     await expect.soft(page).toHaveScreenshot('dashboard-scatter-tags.png', {
       ...EXACT,
@@ -192,7 +204,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test('desktop, light, NSFW on: the dashboard and the extra pie tab', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
 
     await page.locator('#user-analytics-nsfw-toggle').check();
@@ -218,7 +230,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test("desktop, light: an At a glance tag's card of its top uploaders", async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     const link = page.locator(`${CONTENT} .di-ps-card a[data-di-rank-tag]`);
     const card = page.locator('#di-tag-rank-card');
@@ -256,10 +268,78 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test('At a glance says as much as its menu asks, and keeps the choice', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 4600});
+    const {mock, errors} = await openDashboard(page);
+    const card = page.locator(`${CONTENT} .di-ps-card`);
+    const menu = card.locator('button.di-ps-detail-btn');
+    const list = card.locator('.di-ps-detail-menu');
+    const choose = async (level: string) => {
+      await menu.click();
+      await list.getByRole('menuitemradio', {name: level}).click();
+      await expect(list).toBeHidden();
+    };
+    const text = card.locator('.di-ps-text');
+    await expect(menu).toHaveAccessibleName(
+      'How much At a glance says: Standard',
+    );
+    await expect(list).toBeHidden();
+    await expect(text.locator('br')).toHaveCount(1);
+    await expect(text).not.toContainText('artists');
+    const sent = mock.requests.length;
+
+    await choose('Detailed');
+    await expect(text).toContainText(
+      'across 24 copyrights, 25 characters and 6 artists, most often',
+    );
+    await expect(text).toContainText(
+      /active on \d+% of days \(about [\d.]+ uploads on an active day\)/,
+    );
+    await expect(text).toContainText(/\d+% on weekends, most often on \w+days/);
+    await expect(text).toContainText(/most active in \w+ \(/);
+    // Its two lines are paragraphs: an empty line between them.
+    await expect(text.locator('br')).toHaveCount(2);
+    // The copyrights and characters named are the standard card's.
+    await expect(card.locator('a[data-di-rank-tag]')).toHaveCount(2);
+
+    await choose('Brief');
+    await expect(text.locator('br')).toHaveCount(0);
+    await expect(text).toContainText('Uploading since');
+    await expect(text).toContainText('deleted');
+    await expect(text).not.toContainText('copyrights');
+    await expect(text).not.toContainText('streak');
+    // A level is another wording of what the open already holds. (The
+    // change catch-up may still be walking its pages behind the dashboard.)
+    expect(
+      mock.requests.slice(sent).filter(r => !r.includes('order:change')),
+    ).toEqual([]);
+
+    // Escape closes the list and leaves the dashboard open.
+    await menu.click();
+    await expect(
+      list.getByRole('menuitemradio', {name: 'Brief'}),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(menu).toBeFocused();
+    await expect(card).toBeVisible();
+
+    // The next open starts from the level chosen.
+    await page.goto('/test/e2e/harness/user-analytics-full.html');
+    await page.waitForSelector('body[data-harness-ready]', {state: 'attached'});
+    await dashboardDrawn(page);
+    await expect(menu).toHaveAccessibleName('How much At a glance says: Brief');
+    await expect(text.locator('br')).toHaveCount(0);
+
+    expectCleanRun(mock, errors);
+  });
+
   test('desktop, light: Signature Characters, its lists, tabs and map', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator(`${CONTENT} [data-widget="signature"]`);
 
@@ -267,7 +347,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // is second), with the user's place among its uploaders from the tag's
     // report.
     await expect(widget.locator('.di-sig-lead')).toHaveText(
-      'of everything Danbooru has of houshou marine was uploaded by fixture_user.',
+      'of everything Danbooru has of Houshou Marine was uploaded by fixture_user.',
     );
     await expect(widget.locator('.di-sig-facts')).toContainText(
       '319 of 1,050 posts',
@@ -276,13 +356,18 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       'uploader of the character',
     );
     // The post counts of the three kinds' tags came in one request.
+    // (Uploader Type asks for the characters with few uploads.)
     const sizes = () =>
-      mock.requests.filter(r => r.startsWith('/tags.json?search[name_comma]'));
+      mock.requests.filter(
+        r =>
+          r.startsWith('/tags.json?search[name_comma]') &&
+          r.includes('shiroko_(blue_archive)'),
+      );
     expect(sizes()).toHaveLength(1);
 
-    // Three rows of a list, the rest behind "Show all".
+    // Three rows of a list, all of them in a window over the dashboard.
     const rows = widget.locator('.di-sig-list').first().locator('.di-sig-row');
-    await expect(rows.filter({visible: true})).toHaveCount(3);
+    await expect(rows).toHaveCount(3);
     // Danbooru's own hover rule for buttons (the harness loads none of its
     // stylesheet) must not repaint ours: a phone keeps the hover after a tap.
     await page.addStyleTag({
@@ -292,24 +377,53 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     });
     const more = widget.getByRole('button', {name: 'Show all 4'});
     const resting = await more.evaluate(el => getComputedStyle(el).background);
-    await more.click();
-    await expect(rows.filter({visible: true})).toHaveCount(4);
-    const hovered = widget.getByRole('button', {name: 'Show fewer'});
-    // The opened list moved the button from under the mouse.
-    await hovered.hover();
-    expect(await hovered.evaluate(el => el.matches(':hover'))).toBe(true);
-    expect(await hovered.evaluate(el => getComputedStyle(el).background)).toBe(
+    await more.hover();
+    expect(await more.evaluate(el => el.matches(':hover'))).toBe(true);
+    expect(await more.evaluate(el => getComputedStyle(el).background)).toBe(
       resting,
     );
-    expect(await hovered.evaluate(el => getComputedStyle(el).boxShadow)).toBe(
+    expect(await more.evaluate(el => getComputedStyle(el).boxShadow)).toBe(
       'none',
     );
 
-    // A row's tag opens the tag's uploaders, as At a glance's do.
+    const dialog = page.getByRole('dialog', {name: 'Signature characters'});
+    const card = page.locator('#di-tag-rank-card');
+    const dashboard = page.locator(CONTENT);
+    await more.click();
+    await expect(dialog.locator('.di-sig-row')).toHaveCount(4);
+    // A row's tag opens the tag's uploaders, as At a glance's do, over the
+    // window; Escape closes the card, then the window, not the dashboard.
+    await dialog.locator('a[data-di-rank-tag]').nth(3).hover();
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
+    expect(
+      await card.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + 20, box.y + 12);
+        return el.contains(hit);
+      }),
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await expect(dashboard).toBeVisible();
+    // So do a click outside it and the browser's back.
+    await more.click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(dialog).toHaveCount(0);
+    await more.click();
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    await expect(dashboard).toBeVisible();
+
     await rows.nth(1).locator('a[data-di-rank-tag]').hover();
-    await expect(page.locator('#di-tag-rank-card .di-trc-rows')).toBeVisible();
+    await expect(card.locator('.di-trc-rows')).toBeVisible();
     await page.mouse.move(5, 5);
-    await expect(page.locator('#di-tag-rank-card')).toHaveCount(0);
+    await expect(card).toHaveCount(0);
 
     // The other kinds, from the same counts; a dot of the map says its tag.
     await widget.getByRole('button', {name: 'Copyright'}).click();
@@ -335,8 +449,150 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test("Uploader Type offers the account itself Danbooru's DMail form", async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 4600});
+    // Somebody else's dashboard: nothing to ask for.
+    const other = await openDashboard(page);
+    const widget = page.locator('[data-widget="uploaderType"]');
+    await dotsDrawn(widget);
+    await expect(widget.locator('.di-utype-ask')).toHaveCount(0);
+    expect(other.errors).toEqual([]);
+
+    // The account's own: a form to the author, filled in, in a new tab. The
+    // script itself sends nothing.
+    const {mock, errors} = await openDashboard(page, {own: true});
+    await dotsDrawn(widget);
+    const link = widget.locator('.di-utype-ask a');
+    await expect(link).toHaveText(['Ask by DMail']);
+    await expect(link).toHaveAttribute('target', '_blank');
+    const url = new URL(
+      (await link.getAttribute('href'))!,
+      'https://danbooru.donmai.us',
+    );
+    expect(url.pathname).toBe('/dmails/new');
+    expect(url.searchParams.get('dmail[to_id]')).toBe('701499');
+    expect(url.searchParams.get('dmail[title]')).toBe(
+      'DanbooruInsights: leave me out of Uploader Type',
+    );
+    expect(mock.requests.filter(r => r.includes('dmail'))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('desktop, light: Uploader Type, its words and its dots', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 4600});
+    const {mock, errors} = await openDashboard(page);
+    const widget = page.locator('[data-widget="uploaderType"]');
+    await expect(widget.locator('.di-utype-big')).toHaveText('Curator');
+    const axes = widget.locator('.di-utype-axis');
+    await expect(axes).toHaveCount(2);
+    await expect(axes.nth(0)).toContainText(
+      '20% of the franchise uploads are of touhou',
+    );
+    await dotsDrawn(widget);
+    // The dot nearest to the mouse says whose it is and its numbers.
+    const tip = widget.locator('.di-utype-tip');
+    await expect(tip).toBeHidden();
+    // The nearest uploaders of the type are listed, named by the one
+    // request for names, each a link; a mouse on one shows its dot.
+    const similar = widget.locator('.di-utype-similar-user');
+    await expect(similar).not.toHaveCount(0);
+    await expect(similar.first()).toHaveText(/^uploader \d+$/);
+    await expect(similar.first()).toHaveAttribute('href', /^\/users\/\d+$/);
+    expect(
+      mock.requests.filter(url => url.includes('/users.json?')),
+    ).toHaveLength(1);
+    await similar.first().hover();
+    await expect(tip).toHaveText(/^uploader \d+/);
+    await expect(widget.locator('.di-utype-dot--near')).toHaveCount(1);
+    await widget.locator('.di-utype-dot').last().hover({force: true});
+    await expect(tip).toHaveText(
+      /^uploader \d+\s*\w+ · \w+\s*About [\d,]+ uploads that year\s*\S+ of one copyright\s*\S+ with a rare character$/,
+    );
+    // A click opens the profile, in a tab of its own.
+    const id = /^uploader (\d+)/.exec((await tip.innerText()).trim())![1];
+    await page
+      .context()
+      .route('**/users/*', route => route.fulfill({body: 'a profile'}));
+    const opened = page.context().waitForEvent('page');
+    await page.mouse.down();
+    await page.mouse.up();
+    const profile = await opened;
+    await profile.waitForURL(new RegExp(`/users/${id}$`));
+    await profile.close();
+    // The original works have a plane of their own, by their artists: the
+    // other tab shows it, and sends nothing.
+    const tabs = widget.locator('.di-utype-tabs button');
+    await expect(tabs).toHaveText(['Franchise · 79%', 'Original · 21%']);
+    // Once the dashboard's own requests are through (its catch-up on changed
+    // posts runs after the paint, a page after another).
+    let sent = -1;
+    while (sent !== mock.requests.length) {
+      sent = mock.requests.length;
+      await page.waitForTimeout(700);
+    }
+    await tabs.nth(1).click();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(widget.locator('.di-utype-big')).toHaveText('Devotee');
+    await expect(axes.nth(0)).toContainText(
+      '45% of the original uploads are by fixture artist a',
+    );
+    await dotsDrawn(widget);
+    await widget.locator('.di-utype-dot').first().hover({force: true});
+    await expect(tip).toHaveText(
+      /by one artist\s*\S+ by a little-known artist$/,
+    );
+    // The switch colours the other quarters and their dots too, and back.
+    const quarter = widget.locator('.di-utype-quarter').first();
+    const dot = widget.locator('.di-utype-dot:not(.di-utype-dot--same)').last();
+    const all = widget.getByRole('switch', {name: 'Color all'});
+    await expect(quarter).toHaveCSS('fill-opacity', '0');
+    await all.click();
+    await expect(all).toBeChecked();
+    await expect(quarter).toHaveCSS('fill-opacity', '0.16');
+    await expect(dot).toHaveCSS('fill-opacity', '0.9');
+    await all.press('Space');
+    await expect(quarter).toHaveCSS('fill-opacity', '0');
+    await expect(dot).toHaveCSS('fill-opacity', '0.22');
+    // A level of the key marks its dots and, to a mouse that rests, says
+    // how many of its uploaders are drawn; a click keeps it, by keyboard too.
+    const level = widget.locator('.di-utype-key-item').first();
+    const name = (await level.innerText()).trim();
+    const marked = widget.locator('.di-utype-dot--pick');
+    await expect(marked).toHaveCount(0);
+    await level.hover();
+    await expect(marked).not.toHaveCount(0);
+    await expect(marked.first()).toHaveCSS('fill-opacity', '0.9');
+    await expect(
+      widget.locator('.di-utype-dot:not(.di-utype-dot--pick)').first(),
+    ).toHaveCSS('fill-opacity', '0.08');
+    const count = await marked.count();
+    await expect(widget.locator('.di-utype-key-tip')).toHaveText(
+      new RegExp(`^${name}: ${count} of \\d+ shown on this chart$`),
+    );
+    await widget.locator('.di-utype-big').hover();
+    await expect(marked).toHaveCount(0);
+    await expect(widget.locator('.di-utype-key-tip')).toBeHidden();
+    await level.focus();
+    await level.press('Enter');
+    await expect(level).toHaveAttribute('aria-pressed', 'true');
+    await all.focus();
+    await expect(marked).toHaveCount(count);
+    await level.press('Enter');
+    await all.focus();
+    await expect(marked).toHaveCount(0);
+    expect(mock.requests.slice(sent)).toEqual([]);
+    await widget.locator('.di-utype-big').hover();
+    await expect(tip).toBeHidden();
+    expectCleanRun(mock, errors);
+  });
+
   test('desktop, dark: the dashboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {theme: 'dark'});
     await expect.soft(page).toHaveScreenshot('dashboard-dark.png', EXACT);
     expectCleanRun(mock, errors);
@@ -367,7 +623,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     page,
   }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {
       time: '2026-12-20T12:00:00Z',
     });
@@ -385,8 +641,8 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     ).toBe('rgb(255, 255, 255)');
     await expect(
       win.locator(':scope > .di-season-fall .di-season-lane'),
-    ).toHaveCount(52);
-    // 26 in the margins, 26 across the middle behind the widgets.
+    ).toHaveCount(78);
+    // 39 in the margins, 39 across the middle behind the widgets.
     // Reduced motion: the pieces rest, scattered down the window.
     expect(
       await win
@@ -394,14 +650,14 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
         .evaluateAll(list =>
           list.map(el => getComputedStyle(el).animationName),
         ),
-    ).toEqual(Array(52).fill('none'));
+    ).toEqual(Array(78).fill('none'));
     await shootTop(page, 'season-christmas.png');
     expectCleanRun(mock, errors);
   });
 
   test('cherry blossoms, dark', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {
       theme: 'dark',
       time: '2027-03-30T12:00:00Z',
@@ -418,7 +674,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     page,
   }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     // Five years after the seed user joined.
     const {mock, errors} = await openDashboard(page, {
       time: '2027-01-01T12:00:00Z',
@@ -435,7 +691,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     page,
   }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {
       theme: 'dark',
       profile: true,
@@ -486,7 +742,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
         .locator('#danbooru-grass-modal-content')
         .evaluate(el => getComputedStyle(el).backgroundImage);
     expect(await layers()).toMatch(/^url\(.*url\(/);
-    await page.setViewportSize({width: 1120, height: 4100});
+    await page.setViewportSize({width: 1120, height: 4600});
     expect(await layers()).toMatch(/^none, url\(/);
     await expect(box).toBeHidden();
     expectCleanRun(mock, errors);
@@ -495,7 +751,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
   test('the ⚙ switch takes the backdrop off and on; the pieces fall', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {
       profile: true,
       time: '2026-10-25T12:00:00Z',
@@ -542,7 +798,7 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
   test('desktop, light: the editor from the status line, and the dashboard it sets', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {profile: true});
 
     await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
@@ -612,7 +868,7 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
     context,
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     await expect(page.locator('.pie-content')).toHaveCount(1);
     const blockClasses = () =>
@@ -650,7 +906,7 @@ test.describe('UserAnalyticsApp a widget a release adds', () => {
   test('arrives at its default place, marked NEW until the editor is opened', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     // A layout saved before Taste Timeline and Signature Characters
     // existed: every other widget seen, Milestones hidden.
     const before = [
@@ -704,6 +960,7 @@ test.describe('UserAnalyticsApp a widget a release adds', () => {
       'monthly',
       'tasteTimeline',
       'signature',
+      'uploaderType',
       'createdTags',
       'tagCloud',
       'scatter',
@@ -759,7 +1016,7 @@ test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
   test('opens whole: its thumbnails came with the dashboard', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const asked: string[] = [];
     page.on('request', request => {
       const url = new URL(request.url());
@@ -791,7 +1048,7 @@ test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
 
 test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   test('the header line shows its progress, then goes', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const order = [
       'glance',
       'uploads',
@@ -835,7 +1092,7 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   });
 
   test('the Artist tab draws estimates, then the counts', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {
       backfill: true,
       profile: true,
@@ -879,7 +1136,7 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   test('the Source tab shows the update, then draws its pie', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {
       backfill: true,
       profile: true,
@@ -923,7 +1180,7 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     defaultBrowserType: _browser,
     ...phone
   } = devices['Pixel 7'];
-  test.use({...phone, viewport: {width: 412, height: 6000}});
+  test.use({...phone, viewport: {width: 412, height: 7000}});
 
   test('light: the dashboard', async ({page}) => {
     const {mock, errors} = await openDashboard(page);
@@ -937,6 +1194,15 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     // The shares stand in one column whatever the counts beside them, and
     // the counts fit theirs.
     await widget.getByRole('button', {name: 'Show all 4'}).tap();
+    const dialog = page.getByRole('dialog', {name: 'Signature characters'});
+    await expect(dialog.locator('.di-sig-row')).toHaveCount(4);
+    const inside = await dialog.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.left >= 0 && box.right <= document.documentElement.clientWidth;
+    });
+    expect(inside).toBe(true);
+    await dialog.getByRole('button', {name: 'Close'}).tap();
+    await expect(dialog).toHaveCount(0);
     const columns = await widget.evaluate(el => {
       const shown = (selector: string) =>
         [...el.querySelectorAll<HTMLElement>(selector)].filter(
@@ -981,7 +1247,7 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     });
     expect(colours).toEqual([true, true]);
     await widget.locator('.di-sig-dot--on').last().tap();
-    await expect(widget.locator('.di-sig-tip')).toContainText('houshou marine');
+    await expect(widget.locator('.di-sig-tip')).toContainText('Houshou Marine');
     expectCleanRun(mock, errors);
   });
 
@@ -998,6 +1264,30 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     expect(page.url()).toBe(url);
     await page.locator(`${CONTENT} .di-ps-label`).tap();
     await expect(page.locator('#di-tag-rank-card')).toHaveCount(0);
+
+    // "Tap again to open": on the card, or on the link itself.
+    const href = await link.evaluate(a => (a as HTMLAnchorElement).href);
+    await page
+      .context()
+      .route('**/posts?tags=**', route =>
+        route.fulfill({contentType: 'text/html', body: 'posts'}),
+      );
+    for (const target of [
+      page.locator('#di-tag-rank-card .di-tap-hint'),
+      link,
+    ]) {
+      await link.tap();
+      await expect(
+        page.locator('#di-tag-rank-card .di-trc-rows'),
+      ).toBeVisible();
+      const opened = page.waitForEvent('popup', {timeout: 5000});
+      await target.tap();
+      const tab = await opened;
+      await tab.waitForURL(href);
+      await tab.close();
+      await page.locator(`${CONTENT} .di-ps-label`).tap();
+      await expect(page.locator('#di-tag-rank-card')).toHaveCount(0);
+    }
     expectCleanRun(mock, errors);
   });
 });
@@ -1057,8 +1347,107 @@ test.describe('UserAnalyticsApp layout editor widget cards', () => {
         .locator('li[data-id]')
         .evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.id))
         .then(ids => ids.indexOf('scatter')),
-    ).toBe(10);
+    ).toBe(11);
     await expect(editor).toBeVisible();
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp Uploader Type on a phone', () => {
+  const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
+  test.use({...phone, viewport: {width: 412, height: 7000}});
+
+  test('a tap among dots lists them; a press elsewhere or a scroll closes it', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page);
+    // Opened whole; from here on a phone's screen, which scrolls it.
+    await page.setViewportSize({width: 412, height: 839});
+    const widget = page.locator('[data-widget="uploaderType"]');
+    const chart = widget.locator('.di-utype-chart');
+    await dotsDrawn(widget);
+    await chart.evaluate(el => el.scrollIntoView({block: 'center'}));
+    const box = (await chart.boundingBox())!;
+    const spot = betweenDots(await chart.evaluate(dotsOf));
+    const tap = () => page.touchscreen.tap(box.x + spot.x, box.y + spot.y);
+    const tip = widget.locator('.di-utype-tip');
+    const rows = tip.getByRole('link');
+    await tap();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText(/^\d uploaders here\./);
+    expect(await rows.count()).toBeGreaterThan(1);
+    await expect(rows.first()).toHaveText(
+      /^uploader \d+ \w+ · \w+\s*About [\d,]+ uploads that year\s*\S+ of one copyright · \S+ with a rare character$/,
+    );
+    // Whole on the screen, and each row large enough for a finger.
+    const at = (await tip.boundingBox())!;
+    const {width, height} = page.viewportSize()!;
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(width);
+    expect(at.y).toBeGreaterThanOrEqual(0);
+    expect(at.y + at.height).toBeLessThanOrEqual(height);
+    expect((await rows.first().boundingBox())!.height).toBeGreaterThan(43);
+
+    // A press elsewhere closes it.
+    await widget.locator('.di-utype-big').dispatchEvent('pointerdown');
+    await expect(tip).toBeHidden();
+    // So does a scroll of the dashboard.
+    await tap();
+    await expect(tip).toBeVisible();
+    await chart.evaluate(el => el.scrollIntoView({block: 'start'}));
+    await expect(tip).toBeHidden();
+    await chart.evaluate(el => el.scrollIntoView({block: 'center'}));
+    await expect(tip).toBeHidden();
+
+    // A row opens its profile, in a tab of its own.
+    await tap();
+    const url = await rows.nth(1).getAttribute('href');
+    await page
+      .context()
+      .route('**/users/*', route => route.fulfill({body: 'a profile'}));
+    const opened = page.context().waitForEvent('page');
+    await rows.nth(1).tap();
+    const profile = await opened;
+    await profile.waitForURL(new RegExp(`${url}$`));
+    await profile.close();
+    expectCleanRun(mock, errors);
+  });
+
+  test('a level kept from the key is let go by a tap elsewhere, not by a scroll or a tap on a dot', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page);
+    await page.setViewportSize({width: 412, height: 839});
+    const widget = page.locator('[data-widget="uploaderType"]');
+    const chart = widget.locator('.di-utype-chart');
+    await dotsDrawn(widget);
+    const level = widget.locator('button.di-utype-key-item').first();
+    const marked = widget.locator('.di-utype-dot--pick');
+    await level.scrollIntoViewIfNeeded();
+    await level.tap();
+    await expect(level).toHaveAttribute('aria-pressed', 'true');
+    const count = await marked.count();
+    expect(count).toBeGreaterThan(0);
+
+    // The scroll up to the chart keeps it, and so does a tap on a dot of
+    // the level, which names it.
+    await chart.evaluate(el => el.scrollIntoView({block: 'center'}));
+    await expect(marked).toHaveCount(count);
+    const box = (await chart.boundingBox())!;
+    const dot = await marked.first().evaluate(el => ({
+      x: Number(el.getAttribute('cx')),
+      y: Number(el.getAttribute('cy')),
+    }));
+    await page.touchscreen.tap(box.x + dot.x, box.y + dot.y);
+    await expect(widget.locator('.di-utype-tip')).toBeVisible();
+    await expect(marked).toHaveCount(count);
+    await expect(level).toHaveAttribute('aria-pressed', 'true');
+
+    // A tap anywhere else: the chart as it was drawn.
+    await widget.locator('.di-utype-big').tap();
+    await expect(marked).toHaveCount(0);
+    await expect(level).toHaveAttribute('aria-pressed', 'false');
+    await expect(chart).not.toHaveClass(/di-utype-chart--pick/);
     expectCleanRun(mock, errors);
   });
 });
@@ -1176,6 +1565,150 @@ test.describe('UserAnalyticsApp sync settings on a phone', () => {
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y).toBeGreaterThan(at.y + at.height);
     expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp update notice', () => {
+  test('the ⚙ offers a newer version the author announced', async ({page}) => {
+    // What the daily check of the forum topic keeps: a version above the
+    // running one, and the post that announced it.
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'di.update.check',
+        JSON.stringify({at: Date.now(), version: '99.1.0'}),
+      );
+    });
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const gear = page.getByRole('button', {
+      name: 'Settings (version 99.1.0 is available)',
+    });
+    await expect(gear.locator('.di-update-dot')).toBeVisible();
+    await gear.click();
+    const version = page
+      .getByRole('dialog', {name: 'Settings'})
+      .getByRole('group', {name: 'Version'});
+    await expect(version).toContainText('Version 99.1.0 is available.');
+    const install = version.getByRole('link', {name: 'Install 99.1.0'});
+    await expect(install).toHaveAttribute(
+      'href',
+      /^https:\/\/github\.com\/.+\/danbooruinsights\.user\.js$/,
+    );
+    await expect(install).toHaveAttribute('target', '_blank');
+    await expect(
+      version.getByRole('link', {name: "What's new"}),
+    ).toHaveAttribute('href', /\/blob\/main\/CHANGELOG\.md#v99\.1\.0$/);
+    // The notice asks nothing by itself: the check is the page's, once a day.
+    expect(mock.requests.filter(r => r.includes('/forum_posts'))).toEqual([]);
+    expectCleanRun(mock, errors);
+  });
+
+  test('without a newer version the ⚙ has no dot, only the version', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    await expect(gear.locator('.di-update-dot')).toHaveCount(0);
+    await gear.click();
+    const version = page
+      .getByRole('dialog', {name: 'Settings'})
+      .getByRole('group', {name: 'Version'});
+    await expect(version).toContainText(/Danbooru Insights \d+\.\d+\.\d+/);
+    await expect(version.getByRole('link')).toHaveCount(0);
+    expectCleanRun(mock, errors);
+  });
+});
+
+test.describe('UserAnalyticsApp preview popover on a phone', () => {
+  const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
+  test.use({...phone});
+
+  const entry = (page: Page) =>
+    page.evaluate(() => JSON.stringify(history.state));
+
+  /** The profile, made long and with a link at the bottom, the card open. */
+  async function openCard(page: Page) {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await page.evaluate(() => {
+      document.body.style.minHeight = '4000px';
+      const link = document.createElement('a');
+      link.id = 'elsewhere';
+      link.href = '/elsewhere';
+      link.textContent = 'elsewhere';
+      link.style.cssText = 'position:fixed;left:0;bottom:0;z-index:99999';
+      document.body.append(link);
+    });
+    const url = page.url();
+    const length = await page.evaluate(() => history.length);
+    const before = await entry(page);
+    const popover = page.locator('.di-preview-popover');
+    const open = async () => {
+      await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
+      await expect(popover).toBeVisible();
+      await expect(popover.locator('.di-pcard')).toHaveAttribute(
+        'data-state',
+        'ready',
+      );
+    };
+    await open();
+    return {mock, errors, url, length, before, popover, open};
+  }
+
+  test('back closes the card, fading, and leaves the page where it is', async ({
+    page,
+  }) => {
+    const {mock, errors, url, before, popover, open} = await openCard(page);
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.evaluate(() => history.back());
+    await expect(popover).toHaveClass(/di-preview-popover--fading/);
+    await expect(popover).toBeHidden();
+    expect(page.url()).toBe(url);
+    expect(await page.evaluate(() => window.scrollY)).toBe(500);
+    // The page restores its scroll again once it is left and come back to.
+    await expect
+      .poll(() => page.evaluate(() => history.scrollRestoration))
+      .toBe('auto');
+
+    // Opened again, a tap outside closes it and takes its entry along.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await open();
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await page.evaluate(() => document.body.click());
+    await expect(popover).toHaveClass(/di-preview-popover--fading/);
+    await expect(popover).toBeHidden();
+    await expect.poll(() => entry(page)).toBe(before);
+    expect(await page.evaluate(() => window.scrollY)).toBe(400);
+    expectCleanRun(mock, errors);
+  });
+
+  test('📊 from the open card: one back press leads to the page', async ({
+    page,
+  }) => {
+    const {mock, errors, url, length, before, popover} = await openCard(page);
+    await page.locator('.di-analytics-entry-btn').tap();
+    const dashboard = page.locator('#danbooru-grass-modal-overlay');
+    await expect(dashboard).toHaveClass(/visible/);
+    await expect(popover).toBeHidden();
+    // One entry, the card's taken over; the dashboard is not closed by it.
+    expect(await page.evaluate(() => history.length)).toBe(length + 1);
+    await page.waitForTimeout(500);
+    await expect(dashboard).toHaveClass(/visible/);
+    await page.evaluate(() => history.back());
+    await expect(dashboard).toBeHidden();
+    expect(page.url()).toBe(url);
+    expect(await entry(page)).toBe(before);
+    expectCleanRun(mock, errors);
+  });
+
+  test('a link tapped outside the card is followed', async ({page}) => {
+    await openCard(page);
+    await page.route('**/elsewhere', async route => {
+      await new Promise(resolve => setTimeout(resolve, 200));
+      await route.fulfill({contentType: 'text/html', body: 'elsewhere'});
+    });
+    await page.locator('#elsewhere').tap();
+    await page.waitForURL(/\/elsewhere$/);
+    await page.waitForTimeout(300);
+    expect(page.url()).toMatch(/\/elsewhere$/);
   });
 });
 

@@ -77,6 +77,20 @@ describe('decide', () => {
     expect(decide({status: 500}, 1, fresh(), config).state).toEqual(fresh());
   });
 
+  it('takes a challenge page that came as a 200 for a refusal', () => {
+    // The client turns a 200 that is not JSON into "no answer" and keeps
+    // the answer's other marks.
+    const {decision, state} = decide(
+      {status: 0, cfMitigated: 'challenge'},
+      1,
+      fresh(),
+      config,
+    );
+    expect(decision.kind).toBe('retry');
+    expect(state.refusals).toBe(1);
+    expect(state.intervalMs).toBeGreaterThan(fresh().intervalMs);
+  });
+
   it('stops at once on any other answer', () => {
     for (const status of [403, 404, 410, 422]) {
       expect(decide({status}, 1, fresh(), config).decision).toEqual({

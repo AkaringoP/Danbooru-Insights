@@ -14,7 +14,8 @@
  * Two open modes (see {@link DashboardPreviewPopover.show}):
  * - **transient** (hover): auto-hides on mouseleave via the icon↔popover
  *   bridge (the caller schedules the hide on the anchor side).
- * - **pinned** (click): stays open until a click-outside or Escape.
+ * - **pinned** (click): stays open until a click-outside, Escape or, on a
+ *   touch device, the browser's back (ui/back-entry.ts); then it fades out.
  *
  * Each open reuses a result cached for {@link CACHE_TTL_MS} (avoids a
  * skeleton flash on rapid re-hover); otherwise it fetches fresh, reusing any
@@ -58,6 +59,8 @@ import {
   isTouchDevice,
   type TwoStepTapController,
 } from './two-step-tap';
+import {createBackEntry} from './back-entry';
+import {motionMs} from './motion';
 import {resolveEffectiveDashboardTheme} from './theme-palette';
 import {
   SettingsManager,
@@ -935,8 +938,11 @@ export interface DashboardPreviewPopoverOptions {
 export interface DashboardPreviewPopover {
   /** Open the popover. `pinned` (click) stays open; otherwise transient. */
   show(opts?: {pinned?: boolean}): void;
-  /** Close immediately. */
-  hide(): void;
+  /**
+   * Close immediately. `keepEntry`: the dashboard opens next and takes over
+   * the history entry a touch device's pinned popover has.
+   */
+  hide(opts?: {keepEntry?: boolean}): void;
   /** Close after a short grace delay; no-op while pinned. */
   scheduleHide(): void;
   /**
@@ -1162,6 +1168,60 @@ function createRankCardSlot(load?: (tag: string) => Promise<TagRankCardData>) {
   };
 }
 
+/**
+ * Whether a click leaves the page (a link, a form's button): going back in
+ * the history at the same time could call that off.
+ */
+function leavesPage(e: MouseEvent): boolean {
+  if (e.defaultPrevented || !(e.target instanceof Element)) return false;
+  const button = e.target.closest<HTMLButtonElement>('button, input');
+  return (
+    !!e.target.closest('a[href]:not([target="_blank"])') ||
+    (button?.type === 'submit' && !!button.form)
+  );
+}
+
+/**
+ * What closes a pinned popover besides the back button: a click outside it
+ * and its anchor (passed on), and Escape.
+ */
+function createDismissers(
+  anchor: HTMLElement,
+  dismiss: (e?: MouseEvent) => void,
+) {
+  let listening: AbortController | null = null;
+  const stop = () => {
+    listening?.abort();
+    listening = null;
+  };
+  return {
+    stop,
+    start(popover: HTMLElement) {
+      stop();
+      const {signal} = (listening = new AbortController());
+      // Deferred so the opening click doesn't immediately close it.
+      setTimeout(() => {
+        if (signal.aborted) return;
+        document.addEventListener(
+          'click',
+          e =>
+            createClickOutsideHandler(popover, () => dismiss(e), {
+              ignore: anchor,
+            })(e),
+          {signal},
+        );
+      }, 0);
+      document.addEventListener(
+        'keydown',
+        e => {
+          if (e.key === 'Escape') dismiss();
+        },
+        {signal},
+      );
+    },
+  };
+}
+
 export function createDashboardPreviewPopover(
   options: DashboardPreviewPopoverOptions,
 ): DashboardPreviewPopover {
@@ -1172,14 +1232,16 @@ export function createDashboardPreviewPopover(
   const rankCards = createRankCardSlot(options.loadTagRank);
   let pinned = false;
   let visible = false;
+  /** Dismissed and fading out: a pointer on it does not bring it back. */
+  let dismissed = false;
   let generation = 0;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
   const {postsFetcher, activityFetcher, summaryFetcher, cardFetcher} =
     createPopoverFetchers(options);
-  let clickOutside: ((e: MouseEvent) => void) | null = null;
-  let onKeydown: ((e: KeyboardEvent) => void) | null = null;
+  const dismissers = createDismissers(anchor, e => dismiss(e));
   // Started in show(), stopped in hide(): only listens while visible.
   const viewport = createResizeWatcher(() => reposition());
+  const backEntry = createBackEntry(() => dismiss());
 
   function cancelHideTimer(): void {
     if (hideTimer !== null) {
@@ -1188,20 +1250,12 @@ export function createDashboardPreviewPopover(
     }
   }
 
-  function teardownDismiss(): void {
-    if (clickOutside) {
-      document.removeEventListener('click', clickOutside);
-      clickOutside = null;
-    }
-    if (onKeydown) {
-      document.removeEventListener('keydown', onKeydown);
-      onKeydown = null;
-    }
-  }
-
-  function hide(): void {
+  function hide(opts?: {keepEntry?: boolean}): void {
     cancelHideTimer();
-    teardownDismiss();
+    dismissers.stop();
+    if (opts?.keepEntry) backEntry.release();
+    else backEntry.drop();
+    dismissed = false;
     viewport.stop();
     if (visible) options.onVisibleChange?.(false);
     visible = false;
@@ -1217,6 +1271,7 @@ export function createDashboardPreviewPopover(
 
   /** Cursor returned to the popover: abort a pending hide/fade and un-dim. */
   function keepOpen(): void {
+    if (dismissed) return;
     cancelHideTimer();
     if (refs) refs.el.classList.remove('di-preview-popover--fading');
   }
@@ -1226,28 +1281,26 @@ export function createDashboardPreviewPopover(
     hideTimer = null;
     if (pinned || !refs || !visible) return;
     refs.el.classList.add('di-preview-popover--fading');
-    hideTimer = setTimeout(hide, FADE_MS);
+    hideTimer = setTimeout(hide, motionMs(FADE_MS));
+  }
+
+  /** The viewer closes the pinned popover: it fades out at once. */
+  function dismiss(e?: MouseEvent): void {
+    if (dismissed || !visible) return;
+    dismissers.stop();
+    if (e && leavesPage(e)) backEntry.release();
+    else backEntry.drop();
+    rankCards.close();
+    cancelHideTimer();
+    pinned = false;
+    dismissed = true;
+    startFadeOut();
   }
 
   function scheduleHide(): void {
-    if (pinned) return;
+    if (pinned || dismissed) return;
     cancelHideTimer();
     hideTimer = setTimeout(startFadeOut, HIDE_GRACE_MS);
-  }
-
-  function setupDismiss(): void {
-    teardownDismiss();
-    if (!pinned || !refs) return;
-    const handler = createClickOutsideHandler(refs.el, hide, {ignore: anchor});
-    clickOutside = handler;
-    // Defer attach so the opening click doesn't immediately close it.
-    setTimeout(() => {
-      if (clickOutside === handler) document.addEventListener('click', handler);
-    }, 0);
-    onKeydown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') hide();
-    };
-    document.addEventListener('keydown', onKeydown);
   }
 
   function reposition(): void {
@@ -1367,13 +1420,16 @@ export function createDashboardPreviewPopover(
     refs.nsfwToggle.checked = getNsfwEnabled();
     refs.el.style.display = 'block';
     visible = true;
+    dismissed = false;
+    if (pinned && isTouchDevice()) backEntry.take();
     options.onVisibleChange?.(true);
     cancelHideTimer();
     // One generation per open guards stale renders for both sections.
     const gen = ++generation;
     reposition();
     viewport.start();
-    setupDismiss();
+    if (pinned) dismissers.start(refs.el);
+    else dismissers.stop();
     rankCards.open(refs);
     const isCurrent = () => gen === generation && visible;
     loadTopSections(refs, {cardFetcher, summaryFetcher}, options, isCurrent);

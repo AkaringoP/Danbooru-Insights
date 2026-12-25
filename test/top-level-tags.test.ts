@@ -86,10 +86,38 @@ describe('getTopLevelFlags', () => {
 
     expect(flags.get('x')).toBe(true);
     expect(db.store.size).toBe(0);
+    // Asked once more before giving the chunk up.
+    expect(rl.fetch).toHaveBeenCalledTimes(2);
     rl.fetch.mockResolvedValue(
       jsonResponse([{antecedent_name: 'x', consequent_name: 'y'}]),
     );
     const retry = await getTopLevelFlags(rl as never, db as never, ['x']);
     expect(retry.get('x')).toBe(false);
+  });
+
+  it('asks a chunk that failed once more, and takes the second answer', async () => {
+    const {getTopLevelFlags} = await load();
+    const db = makeDb();
+    const rl = {
+      fetch: vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({}, 502))
+        .mockResolvedValue(
+          jsonResponse([{antecedent_name: 'x', consequent_name: 'y'}]),
+        ),
+    };
+    const flags = await getTopLevelFlags(rl as never, db as never, ['x', 'y']);
+    expect(flags.get('x')).toBe(false);
+    expect(flags.get('y')).toBe(true);
+    expect(rl.fetch).toHaveBeenCalledTimes(2);
+    expect(db.store.size).toBe(2);
+  });
+
+  it('does not ask again after an answer that cannot change', async () => {
+    const {getTopLevelFlags} = await load();
+    const rl = {fetch: vi.fn(async () => jsonResponse({}, 403))};
+    const flags = await getTopLevelFlags(rl as never, makeDb() as never, ['x']);
+    expect(flags.get('x')).toBe(true);
+    expect(rl.fetch).toHaveBeenCalledTimes(1);
   });
 });

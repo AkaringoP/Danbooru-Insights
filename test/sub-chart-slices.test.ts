@@ -16,6 +16,7 @@
 import {describe, it, expect} from 'vitest';
 import {
   buildSubChartSlices,
+  processSlices,
   subSlicesToTooltipItems,
 } from '../src/apps/user-widgets/pie-render';
 import type {DistributionItem} from '../src/types';
@@ -181,6 +182,31 @@ describe('buildSubChartSlices', () => {
     const slices = buildSubChartSlices(parent);
     expect(slices).toHaveLength(1); // no Others (would be negative)
     expect(slices[0].label).toBe('a');
+  });
+});
+
+describe("a character's names", () => {
+  const parent = {
+    ...parentWith(100, [{tagName: 'hatsune_miku_(racing)', count: 30}]),
+    name: 'hatsune miku',
+    tagName: 'hatsune_miku',
+  };
+
+  it('take capitals in the sub-chart and its tooltip, not in the link', () => {
+    const slices = buildSubChartSlices(parent, undefined, 'character');
+    expect(slices.map(s => s.label)).toEqual([
+      'Hatsune Miku (racing)',
+      'Others',
+    ]);
+    const [item] = subSlicesToTooltipItems(slices, 100, 'user:x');
+    expect(item.displayName).toBe('Hatsune Miku (racing)');
+    expect(item.href).toContain(encodeURIComponent('hatsune_miku_(racing)'));
+  });
+
+  it('take them in the pie, and a copyright does not', () => {
+    const label = (tab: string) => processSlices([parent], tab)[0].label;
+    expect(label('character')).toBe('Hatsune Miku');
+    expect(label('copyright')).toBe('hatsune miku');
   });
 });
 

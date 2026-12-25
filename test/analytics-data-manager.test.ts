@@ -3891,10 +3891,10 @@ describe('failed fetches are not cached', () => {
 
   it('recent popular: a 429 is not cached, an empty week is', async () => {
     const post = {id: 7, score: 50};
-    let nsfwStatus = 429;
+    let explicitStatus = 429;
     const {adm, save} = makeAdm(async (url: string) => {
-      if (url.includes('is%3Ansfw')) {
-        return nsfwStatus === 200
+      if (url.includes('rating%3Ae')) {
+        return explicitStatus === 200
           ? {ok: true, status: 200, json: async () => []}
           : {
               ok: false,
@@ -3910,10 +3910,68 @@ describe('failed fetches are not cached', () => {
     await adm.getRecentPopularPosts(user, true);
     expect(save).not.toHaveBeenCalled();
 
-    nsfwStatus = 200; // no NSFW upload this week: a real "none"
+    explicitStatus = 200; // no Explicit upload this week: a real "none"
     const result = await adm.getRecentPopularPosts(user, true);
-    expect(result).toEqual({sfw: post, nsfw: null});
+    expect(result).toEqual({g: post, s: post, q: post, e: null});
     expect(save).toHaveBeenCalledWith('recent_popular_posts', 42, result);
+  });
+
+  it('recent popular: one request a rating, two counted terms each', async () => {
+    const urls: string[] = [];
+    const {adm} = makeAdm(async (url: string) => {
+      urls.push(decodeURIComponent(url));
+      return {ok: true, status: 200, json: async () => []};
+    });
+    await adm.getRecentPopularPosts(user, true);
+    expect(urls.map(u => /rating:(\w)/.exec(u)?.[1])).toEqual([
+      'g',
+      's',
+      'q',
+      'e',
+    ]);
+    for (const url of urls) {
+      expect(url).toMatch(
+        /tags=user:\S+ order:score rating:\w age:<1w status:active&/,
+      );
+    }
+  });
+
+  it('recent popular: a value saved as SFW / NSFW is asked again', async () => {
+    const {adm, getStats, save} = makeAdm(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    }));
+    getStats.mockResolvedValue({sfw: {id: 1}, nsfw: null});
+    const result = await adm.getRecentPopularPosts(user, false);
+    expect(result).toEqual({g: null, s: null, q: null, e: null});
+    expect(save).toHaveBeenCalledWith('recent_popular_posts', 42, result);
+  });
+
+  it('random posts: all four ratings, or only the one asked', async () => {
+    const urls: string[] = [];
+    const {adm} = makeAdm(async (url: string) => {
+      urls.push(decodeURIComponent(url));
+      return url.includes('rating%3As')
+        ? {ok: false, status: 404, json: async () => ({})}
+        : {ok: true, status: 200, json: async () => ({id: 3})};
+    });
+    // No Sensitive upload is Danbooru's 404: a "none", not a failure.
+    expect(await adm.getRandomPosts(user)).toEqual({
+      g: {id: 3},
+      s: null,
+      q: {id: 3},
+      e: {id: 3},
+    });
+    expect(urls).toHaveLength(4);
+    expect(urls[0]).toMatch(
+      /^\/posts\/random\.json\?tags=user:\S+ rating:g status:active&/,
+    );
+
+    urls.length = 0;
+    expect(await adm.getRandomPosts(user, ['q'])).toEqual({q: {id: 3}});
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain('rating:q');
   });
 
   it('top posts: an HTML error body marks the run failed', async () => {
@@ -5523,6 +5581,30 @@ describe('one row scan per dashboard open (T-501)', () => {
     expect(scansOf(posts)).toBe(1);
   });
 
+  it('does not draw a recent popular value saved as SFW / NSFW', async () => {
+    const service = new UserAnalyticsDataService(
+      makeSyncDb(makePostsTable(rows)) as never,
+      makeSyncRateLimiter() as never,
+    );
+    const {resources, dataManager} = service.open(makeSyncUser({id: '42'}), {
+      forceDistRevalidate: false,
+    });
+    // What v10.1 saved, still within its TTL.
+    vi.spyOn(dataManager, 'getStats').mockResolvedValue({
+      sfw: {id: 1},
+      nsfw: null,
+    });
+    const byRating = {g: null, s: null, q: null, e: null};
+    const ask = vi
+      .spyOn(dataManager, 'getRecentPopularPosts')
+      .mockResolvedValue(byRating);
+
+    await resources.load([['test', ['recentPopular']]]);
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(resources.peek('recentPopular')).toEqual({data: byRating});
+  });
+
   it('reads them again once they changed', async () => {
     const {adm, posts, user} = setUp();
 
@@ -5918,8 +6000,16 @@ describe('Signature Characters (getSignatureTags)', () => {
   function setUp(
     options: {
       fieldsVersion?: number;
-      saved?: {at: number; sizes: Record<string, number>} | null;
+      saved?: {
+        at: number;
+        sizes: Record<string, number>;
+        none?: string[];
+      } | null;
       tagsStatus?: number;
+      /** The status of each `/tags.json` answer in turn, 200 after them. */
+      tagsStatuses?: number[];
+      /** What Danbooru answers now, where it differs from `SIZES`. */
+      now?: Record<string, number>;
     } = {},
   ) {
     const asked: string[][] = [];
@@ -5932,14 +6022,16 @@ describe('Signature Characters (getSignatureTags)', () => {
           ',',
         );
         asked.push(names);
-        const status = options.tagsStatus ?? 200;
+        const status =
+          options.tagsStatuses?.[asked.length - 1] ?? options.tagsStatus ?? 200;
+        const sizes = {...SIZES, ...options.now};
         return {
           ok: status === 200,
           status,
           json: async () =>
             names
-              .filter(name => name in SIZES)
-              .map(name => ({name, post_count: SIZES[name]})),
+              .filter(name => name in sizes)
+              .map(name => ({name, post_count: sizes[name]})),
         };
       }
       if (u.pathname === '/tag_implications.json') {
@@ -5978,6 +6070,63 @@ describe('Signature Characters (getSignatureTags)', () => {
     const adm = new AnalyticsDataManager(db as never, limiter as never);
     return {adm, db, asked, urls, user: makeSyncUser({id: '42'})};
   }
+
+  it('gives the uploader type from the same rows, asking the small characters', async () => {
+    const {adm, db, asked, user} = setUp();
+
+    const data = await adm.getUploaderType(user);
+
+    // `hero` has 120 uploads of the user's own: not rare, not asked. The
+    // costume of `side` (100 posts) is not rare; `rare` has no count.
+    expect(asked.flat().sort()).toEqual([
+      'extra',
+      'rare',
+      'side',
+      'side_(swimsuit)',
+    ]);
+    // No original works: one plane, of all the uploads.
+    expect(data).toMatchObject({uploads: 185});
+    expect(data!.planes).toHaveLength(1);
+    expect(data!.planes[0]).toMatchObject({plane: 'works', tag: 'series'});
+    expect(data!.planes[0].focus.share).toBeCloseTo(150 / 185);
+    expect(data!.planes[0].rare.share).toBe(0);
+    expect(db.piestats.put).toHaveBeenCalledWith(
+      expect.objectContaining({key: 'uploader_type_sizes'}),
+    );
+  });
+
+  it('asks the names of users by id in one request', async () => {
+    const urls: string[] = [];
+    let ok = true;
+    const limiter = makeSyncRateLimiter(async url => {
+      urls.push(url);
+      return {
+        ok,
+        status: ok ? 200 : 500,
+        json: async () => [
+          {id: 5, name: 'two_words__here'},
+          {id: 9, name: '_edge_'},
+        ],
+      };
+    });
+    const adm = new AnalyticsDataManager({} as never, limiter as never);
+    expect([...(await adm.getUserNames([5, 9, 11]))]).toEqual([
+      [5, 'two words here'],
+      [9, '_edge_'],
+    ]);
+    expect(urls).toHaveLength(1);
+    const query = new URL(urls[0], 'https://danbooru.donmai.us').searchParams;
+    expect(query.get('search[id]')).toBe('5,9,11');
+    expect(query.get('limit')).toBe('3');
+    ok = false;
+    await expect(adm.getUserNames([5])).rejects.toThrow('HTTP 500');
+  });
+
+  it('gives no uploader type when the rows cannot stand for the uploads', async () => {
+    const {adm, asked, user} = setUp({fieldsVersion: 1});
+    expect(await adm.getUploaderType(user)).toBeNull();
+    expect(asked).toEqual([]);
+  });
 
   it('lists the tags by the share of their posts the user uploaded', async () => {
     const {adm, user} = setUp();
@@ -6149,6 +6298,142 @@ describe('Signature Characters (getSignatureTags)', () => {
         c => ((c as unknown[])[0] as {key: string}).key === 'signature_sizes',
       ),
     ).toBe(false);
+  });
+
+  it('asks a lost batch once more', async () => {
+    const {adm, asked, user} = setUp({tagsStatuses: [502]});
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual(asked[0]);
+    expect(data!.kinds.character!.signature[0]).toMatchObject({name: 'hero'});
+  });
+
+  it('does not ask again after an answer that cannot change', async () => {
+    const {adm, asked, user} = setUp({tagsStatuses: [403]});
+
+    await expect(adm.getSignatureTags(user)).rejects.toThrow('HTTP 403');
+    expect(asked).toHaveLength(1);
+  });
+
+  it('leaves out a tag Danbooru has emptied (renamed since)', async () => {
+    // 120 uploads of a tag with no post would read as 100% of it.
+    const {adm, db, user} = setUp({now: {hero: 0}});
+
+    const data = await adm.getSignatureTags(user);
+
+    const character = data!.kinds.character!;
+    expect(
+      [...character.signature, ...character.nearlyAll, ...character.others].map(
+        t => t.name,
+      ),
+    ).not.toContain('hero');
+    const put = db.piestats.put.mock.calls
+      .map(c => (c as unknown[])[0] as {key: string; data: unknown})
+      .find(r => r.key === 'signature_sizes')!;
+    expect((put.data as {sizes: object}).sizes).not.toHaveProperty('hero');
+    // It was asked: not again that day.
+    expect((put.data as {none: string[]}).none).toEqual(['hero']);
+  });
+
+  it('does not ask again that day for a tag that got no count', async () => {
+    const {hero: _hero, ...withoutHero} = SIZES;
+    const {adm, asked, user} = setUp({
+      saved: {at: Date.now() - 3_600_000, sizes: withoutHero, none: ['hero']},
+      // A request for it would fail the whole call.
+      tagsStatus: 500,
+    });
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(asked).toEqual([]);
+    const character = data!.kinds.character!;
+    expect(
+      [...character.signature, ...character.nearlyAll, ...character.others].map(
+        t => t.name,
+      ),
+    ).not.toContain('hero');
+  });
+
+  it('asks for it again after the day', async () => {
+    const {hero: _hero, ...withoutHero} = SIZES;
+    const {adm, asked, user} = setUp({
+      saved: {
+        at: Date.now() - 25 * 3_600_000,
+        sizes: withoutHero,
+        none: ['hero'],
+      },
+    });
+
+    await adm.getSignatureTags(user);
+
+    expect(asked[0]).toContain('hero');
+  });
+
+  describe('more names than a request takes', () => {
+    // 100 names: a request of 80 and one of 20.
+    const names = Array.from({length: 100}, (_, i) => `tag_${i}`);
+    const now = Object.fromEntries(names.map(name => [name, 50]));
+    type Sizes = {
+      tagSizes(
+        key: 'signature_sizes',
+        uploaderId: number,
+        names: string[],
+      ): Promise<Map<string, number>>;
+    };
+    const savedBy = (db: ReturnType<typeof setUp>['db']) =>
+      db.piestats.put.mock.calls
+        .map(c => (c as unknown[])[0] as {key: string; data: unknown})
+        .filter(r => r.key === 'signature_sizes')
+        .map(r => r.data as {at: number; sizes: Record<string, number>});
+
+    it('saves what the other request answered, and fails', async () => {
+      // The second request is lost, and lost again when asked once more.
+      const first = setUp({now, tagsStatuses: [200, 500, 500]});
+
+      await expect(
+        (first.adm as unknown as Sizes).tagSizes('signature_sizes', 42, names),
+      ).rejects.toThrow('HTTP 500');
+
+      expect(first.asked.map(batch => batch.length)).toEqual([80, 20, 20]);
+      const saved = savedBy(first.db);
+      expect(saved).toHaveLength(1);
+      expect(Object.keys(saved[0].sizes)).toEqual(names.slice(0, 80));
+
+      // The next call asks only for the rest.
+      const next = setUp({now, saved: saved[0]});
+      const sizes = await (next.adm as unknown as Sizes).tagSizes(
+        'signature_sizes',
+        42,
+        names,
+      );
+      expect(next.asked).toEqual([names.slice(80)]);
+      expect(sizes.size).toBe(100);
+    });
+
+    it('sends nothing more once a request is lost for good', async () => {
+      const more = Array.from({length: 400}, (_, i) => `tag_${i}`);
+      const {adm, asked, db} = setUp({tagsStatus: 403});
+
+      await expect(
+        (adm as unknown as Sizes).tagSizes('signature_sizes', 42, more),
+      ).rejects.toThrow('HTTP 403');
+
+      // Three at a time: the two requests not started are never sent.
+      expect(asked).toHaveLength(3);
+      expect(savedBy(db)).toEqual([]);
+    });
+  });
+
+  it('does not trust a saved count of 0', async () => {
+    const {adm, asked, user} = setUp({
+      saved: {at: Date.now() - 3_600_000, sizes: {...SIZES, hero: 0}},
+    });
+
+    await adm.getSignatureTags(user);
+
+    expect(asked).toEqual([['hero']]);
   });
 
   it('shows the first candidate picture Danbooru gives an image for', async () => {

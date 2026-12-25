@@ -1,9 +1,13 @@
 import {describe, expect, it} from 'vitest';
 import {
   approxCount,
+  artistBreadth,
   seasonLean,
+  seasonShares,
   tasteShift,
+  uploadRhythm,
   weekLean,
+  weekShares,
 } from '../src/core/glance-habits';
 import type {YearLeader} from '../src/core/glance-habits';
 
@@ -162,6 +166,92 @@ describe('seasonLean', () => {
       ...monthDays(2023, [1], 10),
     ];
     expect(seasonLean(days)?.season).toBe('winter');
+  });
+});
+
+describe('weekShares', () => {
+  it('gives the weekend share and the busiest day of an even week', () => {
+    const shares = weekShares(daysOn([0, 1, 2, 3, 4, 5, 6], 700));
+    expect(shares?.weekend).toBeCloseTo(2 / 7);
+    expect(shares?.dayShare).toBeCloseTo(1 / 7);
+    // A tie goes to the first day of the week.
+    expect(shares?.day).toBe(0);
+    expect(weekLean(daysOn([0, 1, 2, 3, 4, 5, 6], 700))).toBeNull();
+  });
+
+  it('is null for a small account', () => {
+    expect(weekShares(daysOn([6], 299))).toBeNull();
+  });
+});
+
+describe('seasonShares', () => {
+  it('names the largest season though it does not stand out', () => {
+    const days = [
+      ...monthDays(2020, [1], 60),
+      // Two whole years, a little more in summer.
+      ...monthDays(2021, [1, 4, 7, 10], 100),
+      ...monthDays(2021, [7], 10),
+      ...monthDays(2022, [1, 4, 7, 10], 100),
+      ...monthDays(2022, [7], 10),
+      ...monthDays(2023, [1], 60),
+    ];
+    expect(seasonLean(days)).toBeNull();
+    const top = seasonShares(days);
+    expect(top?.season).toBe('summer');
+    expect(top?.share).toBeCloseTo(35 / 110);
+  });
+});
+
+describe('uploadRhythm', () => {
+  it('counts the days with an upload, first to latest', () => {
+    // Three uploads on every fourth day: 100 active days of 397.
+    const days = Array.from({length: 300}, (_, i) =>
+      new Date(Date.UTC(2024, 0, 1 + 4 * Math.floor(i / 3)))
+        .toISOString()
+        .slice(0, 10),
+    );
+    const rhythm = uploadRhythm(days);
+    expect(rhythm?.activeShare).toBeCloseTo(100 / 397);
+    expect(rhythm?.perActiveDay).toBe(3);
+  });
+
+  it('reads the day of a full timestamp', () => {
+    const days = Array.from(
+      {length: 300},
+      (_, i) =>
+        `${new Date(Date.UTC(2024, 0, 1 + (i % 60))).toISOString().slice(0, 10)}T10:00:00.000+09:00`,
+    );
+    expect(uploadRhythm(days)).toEqual({activeShare: 1, perActiveDay: 5});
+  });
+
+  it('is null for a small account or a short time', () => {
+    expect(uploadRhythm(daysOn([1], 299))).toBeNull();
+    expect(
+      uploadRhythm(Array.from({length: 300}, () => '2024-01-01')),
+    ).toBeNull();
+  });
+});
+
+describe('artistBreadth', () => {
+  it('counts the artists and names the one with the most uploads', () => {
+    const artists = new Map([
+      ['banned_artist', 900],
+      ['b_artist', 40],
+      ['a_artist', 40],
+      ['c_artist', 3],
+      ['unknown_artist', 50],
+    ]);
+    expect(artistBreadth(artists)).toEqual({
+      artists: 3,
+      topArtist: {tag: 'a_artist', count: 40},
+    });
+  });
+
+  it('has no top artist without one', () => {
+    expect(artistBreadth(new Map([['anonymous_artist', 5]]))).toEqual({
+      artists: 0,
+      topArtist: null,
+    });
   });
 });
 

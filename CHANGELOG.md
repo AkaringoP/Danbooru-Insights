@@ -4,6 +4,155 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.2.0"></a>
+
+## v10.2.0 — Uploader Type
+
+### Added
+- **Uploader Type**, a new dashboard widget after Signature Characters. The
+  other widgets show what a user uploads; this one shows how, as one of four
+  types.
+  - Two measures make the type: how far the uploads are of one copyright,
+    and how many have a rare character (one with under 100 posts). An
+    **Explorer** uploads many copyrights and rare characters, an
+    **Archivist** one copyright and rare characters, a **Curator** many
+    copyrights and few rare characters, a **Devotee** one copyright and few
+    rare characters. Near the line between two types, a note says which type
+    the user is similar to and how they differ from it.
+  - The user is placed among everybody with 200 or more uploads in the last
+    year. A chart draws 120 of them as dots, others at each open, a bigger
+    dot for more uploads that year. A dot says its uploader's name, level,
+    type and numbers, and a click opens that profile. On a phone a first tap
+    shows it and a second opens it, and a tap among several dots lists them
+    all.
+  - The user's own quarter is filled with its type's colour and its dots
+    have their user levels' colours; the others are grey until the mouse is
+    on them. **Color all** colours all four quarters, and a level in the key
+    under the chart marks that level's dots.
+  - **Similar uploaders** lists up to three uploaders of the same type
+    nearest on the chart, each with its level, its uploads of the year and
+    its two measures, and a link to the profile.
+  - Original uploads, where a copyright and a character say nothing, are
+    placed apart, by their artists: one artist or many, few little-known
+    artists (under 50 posts) or many. An account with 100 uploads of both
+    kinds changes between them with tabs over the chart.
+  - Needs 200 synced uploads, 100 of them of one kind. Deleted and banned
+    uploads are not counted, for the user or for the uploaders they are
+    compared with.
+  - An account that would rather not be a dot on other people's charts can
+    ask the author by DMail: on its own dashboard a link under the chart
+    opens Danbooru's message form, filled in, to send. It is left out from
+    the script's next release on. Its type is still shown on its own
+    profile's dashboard, counted from its uploads like the rest.
+- **At a glance in three lengths**: an arrow at the card's top right opens a
+  short list that sets how much the dashboard's summary says. The choice is
+  kept, for every profile.
+  - **Brief** is one line: since when, the main copyrights, the counts by
+    status, and the pace only when it has slowed or stopped.
+  - **Standard** is the card as it was.
+  - **Detailed** adds how many artists the uploads are by and the one with
+    the most, how often the user uploads ("active on 62% of days (about 4.3
+    uploads on an active day)"), and the weekend's share, the busiest
+    weekday and the busiest season even when none stands out.
+  - The preview popover's summary is unchanged.
+
+- **Update notice**: the ⚙ settings of both dashboards end with a Version
+  section. When the first post of the script's forum topic lists a newer
+  version, the ⚙ gets a red dot and the section offers "Install" (your
+  userscript manager asks in a new tab) and "What's new" (its section of
+  this file). Checked once a day, with one request to Danbooru.
+
+### Changed
+- Popular Posts picks by rating on both dashboards: "Popular this week" and
+  "Random post" on the user dashboard, and all three choices on a tag page,
+  have G / S tabs, and Q / E while NSFW is on, as "Most popular of all"
+  already had. They were SFW / NSFW. A rating without a post says so ("No
+  Sensitive uploads in the last 7 days."), and the tag page's menu says
+  "Random post" too.
+- On a phone, the back button or gesture closes the quick mini-report (📋)
+  and no longer leaves the page. Closed by it, by a tap outside or by Escape,
+  the report fades out.
+- The account's own name in Signature Characters' sentence is no longer a
+  link (it led to the profile the dashboard is opened on), only written in
+  its level's colour.
+- **Signature Characters**: "Show all" opens the whole list in a window over
+  the dashboard instead of unrolling it in the widget, where a long one
+  pushed everything below it away and closing it left the page further down.
+- Characters' names are written with capitals ("Haru Haru (koikoko)") in the
+  widgets and cards of both dashboards and in the preview popover. Copyrights
+  and artists stay as Danbooru writes them.
+- **Seasonal backdrop**: the falling pieces (snow, petals, leaves, sparks,
+  confetti) come in three sizes, the smaller ones fainter and slower, so the
+  fall has depth; there are half as many again.
+
+### Fixed
+- The Cancel button of the ⚙ settings is easier to read on the dark theme.
+- **Signature Characters**:
+  - A tag renamed after the uploads were synced has no posts left on
+    Danbooru, and stood in the lists at 100%, at worst as the lead tag. It is
+    left out.
+  - One failed request for the post counts failed the whole widget and threw
+    away what the other requests had answered. It is asked once more, the
+    answers are kept, and a count repeated at the end of the stored posts'
+    update leaves the widget as it is when it fails.
+  - The tab being read went back to Character when that update ended, and a
+    click on a tab lost the keyboard's focus. On a phone the map closed too.
+  - A tag that got no count (renamed since the sync) was asked for again at
+    every open. It is asked once a day.
+  - The map: a small dot was hard to point at (the nearest dot answers now,
+    a finger reaching further), a phone's tip stayed until another dot was
+    tapped, the axis labels ran into each other on a narrow chart, and an
+    account with more than 250 tags of a kind was told the map held all of
+    them.
+  - The lead picture was asked for again at every change of tab.
+  - "Show all": selecting text in the list and letting go outside it closed
+    the window.
+  - The map's dots were hard to see: on the dark theme the listed ones were
+    hardly brighter than the frame. They are a lighter blue there with dark
+    numbers, and the grey dots and the dashed edge are stronger on both
+    themes.
+- A user's name in its level colour (Signature Characters, the ranking
+  cards) took Danbooru's lighter colours on our light theme, under
+  AA contrast for Gold and Platinum. It takes the darker ones the other
+  level names have.
+- A failed lookup of which tags are costumes or sub-series is asked once
+  more before every tag of it is taken for a tag of its own (the pies,
+  Taste Timeline and Signature Characters).
+- Tag names are written into the page more strictly.
+- The uploader ranking card rounded a share up, so 1,991 of 1,992 posts read
+  100% there and 99% in Signature Characters. Both round down now.
+- On a touch screen, a tap on a tag's uploader ranking card (Signature
+  Characters, At a glance), which says "Tap again to open", closed the card.
+  It opens the tag's posts, as a second tap on the link does.
+
+### Internal
+- The upload archive's collector reads a day again when it holds fewer posts
+  than Danbooru counts and stops without writing it when it still does, tries
+  a 200 that is not JSON again, and refuses options that are not numbers; its
+  workflow no longer takes a failed fetch of the archive for a first run, nor
+  a failed issue search for "not asked yet". A day Danbooru gives no count
+  for is written with a warning that it was not checked, and not at all
+  when it came back without posts; a challenge page that comes as a 200 is
+  waited out as a refusal.
+- The accessibility checks also cover what a press opens in At a glance,
+  Signature Characters and Uploader Type, light and dark.
+- The uploaders Uploader Type compares with are part of the script and are
+  renewed with every release, and every 90 days at the latest: the upload
+  archive's workflow opens an issue when the archive is that far ahead of
+  them (`scripts/check-sample-age.ts`). The tests draw a sample of their own,
+  so a renewal changes no picture.
+- The list of the uploaders who asked not to be drawn on other people's
+  charts is kept outside the repository, which is public and would name
+  them: the sample's script reads it from a file or an address given to it
+  and does not run without one. No message of the script repeats that
+  address, however it was mistyped; an empty list and a Gist address fixed
+  to one revision are refused.
+- Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
+  override (three advisories). The built script is the same, byte for byte.
+- Tests 2152 → 2338, 73 e2e tests. No change to the schema.
+
+---
+
 ## v10.1.0 — Signature Characters
 
 ### Added

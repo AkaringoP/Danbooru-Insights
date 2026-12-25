@@ -75,26 +75,26 @@ describe('countArtistsLocally', () => {
 
 describe('popularPostQuery', () => {
   it('uses two counted terms in every mode', () => {
-    expect(popularPostQuery('touhou', 'all', false)).toBe(
-      'touhou order:score is:sfw status:active',
+    expect(popularPostQuery('touhou', 'all', 'g')).toBe(
+      'touhou order:score rating:g status:active',
     );
-    expect(popularPostQuery('touhou', 'month', true)).toBe(
-      'touhou order:score age:..1mo is:nsfw status:active',
+    expect(popularPostQuery('touhou', 'month', 'e')).toBe(
+      'touhou order:score age:..1mo rating:e status:active',
     );
   });
 
   it('asks a random post by random:1, never by a sort of the whole tag', () => {
     // `order:random` sorts every post of the tag and times out on a large
     // one; `random:1` picks by a random md5.
-    expect(popularPostQuery('touhou', 'random', false)).toBe(
-      'touhou random:1 is:sfw status:active',
+    expect(popularPostQuery('touhou', 'random', 's')).toBe(
+      'touhou random:1 rating:s status:active',
     );
     // The link opens the posts the random one is picked from.
-    expect(popularPostsSearch('touhou', 'random', true)).toBe(
-      'touhou is:nsfw status:active',
+    expect(popularPostsSearch('touhou', 'random', 'q')).toBe(
+      'touhou rating:q status:active',
     );
-    expect(popularPostsSearch('touhou', 'month', false)).toBe(
-      popularPostQuery('touhou', 'month', false),
+    expect(popularPostsSearch('touhou', 'month', 'g')).toBe(
+      popularPostQuery('touhou', 'month', 'g'),
     );
   });
 });
@@ -198,30 +198,28 @@ describe('mountPopularPosts', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const fetch = vi.fn(async () => post(1));
-    const state = {mode: 'all' as const, nsfw: false} as {
-      mode: 'all' | 'month' | 'random';
-      nsfw: boolean;
-    };
+    const state: PopularPostsState = {mode: 'all', rating: 'g'};
     const w = mountPopularPosts(host, {
       tagName: 'touhou',
       state,
       nsfwEnabled,
       fetch,
     });
-    const nsfwBtn = host.querySelector(
-      'button[data-nsfw="true"]',
-    ) as HTMLButtonElement;
+    const tab = (rating: string) =>
+      host.querySelector(
+        `button[data-rating="${rating}"]`,
+      ) as HTMLButtonElement;
     const select = host.querySelector('select') as HTMLSelectElement;
     const refresh = host.querySelector(
       'button.di-tag-popular-icon',
     ) as HTMLButtonElement;
-    return {host, fetch, state, w, nsfwBtn, select, refresh};
+    return {host, fetch, state, w, tab, select, refresh};
   }
 
   it('shows the best post of all first, and another mode on a change', async () => {
     const {host, fetch, select, refresh} = setUp();
     await tick();
-    expect(fetch).toHaveBeenLastCalledWith('all', false, false);
+    expect(fetch).toHaveBeenLastCalledWith('all', 'g', false);
     expect(host.textContent).toContain('Post #1');
     // The month's best first in the menu, the best of all chosen.
     expect([...select.options].map(o => o.value)).toEqual([
@@ -232,28 +230,30 @@ describe('mountPopularPosts', () => {
     expect(select.value).toBe('all');
     expect(refresh.hidden).toBe(true);
 
+    // The menu's words are the user dashboard's.
+    expect(select.options[2].textContent).toBe('🎲 Random post');
     select.value = 'random';
     select.dispatchEvent(new Event('change'));
-    expect(fetch).toHaveBeenLastCalledWith('random', false, false);
+    expect(fetch).toHaveBeenLastCalledWith('random', 'g', false);
     expect(refresh.hidden).toBe(false);
     refresh.click();
-    expect(fetch).toHaveBeenLastCalledWith('random', false, true);
+    expect(fetch).toHaveBeenLastCalledWith('random', 'g', true);
     const more = host.querySelector(
       'a.di-tag-popular-icon',
     ) as HTMLAnchorElement;
     expect(decodeURIComponent(more.href)).toContain(
-      'tags=touhou is:sfw status:active',
+      'tags=touhou rating:g status:active',
     );
   });
 
   it('says a post could not be loaded, keeps the month and lets 🔄 retry', async () => {
     const host = document.createElement('div');
-    const state: PopularPostsState = {mode: 'month', nsfw: false};
+    const state: PopularPostsState = {mode: 'month', rating: 'g'};
     const fetch = vi
       .fn<
         (
           mode: string,
-          nsfw: boolean,
+          rating: string,
           fresh: boolean,
         ) => Promise<DanbooruPost | null>
       >()
@@ -275,21 +275,21 @@ describe('mountPopularPosts', () => {
     expect(fetch.mock.calls.map(c => c[0])).toEqual(['month']);
     expect(select.value).toBe('month');
     expect(host.textContent).toContain('Could not load the post.');
-    expect(host.textContent).not.toContain('No posts found.');
+    expect(host.textContent).not.toContain('No General posts');
     expect(refresh.hidden).toBe(false);
     expect(refresh.title).toBe('Try again');
 
     refresh.click();
     await tick();
     await tick();
-    expect(fetch).toHaveBeenLastCalledWith('month', false, true);
+    expect(fetch).toHaveBeenLastCalledWith('month', 'g', true);
     expect(host.textContent).toContain('Post #9');
     expect(refresh.hidden).toBe(true);
   });
 
   it('moves on to the best of all when the last month has none, unless picked', async () => {
     const host = document.createElement('div');
-    const state: PopularPostsState = {mode: 'month', nsfw: false};
+    const state: PopularPostsState = {mode: 'month', rating: 'g'};
     const fetch = vi.fn(async (mode: string) =>
       mode === 'month' ? null : post(7),
     );
@@ -310,23 +310,58 @@ describe('mountPopularPosts', () => {
     select.dispatchEvent(new Event('change'));
     await tick();
     expect(select.value).toBe('month');
-    expect(host.textContent).toContain('No posts found.');
+    expect(host.textContent).toContain('No General posts in the last month.');
   });
 
-  it('offers NSFW only while it is on, and falls back to SFW', async () => {
-    const {fetch, state, w, nsfwBtn} = setUp();
-    expect(nsfwBtn.hidden).toBe(true);
+  it('picks a post by rating: G and S always, Q and E while NSFW is on', async () => {
+    const {host, fetch, state, w, tab} = setUp();
+    const shown = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('button[data-rating]')]
+        .filter(b => !b.hidden)
+        .map(b => b.textContent);
+    expect(shown()).toEqual(['G', 'S']);
+    expect(tab('g').getAttribute('aria-pressed')).toBe('true');
+
+    tab('s').click();
+    expect(state.rating).toBe('s');
+    expect(tab('s').getAttribute('aria-pressed')).toBe('true');
+    expect(tab('g').getAttribute('aria-pressed')).toBe('false');
+    expect(fetch).toHaveBeenLastCalledWith('all', 's', false);
+    // Sensitive stays when NSFW goes off: it is not an NSFW rating.
+    w.onNsfwChange(true);
+    expect(shown()).toEqual(['G', 'S', 'Q', 'E']);
+    w.onNsfwChange(false);
+    expect(state.rating).toBe('s');
 
     w.onNsfwChange(true);
-    expect(nsfwBtn.hidden).toBe(false);
-    nsfwBtn.click();
-    expect(state.nsfw).toBe(true);
-    expect(nsfwBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(fetch).toHaveBeenLastCalledWith('all', true, false);
+    tab('e').click();
+    expect(state.rating).toBe('e');
+    expect(fetch).toHaveBeenLastCalledWith('all', 'e', false);
+    const more = host.querySelector(
+      'a.di-tag-popular-icon',
+    ) as HTMLAnchorElement;
+    expect(decodeURIComponent(more.href)).toContain(
+      'tags=touhou order:score rating:e status:active',
+    );
 
     w.onNsfwChange(false);
-    expect(state.nsfw).toBe(false);
-    expect(fetch).toHaveBeenLastCalledWith('all', false, false);
+    expect(shown()).toEqual(['G', 'S']);
+    expect(state.rating).toBe('g');
+    expect(fetch).toHaveBeenLastCalledWith('all', 'g', false);
+  });
+
+  it('opens on G when the kept rating needs NSFW and it is off', () => {
+    const host = document.createElement('div');
+    const state: PopularPostsState = {mode: 'all', rating: 'q'};
+    const fetch = vi.fn(async () => post(1));
+    mountPopularPosts(host, {
+      tagName: 'touhou',
+      state,
+      nsfwEnabled: false,
+      fetch,
+    });
+    expect(state.rating).toBe('g');
+    expect(fetch).toHaveBeenLastCalledWith('all', 'g', false);
   });
 });
 
@@ -425,7 +460,7 @@ describe('the tag dashboard row', () => {
     mount(app, {category: 1, post_count: 5} as TagAnalyticsMeta);
     await tick();
     expect(document.querySelector('select')?.value).toBe('month');
-    expect(fetch.mock.calls.map(c => c.slice(1))).toEqual([['month', false]]);
+    expect(fetch.mock.calls.map(c => c.slice(1))).toEqual([['month', 'g']]);
   });
 
   it('reuses a popular post for the open, and asks again when fresh or empty', async () => {
@@ -473,14 +508,14 @@ describe('fetchPopularPost', () => {
   it('gives the first post, or null for a tag without one', async () => {
     const some = makeService(() => [post(5)]);
     expect(
-      (await some.service.fetchPopularPost('touhou', 'all', false))?.id,
+      (await some.service.fetchPopularPost('touhou', 'all', 'g'))?.id,
     ).toBe(5);
     expect(some.urls()[0]).toContain(
-      encodeURIComponent('touhou order:score is:sfw status:active'),
+      encodeURIComponent('touhou order:score rating:g status:active'),
     );
     const none = makeService(() => []);
     expect(
-      await none.service.fetchPopularPost('touhou', 'all', false),
+      await none.service.fetchPopularPost('touhou', 'all', 'g'),
     ).toBeNull();
   });
 
@@ -492,11 +527,9 @@ describe('fetchPopularPost', () => {
       json: async () => ({success: false, error: 'QueryCanceled'}),
     });
     await expect(
-      timedOut.fetchPopularPost('touhou', 'random', false),
+      timedOut.fetchPopularPost('touhou', 'random', 'g'),
     ).rejects.toThrow('HTTP 500');
     const odd = failing({ok: true, status: 200, json: async () => ({})});
-    await expect(
-      odd.fetchPopularPost('touhou', 'all', false),
-    ).rejects.toThrow();
+    await expect(odd.fetchPopularPost('touhou', 'all', 'g')).rejects.toThrow();
   });
 });

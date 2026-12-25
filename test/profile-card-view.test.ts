@@ -104,7 +104,7 @@ describe('createProfileCard', () => {
     const tags = [
       ...card.el.querySelectorAll<HTMLAnchorElement>('.di-pcard-tag'),
     ];
-    expect(tags.map(a => a.textContent)).toEqual(['hatsune miku', 'vocaloid']);
+    expect(tags.map(a => a.textContent)).toEqual(['Hatsune Miku', 'vocaloid']);
     expect(decodeURIComponent(tags[0].href)).toContain(
       'tags=user:some_user hatsune_miku',
     );

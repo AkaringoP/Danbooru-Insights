@@ -41,8 +41,8 @@ describe('applySeasonalBackdrop', () => {
       );
     }
     // The user dashboard's also fall across the middle (below).
-    expect(lanes('danbooru-grass-modal-window')).toHaveLength(52);
-    expect(lanes('tag-analytics-window')).toHaveLength(26);
+    expect(lanes('danbooru-grass-modal-window')).toHaveLength(78);
+    expect(lanes('tag-analytics-window')).toHaveLength(39);
     applySeasonalBackdrop(season('christmas'), 'light');
     expect(
       win('tag-analytics-window').style.getPropertyValue('--di-season-bg'),
@@ -57,7 +57,7 @@ describe('applySeasonalBackdrop', () => {
     expect(w.firstElementChild?.classList.contains('di-season-fall')).toBe(
       true,
     );
-    expect(lanes('danbooru-grass-modal-window')).toHaveLength(36);
+    expect(lanes('danbooru-grass-modal-window')).toHaveLength(54);
   });
 
   it('has no falling layer for a season that has no pieces in the theme', () => {
@@ -82,10 +82,10 @@ describe('applySeasonalBackdrop', () => {
     applySeasonalBackdrop(season('christmas'), 'dark');
     const user = [...lanes('danbooru-grass-modal-window')] as HTMLElement[];
     const tag = [...lanes('tag-analytics-window')] as HTMLElement[];
-    // 26 in the margins on both; 26 more across the user dashboard.
-    expect(tag).toHaveLength(26);
-    expect(user).toHaveLength(52);
-    const middle = user.slice(26).map(l => l.style.left);
+    // 39 in the margins on both; 39 more across the user dashboard.
+    expect(tag).toHaveLength(39);
+    expect(user).toHaveLength(78);
+    const middle = user.slice(39).map(l => l.style.left);
     expect(middle.every(left => left.startsWith('calc('))).toBe(true);
     expect(tag.every(l => !l.style.left.startsWith('calc('))).toBe(true);
     // Spread over the width: slots in order, none at the same place.
@@ -93,6 +93,23 @@ describe('applySeasonalBackdrop', () => {
     expect(slots).toEqual([...slots].sort((x, y) => x - y));
     expect(slots[0]).toBeGreaterThanOrEqual(0);
     expect(slots[slots.length - 1]).toBeLessThanOrEqual(1);
+  });
+
+  it('draws the pieces at three distances, the far ones slower', () => {
+    applySeasonalBackdrop(season('christmas'), 'dark');
+    const user = [...lanes('danbooru-grass-modal-window')] as HTMLElement[];
+    const at = (depth: string) =>
+      user.filter(lane => lane.classList.contains(`di-season-lane--${depth}`));
+    const near = user.filter(lane => lane.className === 'di-season-lane');
+    expect(near.length + at('mid').length + at('far').length).toBe(78);
+    // About a third each.
+    for (const group of [near, at('mid'), at('far')]) {
+      expect(group.length).toBeGreaterThan(15);
+    }
+    const slowest = (group: HTMLElement[]) =>
+      Math.max(...group.map(lane => parseFloat(lane.style.animationDuration)));
+    expect(slowest(near)).toBeLessThanOrEqual(17);
+    expect(slowest(at('far'))).toBeGreaterThan(17);
   });
 
   it('places the pieces the same way on every open', () => {

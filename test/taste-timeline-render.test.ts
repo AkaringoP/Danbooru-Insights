@@ -251,7 +251,7 @@ describe('renderTasteTimeline', () => {
     const legend = [...host.querySelectorAll('.di-taste-legend li')].map(
       li => li.textContent,
     );
-    expect(legend).toEqual(['cirno', 'Others']);
+    expect(legend).toEqual(['Cirno', 'Others']);
     const pressed = host.querySelector(
       'button.di-pie-tab[aria-pressed="true"]',
     );

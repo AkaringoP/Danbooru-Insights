@@ -17,19 +17,28 @@ import type {
   SourceTally,
   SummaryFlag,
   SummaryPart,
+  SummaryDetail,
   SummaryScope,
   SummarySeverity,
   SummaryTagCategory,
   TagShare,
   WindowPoint,
 } from '../types';
-import {approxCount, seasonLean, tasteShift, weekLean} from './glance-habits';
+import {
+  approxCount,
+  seasonLean,
+  seasonShares,
+  tasteShift,
+  uploadRhythm,
+  weekLean,
+  weekShares,
+} from './glance-habits';
 import {
   ABANDONED_GAP_MS,
   MINTAG_MAX,
   SUSPICIOUS_SCORE_MAX,
 } from './dashboard-preview';
-import {numericExtent} from '../utils';
+import {characterLabel, numericExtent} from '../utils';
 import {siteSearchTerms, sourceHostOf, tallySources} from './source-sites';
 
 const DAY = 86_400_000;
@@ -741,6 +750,7 @@ function healthParts(
   h: HealthMetrics,
   flags: SummaryFlag[],
   name: string,
+  brief = false,
 ): {parts: SummaryPart[]; overflow: SummaryFlag[]} {
   if (h.size === 0) return {parts: [], overflow: []};
   const n = h.label.toLocaleString('en-US');
@@ -779,6 +789,8 @@ function healthParts(
   const tagging = flags.some(f => f.id.includes('tagged'));
   const note = tagging ? null : tagNote(h);
   const parts: SummaryPart[] = [...head, ...statusBreakdown(h, flags, name)];
+  // Brief: the counts by status alone.
+  if (brief) return {parts: [...parts, {text: '.'}], overflow: []};
   if (note) parts.push({text: `, ${note}`});
   if (inline.length) {
     parts.push(
@@ -886,39 +898,57 @@ function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
 const BREADTH_MIN_SERIES = 3;
 
 /**
- * "across about 400 series and 1,900 characters": the tags counted as
+ * "across about 400 copyrights and 1,900 characters": the tags counted as
  * Danbooru has them, so a copyright and its sub-series each count; the title
- * says so.
+ * says so. Detailed, the artists too, and the one with the most uploads:
+ * "…, 1,900 characters and 900 artists, most often by X (3%)".
  */
-function breadthParts(input: ProfileSummaryInput): SummaryPart[] {
+function breadthParts(
+  input: ProfileSummaryInput,
+  detail: SummaryDetail,
+): SummaryPart[] {
   const b = input.breadth;
   if (!b || b.copyrights < BREADTH_MIN_SERIES) return [];
-  // "about" only where a number was rounded, once: "about 400 series and
-  // 1,900 characters", "24 series and about 250 characters".
-  const fmt = (count: number) => approxCount(count).toLocaleString('en-US');
-  const about = (count: number) => (count >= 100 ? 'about ' : '');
-  const series = `${about(b.copyrights)}${fmt(b.copyrights)} copyrights`;
-  const chars =
-    b.characters > 0
-      ? ` and ${b.copyrights >= 100 ? '' : about(b.characters)}${fmt(b.characters)} characters`
-      : '';
-  return [
+  const artists = detail === 'detailed' ? (b.artists ?? 0) : 0;
+  const counts: Array<[number, string]> = [[b.copyrights, 'copyright']];
+  if (b.characters > 0) counts.push([b.characters, 'character']);
+  if (artists > 0) counts.push([artists, 'artist']);
+  // "about" only where a number was rounded, once: "about 400 copyrights
+  // and 1,900 characters", "24 copyrights and about 250 characters".
+  const rounded = counts.findIndex(([count]) => count >= 100);
+  const words = counts.map(
+    ([count, noun], i) =>
+      `${i === rounded ? 'about ' : ''}${approxCount(count).toLocaleString('en-US')} ${noun}${count === 1 ? '' : 's'}`,
+  );
+  const last = words.pop();
+  const parts: SummaryPart[] = [
     {
-      text: `across ${series}${chars}`,
+      text: `across ${words.length ? `${words.join(', ')} and ${last}` : last}`,
       title:
         'Counted by tag: a copyright and its sub-series each count, as do a character and its variants.',
     },
   ];
+  const top = artists > 0 ? b.topArtist : null;
+  if (top && input.total > 0) {
+    parts.push(
+      {text: ', most often by '},
+      {text: displayTag(top.tag), href: userSearchUrl(input.userName, top.tag)},
+      {text: ` (${formatPct(top.count / input.total)})`},
+    );
+  }
+  return parts;
 }
 
 /** "Uploading since YYYY-MM" (+ the lifetime focus and breadth). */
 function anchorParts(
   input: ProfileSummaryInput,
   scope: SummaryScope,
+  detail: SummaryDetail,
 ): SummaryPart[] {
   const lifetime = scope === 'lifetime';
   const focusOnly = lifetime ? lifetimeFocusParts(input) : [];
-  const breadth = lifetime ? breadthParts(input) : [];
+  const breadth =
+    lifetime && detail !== 'brief' ? breadthParts(input, detail) : [];
   const focus =
     focusOnly.length && breadth.length
       ? [...focusOnly, {text: ', '}, ...breadth]
@@ -983,11 +1013,41 @@ const SEASON_MONTHS = {
   autumn: 'Sep–Nov',
 };
 
-/** "41% on weekends, most active in summer (Jun–Aug, 36%)", when clear. */
-function habitClause(input: ProfileSummaryInput): SummaryPart | null {
+/** "active on 62% of days (about 4.3 uploads on an active day)". */
+function rhythmClause(input: ProfileSummaryInput): SummaryPart | null {
+  const rhythm = uploadRhythm(input.uploadDays ?? []);
+  if (!rhythm) return null;
+  const perDay =
+    rhythm.perActiveDay < 10
+      ? rhythm.perActiveDay.toFixed(1)
+      : Math.round(rhythm.perActiveDay).toLocaleString('en-US');
+  // Short of every day is not written as 100%.
+  const share = rhythm.activeShare < 1 ? Math.min(rhythm.activeShare, 0.99) : 1;
+  return {
+    text: `active on ${formatPct(share)} of days (about ${perDay} uploads on an active day)`,
+    title: 'Of the days from the first upload to the latest.',
+  };
+}
+
+/**
+ * "41% on weekends, most active in summer (Jun–Aug, 36%)", when clear;
+ * `always` (the detailed card) writes the weekend's share, the busiest
+ * weekday and the busiest season whether they stand out or not.
+ */
+function habitClause(
+  input: ProfileSummaryInput,
+  always = false,
+): SummaryPart | null {
   const days = input.uploadDays ?? [];
   const parts: string[] = [];
   const week = weekLean(days);
+  const plain = always && !week ? weekShares(days) : null;
+  if (plain) {
+    parts.push(
+      `${formatPct(plain.weekend)} on weekends, most often on ` +
+        `${WEEKDAYS[plain.day]} (${formatPct(plain.dayShare)})`,
+    );
+  }
   if (week?.kind === 'weekend') {
     parts.push(`${formatPct(week.share)} on weekends`);
   } else if (week?.kind === 'weekday') {
@@ -997,7 +1057,7 @@ function habitClause(input: ProfileSummaryInput): SummaryPart | null {
       `most often on ${WEEKDAYS[week.day]} (${formatPct(week.share)})`,
     );
   }
-  const season = seasonLean(days);
+  const season = always ? seasonShares(days) : seasonLean(days);
   if (season) {
     parts.push(
       `most active in ${season.season} (${SEASON_MONTHS[season.season]}, ${formatPct(season.share)})`,
@@ -1125,7 +1185,7 @@ function focusLink(
   category: SummaryTagCategory = 'copyright',
 ): SummaryPart {
   return {
-    text: displayTag(tag),
+    text: category === 'character' ? characterLabel(tag) : displayTag(tag),
     href: userSearchUrl(name, tag),
     category,
     tag,
@@ -1229,33 +1289,58 @@ function capitalize(parts: SummaryPart[]): SummaryPart[] {
   return [{...first, text}, ...rest];
 }
 
+/** The lifetime card's clauses after the pace: the arc, then the habits. */
+function lifetimeClauses(
+  input: ProfileSummaryInput,
+  a: ActivityMetrics,
+  detail: SummaryDetail,
+): SummaryPart[][] {
+  const detailed = detail === 'detailed';
+  const peak = peakClause(a);
+  const rhythm = detailed ? rhythmClause(input) : null;
+  const habit = habitClause(input, detailed);
+  return [
+    peak && [peak],
+    rhythm && [rhythm],
+    tasteClause(input),
+    habit && [habit],
+    lifetimeSourceClause(input),
+  ].filter((clause): clause is SummaryPart[] => !!clause);
+}
+
+/** What the newest uploads focus on (the popover's summary). */
+function recentClauses(
+  input: ProfileSummaryInput,
+  t: TrendMetrics,
+): SummaryPart[][] {
+  return [focusClause(t, input), recentSourceClause(input)].filter(
+    (clause): clause is SummaryPart[] => !!clause,
+  );
+}
+
 function trendParts(
   input: ProfileSummaryInput,
   a: ActivityMetrics,
   t: TrendMetrics,
   now: number,
   scope: SummaryScope,
+  detail: SummaryDetail,
 ): SummaryPart[] {
-  const clauses: SummaryPart[][] = [];
   const pace = paceClause(a, now);
-  if (pace) clauses.push(pace);
+  // Brief: only a pace that is a warning (no uploads lately, slowed down).
+  if (detail === 'brief') {
+    return pace?.some(part => part.severity === 'warn')
+      ? [...capitalize(pace), {text: '.'}]
+      : [];
+  }
   // Lifetime: the yearly arc. Recent: what the newest uploads focus on
   // (the lifetime focus is already in the copyright pie).
-  if (scope === 'lifetime') {
-    const peak = peakClause(a);
-    if (peak) clauses.push([peak]);
-    const taste = tasteClause(input);
-    if (taste) clauses.push(taste);
-    const habit = habitClause(input);
-    if (habit) clauses.push([habit]);
-    const source = lifetimeSourceClause(input);
-    if (source) clauses.push(source);
-  } else {
-    const focus = focusClause(t, input);
-    if (focus) clauses.push(focus);
-    const source = recentSourceClause(input);
-    if (source) clauses.push(source);
-  }
+  const clauses: SummaryPart[][] = [
+    ...(pace ? [pace] : []),
+    ...(scope === 'lifetime'
+      ? lifetimeClauses(input, a, detail)
+      : recentClauses(input, t)),
+  ];
   const reaction = reactionClause(t, scope);
   if (reaction) clauses.push([reaction]);
   if (!clauses.length) return [];
@@ -1273,7 +1358,11 @@ export function buildProfileSummary(
   input: ProfileSummaryInput,
   now: number,
   scope: SummaryScope = 'recent',
+  detail: SummaryDetail = 'standard',
 ): ProfileSummary {
+  // The popover's summary has one length.
+  const level = scope === 'lifetime' ? detail : 'standard';
+  const brief = level === 'brief';
   const windowIds = new Set(input.window.map(p => p.id));
   const earlier = input.lifetimePoints.filter(p => !windowIds.has(p.id));
   const health = deriveHealth(input, earlier, now, scope);
@@ -1281,8 +1370,9 @@ export function buildProfileSummary(
     health,
     buildFlags(health, input.userName),
     input.userName,
+    brief,
   );
-  const anchor = anchorParts(input, scope);
+  const anchor = anchorParts(input, scope, level);
   const line1 = [
     ...anchor,
     ...(anchor.length && parts.length ? [{text: ' '}] : []),
@@ -1294,6 +1384,21 @@ export function buildProfileSummary(
     deriveTrend(input, earlier, now),
     now,
     scope,
+    level,
   );
-  return {lines: [line1, line2].filter(l => l.length > 0), overflow};
+  // Brief is one line: a warning about the pace follows on it.
+  const lines = brief
+    ? [
+        [
+          ...line1,
+          ...(line1.length && line2.length ? [{text: ' '}] : []),
+          ...line2,
+        ],
+      ]
+    : [line1, line2];
+  return {
+    lines: lines.filter(l => l.length > 0),
+    overflow,
+    ...(level === 'detailed' ? {spaced: true} : {}),
+  };
 }

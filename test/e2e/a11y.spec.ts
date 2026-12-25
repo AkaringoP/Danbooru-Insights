@@ -103,7 +103,7 @@ test.describe('accessibility of the user dashboard', () => {
   test('desktop, light: the dashboard, then every widget opened', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     expectBaseline('dashboard', await scan(page, OVERLAY));
 
@@ -118,8 +118,58 @@ test.describe('accessibility of the user dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  // What a press opens in the widgets added after v10.0: At a glance's
+  // menu, Signature Characters' whole list and Uploader Type's other plane
+  // with a level marked and every quarter coloured.
+  for (const theme of [undefined, 'dark'] as const) {
+    test(`desktop, ${theme ?? 'light'}: the newer widgets opened`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({width: 1280, height: 5200});
+      const {mock, errors} = await openDashboard(page, {theme});
+      const name = (what: string) => `${what}${theme ? `-${theme}` : ''}`;
+
+      const utype = page.locator('[data-widget="uploaderType"]');
+      await expect(utype.locator('.di-utype-dot').first()).toBeVisible();
+      await utype.locator('.di-utype-tabs button').nth(1).click();
+      await utype.locator('input.di-utype-switch').check();
+      await utype.locator('button.di-utype-key-item').first().click();
+      await expect(utype.locator('.di-utype-dot--pick').first()).toBeVisible();
+      await utype.locator('.di-utype-similar-user').first().hover();
+      await expect(utype.locator('.di-utype-tip')).toBeVisible();
+      await page.waitForTimeout(500);
+      expectBaseline(
+        name('uploader-type-opened'),
+        await scan(page, '[data-widget="uploaderType"]'),
+      );
+
+      const menu = page.locator('button.di-ps-detail-btn');
+      await menu.click();
+      await expect(page.locator('.di-ps-detail-menu')).toBeVisible();
+      expectBaseline(
+        name('glance-menu'),
+        await scan(page, '[data-widget="glance"]'),
+      );
+      await page.keyboard.press('Escape');
+
+      const signature = page.locator('[data-widget="signature"]');
+      await signature
+        .getByRole('button', {name: /^Show all/})
+        .first()
+        .click();
+      await expect(signature.locator('dialog')).toBeVisible();
+      expectBaseline(
+        name('signature-list'),
+        await scan(page, '[data-widget="signature"] dialog'),
+      );
+      await page.keyboard.press('Escape');
+      await expect(signature.locator('dialog')).toHaveCount(0);
+      expectCleanRun(mock, errors);
+    });
+  }
+
   test('desktop, dark: the dashboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {theme: 'dark'});
     expectBaseline('dashboard-dark', await scan(page, OVERLAY));
     expectCleanRun(mock, errors);
@@ -137,7 +187,7 @@ test.describe('accessibility of the user dashboard', () => {
     test(`${season}, ${theme ?? 'light'}: the dashboard on its backdrop`, async ({
       page,
     }) => {
-      await page.setViewportSize({width: 1280, height: 4100});
+      await page.setViewportSize({width: 1280, height: 4600});
       const {mock, errors} = await openDashboard(page, {
         theme,
         time,
@@ -160,7 +210,7 @@ test.describe('accessibility of the user dashboard', () => {
       defaultBrowserType: _browser,
       ...phone
     } = devices['Pixel 7'];
-    test.use({...phone, viewport: {width: 412, height: 6000}});
+    test.use({...phone, viewport: {width: 412, height: 7000}});
 
     test('the dashboard', async ({page}) => {
       const {mock, errors} = await openDashboard(page);
@@ -172,7 +222,7 @@ test.describe('accessibility of the user dashboard', () => {
   test('the status line, the layout editor and the sync settings', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {profile: true});
 
     // The harness's <h1> stands in for Danbooru's; scan only what the
@@ -198,6 +248,27 @@ test.describe('accessibility of the user dashboard', () => {
 
     expectCleanRun(mock, errors);
   });
+
+  for (const theme of [undefined, 'dark'] as const) {
+    test(`the sync settings with a newer version announced, ${theme ?? 'light'}`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          'di.update.check',
+          JSON.stringify({at: Date.now(), version: '99.1.0'}),
+        );
+      });
+      const {mock, errors} = await openDashboard(page, {profile: true, theme});
+      await page.locator('span[title^="Settings"]').click();
+      await expect(page.locator('a.di-update-install')).toBeVisible();
+      expectBaseline(
+        `sync-settings-update${theme ? '-dark' : ''}`,
+        await scan(page, '#danbooru-grass-sync-settings'),
+      );
+      expectCleanRun(mock, errors);
+    });
+  }
 
   test('the toasts, one of each kind and one with a button', async ({page}) => {
     await openDashboard(page, {profile: true});
@@ -286,7 +357,7 @@ test.describe('accessibility of the user dashboard', () => {
   test('a keyboard opens the report and the sync settings, and gets back', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page, {profile: true});
     const report = page.locator('.di-analytics-entry-btn');
     const gear = page.getByRole('button', {name: 'Settings', exact: true});
@@ -331,7 +402,7 @@ test.describe('accessibility of the user dashboard', () => {
   });
 
   test('the scatter plot by keyboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     const count = page.locator('.di-scatter-count');
     const all = await count.textContent();
@@ -390,7 +461,7 @@ test.describe('accessibility of the user dashboard', () => {
   });
 
   test('the tag cloud by keyboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     const cloud = page.getByRole('group', {name: /^Tag cloud/});
     const words = cloud.getByRole('link');
@@ -446,7 +517,7 @@ test.describe('accessibility of the user dashboard', () => {
   });
 
   test('the monthly chart by keyboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     const chart = page.getByRole('group', {name: 'Monthly activity chart'});
     const months = chart.locator('.month-column');
@@ -514,7 +585,7 @@ test.describe('accessibility of the user dashboard', () => {
     page,
   }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
 
     // No transition or animation inside the dashboard lasts longer than
@@ -595,7 +666,7 @@ test.describe('accessibility of the user dashboard', () => {
     page,
   }) => {
     await page.emulateMedia({forcedColors: 'active'});
-    await page.setViewportSize({width: 1280, height: 4100});
+    await page.setViewportSize({width: 1280, height: 4600});
     const {mock, errors} = await openDashboard(page);
     const background = (selector: string) =>
       page

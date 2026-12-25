@@ -6,6 +6,7 @@
  * scan of the rows and the taste timeline.
  */
 import type {TagShare} from '../types';
+import {NOT_AN_ARTIST} from './related-tag-rerank';
 
 /** A year's uploads and its most uploaded copyright (the taste timeline's). */
 export interface YearLeader {
@@ -91,12 +92,20 @@ function weekdayOf(day: string): number {
   return new Date(`${day.slice(0, 10)}T00:00:00Z`).getUTCDay();
 }
 
+/** The uploads' weekdays: the weekend's share and the busiest day's. */
+export interface WeekShares {
+  weekend: number;
+  /** 0 = Sunday … 6 = Saturday. */
+  day: number;
+  dayShare: number;
+}
+
 /**
- * The weekend's share when it is far from its 29%, else one weekday's when
- * it holds 25% or more, else null. `days` are the uploads' days in the
- * account's time zone, one per upload.
+ * The weekend's share of the uploads and the weekday with the most, or null
+ * under 300 uploads. `days` are the uploads' days in the account's time
+ * zone, one per upload.
  */
-export function weekLean(days: string[]): WeekLean | null {
+export function weekShares(days: string[]): WeekShares | null {
   if (days.length < HABIT_MIN_UPLOADS) return null;
   const perDay = new Array<number>(7).fill(0);
   const memo = new Map<string, number>();
@@ -109,12 +118,25 @@ export function weekLean(days: string[]): WeekLean | null {
     perDay[w]++;
   }
   const n = days.length;
-  const weekend = (perDay[0] + perDay[6]) / n;
+  const top = perDay.indexOf(Math.max(...perDay));
+  return {
+    weekend: (perDay[0] + perDay[6]) / n,
+    day: top,
+    dayShare: perDay[top] / n,
+  };
+}
+
+/**
+ * The weekend's share when it is far from its 29%, else one weekday's when
+ * it holds 25% or more, else null.
+ */
+export function weekLean(days: string[]): WeekLean | null {
+  const shares = weekShares(days);
+  if (!shares) return null;
+  const {weekend, day, dayShare} = shares;
   if (weekend >= WEEKEND_HIGH) return {kind: 'weekend', share: weekend};
   if (weekend <= WEEKEND_LOW) return {kind: 'weekday', share: weekend};
-  const top = perDay.indexOf(Math.max(...perDay));
-  const share = perDay[top] / n;
-  return share >= DAY_HIGH ? {kind: 'day', day: top, share} : null;
+  return dayShare >= DAY_HIGH ? {kind: 'day', day, share: dayShare} : null;
 }
 
 type Season = 'winter' | 'spring' | 'summer' | 'autumn';
@@ -149,12 +171,12 @@ export interface SeasonLean {
 }
 
 /**
- * The season that holds 35% or more of a year's uploads on average, or
+ * The season with the largest share of a year's uploads on average, or
  * null. Only whole years count — those after the first upload's year and
  * before the latest's — each as much as another, so a year of growth does
  * not tilt the result toward its later months.
  */
-export function seasonLean(days: string[]): SeasonLean | null {
+export function seasonShares(days: string[]): SeasonLean | null {
   if (days.length < HABIT_MIN_UPLOADS) return null;
   const years = new Map<string, number[]>();
   let first = '9999';
@@ -186,8 +208,73 @@ export function seasonLean(days: string[]): SeasonLean | null {
   }
   if (counted < SEASON_MIN_YEARS) return null;
   const season = SEASONS.reduce((a, b) => (shares[b] > shares[a] ? b : a));
-  const share = shares[season] / counted;
-  return share >= SEASON_HIGH ? {season, share} : null;
+  return {season, share: shares[season] / counted};
+}
+
+/** {@link seasonShares}' season when it holds 35% or more, or null. */
+export function seasonLean(days: string[]): SeasonLean | null {
+  const top = seasonShares(days);
+  return top && top.share >= SEASON_HIGH ? top : null;
+}
+
+/** How steadily the uploads come. */
+export interface UploadRhythm {
+  /** The share of the days, first upload to latest, with an upload. */
+  activeShare: number;
+  /** Uploads on such a day, on average. */
+  perActiveDay: number;
+}
+
+const DAY_MS = 86_400_000;
+/** A shorter time from the first upload to the latest says nothing. */
+const RHYTHM_MIN_DAYS = 30;
+
+/**
+ * On how many of the days from the first upload to the latest there was an
+ * upload, and how many on such a day; null under 300 uploads or 30 days.
+ */
+export function uploadRhythm(days: string[]): UploadRhythm | null {
+  if (days.length < HABIT_MIN_UPLOADS) return null;
+  const active = new Set<string>();
+  let first = '9999-99-99';
+  let last = '0000-00-00';
+  for (const full of days) {
+    const day = full.slice(0, 10);
+    active.add(day);
+    if (day < first) first = day;
+    if (day > last) last = day;
+  }
+  const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
+  const span = Math.round((at(last) - at(first)) / DAY_MS) + 1;
+  if (!(span >= RHYTHM_MIN_DAYS)) return null;
+  return {
+    activeShare: active.size / span,
+    perActiveDay: days.length / active.size,
+  };
+}
+
+/**
+ * How many artists the uploads are by, and the one with the most (the
+ * first by name on a tie); tags that name no artist are left out.
+ */
+export function artistBreadth(artists: ReadonlyMap<string, number>): {
+  artists: number;
+  topArtist: TagShare | null;
+} {
+  let count = 0;
+  let top: TagShare | null = null;
+  for (const [tag, uploads] of artists) {
+    if (NOT_AN_ARTIST.has(tag)) continue;
+    count++;
+    if (
+      !top ||
+      uploads > top.count ||
+      (uploads === top.count && tag < top.tag)
+    ) {
+      top = {tag, count: uploads};
+    }
+  }
+  return {artists: count, topArtist: top};
 }
 
 /** "about" numbers: exact below 100, then to the ten, then to the hundred. */

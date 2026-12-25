@@ -2,14 +2,17 @@ import type {PostVariant, DanbooruPost} from './types';
 
 /* --- Helper: HTML Escaping --- */
 /**
- * Escapes HTML special characters to prevent XSS when inserting into innerHTML.
+ * Escapes HTML special characters, quotes included, for text written into
+ * innerHTML as content or as an attribute's value.
  * @param {string} text The text to escape.
  * @return {string} The escaped HTML-safe string.
  */
 export function escapeHtml(text: string): string {
   const el = document.createElement('div');
   el.textContent = text;
-  return el.innerHTML;
+  // The serialiser leaves quotes alone, and the result is also written
+  // inside attribute values (`title="…"`).
+  return el.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 /* --- Helper: dates and numbers as text --- */
@@ -142,4 +145,34 @@ function pickVariantUrl(variants: PostVariant[]): string {
     if (variant) return variant.url;
   }
   return variants[0]?.url ?? '';
+}
+
+/**
+ * A character's tag as a name: `haru_haru_(koikoko)` → "Haru Haru
+ * (koikoko)". Danbooru writes tags in lower case; what is in brackets says
+ * which one of that name it is (a copyright, an artist or a costume) and is
+ * left so. Takes a tag with its underscores already spaces too.
+ */
+export function characterLabel(tag: string): string {
+  const words = tag.replace(/_/g, ' ');
+  const bracket = words.indexOf(' (');
+  const end = bracket > 0 ? bracket : words.length;
+  return (
+    words
+      .slice(0, end)
+      .replace(/(^|[ .])\p{Ll}/gu, letter => letter.toUpperCase()) +
+    words.slice(end)
+  );
+}
+
+/**
+ * A share as a percentage: whole from 10%, one decimal below, never rounded
+ * up, so 100% is all of it.
+ */
+export function sharePercent(share: number): string {
+  // 57 / 100 * 100 is 56.99999999999999.
+  const p = share * 100 + 1e-9;
+  if (share > 0 && p < 0.1) return '<0.1%';
+  if (p >= 10) return `${Math.floor(p)}%`;
+  return `${Math.floor(p * 10) / 10}%`;
 }

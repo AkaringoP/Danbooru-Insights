@@ -5,6 +5,7 @@
     "eslint.config.js",
     "scripts/bench-collect.ts",
     "scripts/bench-compare.ts",
+    "scripts/build-uploader-type-sample.ts",
     "scripts/collect-uploads.ts",
     "test/**/*.test.ts",
     "test/e2e/**/*.spec.ts"

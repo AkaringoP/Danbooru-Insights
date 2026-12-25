@@ -592,6 +592,97 @@ const GLOBAL_CSS = `
         font-size: 11.5px;
         line-height: 1.45;
     }
+    /* The label, and at its right the menu of how much the card says. */
+    .di-ps-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    /* The arrow that opens the list of lengths. Taller than the label
+       beside it: the margins keep the head, and so every widget below,
+       where it was without it. */
+    .di-ps-detail {
+        position: relative;
+        margin: -5px -4px -4px 0;
+    }
+    button.di-ps-detail-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--di-link, #007bff);
+        cursor: pointer;
+    }
+    /* Over Danbooru's button:not(:disabled):hover (0,2,1). */
+    .di-ps-detail button.di-ps-detail-btn:hover,
+    .di-ps-detail button.di-ps-detail-btn:active,
+    .di-ps-detail button.di-ps-detail-btn[aria-expanded="true"] {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
+    }
+    .di-ps-detail-arrow {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+    .di-ps-detail-menu {
+        position: absolute;
+        top: 100%;
+        right: 0;
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        min-width: 120px;
+        margin-top: 2px;
+        padding: 4px 0;
+        border: 1px solid var(--di-border-input, #ddd);
+        border-radius: 4px;
+        background: var(--di-bg-secondary, #f8f8f8);
+        box-shadow: 0 4px 12px var(--di-shadow, rgba(0, 0, 0, 0.15));
+    }
+    .di-ps-detail-menu[hidden] {
+        display: none;
+    }
+    button.di-ps-detail-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px 6px 10px;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        color: var(--di-link, #007bff);
+        font-size: var(--text-sm, 12px);
+        text-align: left;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    /* The level chosen has a tick; the others keep its room. */
+    button.di-ps-detail-item::before {
+        content: "✓";
+        width: 12px;
+        visibility: hidden;
+    }
+    button.di-ps-detail-item[aria-checked="true"]::before {
+        visibility: visible;
+    }
+    button.di-ps-detail-item[aria-checked="true"] {
+        font-weight: 600;
+    }
+    .di-ps-detail button.di-ps-detail-item:hover,
+    .di-ps-detail button.di-ps-detail-item:active,
+    .di-ps-detail button.di-ps-detail-item:focus-visible {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
+    }
     .di-ps-label {
         font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
@@ -985,6 +1076,25 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .user-platinum { color: #ababbc; } [data-di-theme="dark"] .user-platinum:hover { color: #d1d1da; }
     [data-di-theme="dark"] .user-gold { color: #ead084; } [data-di-theme="dark"] .user-gold:hover { color: #f7e7c3; }
     [data-di-theme="dark"] .user-member { color: #009be6; } [data-di-theme="dark"] .user-member:hover { color: #4bb4ff; }
+
+    /* A link in a level's colour. Danbooru's a.user-gold (0,1,1) outranks
+       the class alone, and its colour follows the page's theme, not the
+       dashboard's: a Gold name read 2.3:1 on the light dashboard. Named
+       inside our containers only: a bare a.user-gold would recolour
+       Danbooru's own names. The id also outranks Danbooru's :hover colour,
+       so a link keeps its colour under the mouse. */
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-admin { color: var(--di-level-admin, #c00004); }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-moderator { color: var(--di-level-moderator, #006e19); }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-builder { color: #a800aa; }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-platinum { color: var(--di-level-platinum, #686980); }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-gold { color: var(--di-level-gold, #8d4f00); }
+    :is(#danbooru-grass-modal-overlay, #tag-analytics-modal,
+        #di-tag-rank-card):not([data-di-theme="dark"]) a.user-member { color: var(--di-level-member, #005ac3); }
 
     /* -- Hover Utilities -- */
     .di-hover-translate-up { transition: transform 0.2s; }
@@ -1909,8 +2019,11 @@ const GLOBAL_CSS = `
         line-height: 1.45;
         color: var(--di-text, #333);
     }
-    a.di-sig-user {
+    /* The account's name in its level's colour, not a link: no hover
+       colour either (the .user-* rules have one). */
+    .di-sig-user {
         font-weight: 700;
+        pointer-events: none;
     }
     .di-sig-bar, .di-sig-rowbar {
         display: block;
@@ -2004,9 +2117,6 @@ const GLOBAL_CSS = `
         min-height: 30px;
         border-bottom: 1px solid var(--di-border-light, #eee);
     }
-    .di-sig-row[hidden] {
-        display: none;
-    }
     .di-sig-no {
         display: inline-flex;
         align-items: center;
@@ -2020,8 +2130,12 @@ const GLOBAL_CSS = `
         font-weight: 700;
         forced-color-adjust: none;
     }
-    .di-sig-no--none {
-        background: none;
+    /* A row's place in the whole list's window, where no map is numbered. */
+    .di-sig-place {
+        text-align: right;
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-muted, #666);
+        font-variant-numeric: tabular-nums;
     }
     .di-sig-name {
         overflow: hidden;
@@ -2060,6 +2174,76 @@ const GLOBAL_CSS = `
         background: var(--di-bg-tertiary, #f0f0f0);
         box-shadow: none;
     }
+    /* The whole list's window (ui/list-dialog.ts). */
+    dialog.di-list-dialog {
+        position: fixed;
+        inset: 0;
+        box-sizing: border-box;
+        width: min(640px, calc(100vw - 24px));
+        max-width: none;
+        height: fit-content;
+        max-height: min(720px, calc(100vh - 48px));
+        max-height: min(720px, calc(100dvh - 48px));
+        margin: auto;
+        padding: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--di-border, #e1e4e8);
+        border-radius: 8px;
+        background: var(--di-bg, #fff);
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    }
+    dialog.di-list-dialog[open] {
+        display: flex;
+    }
+    dialog.di-list-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.5);
+    }
+    .di-list-dialog-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 8px 8px 14px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+    }
+    .di-list-dialog-head .di-sig-list-head {
+        padding-bottom: 0;
+        border-bottom: 0;
+    }
+    .di-list-dialog-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0 14px 10px;
+    }
+    /* Room for a whole name, on two lines where it needs them. */
+    .di-list-dialog-body .di-sig-name {
+        padding: 5px 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    button.di-list-dialog-close,
+    button.di-list-dialog-close:not(:disabled):hover,
+    button.di-list-dialog-close:not(:disabled):active {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        box-shadow: none;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xl, 21px);
+        line-height: 1;
+        cursor: pointer;
+    }
+    button.di-list-dialog-close:not(:disabled):hover {
+        color: var(--di-text, #333);
+    }
     /* The map: closed behind its button on a narrow screen only. */
     .di-sig-map {
         margin-top: 18px;
@@ -2089,9 +2273,12 @@ const GLOBAL_CSS = `
     .di-sig-swatch--on {
         background: var(--di-btn-active-bg, #005ac3);
     }
+    [data-di-theme="dark"] .di-sig-swatch--on {
+        background: var(--di-link, #58a6ff);
+    }
     .di-sig-swatch--off {
         background: var(--di-text-faint, #999);
-        opacity: 0.6;
+        opacity: 0.85;
     }
     .di-sig-map-box {
         position: relative;
@@ -2117,18 +2304,27 @@ const GLOBAL_CSS = `
     .di-sig-edge {
         fill: none;
         stroke: var(--di-link, #007bff);
-        stroke-opacity: 0.55;
+        stroke-opacity: 0.7;
         stroke-dasharray: 4 4;
     }
+    /* Every mark of the map is 3:1 or more against the frame, the tinted
+       area included, on both themes: the grey dots 3.2 (light) and 4.4, the
+       listed ones 6.5 and 6.7, the area's edge 3.5 and 4.0. The chosen-tab
+       blue the light theme's listed dots take is 2.6 on the dark frame, so
+       there they take the link blue, and their numbers the frame's colour
+       (6.7 on it, where white is 2.5). */
     .di-sig-dot {
         fill: var(--di-text-faint, #999);
-        fill-opacity: 0.6;
+        fill-opacity: 0.85;
     }
     .di-sig-dot--on {
         fill: var(--di-btn-active-bg, #005ac3);
         fill-opacity: 1;
         stroke: var(--di-chart-bg, #fff);
         stroke-width: 1.5;
+    }
+    [data-di-theme="dark"] .di-sig-dot--on {
+        fill: var(--di-link, #58a6ff);
     }
     .di-sig-dot:hover {
         fill-opacity: 1;
@@ -2140,6 +2336,9 @@ const GLOBAL_CSS = `
         font-size: 11px;
         font-weight: 700;
         pointer-events: none;
+    }
+    [data-di-theme="dark"] .di-sig-dot-no {
+        fill: var(--di-chart-bg, #1a1a2e);
     }
     .di-sig-tip {
         position: absolute;
@@ -2198,6 +2397,540 @@ const GLOBAL_CSS = `
         }
         .di-sig-map-key {
             margin-top: 8px;
+        }
+    }
+
+    /* Uploader Type (apps/user-widgets/uploader-type-render.ts). */
+    .di-utype-title {
+        margin: 0 0 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        font-size: var(--text-lg, 16px);
+        color: var(--di-chart-axis, #333);
+    }
+    .di-utype-frame {
+        padding: 14px;
+        border: 1px solid var(--di-border-light, #eee);
+        border-radius: 8px;
+        background-color: var(--di-chart-bg, #fff);
+        color: var(--di-text, #333);
+        font-size: var(--text-sm, 12px);
+        --di-utype-explorer: #1baf7a;
+        --di-utype-archivist: #4a3aa7;
+        --di-utype-curator: #2a78d6;
+        --di-utype-devotee: #eb6834;
+        /* The same as words: dark enough to read (AA). */
+        --di-utype-explorer-text: #0f7d55;
+        --di-utype-archivist-text: #4a3aa7;
+        --di-utype-curator-text: #1f68c1;
+        --di-utype-devotee-text: #b9430e;
+    }
+    [data-di-theme="dark"] .di-utype-frame {
+        --di-utype-explorer: #17a67c;
+        --di-utype-archivist: #7a5cf0;
+        --di-utype-curator: #53a0f2;
+        --di-utype-devotee: #e8672a;
+        --di-utype-explorer-text: #17a67c;
+        --di-utype-archivist-text: #9a83f5;
+        --di-utype-curator-text: #53a0f2;
+        --di-utype-devotee-text: #ee7a42;
+    }
+    .di-utype--explorer {
+        --di-utype: var(--di-utype-explorer);
+        --di-utype-text: var(--di-utype-explorer-text);
+    }
+    .di-utype--archivist {
+        --di-utype: var(--di-utype-archivist);
+        --di-utype-text: var(--di-utype-archivist-text);
+    }
+    .di-utype--curator {
+        --di-utype: var(--di-utype-curator);
+        --di-utype-text: var(--di-utype-curator-text);
+    }
+    .di-utype--devotee {
+        --di-utype: var(--di-utype-devotee);
+        --di-utype-text: var(--di-utype-devotee-text);
+    }
+    .di-utype-cols {
+        display: flex;
+        gap: 24px;
+    }
+    .di-utype-words {
+        flex: 0 0 300px;
+        min-width: 0;
+    }
+    .di-utype-side {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    .di-utype-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px 14px;
+        margin-bottom: 10px;
+    }
+    .di-utype-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+    .di-utype-all {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        padding: 4px 0;
+        font-size: var(--text-sm, 12px);
+        font-weight: 400;
+        color: var(--di-text, #333);
+        cursor: pointer;
+    }
+    input.di-utype-switch {
+        appearance: none;
+        flex: none;
+        position: relative;
+        width: 30px;
+        height: 16px;
+        margin: 0;
+        border: 1px solid var(--di-text-muted, #666);
+        border-radius: 8px;
+        background: var(--di-bg-tertiary, #f0f0f0);
+        cursor: pointer;
+        transition: background-color 200ms ease-out, border-color 200ms ease-out;
+    }
+    input.di-utype-switch::before {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--di-text-muted, #666);
+        transition: transform 200ms ease-out, background-color 200ms ease-out;
+    }
+    input.di-utype-switch:checked {
+        border-color: var(--di-btn-active-bg, #005ac3);
+        background: var(--di-btn-active-bg, #005ac3);
+    }
+    input.di-utype-switch:checked::before {
+        background: var(--di-btn-active-text, #fff);
+        transform: translateX(14px);
+    }
+    .di-utype-chart {
+        position: relative;
+    }
+    .di-utype-big {
+        font-size: var(--text-xxl, 28px);
+        font-weight: 700;
+        line-height: 31px;
+    }
+    .di-utype-big::before {
+        content: "";
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: var(--di-utype);
+        forced-color-adjust: none;
+    }
+    .di-utype-lead {
+        margin: 4px 0 0;
+        font-size: var(--text-md, 14px);
+        line-height: 20px;
+    }
+    .di-utype-note {
+        margin: 6px 0 0;
+        color: var(--di-text-muted, #666);
+    }
+    /* How the chart is asked, right under it. */
+    .di-utype-hint {
+        margin: 6px 0 0;
+    }
+    .di-utype-axis {
+        margin-top: 18px;
+    }
+    .di-utype-value {
+        margin: 0;
+    }
+    .di-utype-share {
+        font-size: var(--text-xl, 21px);
+        font-weight: 700;
+    }
+    a.di-utype-link, a.di-utype-link:visited,
+    a.di-utype-link:hover, a.di-utype-link:active {
+        color: var(--di-link, #007bff);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+    .di-utype-user {
+        font-weight: 700;
+        pointer-events: none;
+    }
+    /* The uploaders nearest on the chart, under the measures. */
+    .di-utype-similar {
+        margin-top: 18px;
+        padding-top: 12px;
+        border-top: 1px solid var(--di-border-light, #eee);
+    }
+    /* Whole pixels high, as its rows: the widgets below start on one. */
+    .di-utype-similar-title {
+        margin: 0;
+        line-height: 20px;
+        color: var(--di-text, #333);
+        font-size: var(--text-md, 14px);
+        font-weight: 700;
+    }
+    .di-utype-similar-whose {
+        margin-left: 6px;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xs, 11px);
+        font-weight: 400;
+    }
+    .di-utype-similar-list {
+        list-style: none;
+        margin: 6px 0 0;
+        padding: 0;
+    }
+    /* The swatch beside two lines: who, then their numbers. */
+    .di-utype-similar-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        column-gap: 6px;
+        padding: 2px 0;
+    }
+    .di-utype-similar-who {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+        line-height: 20px;
+    }
+    /* Its uploads of the year, at the line's end. */
+    .di-utype-similar-count {
+        flex: none;
+        margin-left: auto;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xs, 11px);
+    }
+    .di-utype-similar-nums {
+        grid-column: 2;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xs, 11px);
+        line-height: 15px;
+    }
+    a.di-utype-similar-user {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+    }
+    .di-utype-similar-level {
+        flex: none;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xs, 11px);
+    }
+    /* Where the account stands among the others, the middle marked. */
+    .di-utype-track {
+        position: relative;
+        height: 8px;
+        margin: 8px 6px 4px;
+        border-radius: 4px;
+        background: linear-gradient(var(--di-text-faint, #999), var(--di-text-faint, #999)) center / 2px 100% no-repeat var(--di-bg-tertiary, #f0f0f0);
+        forced-color-adjust: none;
+    }
+    .di-utype-mark {
+        position: absolute;
+        top: -2px;
+        width: 12px;
+        height: 12px;
+        margin-left: -6px;
+        border-radius: 50%;
+        background: var(--di-utype);
+        box-shadow: 0 0 0 2px var(--di-chart-bg, #fff);
+    }
+    .di-utype-ends {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--text-xs, 11px);
+        color: var(--di-text-muted, #666);
+    }
+    .di-utype-svg {
+        display: block;
+        /* A large dot at the edge is drawn whole. */
+        overflow: visible;
+    }
+    .di-utype-plot {
+        fill: none;
+        stroke: var(--di-border-light, #ddd);
+    }
+    .di-utype-mid {
+        stroke: var(--di-text-faint, #999);
+        stroke-opacity: 0.6;
+    }
+    /* The account's own quarter, and with the switch on all four. Faint: on
+       a stronger orange the small blue dots read as green. */
+    .di-utype-quarter {
+        fill: var(--di-utype);
+        fill-opacity: 0;
+        transition: fill-opacity 350ms ease-out;
+    }
+    .di-utype-quarter--here, .di-utype-chart--all .di-utype-quarter {
+        fill-opacity: 0.16;
+    }
+    .di-utype-name {
+        fill: var(--di-utype-text);
+        font-size: 14px;
+        font-weight: 700;
+    }
+    .di-utype-label {
+        fill: var(--di-text-muted, #666);
+        font-size: 11px;
+    }
+    /* Grey, but those of the account's own type (with the switch on, of
+       every type) and those the mouse is on,
+       which take their user level's colour (the level class's color). No
+       pointer events: the chart finds the dot itself, and the level class's
+       hover colour would come at once, not over the transition. */
+    .di-utype-dot {
+        fill: var(--di-text-faint, #999);
+        fill-opacity: 0.22;
+        stroke: var(--di-text-faint, #999);
+        stroke-opacity: 0.6;
+        transition: fill 350ms ease-out, fill-opacity 350ms ease-out,
+            stroke 350ms ease-out, stroke-opacity 350ms ease-out;
+        pointer-events: none;
+    }
+    .di-utype-dot--lit {
+        fill: currentColor;
+        fill-opacity: 0.9;
+        stroke: currentColor;
+    }
+    .di-utype-dot--same,
+    .di-utype-chart--all .di-utype-dot:not(.di-utype-dot--near) {
+        fill: currentColor;
+        fill-opacity: 0.9;
+        stroke: var(--di-chart-bg, #fff);
+        stroke-opacity: 1;
+    }
+    .di-utype-dot--near {
+        fill: currentColor;
+        fill-opacity: 0.9;
+        stroke: var(--di-text, #333);
+        stroke-opacity: 1;
+        stroke-width: 1.5;
+    }
+    /* A level marked from the key: its dots in its colour, the rest faint
+       (after the rules above, which the switch and the own type set). */
+    .di-utype-chart--pick .di-utype-dot:not(.di-utype-dot--pick):not(.di-utype-dot--near):not(.di-utype-dot--lit) {
+        fill: var(--di-text-faint, #999);
+        fill-opacity: 0.08;
+        stroke: var(--di-text-faint, #999);
+        stroke-opacity: 0.3;
+    }
+    .di-utype-chart--pick .di-utype-dot--pick:not(.di-utype-dot--near) {
+        fill: currentColor;
+        fill-opacity: 0.9;
+        stroke: var(--di-text, #333);
+        stroke-opacity: 1;
+    }
+    .di-utype-ring {
+        fill: var(--di-text, #333);
+    }
+    /* Danbooru's one purple for these three, in three depths (told apart by
+       colour-blind readers too). After the level classes, whose color they
+       replace. */
+    .di-utype-lv--builder.user-builder { color: #d870c8; }
+    .di-utype-lv--contributor.user-builder { color: #a800aa; }
+    .di-utype-lv--approver.user-builder { color: #3d1785; }
+    [data-di-theme="dark"] .di-utype-lv--builder.user-builder { color: #ffaef0; }
+    [data-di-theme="dark"] .di-utype-lv--contributor.user-builder { color: #b87aff; }
+    [data-di-theme="dark"] .di-utype-lv--approver.user-builder { color: #7349f5; }
+    .di-utype-key {
+        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 4px;
+    }
+    .di-utype-key-label {
+        margin-right: 4px;
+    }
+    /* Each level a switch that marks its dots on the chart. */
+    button.di-utype-key-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 24px;
+        padding: 2px 8px;
+        border: none;
+        border-radius: 12px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+    }
+    /* Over Danbooru's button:not(:disabled):hover (0,2,1). */
+    .di-utype-key button.di-utype-key-item:hover,
+    .di-utype-key button.di-utype-key-item:active {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        /* The note's muted grey is under AA on this background. */
+        color: var(--di-text, #333);
+        box-shadow: none;
+    }
+    /* A finger leaves its hover on the level it has just let go. */
+    @media (hover: none) {
+        .di-utype-key button.di-utype-key-item:not([aria-pressed="true"]):hover {
+            background: transparent;
+            color: inherit;
+        }
+    }
+    .di-utype-key button.di-utype-key-item[aria-pressed="true"] {
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #fff);
+    }
+    button.di-utype-key-item[aria-pressed="true"] > .di-utype-key-dot {
+        box-shadow: 0 0 0 1.5px var(--di-btn-active-text, #fff);
+    }
+    .di-utype-key-dot, .di-utype-similar-dot {
+        flex: none;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: currentColor;
+        forced-color-adjust: none;
+        pointer-events: none;
+    }
+    /* Danbooru draws its focus ring inside the control (outline-offset
+       -2px), where a chosen one's blue hides it. */
+    input.di-utype-switch:focus-visible,
+    button.di-utype-key-item:focus-visible,
+    button.di-pie-tab:focus-visible {
+        outline-offset: 2px;
+    }
+    /* No level is drawn in the text's colour. */
+    .di-utype-you {
+        fill: var(--di-text, #333);
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 2.5;
+    }
+    .di-utype-you-name {
+        fill: var(--di-text, #333);
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 4;
+        paint-order: stroke;
+        font-size: 12px;
+        font-weight: 700;
+    }
+    .di-utype-tip, .di-utype-key-tip {
+        position: absolute;
+        /* Where it is measured from, before the script places it. */
+        left: 0;
+        z-index: 2;
+        max-width: 230px;
+        padding: 6px 9px;
+        border-radius: 4px;
+        background: rgba(30, 30, 30, 0.95);
+        color: #fff;
+        font-size: var(--text-xs, 11px);
+        white-space: pre-line;
+        pointer-events: none;
+    }
+    .di-utype-tip[hidden], .di-utype-key-tip[hidden] {
+        display: none;
+    }
+    /* The dots a tap could have meant: a panel of links in the dashboard's
+       own colours, as the dots are. */
+    .di-utype-tip--list {
+        box-sizing: border-box;
+        width: 320px;
+        max-width: 100%;
+        padding: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border: 1px solid var(--di-border, #e1e4e8);
+        background: var(--di-chart-bg, #fff);
+        box-shadow: 0 2px 8px var(--di-shadow, rgba(0, 0, 0, 0.2));
+        color: var(--di-text, #333);
+        white-space: normal;
+        pointer-events: auto;
+    }
+    .di-utype-list-title {
+        margin: 0;
+        padding: 8px 10px;
+        color: var(--di-text-muted, #666);
+    }
+    a.di-utype-list-row, a.di-utype-list-row:visited,
+    a.di-utype-list-row:hover, a.di-utype-list-row:active {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-top: 1px solid var(--di-border-light, #eee);
+        color: var(--di-text, #333);
+        text-decoration: none;
+    }
+    a.di-utype-list-row:active {
+        background: var(--di-border-light, #eee);
+    }
+    .di-utype-list-place {
+        display: flex;
+        flex: 0 0 24px;
+        justify-content: center;
+    }
+    .di-utype-list-dot {
+        border-radius: 50%;
+        background: currentColor;
+        forced-color-adjust: none;
+    }
+    .di-utype-list-words {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .di-utype-list-words b {
+        font-size: var(--text-md, 14px);
+    }
+    .di-utype-list-numbers {
+        display: block;
+        color: var(--di-text-muted, #666);
+    }
+    .di-utype-tip-name {
+        display: block;
+        overflow-wrap: anywhere;
+    }
+    .di-utype-chart--link {
+        cursor: pointer;
+    }
+    /* A finger's second tap may land on the tip: on a phone, and on a
+       laptop's touch screen (the tip a tap has shown). */
+    .di-utype-tip--tap {
+        pointer-events: auto;
+    }
+    @media (hover: none) {
+        .di-utype-tip {
+            pointer-events: auto;
+        }
+    }
+    /* One column while the chart's would be under its 240px: the dashboard
+       is 80% of the window from 769px, and the words take 300px of it. */
+    @media (max-width: 1000px) {
+        .di-utype-cols {
+            flex-direction: column;
+        }
+        .di-utype-words {
+            flex: none;
+        }
+        .di-utype-side {
+            flex: none;
+        }
+        .di-utype-tabs {
+            justify-content: flex-start;
         }
     }
 
@@ -2497,6 +3230,55 @@ const GLOBAL_CSS = `
         color: var(--di-text-muted, #757575);
         line-height: 1.4;
     }
+    /* The popovers' Version group (ui/update-notice.ts). */
+    .di-update-current {
+        font-weight: bold;
+    }
+    .di-update-state {
+        color: var(--di-text-muted, #757575);
+    }
+    .di-update-new {
+        margin-top: 6px;
+    }
+    .di-update-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 6px;
+    }
+    a.di-update-install,
+    a.di-update-install:visited,
+    a.di-update-install:hover,
+    a.di-update-install:active {
+        padding: 4px 12px;
+        border-radius: 4px;
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #ffffff);
+        font-weight: 600;
+        text-decoration: none;
+    }
+    a.di-update-install:hover {
+        filter: brightness(1.1);
+    }
+    a.di-update-notes,
+    a.di-update-notes:visited,
+    a.di-update-notes:hover,
+    a.di-update-notes:active {
+        color: var(--di-link, #0075f8);
+    }
+    /* The ⚙'s dot while a newer version is announced. */
+    .di-update-host {
+        position: relative;
+    }
+    .di-update-dot {
+        position: absolute;
+        top: -2px;
+        right: -4px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #d73a49;
+    }
     /* Popover Save/Cancel action row (shared: UserAnalyticsApp sync popover
        + TagAnalyticsApp settings popover). Save commits all edits at once;
        Cancel (or outside click) discards them. */
@@ -2528,6 +3310,11 @@ const GLOBAL_CSS = `
         background: none;
         border: 1px solid #dc3545;
         color: #dc3545;
+    }
+    /* On the dark popover that red is 3.8:1; Danbooru's red-4 is 5.6:1. */
+    [data-di-theme="dark"] .di-popover-btn-cancel {
+        border-color: #ff5a5b;
+        color: #ff5a5b;
     }
 
     /* Tag analytics entry button (icon-container in createButton) */
@@ -3004,6 +3791,7 @@ const GLOBAL_CSS = `
         margin-left: 2px;
     }
     .di-popular-tabs {
+        display: flex;
         gap: 0px;
         border: 1px solid var(--di-border-input, #ddd);
         border-radius: 6px;
@@ -3753,11 +4541,14 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
         padding: 20px 8px;
     }
+    /* The four rating tabs go under the menu, at the right, where a
+       narrow card has no room for both in a line. */
     .di-tag-popular-head {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
-        gap: 8px;
+        gap: 6px 8px;
         margin-bottom: 10px;
     }
     .di-tag-popular-picker {
@@ -3790,6 +4581,8 @@ const GLOBAL_CSS = `
     }
     .di-tag-popular-tabs {
         display: flex;
+        flex: none;
+        margin-left: auto;
         border: 1px solid var(--di-border-input, #ddd);
         border-radius: 6px;
         overflow: hidden;
@@ -4358,15 +5151,37 @@ const GLOBAL_CSS = `
         height: 36px;
         margin: -10px 0;
       }
-      .di-status-layout-dot {
+      .di-status-layout-dot,
+      .di-status-btn > .di-update-dot {
         top: 6px;
         right: 2px;
+      }
+      a.di-update-install,
+      a.di-update-notes {
+        display: inline-flex;
+        align-items: center;
+        box-sizing: border-box;
+        min-height: 36px;
       }
       .di-scatter-rating,
       .di-monthly-rating {
         min-width: 32px;
         min-height: 36px;
         justify-content: center;
+      }
+      /* The room to touch reaches into the card's padding, above and at
+         the right, so the head stays as tall as its label. */
+      .di-ps-detail {
+        margin: -14px -10px -7px 0;
+      }
+      button.di-ps-detail-btn {
+        width: 36px;
+        height: 36px;
+      }
+      button.di-ps-detail-item {
+        min-height: 40px;
+        padding: 8px 20px 8px 12px;
+        font-size: var(--text-md, 14px);
       }
       .di-scatter-filter-bar,
       .di-monthly-ratings {
@@ -4382,6 +5197,7 @@ const GLOBAL_CSS = `
       button.di-scatter-downvote-btn,
       button.di-scatter-reset,
       button.di-taste-year,
+      button.di-utype-key-item,
       button.di-sig-more,
       button.di-sig-map-toggle,
       button.di-load-failed-retry,
@@ -4400,6 +5216,14 @@ const GLOBAL_CSS = `
       }
       .di-taste-legend li {
         min-height: 32px;
+      }
+      .di-utype-all {
+        min-height: 36px;
+      }
+      /* Room for a finger on the name, its numbers close under it. */
+      .di-utype-similar-who,
+      a.di-utype-similar-user {
+        line-height: 28px;
       }
     }
 
@@ -5527,7 +6351,7 @@ const GLOBAL_CSS = `
     @media (forced-colors: active) {
         .di-pie-legend-swatch, .di-scatter-rating-dot, .di-scatter-pop-dot,
         .di-tt-modal-swatch, .di-preview-legend-swatch, .di-activity-swatch,
-        .di-activity-seg, .di-status-layout-dot {
+        .di-activity-seg, .di-status-layout-dot, .di-update-dot {
             forced-color-adjust: none;
         }
         button.di-pie-tab {
@@ -5536,13 +6360,24 @@ const GLOBAL_CSS = `
         button:is(.di-pie-tab, .di-scatter-toggle-btn, .di-scatter-band-btn,
             .di-taste-year, .di-scatter-downvote-btn, .di-popular-tab,
             .di-monthly-total-key, .di-history-total-btn,
-            .di-tag-popular-tab):is(.active, [aria-pressed="true"],
+            .di-utype-key-item, .di-tag-popular-tab):is(.active, [aria-pressed="true"],
             [aria-current="page"]) {
             forced-color-adjust: none;
             background: Highlight !important;
             color: HighlightText !important;
             border-color: Highlight !important;
         }
+        input.di-utype-switch {
+            forced-color-adjust: none;
+            border-color: ButtonText;
+            background: Canvas;
+        }
+        input.di-utype-switch::before { background: ButtonText; }
+        input.di-utype-switch:checked {
+            border-color: Highlight;
+            background: Highlight;
+        }
+        input.di-utype-switch:checked::before { background: HighlightText; }
     }
 
     /* -- Seasonal backdrop (v10, ui/seasonal-backdrop.ts) --
@@ -5635,6 +6470,20 @@ const GLOBAL_CSS = `
         animation-name: di-season-fall;
         animation-timing-function: linear;
         animation-iteration-count: infinite;
+    }
+    /* Pieces farther away: smaller, fainter, and slower (the lane's own
+       duration). The sway is inside the scale, so it shrinks with them. */
+    .di-season-lane--mid {
+        opacity: 0.85;
+    }
+    .di-season-lane--mid > .di-season-piece {
+        scale: 0.7;
+    }
+    .di-season-lane--far {
+        opacity: 0.7;
+    }
+    .di-season-lane--far > .di-season-piece {
+        scale: 0.45;
     }
     .di-season-piece {
         position: absolute;

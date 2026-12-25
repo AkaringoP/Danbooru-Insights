@@ -1048,8 +1048,10 @@ describe('renderDashboard — one data manager per open', () => {
       artistThumbs: true,
       pieTabs: {distributions: {}, revalidators: []},
       topPosts: {data: {g: null, s: null, q: null, e: null}},
-      recentPopular: {data: {sfw: null, nsfw: null}},
-      randomPosts: {promise: Promise.resolve({sfw: null, nsfw: null})},
+      recentPopular: {data: {g: null, s: null, q: null, e: null}},
+      randomPosts: {
+        promise: Promise.resolve({g: null, s: null, q: null, e: null}),
+      },
       milestones1k: none,
       scatter: [{id: 1, d: 0, s: 1, t: 10, r: 'g'}],
       levelChanges: none,
@@ -1159,7 +1161,7 @@ describe('showSyncSettingsPopover — saves through the page settings', () => {
     const groups = [...popover.querySelectorAll('[role="group"]')].map(g =>
       g.getAttribute('aria-label'),
     );
-    expect(groups).toEqual(['Sync', 'Display']);
+    expect(groups).toEqual(['Sync', 'Display', 'Version']);
     const inputs = [
       ...popover.querySelectorAll<HTMLInputElement>('input[type="number"]'),
     ];
