@@ -173,7 +173,9 @@ function standoutBlock(data: ProfileCardData): HTMLElement | null {
     const count = Math.min(own.count, base);
     const about = own.estimated ? '≈' : '';
     label = main ? 'Character share: ' : 'Copyright share: ';
-    share = about + percentText(count, base);
+    // Rounded down for a character, as Signature Characters gives both.
+    share =
+      about + (main ? sharePercent(count / base) : percentText(count, base));
     counts = `${about}${count.toLocaleString('en-US')} of ${base.toLocaleString('en-US')} uploads`;
   } else {
     return null;

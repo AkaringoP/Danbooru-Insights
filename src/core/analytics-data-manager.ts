@@ -4197,7 +4197,7 @@ export class AnalyticsDataManager extends DataManager {
     const data: SignatureData = {uploads: local.rows, kinds: {}};
     for (const kind of kinds) {
       const built = buildSignatureKind(kind, rows, sizes, isTopLevel);
-      const lead = leadTag(built);
+      const lead = leadTag(built) ?? built.main;
       if (lead) {
         // The character pie has usually asked (and kept) these already.
         const forms =

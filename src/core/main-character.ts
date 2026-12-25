@@ -1,6 +1,6 @@
 /**
- * The main character of a user without a signature one, for the profile card:
- * a character that a large part of their own uploads are of. Signature
+ * The main character of a user without a signature one, for the profile card
+ * and Signature Characters: a character that a large part of their own uploads are of. Signature
  * Characters asks for a share of the character's posts on Danbooru
  * (`core/signature-tags.ts`), which nobody reaches with a character as popular
  * as Hatsune Miku, whatever part of their uploads she is. Pure.
@@ -14,12 +14,17 @@
 /** How many uploads of the character it takes, as a signature does. */
 export const MAIN_MIN_UPLOADS = 100;
 /** The part of the user's uploads it takes. */
-const MAIN_MIN_SHARE = 0.15;
+export const MAIN_MIN_SHARE = 0.15;
 
 interface CharacterUploads {
   /** A tag name. */
   name: string;
   uploads: number;
+}
+
+/** Whether `uploads` of a character, of the user's `base`, meet both. */
+export function isMain(uploads: number, base: number): boolean {
+  return uploads >= MAIN_MIN_UPLOADS && uploads / base >= MAIN_MIN_SHARE;
 }
 
 /**
@@ -36,9 +41,7 @@ export async function findMainCharacter(
   topLevel: (names: string[]) => Promise<ReadonlyMap<string, boolean>>,
 ): Promise<CharacterUploads | null> {
   const enough = [...characters]
-    .filter(
-      c => c.uploads >= MAIN_MIN_UPLOADS && c.uploads / base >= MAIN_MIN_SHARE,
-    )
+    .filter(c => isMain(c.uploads, base))
     .sort((a, b) => b.uploads - a.uploads);
   if (!enough.length) return null;
   const flags = await topLevel(enough.map(c => c.name));
