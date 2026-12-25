@@ -37,7 +37,7 @@ const LEFT = 22;
 const TOP = 24;
 const BOTTOM = 40;
 const RIGHT = 2;
-/** The account's dot: its uploads are of all time, not of the others' year. */
+/** The account's dot: one size, to be found among the others' many. */
 const OWN_RADIUS = 8;
 /** A tap this near a dot's edge (px) shows it: the small ones are 3 px. */
 const REACH = 24;
@@ -240,10 +240,18 @@ function drawMeasure(
   return box;
 }
 
-/** A link to the account's uploads with `tag`. */
-function tagLink(tag: string, options: UploaderTypeOptions): HTMLElement {
+/** A link to the account's uploads with `tag`, those counted here. */
+function tagLink(
+  tag: string,
+  {period}: UploaderType,
+  options: UploaderTypeOptions,
+): HTMLElement {
   const link = el('a', 'di-utype-link', tag.replace(/_/g, ' '));
-  link.href = `/posts?tags=${encodeURIComponent(`user:${options.userName} ${tag}`)}`;
+  const {from, to} = UPLOADER_TYPE_SAMPLE.period;
+  const query =
+    `user:${options.userName} ${tag}` +
+    (period === 'year' ? ` date:${from}..${to}` : '');
+  link.href = `/posts?tags=${encodeURIComponent(query)}`;
   link.target = '_blank';
   link.rel = 'noopener';
   return link;
@@ -252,6 +260,18 @@ function tagLink(tag: string, options: UploaderTypeOptions): HTMLElement {
 /** The part of the uploads that are of the other kind. */
 const otherShare = (data: UploaderType, plane: TypePlane) =>
   1 - plane.uploads / data.uploads;
+
+/** What the shares of the two kinds are of. */
+const allOf = ({period}: UploaderType) =>
+  period === 'year' ? "that year's uploads" : 'all uploads';
+
+/** Which of the account's uploads place it: the others' year's, or all. */
+function periodWords({period}: UploaderType): string {
+  const {from, to} = UPLOADER_TYPE_SAMPLE.period;
+  return period === 'year'
+    ? `Uploads from ${from} to ${to}.`
+    : `Uploads of all time: there are too few from ${from} to ${to}.`;
+}
 
 /** What the shares of a plane's one copyright and rare tags are said of. */
 function measureWords(
@@ -270,7 +290,7 @@ function measureWords(
   return {
     focus: [
       `of the ${uploads} are ${original ? 'by' : 'of'} `,
-      plane.tag ? tagLink(plane.tag, options) : one,
+      plane.tag ? tagLink(plane.tag, data, options) : one,
     ],
     rare: original
       ? `of the ${uploads} are by an artist with under ${RARE_ARTIST_POSTS} posts`
@@ -339,7 +359,11 @@ function drawWords(
       ? `'s ${WORDS[plane.plane].kind}: ${meaning}.`
       : `: ${meaning}.`,
   );
-  words.append(el('div', 'di-utype-big', plane.type), lead);
+  words.append(
+    el('div', 'di-utype-big', plane.type),
+    lead,
+    el('p', 'di-utype-note', periodWords(data)),
+  );
   const lean = leanWords(plane);
   if (lean) words.append(el('p', 'di-utype-note', lean));
   for (const other of others) {
@@ -348,7 +372,7 @@ function drawWords(
         'p',
         'di-utype-note',
         `Their ${WORDS[other.plane].kind} ` +
-          `(${percent(other.uploads / data.uploads)} of all uploads) ` +
+          `(${percent(other.uploads / data.uploads)} of ${allOf(data)}) ` +
           `make them ${typeWords(other)}.`,
       ),
     );
@@ -775,7 +799,7 @@ function leftOut(data: UploaderType): string {
   const share = otherShare(data, plane);
   if (data.planes.length > 1 || share <= 0) return '';
   const other = plane.plane === 'works' ? 'Original' : 'Franchise';
-  return ` ${other} uploads (${percent(share)} of all uploads) are left out.`;
+  return ` ${other} uploads (${percent(share)} of ${allOf(data)}) are left out.`;
 }
 
 /** Who the account and the dots of a plane are. */
@@ -792,9 +816,12 @@ function dotsNote(
   const {from, to, minUploads} = UPLOADER_TYPE_SAMPLE.period;
   const {uploaders} = UPLOADER_TYPE_SAMPLE[plane];
   const kind = plane === 'original' ? 'original' : 'franchise';
+  const days = `from ${from} to ${to}`;
+  const year = data.period === 'year';
   return (
-    `${label}'s uploads of all time, placed among the ${fmt(uploaders)} uploaders with ` +
-    `${minUploads} or more uploads from ${from} to ${to}, at least ` +
+    `${label}'s uploads ${year ? days : 'of all time'}, placed among the ` +
+    `${fmt(uploaders)} uploaders with ${minUploads} or more uploads ` +
+    `${year ? 'in that time' : days}, at least ` +
     `${PLANE_MIN_UPLOADS} of them ${kind} uploads. Each dot is one of ` +
     `${options.dots[plane].length} of these, picked at random each time${listed}; a bigger dot has more ` +
     'uploads that year. Deleted and banned uploads are not counted for anyone.' +

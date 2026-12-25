@@ -11,6 +11,7 @@ import {
   type TypePlane,
   type UploaderType,
 } from '../src/core/uploader-type';
+import {UPLOADER_TYPE_SAMPLE} from '../src/core/uploader-type-sample';
 import {
   nameUploaders,
   placeWords,
@@ -19,6 +20,7 @@ import {
 } from '../src/apps/user-widgets/uploader-type-render';
 import {betweenDots, dotsOf} from './helpers/between-dots';
 
+const {from, to} = UPLOADER_TYPE_SAMPLE.period;
 const WORKS: TypePlane = {
   plane: 'works',
   uploads: 7000,
@@ -39,6 +41,7 @@ const ORIGINAL: TypePlane = {
 };
 /** An account with one plane: too few original works for theirs. */
 const DATA: UploaderType = {
+  period: 'year',
   uploads: 8000,
   planes: [WORKS],
 };
@@ -122,14 +125,32 @@ describe('Uploader Type', () => {
       [...host.querySelectorAll<HTMLAnchorElement>('a.di-utype-link')].map(
         a => a.search,
       ),
-    ).toEqual(['?tags=user%3Asome_one%20fate_(series)']);
+    ).toEqual([
+      `?tags=user%3Asome_one%20fate_(series)%20date%3A${from}..${to}`,
+    ]);
+    expect(text(host)).toContain(`Uploads from ${from} to ${to}.`);
     // The kind without a plane is named under the chart.
     expect(text(host)).toContain(
-      'Original uploads (13% of all uploads) are left out.',
+      "Original uploads (13% of that year's uploads) are left out.",
     );
     // One plane: nothing to change it to.
     expect(host.querySelector('.di-utype-tabs')).toBeNull();
     expect(text(host)).not.toContain('By the');
+  });
+
+  it('says when it is of all time, with too few uploads that year', () => {
+    const host = draw({kind: 'data', data: {...BOTH, period: 'all'}});
+    expect(text(host)).toContain(
+      `Uploads of all time: there are too few from ${from} to ${to}.`,
+    );
+    expect(text(host)).toContain('(13% of all uploads) make them');
+    expect(text(host)).toContain(
+      "some one's uploads of all time, placed among the ",
+    );
+    expect(text(host)).toContain(`200 or more uploads from ${from} to ${to},`);
+    expect(
+      host.querySelector<HTMLAnchorElement>('a.di-utype-link')!.search,
+    ).toBe('?tags=user%3Asome_one%20fate_(series)');
   });
 
   it.each([
@@ -168,17 +189,20 @@ describe('Uploader Type', () => {
         focus: {...WORKS.focus, place: focus},
         rare: {...WORKS.rare, place: rare},
       };
-      const host = draw({kind: 'data', data: {uploads: 7000, planes: [plane]}});
+      const host = draw({
+        kind: 'data',
+        data: {period: 'year', uploads: 7000, planes: [plane]},
+      });
       expect(text(host)).toContain(words);
       expect(text(host)).toContain(`Similar to ${lean}`);
 
       const other = {...ORIGINAL, uploads: 7500};
       const both = draw({
         kind: 'data',
-        data: {uploads: 14500, planes: [other, plane]},
+        data: {period: 'year', uploads: 14500, planes: [other, plane]},
       });
       expect(text(both)).toContain(
-        `Their franchise uploads (48% of all uploads) make them ${type}`,
+        `Their franchise uploads (48% of that year's uploads) make them ${type}`,
       );
     },
   );
@@ -191,7 +215,10 @@ describe('Uploader Type', () => {
       focus: {...ORIGINAL.focus, place: 0.45},
       rare: {...ORIGINAL.rare, place: 0.45},
     };
-    const host = draw({kind: 'data', data: {uploads: 900, planes: [plane]}});
+    const host = draw({
+      kind: 'data',
+      data: {period: 'year', uploads: 900, planes: [plane]},
+    });
     expect(text(host)).toContain(
       'about average focus on one artist, and an average number of little-known ones.',
     );
@@ -202,33 +229,43 @@ describe('Uploader Type', () => {
 
   it('speaks of all the uploads when hardly any are of the other kind', () => {
     const works = {...WORKS, uploads: 7900};
-    const host = draw({kind: 'data', data: {uploads: 8000, planes: [works]}});
+    const host = draw({
+      kind: 'data',
+      data: {period: 'year', uploads: 8000, planes: [works]},
+    });
     expect(text(host)).toContain('41% of the uploads are of fate (series)');
     expect(text(host)).toContain(
-      'Original uploads (1% of all uploads) are left out.',
+      "Original uploads (1% of that year's uploads) are left out.",
     );
 
     const original = {...ORIGINAL, uploads: 990};
     const other = draw({
       kind: 'data',
-      data: {uploads: 1000, planes: [original]},
+      data: {period: 'year', uploads: 1000, planes: [original]},
     });
     expect(text(other)).toContain('7% of the uploads are by some artist');
     expect(text(other)).toContain(
       '5% of the uploads are by an artist with under 50 posts',
     );
     expect(text(other)).toContain(
-      'Franchise uploads (1% of all uploads) are left out.',
+      "Franchise uploads (1% of that year's uploads) are left out.",
     );
 
     // With a plane for each kind, the words name the kind however few.
     const both = draw({
       kind: 'data',
-      data: {uploads: 22000, planes: [{...WORKS, uploads: 21000}, ORIGINAL]},
+      data: {
+        period: 'year',
+        uploads: 22000,
+        planes: [{...WORKS, uploads: 21000}, ORIGINAL],
+      },
     });
     expect(text(both)).toContain('41% of the franchise uploads are of fate');
 
-    const all = draw({kind: 'data', data: {uploads: 7000, planes: [WORKS]}});
+    const all = draw({
+      kind: 'data',
+      data: {period: 'year', uploads: 7000, planes: [WORKS]},
+    });
     expect(text(all)).not.toContain('left out');
   });
 
@@ -248,7 +285,7 @@ describe('Uploader Type', () => {
       "some one's franchise uploads: about average focus on one",
     );
     expect(text(host)).toContain(
-      'Their original uploads (13% of all uploads) make them a Curator.',
+      "Their original uploads (13% of that year's uploads) make them a Curator.",
     );
     expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
       dotCount(WORKS),
@@ -267,7 +304,7 @@ describe('Uploader Type', () => {
       "some one's original uploads: many artists, and few little-known ones.",
     );
     expect(text(host)).toContain(
-      'Their franchise uploads (88% of all uploads) make them an Archivist, close to an Explorer.',
+      "Their franchise uploads (88% of that year's uploads) make them an Archivist, close to an Explorer.",
     );
     expect(text(host)).toContain(
       '7% of the original uploads are by some artist',
@@ -282,7 +319,7 @@ describe('Uploader Type', () => {
     );
     expect(text(host)).toContain('Many artists ↔ One artist');
     expect(text(host)).toMatch(
-      /some one's uploads of all time, placed among the \d+ uploaders with 200 or more uploads from \S+ to \S+, at least 100 of them original uploads\./,
+      /some one's uploads from \S+ to \S+, placed among the \d+ uploaders with 200 or more uploads in that time, at least 100 of them original uploads\./,
     );
 
     // Its dots speak of artists.

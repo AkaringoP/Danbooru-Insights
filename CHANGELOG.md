@@ -4,6 +4,35 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.2.2"></a>
+
+## v10.2.2 — Uploader Type compares the same year
+
+### Changed
+
+- **Uploader Type places the user by the same year as everybody else.** The
+  other uploaders on its chart were counted over the last year and the user
+  over all time, so somebody listed under **Similar uploaders** could stand
+  elsewhere on their own dashboard, as another type even, with other people
+  listed. The user is now placed by the uploads of the same days, and stands
+  on their own chart where their dot is on everybody else's.
+  - A line under the type says which uploads were counted ("Uploads from
+    2025-12-18 to 2026-12-17."), and the link to the most uploaded copyright
+    or artist searches those days.
+  - A user with under 100 uploads of either kind in that time is placed by
+    all of their uploads, as before, and the line says so.
+  - The type and the numbers can differ from what 10.2.1 showed. The type
+    says how a user uploads now, not over their whole history.
+
+### Internal
+
+- `UploaderType.period` (`TypePeriod`), `SignatureRows.times`;
+  `uploaderTypeSample` takes the account's user id: an account of the sample
+  takes its two measures from it, and no post count is asked for them.
+- Tests 2399 → 2406, 77 e2e tests.
+
+---
+
 <a id="v10.2.1"></a>
 
 ## v10.2.1 — The profile card names the signature character

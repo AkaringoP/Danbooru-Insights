@@ -77,6 +77,8 @@ export interface SignatureRows {
    * the archive its other uploaders are counted from holds no others.
    */
   live: boolean[];
+  /** When each was uploaded, in ms; NaN when the row does not say. */
+  times: number[];
   /** The earliest `created_at` of a row with the tag, by the tag's number. */
   first: string[];
 }
@@ -101,6 +103,7 @@ export function createSignatureScan(): {
     scores: [],
     pictured: [],
     live: [],
+    times: [],
     first: [],
   };
   const push = (tagString: string | undefined, at: string) => {
@@ -128,6 +131,7 @@ export function createSignatureScan(): {
       rows.scores.push(row.score || 0);
       rows.pictured.push(row.rating === 'g' && !row.is_banned);
       rows.live.push(!row.is_deleted && !row.is_banned);
+      rows.times.push(Date.parse(at));
     },
     result: () => rows,
   };

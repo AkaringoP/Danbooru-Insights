@@ -24,7 +24,7 @@ const ORIGINAL: TypePlane = {
   focus: {share: 0.07, place: 0.28, typical: 0.12},
   rare: {share: 0.05, place: 0.2, typical: 0.17},
 };
-const DATA: UploaderType = {uploads: 8000, planes: [WORKS]};
+const DATA: UploaderType = {period: 'year', uploads: 8000, planes: [WORKS]};
 
 /** A promise settled from outside, as an answer that takes its time. */
 function later<T>() {
@@ -110,14 +110,21 @@ describe('the Uploader Type widget', () => {
     expect(updating.text()).toContain('Updating the stored posts');
 
     // Neither kind has 100 uploads.
-    const few = mount([Promise.resolve({uploads: 150, planes: []})]);
+    const few = mount([
+      Promise.resolve({period: 'year', uploads: 150, planes: []}),
+    ]);
     await settle();
     expect(few.text()).toContain('Too few uploads to place');
     expect(few.getUserNames).not.toHaveBeenCalled();
   });
 
   it('does not call original works it cannot read yet too few', async () => {
-    const unread: UploaderType = {uploads: 3060, planes: [], unread: true};
+    const unread: UploaderType = {
+      period: 'year',
+      uploads: 3060,
+      planes: [],
+      unread: true,
+    };
     const {text, ends} = mount(
       [Promise.resolve(unread), Promise.resolve({...DATA, planes: [ORIGINAL]})],
       {backfill: true},

@@ -490,7 +490,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     const axes = widget.locator('.di-utype-axis');
     await expect(axes).toHaveCount(2);
     await expect(axes.nth(0)).toContainText(
-      '20% of the franchise uploads are of touhou',
+      '33% of the franchise uploads are of blue archive',
     );
     await dotsDrawn(widget);
     // The dot nearest to the mouse says whose it is and its numbers.
@@ -526,7 +526,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // The original works have a plane of their own, by their artists: the
     // other tab shows it, and sends nothing.
     const tabs = widget.locator('.di-utype-tabs button');
-    await expect(tabs).toHaveText(['Franchise · 79%', 'Original · 21%']);
+    await expect(tabs).toHaveText(['Franchise · 75%', 'Original · 25%']);
     // Once the dashboard's own requests are through (its catch-up on changed
     // posts runs after the paint, a page after another).
     let sent = -1;
@@ -539,7 +539,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(tabs.nth(1)).toBeFocused();
     await expect(widget.locator('.di-utype-big')).toHaveText('Devotee');
     await expect(axes.nth(0)).toContainText(
-      '45% of the original uploads are by fixture artist a',
+      '46% of the original uploads are by fixture artist a',
     );
     await dotsDrawn(widget);
     await widget.locator('.di-utype-dot').first().hover({force: true});
