@@ -34,6 +34,7 @@ import {
   PROFILE_CARD_RULE,
   type CardCandidate,
   type ProfileCardData,
+  type ProfileCardOptions,
 } from './profile-card';
 import {accountIanaZone} from './account-time-zone';
 import {
@@ -162,6 +163,7 @@ import {
   signatureCounts,
   SIGNATURE_KINDS,
   type SignatureData,
+  type SignatureTag,
   type SignatureRows,
 } from './signature-tags';
 import {
@@ -3052,8 +3054,8 @@ export class AnalyticsDataManager extends DataManager {
   /**
    * The preview popover's profile card (v10 stage 4, `core/profile-card.ts`):
    * from the synced rows when they qualify for the local pies (one request,
-   * the picture's), else from three reports for a logged-in viewer, else
-   * from five counts with no monthly line. The top character and copyright
+   * the picture's), else from two reports for a logged-in viewer, else
+   * from four counts with no monthly line. The top character and copyright
    * are the pies' when cached. Kept in piestats `profile_card` for the count
    * TTL; a card with a lost part is not kept.
    * @param total The user's uploads (the profile's count).
@@ -3072,17 +3074,7 @@ export class AnalyticsDataManager extends DataManager {
       uploaderId && (await this.getLocalDistributions(uploaderId))
         ? await this.getRowSnapshot(uploaderId)
         : null;
-    const topOf = async (key: string): Promise<string | null> => {
-      if (!uploaderId) return null;
-      const items = (await this.getStats(key, uploaderId)) as
-        | DistributionItem[]
-        | null;
-      return items?.find(i => !i.isOther && i.tagName)?.tagName ?? null;
-    };
-    const [character, copyright] = await Promise.all([
-      topOf('character_dist'),
-      topOf('copyright_dist'),
-    ]);
+    const known = await this.cachedTopTags(uploaderId);
     // Undefined: its post counts were lost, so the card is not kept.
     const signature = local
       ? await this.signatureCharacter(uploaderId, local.signature)
@@ -3118,7 +3110,7 @@ export class AnalyticsDataManager extends DataManager {
                 ),
             }
           : null,
-        known: {character, copyright},
+        known,
         signature: signature ?? null,
         anonymous: isAnonymousViewer(),
         to: defaultReportTo(),
@@ -4091,6 +4083,28 @@ export class AnalyticsDataManager extends DataManager {
     };
   }
 
+  /** The cached pies' first character and copyright, for the profile card. */
+  private async cachedTopTags(
+    uploaderId: number,
+  ): Promise<ProfileCardOptions['known']> {
+    const topOf = async (key: string): Promise<DistributionItem | null> => {
+      if (!uploaderId) return null;
+      const items = (await this.getStats(key, uploaderId)) as
+        | DistributionItem[]
+        | null;
+      return items?.find(i => !i.isOther && i.tagName) ?? null;
+    };
+    const [character, copyright] = await Promise.all([
+      topOf('character_dist'),
+      topOf('copyright_dist'),
+    ]);
+    return {
+      character: character?.tagName ?? null,
+      copyright: copyright?.tagName ?? null,
+      copyrightCount: copyright?.count,
+    };
+  }
+
   /** The kept profile card, when it can stand for a new one. */
   private async keptProfileCard(
     uploaderId: number,
@@ -4122,7 +4136,7 @@ export class AnalyticsDataManager extends DataManager {
   private async signatureCharacter(
     uploaderId: number,
     rows: SignatureRows,
-  ): Promise<string | null | undefined> {
+  ): Promise<SignatureTag | null | undefined> {
     try {
       const names = signatureCandidates(signatureCounts(rows, 'character'));
       if (names.length === 0) return null;
@@ -4134,7 +4148,7 @@ export class AnalyticsDataManager extends DataManager {
         sizes,
         tag => flags.get(tag) !== false,
       );
-      return leadTag(built)?.name ?? null;
+      return leadTag(built);
     } catch (error: unknown) {
       log.warn('Signature character not found for the card', {error});
       return undefined;

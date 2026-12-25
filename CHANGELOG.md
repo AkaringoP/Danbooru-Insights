@@ -21,6 +21,12 @@ All notable changes to Danbooru Insights are documented here.
   Characters keeps for a day, so the card asks for them (up to four
   requests) only when the dashboard has not been opened that day. A card
   an earlier version kept is made again, so the change shows at once.
+- **The profile card says how much of that character is the user's** in
+  place of the deleted share: "24% of all Fujita Kotone", and under it
+  "1,234 of 5,100 posts". Almost everybody's deleted share is near 0, and
+  At a glance gives it right below. A user without a signature character
+  gets their most uploaded copyright's share of their uploads. A user
+  whose uploads are not synced costs one request less.
 - **Taste Timeline's year detail follows the tab.** With Character chosen
   it listed the year's top copyrights too, and the other way round. It now
   describes the year by the kind shown alone, and adds two things of that
@@ -37,7 +43,7 @@ All notable changes to Danbooru Insights are documented here.
   of another rule is not used), `AnalyticsDataManager.signatureCharacter`
   (a card whose signature lookup lost its counts is not kept);
   `TasteKind.rising` and `tags` (`core/taste-timeline.ts`).
-- Tests 2363 → 2375.
+- Tests 2363 → 2377.
 
 ---
 

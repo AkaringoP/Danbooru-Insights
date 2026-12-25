@@ -5939,7 +5939,8 @@ const GLOBAL_CSS = `
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .di-pcard-line--tags {
+    .di-pcard-line--tags,
+    .di-pcard-standout .di-pcard-line {
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
@@ -5979,6 +5980,12 @@ const GLOBAL_CSS = `
       display: flex;
       gap: 7px;
       margin-top: 3px;
+      font-size: var(--text-xxs, 9px);
+    }
+    .di-pcard-standout {
+      max-width: 150px;
+    }
+    .di-pcard-standout-counts {
       font-size: var(--text-xxs, 9px);
     }
     a.di-pcard-link.di-pcard-credit {

@@ -1283,7 +1283,7 @@ export class UserAnalyticsApp {
         loadTagRank: tag =>
           preview.main.getTagRankCard(this.context.targetUser.name, tag),
         // The profile card on top (v10 stage 4): the page's facts at once,
-        // the rest from the rows, three reports or five counts.
+        // the rest from the rows, two reports or four counts.
         onVisibleChange: preview.onVisibleChange,
         profileCard: {
           header: () => this.profileCardHeader(),

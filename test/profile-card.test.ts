@@ -84,7 +84,7 @@ function fakeRequests(answer: (url: string) => unknown): ProfileCardRequests & {
     },
     count: async tags => {
       counted.push(tags);
-      return tags.includes('deleted') ? 5 : 25;
+      return 25;
     },
   };
 }
@@ -281,7 +281,7 @@ describe('loadProfileCard', () => {
       copyright: 'touhou',
       background: {postId: 1, url: 'https://cdn.donmai.us/720x720/1.webp'},
       ratings: {g: 4, s: 0, q: 0, e: 1},
-      deleted: 1,
+      copyrightUploads: {count: 5, estimated: false},
       base: 5,
       source: 'local',
       partial: false,
@@ -307,12 +307,12 @@ describe('loadProfileCard', () => {
       options({
         local,
         known: {character: 'producer', copyright: 'idolmaster'},
-        signature: 'kotone',
+        signature: {name: 'kotone', uploads: 3, posts: 9},
       }),
     );
     expect(card).toMatchObject({
       character: 'kotone',
-      signature: true,
+      signature: {uploads: 3, posts: 9},
       // The work stays the most uploaded one.
       copyright: 'idolmaster',
       background: {postId: 7},
@@ -390,7 +390,7 @@ describe('loadProfileCard', () => {
     expect(searches(anonymous.urls)[0]).not.toContain('solo');
   });
 
-  it('sends a logged-in viewer three reports and walks the scores', async () => {
+  it('sends a logged-in viewer two reports and walks the scores', async () => {
     const req = fakeRequests(url => {
       if (url.includes('category]=4')) {
         return {related_tags: [{tag: {name: 'reimu'}, frequency: 0.5}]};
@@ -402,12 +402,6 @@ describe('loadProfileCard', () => {
         return [
           {rating: 'g', posts: 60},
           {rating: 's', posts: 40},
-        ];
-      }
-      if (url.includes('group]=is_deleted')) {
-        return [
-          {is_deleted: false, posts: 90},
-          {is_deleted: true, posts: 10},
         ];
       }
       if (url.includes('period]=month')) {
@@ -428,7 +422,8 @@ describe('loadProfileCard', () => {
       copyright: 'touhou',
       background: {postId: 7},
       ratings: {g: 60, s: 40, q: 0, e: 0},
-      deleted: 10,
+      // 0.9 of a sample of the 100 uploads.
+      copyrightUploads: {count: 90, estimated: true},
       base: 100,
       source: 'reports',
       partial: false,
@@ -442,7 +437,7 @@ describe('loadProfileCard', () => {
     ).toBe(true);
   });
 
-  it('counts five times for a logged-out viewer, no reports, no trend', async () => {
+  it('counts four times for a logged-out viewer, no reports, no trend', async () => {
     document.body.setAttribute('data-current-user-level', '0');
     const req = fakeRequests(url => {
       if (url.includes('related_tag')) return {related_tags: []};
@@ -460,19 +455,32 @@ describe('loadProfileCard', () => {
       'user:u rating:s',
       'user:u rating:q',
       'user:u rating:e',
-      'user:u status:deleted',
     ]);
     expect(req.urls.some(u => u.startsWith('/reports/'))).toBe(false);
     expect(card).toMatchObject({
       character: null,
       background: {postId: 3},
       ratings: {g: 25, s: 25, q: 25, e: 25},
-      deleted: 5,
+      copyrightUploads: null,
       base: 100,
       trend: {state: 'locked'},
       source: 'counts',
       partial: false,
     });
+  });
+
+  it('takes the count of a cached pie for a user not synced', async () => {
+    const req = fakeRequests(() => []);
+    const card = await loadProfileCard(
+      'u',
+      100,
+      req,
+      options({
+        known: {character: 'reimu', copyright: 'touhou', copyrightCount: 40},
+      }),
+    );
+    expect(card.copyrightUploads).toEqual({count: 40, estimated: false});
+    expect(req.urls.some(u => u.includes('related_tag'))).toBe(false);
   });
 
   it('leaves out what failed and marks the card partial', async () => {
@@ -481,14 +489,12 @@ describe('loadProfileCard', () => {
       if (url.includes('period]=month')) return new Error('HTTP 500');
       if (url.includes('related_tag')) return {related_tags: []};
       if (url.includes('order:score')) return new Error('HTTP 502');
-      if (url.includes('is_deleted')) return [{is_deleted: true, posts: 2}];
       return new Error(`unexpected ${url}`);
     });
     const card = await loadProfileCard('u', 10, req, options({}));
     expect(card).toMatchObject({
       background: null,
       ratings: null,
-      deleted: 2,
       base: null,
       trend: {state: 'failed'},
       partial: true,

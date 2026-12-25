@@ -6071,7 +6071,7 @@ describe('getProfileCard — the character named', () => {
 
     expect(card).toMatchObject({
       character: 'kotone',
-      signature: true,
+      signature: {uploads: 60, posts: 100},
       copyright: 'idolmaster',
     });
     expect(asked.filter(url => url.startsWith('/tags.json'))).toHaveLength(1);
@@ -6118,7 +6118,7 @@ describe('getProfileCard — the character named', () => {
       background: null,
       trend: {state: 'ok', months: [], from: '', to: ''},
       ratings: null,
-      deleted: null,
+      copyrightUploads: null,
       base: null,
       source: 'local',
       partial: false,
@@ -6129,7 +6129,10 @@ describe('getProfileCard — the character named', () => {
     // One of before v10.2.1 carries no rule: not used, though within its time.
     cache.mockResolvedValue(kept);
     const remade = await adm.getProfileCard(user, 180);
-    expect(remade).toMatchObject({character: 'kotone', signature: true});
+    expect(remade).toMatchObject({
+      character: 'kotone',
+      signature: {posts: 100},
+    });
     expect(adm.saveStats).toHaveBeenCalledWith(
       'profile_card',
       expect.anything(),

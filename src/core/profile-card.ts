@@ -5,10 +5,10 @@
  * Three sources, by what the viewer can get:
  * - the synced rows (no request but the picture's), when they qualify for
  *   the local pies;
- * - else, for a logged-in viewer, three reports (`user:X status:any`: by
- *   month, by rating, by deleted);
- * - else, for a logged-out viewer (reports need a login), five counts for
- *   the ratings and the deleted share, and no monthly trend.
+ * - else, for a logged-in viewer, two reports (`user:X status:any`: by
+ *   month, by rating);
+ * - else, for a logged-out viewer (reports need a login), four counts for
+ *   the ratings, and no monthly trend.
  *
  * The picture is the user's best-scored rating:g upload of their top
  * character alone, a `solo` one first (`core/character-picture.ts`), that is
@@ -127,10 +127,16 @@ export type CardTrend =
 
 /**
  * The number of the rule the card is made by. A card kept under another
- * number (or none: before v10.2.1, which named the most uploaded character)
- * is made again, so an update shows at once and not a cache's time later.
+ * number (or none: before v10.2.1, which named the most uploaded character and
+ * gave the deleted share) is made again, so an update shows at once and not a cache's time later.
  */
-export const PROFILE_CARD_RULE = 2;
+export const PROFILE_CARD_RULE = 3;
+
+/** A signature character's uploads by the user and posts on Danbooru. */
+interface CardSignature {
+  uploads: number;
+  posts: number;
+}
 
 export interface ProfileCardData {
   /** {@link PROFILE_CARD_RULE} as it was when the card was made. */
@@ -143,17 +149,21 @@ export interface ProfileCardData {
   /**
    * `character` is Signature Characters' lead: the one whose posts on
    * Danbooru are in large part this user's, which says more of the user
-   * than the character everybody uploads most of.
+   * than the character everybody uploads most of. Its uploads, of its posts
+   * on Danbooru.
    */
-  signature?: boolean;
+  signature?: CardSignature;
   /** The copyright the user uploads most (a tag name), if any. */
   copyright: string | null;
+  /**
+   * The uploads of {@link copyright}, which the card gives for a user
+   * without a signature character; null when they are not known.
+   */
+  copyrightUploads: {count: number; estimated: boolean} | null;
   background: CardBackground | null;
   trend: CardTrend;
   /** Uploads per rating; null when they could not be had. */
   ratings: Record<CardRating, number> | null;
-  /** Deleted uploads; null when they could not be had. */
-  deleted: number | null;
   /** What the shares are of: the rows, or the uploads the ratings count. */
   base: number | null;
   /** Where the numbers came from. */
@@ -187,9 +197,14 @@ export interface ProfileCardOptions {
   /** The synced rows' share, or null for a user not (wholly) synced. */
   local: CardLocal | null;
   /** The pies' top character and copyright, when they are cached. */
-  known: {character: string | null; copyright: string | null};
+  known: {
+    character: string | null;
+    copyright: string | null;
+    /** The pie's count of `copyright`, when it has one. */
+    copyrightCount?: number;
+  };
   /** Signature Characters' lead character, when the rows give one. */
-  signature?: string | null;
+  signature?: (CardSignature & {name: string}) | null;
   /** A logged-out viewer: no reports. */
   anonymous: boolean;
   /** The reports' `to` (a day past today in the account's zone). */
@@ -260,15 +275,11 @@ const IMAGE_FIELDS = 'id,score,preview_file_url,media_asset[variants]';
 /** Those, and what the choice among a character's uploads reads. */
 const ALONE_FIELDS = `${IMAGE_FIELDS},tag_count_character,tag_string_general,is_pending,is_flagged`;
 
-/** A grouped report of the user's uploads, 2005 to `to`. */
-function userGroupReportUrl(
-  userName: string,
-  group: 'rating' | 'is_deleted',
-  to: string,
-): string {
+/** The report of the user's uploads by rating, 2005 to `to`. */
+function ratingReportUrl(userName: string, to: string): string {
   const params = new URLSearchParams({
     'search[tags]': `user:${userName} status:any`,
-    'search[group]': group,
+    'search[group]': 'rating',
     'search[from]': MONTHLY_REPORT_FROM,
     'search[to]': to,
   });
@@ -435,8 +446,8 @@ async function remoteBackground(
   return bestOfUser(userName, requests);
 }
 
-/** The numbers of a card: ratings, deleted, what they are shares of. */
-type CardCounts = Pick<ProfileCardData, 'ratings' | 'deleted' | 'base'> & {
+/** The numbers of a card: the ratings, and what they are shares of. */
+type CardCounts = Pick<ProfileCardData, 'ratings' | 'base'> & {
   partial: boolean;
 };
 
@@ -447,58 +458,48 @@ function ratingsOf(get: (r: CardRating) => number): Record<CardRating, number> {
 function localCounts(local: LocalDistributions): CardCounts {
   return {
     ratings: ratingsOf(r => local.rating[r] ?? 0),
-    deleted: local.status.deleted,
     base: local.rows,
     partial: false,
   };
 }
 
-/** Two grouped reports; a failed one leaves its part null. */
+/** One grouped report; a failed one leaves the ratings null. */
 async function reportCounts(
   userName: string,
   to: string,
   requests: ProfileCardRequests,
 ): Promise<CardCounts> {
-  const [ratings, deleted] = await Promise.all([
-    requests
-      .fetchJson(userGroupReportUrl(userName, 'rating', to))
-      .then(body => {
-        const map = parseGroupReport(body, 'rating');
-        return ratingsOf(r => map.get(r) ?? 0);
-      })
-      .catch(() => null),
-    requests
-      .fetchJson(userGroupReportUrl(userName, 'is_deleted', to))
-      .then(body => parseGroupReport(body, 'is_deleted').get('true') ?? 0)
-      .catch(() => null),
-  ]);
+  const ratings = await requests
+    .fetchJson(ratingReportUrl(userName, to))
+    .then(body => {
+      const map = parseGroupReport(body, 'rating');
+      return ratingsOf(r => map.get(r) ?? 0);
+    })
+    .catch(() => null);
   return {
     ratings,
-    deleted,
     base: ratings ? sumRatings(ratings) : null,
-    partial: !ratings || deleted === null,
+    partial: !ratings,
   };
 }
 
-/** Five counts (each two terms at most): the ratings and the deleted. */
+/** Four counts, a rating each. */
 async function countedCounts(
   userName: string,
   requests: ProfileCardRequests,
 ): Promise<CardCounts> {
-  const count = (tags: string) => requests.count(tags).catch(() => null);
-  const [g, s, q, e, deleted] = await Promise.all([
-    ...CARD_RATINGS.map(r => count(`user:${userName} rating:${r}`)),
-    count(`user:${userName} status:deleted`),
-  ]);
-  const all = [g, s, q, e];
+  const all = await Promise.all(
+    CARD_RATINGS.map(r =>
+      requests.count(`user:${userName} rating:${r}`).catch(() => null),
+    ),
+  );
   const ratings = all.every(n => n !== null)
     ? ratingsOf(r => all[CARD_RATINGS.indexOf(r)] as number)
     : null;
   return {
     ratings,
-    deleted,
     base: ratings ? sumRatings(ratings) : null,
-    partial: !ratings || deleted === null,
+    partial: !ratings,
   };
 }
 
@@ -545,19 +546,64 @@ function mostCounted(map: Map<string, number>): string | null {
   return best;
 }
 
+type RelatedTag = ReturnType<typeof topRelatedTag>;
+
+/** The user's most uploaded copyright and its uploads, where known. */
+async function topCopyright(
+  opts: ProfileCardOptions,
+  related: () => Promise<RelatedTag>,
+  total: number,
+): Promise<Pick<ProfileCardData, 'copyright' | 'copyrightUploads'>> {
+  const counted = (copyright: string | null, count: number | undefined) => ({
+    copyright,
+    copyrightUploads: count ? {count, estimated: false} : null,
+  });
+  const {known} = opts;
+  if (opts.local) {
+    const {copyrights} = opts.local.local;
+    const name = known.copyright ?? mostCounted(copyrights);
+    return counted(name, name ? copyrights.get(name) : undefined);
+  }
+  if (known.copyright) return counted(known.copyright, known.copyrightCount);
+  const top = await related();
+  const count = Math.round((top?.frequency ?? 0) * total);
+  return {
+    copyright: top?.name ?? null,
+    copyrightUploads: count ? {count, estimated: true} : null,
+  };
+}
+
+/** The character the card names: the signature one, else the most uploaded. */
+async function topCharacter(
+  opts: ProfileCardOptions,
+  related: () => Promise<RelatedTag>,
+  total: number,
+): Promise<{name: string; posts: number} | null> {
+  const local = opts.local?.local;
+  const name =
+    opts.signature?.name ??
+    opts.known.character ??
+    (local ? mostCounted(local.characters) : null);
+  if (name) {
+    return {
+      name,
+      posts: local?.characters.get(name) ?? SMALL_CHARACTER_MAX + 1,
+    };
+  }
+  if (local) return null;
+  const top = await related();
+  return top && {name: top.name, posts: Math.round(top.frequency * total)};
+}
+
 /** The user's top character and copyright: cached pies, rows, or related tags. */
 async function topTags(
   userName: string,
   opts: ProfileCardOptions,
   requests: ProfileCardRequests,
   total: number,
-): Promise<{
-  character: {name: string; posts: number} | null;
-  copyright: string | null;
-  lost: boolean;
-}> {
+) {
   let lost = false;
-  const related = (category: 3 | 4) =>
+  const related = (category: 3 | 4) => () =>
     requests
       .fetchJson(relatedTagUrl(userName, category))
       .then(topRelatedTag)
@@ -565,29 +611,9 @@ async function topTags(
         lost = true;
         return null;
       });
-  const local = opts.local?.local;
-  const characterName =
-    opts.signature ??
-    opts.known.character ??
-    (local ? mostCounted(local.characters) : null);
-  const copyright =
-    opts.known.copyright ??
-    (local
-      ? mostCounted(local.copyrights)
-      : ((await related(3))?.name ?? null));
-  let character: {name: string; posts: number} | null = null;
-  if (characterName) {
-    character = {
-      name: characterName,
-      posts: local?.characters.get(characterName) ?? SMALL_CHARACTER_MAX + 1,
-    };
-  } else if (!local) {
-    const top = await related(4);
-    if (top) {
-      character = {name: top.name, posts: Math.round(top.frequency * total)};
-    }
-  }
-  return {character, copyright, lost};
+  const copyright = await topCopyright(opts, related(3), total);
+  const character = await topCharacter(opts, related(4), total);
+  return {character, ...copyright, lost};
 }
 
 /**
@@ -624,12 +650,19 @@ export async function loadProfileCard(
   return {
     rule: PROFILE_CARD_RULE,
     character: tags.character?.name ?? null,
-    ...(opts.signature ? {signature: true} : {}),
+    ...(opts.signature
+      ? {
+          signature: {
+            uploads: opts.signature.uploads,
+            posts: opts.signature.posts,
+          },
+        }
+      : {}),
     copyright: tags.copyright,
+    copyrightUploads: tags.copyrightUploads,
     background,
     trend,
     ratings: counts.ratings,
-    deleted: counts.deleted,
     base: counts.base,
     source: opts.local ? 'local' : opts.anonymous ? 'counts' : 'reports',
     partial:

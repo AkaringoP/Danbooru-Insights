@@ -3,7 +3,8 @@
  * already says (the name and the next milestone; the level, join date and
  * uploads are left to the profile page beside it), then
  * filled when {@link ProfileCardData} arrives — the picture, the top
- * character and copyright, the ratings and deleted share, the monthly line.
+ * character and copyright, the ratings, how much of the signature character's
+ * posts are the user's, the monthly line.
  * DOM nodes only, no HTML strings. White text over a dark veil on the
  * picture, so it reads whatever the picture and the theme.
  */
@@ -13,7 +14,7 @@ import {
   type CardTrend,
   type ProfileCardData,
 } from '../core/profile-card';
-import {characterLabel, ordinal} from '../utils';
+import {characterLabel, ordinal, sharePercent} from '../utils';
 import {createSparkline} from './sparkline';
 
 const RATING_NAMES: Record<CardRating, string> = {
@@ -141,19 +142,46 @@ function ratingsBlock(
   return block;
 }
 
-function mixBlock(data: ProfileCardData, user: string): HTMLElement {
+/**
+ * What is this user's own: how much of their signature character's posts on
+ * Danbooru they uploaded or, without one, how much of their uploads their
+ * most uploaded copyright is.
+ */
+function standoutBlock(data: ProfileCardData): HTMLElement | null {
+  const {signature, copyrightUploads, base} = data;
+  let share: string;
+  let words: string;
+  let counts: string;
+  if (signature && data.character) {
+    const {uploads, posts} = signature;
+    share = sharePercent(uploads / posts);
+    words = ` of all ${characterLabel(data.character)}`;
+    counts = `${uploads.toLocaleString('en-US')} of ${posts.toLocaleString('en-US')} posts`;
+  } else if (data.copyright && copyrightUploads && base) {
+    // An estimate, or a pie older than the ratings, can pass the uploads.
+    const count = Math.min(copyrightUploads.count, base);
+    const about = copyrightUploads.estimated ? '≈' : '';
+    share = about + percentText(count, base);
+    words = ` of uploads are ${tagText(data.copyright)}`;
+    counts = `${about}${count.toLocaleString('en-US')} of ${base.toLocaleString('en-US')} uploads`;
+  } else {
+    return null;
+  }
+  const box = div('di-pcard-standout');
+  const line = div('di-pcard-line');
+  const strong = document.createElement('strong');
+  strong.textContent = share;
+  line.append(strong, words);
+  box.append(line, div('di-pcard-standout-counts', counts));
+  return box;
+}
+
+function mixBlock(data: ProfileCardData): HTMLElement {
   const mix = div('di-pcard-mix');
   const base = data.base;
   if (data.ratings && base) mix.appendChild(ratingsBlock(data.ratings, base));
-  if (data.deleted !== null && base) {
-    const line = div('di-pcard-line');
-    const link = searchLink(
-      `user:${user} status:deleted`,
-      percentText(data.deleted, base),
-    );
-    line.append('Deleted ', link, ` (${data.deleted.toLocaleString('en-US')})`);
-    mix.appendChild(line);
-  }
+  const standout = standoutBlock(data);
+  if (standout) mix.appendChild(standout);
   if (data.background) {
     const a = document.createElement('a');
     a.className = 'di-pcard-link di-pcard-credit';
@@ -246,7 +274,7 @@ export function createProfileCard(header: ProfileCardHeader): ProfileCardView {
       el.dataset.state = 'ready';
       const tags = tagsLine(data, header.searchName);
       if (tags) who.insertBefore(tags, milestone);
-      top.appendChild(mixBlock(data, header.searchName));
+      top.appendChild(mixBlock(data));
       trend.replaceWith(trendBlock(data.trend));
       showPicture(art, data.background?.url ?? null);
     },
