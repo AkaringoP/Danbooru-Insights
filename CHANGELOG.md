@@ -19,19 +19,28 @@ All notable changes to Danbooru Insights are documented here.
   character keeps "Most uploaded" for both. Only for a user whose uploads
   are synced in the browser; the tags' post counts are the ones Signature
   Characters keeps for a day, so the card asks for them (up to four
-  requests) only when the dashboard has not been opened that day.
+  requests) only when the dashboard has not been opened that day. A card
+  an earlier version kept is made again, so the change shows at once.
 - **Taste Timeline's year detail follows the tab.** With Character chosen
   it listed the year's top copyrights too, and the other way round. It now
   describes the year by the kind shown alone, and adds two things of that
-  kind: how many different tags of it the year's uploads have, and the
-  characters (or copyrights) uploaded for the first time that year, among
-  the year's most uploaded.
+  kind: how many different tags of it the year's uploads have, and, from
+  the second year on, the characters (or copyrights) whose share of the
+  uploads rose most from the year before, with the share then and now
+  ("Up from 2025: Fujita Kotone 2.1% → 9.8%"; three at most, those up by a
+  point or more among the year's ten most uploaded). When a share fell by
+  five points or more, "Down from 2025" names it and where it went:
+  "idolmaster 83.0% → 43.2% · Mostly to blue archive" (the ones that rose
+  most that year; "Spread over smaller copyrights" when none rose by a
+  point).
 
 ### Internal
 
-- `ProfileCardData.signature`, `AnalyticsDataManager.signatureCharacter`;
-  `TasteKind.fresh` and `tags` (`core/taste-timeline.ts`).
-- Tests 2363 → 2373.
+- `ProfileCardData.signature` and `rule` (`PROFILE_CARD_RULE`: a kept card
+  of another rule is not used), `AnalyticsDataManager.signatureCharacter`
+  (a card whose signature lookup lost its counts is not kept);
+  `TasteKind.rising`, `falling` and `tags` (`core/taste-timeline.ts`).
+- Tests 2363 → 2377.
 
 ---
 

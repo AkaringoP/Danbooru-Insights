@@ -29,13 +29,25 @@ const timeline = (): TasteTimeline => ({
         {tag: 'touhou', count: 4},
       ],
     ],
-    fresh: [[], [{tag: 'blue_archive', count: 12}]],
+    rising: [[], [{tag: 'blue_archive', count: 12, before: 0}]],
+    falling: [
+      null,
+      {
+        falls: [{tag: 'touhou', count: 4, before: 6}],
+        to: ['blue_archive'],
+        most: true,
+      },
+    ],
     tags: [3, 7],
   },
   character: {
     series: [{tag: 'cirno', counts: [3, 1]}],
     top: [[{tag: 'cirno', count: 3}], [{tag: 'cirno', count: 1}]],
-    fresh: [[], []],
+    rising: [[], []],
+    falling: [
+      null,
+      {falls: [{tag: 'cirno', count: 1, before: 3}], to: [], most: false},
+    ],
     tags: [5, 2],
   },
 });
@@ -71,7 +83,8 @@ describe('yearSegments', () => {
         {tag: 'b', counts: [5]},
       ],
       top: [[]],
-      fresh: [[]],
+      rising: [[]],
+      falling: [null],
       tags: [0],
     };
     expect(yearSegments(kind, 10, 0).at(-1)?.count).toBe(0);
@@ -274,7 +287,8 @@ describe('renderTasteTimeline', () => {
     expect(keys()).toEqual([
       '2025',
       'Top copyrights',
-      'New copyrights',
+      'Up from 2024',
+      'Down from 2024',
       'Best score',
     ]);
     expect(head()).toBe('202520 uploads · 7 copyright tags');
@@ -290,30 +304,48 @@ describe('renderTasteTimeline', () => {
     expect(keys()).toEqual([
       '2025',
       'Top characters',
-      'New characters',
+      'Up from 2024',
+      'Down from 2024',
       'Best score',
     ]);
     expect(head()).toBe('202520 uploads · 2 character tags');
     const detail = host.querySelector('.di-taste-detail')?.textContent;
     expect(detail).toContain('Cirno 1\u00a0(5%)');
     expect(detail).not.toContain('blue archive');
-    // Nobody new among 2025's characters.
+    // No character's share rose in 2025.
     expect(host.querySelectorAll('.di-taste-detail-part')[2].textContent).toBe(
-      "New charactersNone among the year's top 10",
+      'Up from 2024Nothing rose by a point or more',
     );
   });
 
-  it('names the tags first uploaded that year, and none in the first', () => {
+  it('names the tags that rose from the year before, none in the first', () => {
     const host = draw(timeline());
     const parts = () =>
       [...host.querySelectorAll('.di-taste-detail-part')].map(
         part => part.textContent,
       );
-    expect(parts()[2]).toBe('New copyrightsblue archive 12\u00a0(60%)');
+    expect(parts()[2]).toBe('Up from 2024blue archive 0%\u00a0→\u00a060%');
+    // What fell, and under it the tag that took the share.
+    expect(parts()[3]).toBe(
+      'Down from 2024touhou 60%\u00a0→\u00a020%Mostly to blue archive',
+    );
+    const to = host.querySelector('.di-taste-detail-to a') as HTMLAnchorElement;
+    expect(decodeURIComponent(to.href)).toContain(
+      'user:some_user blue_archive date:2025-01-01...2026-01-01',
+    );
+
+    // A character whose share went to nobody in particular.
+    const tab = [...host.querySelectorAll('button.di-pie-tab')].find(
+      b => b.textContent === 'Character',
+    ) as HTMLButtonElement;
+    tab.click();
+    expect(parts()[3]).toBe(
+      'Down from 2024Cirno 30%\u00a0→\u00a05%Spread over smaller characters',
+    );
 
     host.querySelector<HTMLButtonElement>('button.di-taste-year')!.click();
 
-    // In the first year every tag is new: the part is left out.
+    // The first year has no year before: the part is left out.
     expect(parts().map(text => text?.slice(0, 3))).toEqual([
       '202',
       'Top',

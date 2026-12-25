@@ -19,6 +19,7 @@ import {resetTopLevelSessionCache} from '../src/core/top-level-tags';
 import {POST_FIELDS_VERSION} from '../src/core/post-record';
 import {tagFlagsOf} from '../src/core/post-tag-flags';
 import {createSignatureScan} from '../src/core/signature-tags';
+import {PROFILE_CARD_RULE} from '../src/core/profile-card';
 import {createLocalDistributionCounter} from '../src/core/local-distributions';
 import type {DistributionItem, PostRecord} from '../src/types';
 import {
@@ -5940,6 +5941,7 @@ describe('sync from the first post (T-508)', () => {
 
 describe('getProfileCard — a card cached while logged out', () => {
   const LOCKED = {
+    rule: PROFILE_CARD_RULE,
     character: null,
     copyright: null,
     background: null,
@@ -6097,6 +6099,46 @@ describe('getProfileCard — the character named', () => {
     expect(card.character).toBe('producer');
     expect(card.signature).toBeUndefined();
     expect(card.partial).toBe(false);
+    // Not kept: the next open asks for the counts again.
+    expect(adm.saveStats).not.toHaveBeenCalledWith(
+      'profile_card',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('makes a card kept by an older version again', async () => {
+    const {adm} = setUp(() => [
+      {name: 'producer', post_count: 90_000},
+      {name: 'kotone', post_count: 100},
+    ]);
+    const kept = {
+      character: 'producer',
+      copyright: 'idolmaster',
+      background: null,
+      trend: {state: 'ok', months: [], from: '', to: ''},
+      ratings: null,
+      deleted: null,
+      base: null,
+      source: 'local',
+      partial: false,
+    };
+    const inner = adm as unknown as Record<string, () => Promise<unknown>>;
+    const cache = vi.spyOn(inner, 'tryGetCachedStats');
+
+    // One of before v10.2.1 carries no rule: not used, though within its time.
+    cache.mockResolvedValue(kept);
+    const remade = await adm.getProfileCard(user, 180);
+    expect(remade).toMatchObject({character: 'kotone', signature: true});
+    expect(adm.saveStats).toHaveBeenCalledWith(
+      'profile_card',
+      expect.anything(),
+      expect.objectContaining({rule: PROFILE_CARD_RULE, character: 'kotone'}),
+    );
+
+    // One of the current rule is.
+    cache.mockResolvedValue({...kept, rule: PROFILE_CARD_RULE});
+    expect((await adm.getProfileCard(user, 180)).character).toBe('producer');
   });
 });
 

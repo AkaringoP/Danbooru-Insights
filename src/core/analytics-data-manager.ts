@@ -31,6 +31,7 @@ import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
 import {
   createBackgroundPicker,
   loadProfileCard,
+  PROFILE_CARD_RULE,
   type CardCandidate,
   type ProfileCardData,
 } from './profile-card';
@@ -3064,17 +3065,8 @@ export class AnalyticsDataManager extends DataManager {
   ): Promise<ProfileCardData> {
     const uploaderId = parseInt(userInfo.id || '0');
     const cacheKey = 'profile_card';
-    const cached = await this.tryGetCachedStats<ProfileCardData>(
-      cacheKey,
-      uploaderId,
-      forceRefresh,
-      getCountCacheTtlMs(),
-    );
-    // A card made while logged out has no monthly line ("needs a login"):
-    // not shown to a viewer who has logged in since.
-    const lockedForAnother =
-      cached?.trend.state === 'locked' && !isAnonymousViewer();
-    if (cached && !lockedForAnother) return cached;
+    const cached = await this.keptProfileCard(uploaderId, forceRefresh);
+    if (cached) return cached;
 
     const local =
       uploaderId && (await this.getLocalDistributions(uploaderId))
@@ -3091,6 +3083,7 @@ export class AnalyticsDataManager extends DataManager {
       topOf('character_dist'),
       topOf('copyright_dist'),
     ]);
+    // Undefined: its post counts were lost, so the card is not kept.
     const signature = local
       ? await this.signatureCharacter(uploaderId, local.signature)
       : null;
@@ -3126,14 +3119,14 @@ export class AnalyticsDataManager extends DataManager {
             }
           : null,
         known: {character, copyright},
-        signature,
+        signature: signature ?? null,
         anonymous: isAnonymousViewer(),
         to: defaultReportTo(),
         now: new Date(),
         zone: accountIanaZone(),
       },
     );
-    if (card.partial) {
+    if (card.partial || signature === undefined) {
       log.warn('Profile card partial, not cached', {user: userInfo.name});
     } else if (uploaderId) {
       await this.saveStats(cacheKey, uploaderId, card);
@@ -4098,17 +4091,38 @@ export class AnalyticsDataManager extends DataManager {
     };
   }
 
+  /** The kept profile card, when it can stand for a new one. */
+  private async keptProfileCard(
+    uploaderId: number,
+    forceRefresh: boolean,
+  ): Promise<ProfileCardData | null> {
+    const cached = await this.tryGetCachedStats<ProfileCardData>(
+      'profile_card',
+      uploaderId,
+      forceRefresh,
+      getCountCacheTtlMs(),
+    );
+    if (!cached) return null;
+    // A card made by another rule (an older version's) is made again.
+    if (cached.rule !== PROFILE_CARD_RULE) return null;
+    // A card made while logged out has no monthly line ("needs a login"):
+    // not shown to a viewer who has logged in since.
+    if (cached.trend.state === 'locked' && !isAnonymousViewer()) return null;
+    return cached;
+  }
+
   /**
    * Signature Characters' lead character for the profile card, as
    * {@link getSignatureTags} finds it (the same saved post counts, so a
    * dashboard opened that day has asked them already; else up to four
-   * `/tags.json` requests). Null without one, and when the counts could not
-   * be had: the card then names the most uploaded character.
+   * `/tags.json` requests). Null without one; undefined when the counts
+   * could not be had. Either way the card names the most uploaded
+   * character, and the latter is not kept, so the next open asks again.
    */
   private async signatureCharacter(
     uploaderId: number,
     rows: SignatureRows,
-  ): Promise<string | null> {
+  ): Promise<string | null | undefined> {
     try {
       const names = signatureCandidates(signatureCounts(rows, 'character'));
       if (names.length === 0) return null;
@@ -4123,7 +4137,7 @@ export class AnalyticsDataManager extends DataManager {
       return leadTag(built)?.name ?? null;
     } catch (error: unknown) {
       log.warn('Signature character not found for the card', {error});
-      return null;
+      return undefined;
     }
   }
 

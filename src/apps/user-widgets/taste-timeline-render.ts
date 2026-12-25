@@ -5,9 +5,10 @@
  * detail.
  */
 import {
-  TASTE_CANDIDATES_PER_YEAR,
   TASTE_TOP_PER_YEAR,
   type TasteKind,
+  type TasteRise,
+  type TasteShift,
   type TasteTagCount,
   type TasteTimeline,
 } from '../../core/taste-timeline';
@@ -480,7 +481,6 @@ function detailTags(
   posts: number,
   userName: string,
   year: string,
-  none = '—',
 ): HTMLElement {
   const box = document.createElement('div');
   box.className = 'di-taste-detail-part';
@@ -489,7 +489,7 @@ function detailTags(
   k.textContent = heading;
   box.append(k);
   if (tags.length === 0) {
-    box.append(none);
+    box.append('—');
     return box;
   }
   tags.forEach(({tag, count}, i) => {
@@ -506,6 +506,97 @@ function detailTags(
       ` ${count.toLocaleString()}\u00a0(${sharePercent(count, posts)})`,
     );
   });
+  return box;
+}
+
+/**
+ * The tags whose share of the uploads rose most from the year before, each
+ * with its share then and now ("12.5% → 23.9%").
+ */
+function detailRises(
+  kind: Kind,
+  data: TasteTimeline,
+  i: number,
+  userName: string,
+): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'di-taste-detail-part';
+  const k = document.createElement('div');
+  k.className = 'di-taste-detail-key';
+  k.textContent = `Up from ${data.years[i - 1]}`;
+  box.append(k);
+  const rises = data[kind].rising[i];
+  if (rises.length === 0) {
+    box.append('Nothing rose by a point or more');
+    return box;
+  }
+  box.append(...sharesMoved(kind, data, i, rises, userName));
+  return box;
+}
+
+/** A link to the user's uploads of `tag` in `year`. */
+function tagLink(
+  kind: Kind,
+  tag: string,
+  userName: string,
+  year: string,
+): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.className = 'di-taste-link';
+  a.href = searchUrl(`user:${userName} ${tag} ${yearTerm(year)}`);
+  a.target = '_blank';
+  a.textContent = tagLabel(tag, kind);
+  return a;
+}
+
+/** Tags with their share the year before and in year `i`. */
+function sharesMoved(
+  kind: Kind,
+  data: TasteTimeline,
+  i: number,
+  moved: TasteRise[],
+  userName: string,
+): Array<Node | string> {
+  return moved.flatMap(({tag, count, before}, n) => {
+    const was = sharePercent(before, data.posts[i - 1]);
+    const now = sharePercent(count, data.posts[i]);
+    return [
+      ...(n > 0 ? [' · '] : []),
+      tagLink(kind, tag, userName, data.years[i]),
+      // No-break spaces keep a tag's two shares on one line.
+      ` ${was}\u00a0→\u00a0${now}`,
+    ];
+  });
+}
+
+/**
+ * The tags whose share fell clearly from the year before, and under them
+ * the ones that took it: "Mostly to Blue Archive".
+ */
+function detailFalls(
+  kind: Kind,
+  data: TasteTimeline,
+  i: number,
+  shift: TasteShift,
+  userName: string,
+): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'di-taste-detail-part';
+  const k = document.createElement('div');
+  k.className = 'di-taste-detail-key';
+  k.textContent = `Down from ${data.years[i - 1]}`;
+  const to = document.createElement('div');
+  to.className = 'di-taste-detail-to';
+  if (shift.to.length === 0) {
+    to.textContent = `Spread over smaller ${kind}s`;
+  } else {
+    to.append(shift.most ? 'Mostly to ' : 'Partly to ');
+    shift.to.forEach((tag, n) => {
+      if (n > 0) to.append(' and ');
+      to.append(tagLink(kind, tag, userName, data.years[i]));
+    });
+  }
+  box.append(k, ...sharesMoved(kind, data, i, shift.falls, userName), to);
   return box;
 }
 
@@ -554,20 +645,10 @@ function drawDetail(
       year,
     ),
   );
-  // In the first year every tag is new.
-  if (i > 0) {
-    box.append(
-      detailTags(
-        `New ${kind}s`,
-        kind,
-        series.fresh[i],
-        posts,
-        options.userName,
-        year,
-        `None among the year's top ${TASTE_CANDIDATES_PER_YEAR}`,
-      ),
-    );
-  }
+  // The first year has no year before.
+  if (i > 0) box.append(detailRises(kind, data, i, options.userName));
+  const shift = series.falling[i];
+  if (shift) box.append(detailFalls(kind, data, i, shift, options.userName));
 
   const best = data.best[i];
   const part = document.createElement('div');

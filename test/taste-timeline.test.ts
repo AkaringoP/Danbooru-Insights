@@ -189,7 +189,7 @@ describe('buildTasteKind', () => {
     expect(kind.series.map(s => s.tag)).not.toContain('lead9');
   });
 
-  it('lists the tags first uploaded in a year, none for the first', () => {
+  it('lists the tags whose share rose from the year before, most first', () => {
     const byYear = new Map([
       ['2020', tags({kancolle: 8, touhou: 1})],
       ['2021', tags({blue_archive: 5, touhou: 3, 'blue_archive_(sub)': 2})],
@@ -201,29 +201,100 @@ describe('buildTasteKind', () => {
       byYear,
       tag => tag !== 'blue_archive_(sub)',
     );
-    expect(kind.fresh).toEqual([
+    expect(kind.rising).toEqual([
+      // The first year has no year before.
       [],
-      // A tag that implies another is left out here too.
-      [{tag: 'blue_archive', count: 5}],
-      [],
+      // 0 → 62.5% before 11.1% → 37.5%; a tag that implies another is
+      // left out here too.
+      [
+        {tag: 'blue_archive', count: 5, before: 0},
+        {tag: 'touhou', count: 3, before: 1},
+      ],
+      // touhou 37.5% → 80%; blue_archive fell.
+      [{tag: 'touhou', count: 4, before: 3}],
     ]);
     expect(kind.tags).toEqual([2, 3, 2]);
   });
 
-  it('does not call a tag new that an earlier year had outside its top', () => {
-    const many = Object.fromEntries(
-      Array.from({length: 12}, (_, i) => [
-        `t${String(i).padStart(2, '0')}`,
-        20 - i,
-      ]),
+  it('counts a rise in shares, not in uploads, and only a point or more', () => {
+    const byYear = new Map([
+      ['2020', tags({steady: 50, grown: 10, slight: 100})],
+      // Twice the uploads: steady doubled and kept its share.
+      ['2021', tags({steady: 100, grown: 60, slight: 203})],
+    ]);
+    const kind = buildTasteKind(['2020', '2021'], [1000, 2000], byYear, all);
+    // grown 1% → 3%; slight 10% → 10.15%, under a point.
+    expect(kind.rising[1]).toEqual([{tag: 'grown', count: 60, before: 10}]);
+  });
+
+  it('names the clear falls and the tags that took their share', () => {
+    const byYear = new Map([
+      ['2020', tags({main: 80, side: 15, small: 5})],
+      // main 80% → 40%; taker 0 → 45% and side 15% → 17% rose.
+      ['2021', tags({main: 40, taker: 45, side: 17})],
+      // Nothing moved by five points.
+      ['2022', tags({main: 42, taker: 44, side: 14})],
+    ]);
+    const kind = buildTasteKind(
+      ['2020', '2021', '2022'],
+      [100, 100, 100],
+      byYear,
+      all,
+    );
+    expect(kind.falling).toEqual([
+      null,
+      {
+        // small fell by five points too, less than main.
+        falls: [
+          {tag: 'main', count: 40, before: 80},
+          {tag: 'small', count: 0, before: 5},
+        ],
+        // side rose too, but not a third of taker's rise.
+        to: ['taker'],
+        most: true,
+      },
+      null,
+    ]);
+  });
+
+  it('says so when the share went to nobody in particular', () => {
+    const spread = Object.fromEntries(
+      Array.from({length: 60}, (_, i) => [`s${i}`, 1]),
     );
     const byYear = new Map([
-      // t11 is the twelfth of 2020: past the ten looked at, but uploaded.
-      ['2020', tags(many)],
-      ['2021', tags({t11: 9, newcomer: 4})],
+      ['2020', tags({main: 90, other: 10})],
+      // main 90% → 30%; other 10% → 20%, a sixth of the fall.
+      ['2021', tags({main: 30, other: 20, ...spread})],
+      // main gone, and nothing rose by a point: 200 tags of one upload.
+      [
+        '2022',
+        tags(
+          Object.fromEntries(Array.from({length: 200}, (_, i) => [`z${i}`, 1])),
+        ),
+      ],
     ]);
-    const kind = buildTasteKind(['2020', '2021'], [50, 13], byYear, all);
-    expect(kind.fresh[1]).toEqual([{tag: 'newcomer', count: 4}]);
+    const kind = buildTasteKind(
+      ['2020', '2021', '2022'],
+      [100, 100, 200],
+      byYear,
+      all,
+    );
+    expect(kind.falling[1]).toEqual({
+      falls: [{tag: 'main', count: 30, before: 90}],
+      to: ['other'],
+      most: false,
+    });
+    expect(kind.falling[2]).toMatchObject({to: [], most: false});
+    expect(kind.falling[2]?.falls.map(f => f.tag)).toEqual(['main', 'other']);
+  });
+
+  it('keeps the three largest rises', () => {
+    const byYear = new Map([
+      ['2020', tags({old: 100})],
+      ['2021', tags({a: 40, b: 30, c: 20, d: 10})],
+    ]);
+    const kind = buildTasteKind(['2020', '2021'], [100, 100], byYear, all);
+    expect(kind.rising[1].map(r => r.tag)).toEqual(['a', 'b', 'c']);
   });
 
   it('gives an empty year an empty top', () => {
@@ -233,7 +304,13 @@ describe('buildTasteKind', () => {
       new Map([['2020', tags({})]]),
       all,
     );
-    expect(kind).toEqual({series: [], top: [[]], fresh: [[]], tags: [0]});
+    expect(kind).toEqual({
+      series: [],
+      top: [[]],
+      rising: [[]],
+      falling: [null],
+      tags: [0],
+    });
   });
 });
 

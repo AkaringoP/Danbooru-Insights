@@ -125,7 +125,16 @@ export type CardTrend =
   | {state: 'locked'}
   | {state: 'failed'};
 
+/**
+ * The number of the rule the card is made by. A card kept under another
+ * number (or none: before v10.2.1, which named the most uploaded character)
+ * is made again, so an update shows at once and not a cache's time later.
+ */
+export const PROFILE_CARD_RULE = 2;
+
 export interface ProfileCardData {
+  /** {@link PROFILE_CARD_RULE} as it was when the card was made. */
+  rule?: number;
   /**
    * The user's character (a tag name), if any: their signature character
    * ({@link signature}), else the one they upload most.
@@ -613,6 +622,7 @@ export async function loadProfileCard(
   });
   const [counts, trend] = await Promise.all([countsPromise, trendPromise]);
   return {
+    rule: PROFILE_CARD_RULE,
     character: tags.character?.name ?? null,
     ...(opts.signature ? {signature: true} : {}),
     copyright: tags.copyright,
