@@ -17,7 +17,8 @@ All notable changes to Danbooru Insights are documented here.
   - **A star**: how many uploads of the signature character the user has.
   - **A pair of heads**: how many signature characters the user has.
 - The star and the heads have seven tiers, each with its own colours, and
-  from platinum on a rim, a passing glint or a glow:
+  from platinum on an effect: a rim, a glow, a colour that flows through it
+  and, at the top, rising embers:
 
   | Tier | Uploads | Characters |
   |---|---|---|

@@ -41,19 +41,29 @@ describe('createBadges', () => {
     );
   });
 
-  it('passes the glint over each badge at times of its own', () => {
-    const rounds = [...draw()!.children].map(b => {
-      const {style} = b as HTMLElement;
+  it('puts each effect on a clock of its own', () => {
+    const clock = (el: Element) => {
+      const {style} = el as HTMLElement;
       const at = (name: string) => parseFloat(style.getPropertyValue(name));
       const [round, start] = [at('--di-badge-round'), at('--di-badge-start')];
-      expect(round).toBeGreaterThanOrEqual(7);
-      expect(round).toBeLessThanOrEqual(11);
+      expect(round).toBeGreaterThan(0);
       // Under way already, so the first one is not a whole round off.
       expect(start).toBeLessThanOrEqual(0);
       expect(start).toBeGreaterThanOrEqual(-round);
       return `${round} ${start}`;
-    });
-    expect(new Set(rounds).size).toBe(3);
+    };
+    const [major, master, silver] = [...draw()!.children];
+    const sparks = [...major.querySelectorAll('.di-badge-spark')];
+    const embers = [...master.querySelectorAll('.di-badge-ember')];
+    expect(sparks).toHaveLength(4);
+    expect(embers).toHaveLength(6);
+    const clocks = [major, master, ...sparks, ...embers].map(clock);
+    expect(new Set(clocks).size).toBe(12);
+    // A tier without an effect has neither.
+    expect((silver as HTMLElement).style.cssText).toBe('');
+    expect(
+      silver.querySelectorAll('[class$=ember], [class$=spark]'),
+    ).toHaveLength(0);
   });
 
   it('is left out when no badge is earned', () => {

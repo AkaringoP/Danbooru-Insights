@@ -9,7 +9,7 @@
 /** A character of this many posts on Danbooru is a major one. */
 const MAJOR_MIN_POSTS = 10_000;
 
-type BadgeTier =
+export type BadgeTier =
   | 'bronze'
   | 'silver'
   | 'gold'

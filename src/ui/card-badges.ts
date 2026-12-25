@@ -8,6 +8,7 @@
 import {
   signatureBadges,
   type BadgeSignature,
+  type BadgeTier,
   type SignatureBadge,
 } from '../core/signature-badges';
 import {
@@ -69,13 +70,20 @@ function noteText(
   return `${capital(tier)}: ${what}${above}`;
 }
 
-/** The shortest and the longest round of a badge's glint, in seconds. */
-const GLINT_ROUND_S = [7, 11] as const;
+type Look = BadgeTier | 'major';
 
-/** Gives a badge a glint round of its own, entered somewhere in its middle. */
-function scatterGlint(el: HTMLElement): void {
-  const [min, max] = GLINT_ROUND_S;
-  const round = min + Math.random() * (max - min);
+/** How long a round of each look's own effect takes, in seconds. */
+const ROUND_S: Partial<Record<Look, readonly [min: number, max: number]>> = {
+  diamond: [6, 9], // the flowing colour
+  master: [6, 9],
+  major: [5, 8], // the crown's flash
+};
+
+const between = (min: number, max: number) => min + Math.random() * (max - min);
+
+/** Puts `el`'s effect on a clock of its own, entered somewhere in a round. */
+function scatter(el: HTMLElement, [min, max]: readonly [number, number]): void {
+  const round = between(min, max);
   el.style.setProperty('--di-badge-round', `${round.toFixed(2)}s`);
   el.style.setProperty(
     '--di-badge-start',
@@ -83,15 +91,51 @@ function scatterGlint(el: HTMLElement): void {
   );
 }
 
+/** Where a major badge's sparks twinkle: across it in %, down it in px. */
+const SPARKS = [
+  [10, -5],
+  [38, 11],
+  [66, -5],
+  [88, 9],
+] as const;
+/** A master badge's embers. */
+const EMBERS = 6;
+
+/** The points of light of a major or a master badge. */
+function lights(look: Look): HTMLElement[] {
+  const light = (cls: string, across: number) => {
+    const el = document.createElement('span');
+    el.className = cls;
+    el.style.left = `${across.toFixed(1)}%`;
+    return el;
+  };
+  if (look === 'major') {
+    return SPARKS.map(([across, down]) => {
+      const el = light('di-badge-spark', across + between(-5, 5));
+      el.style.top = `${down}px`;
+      scatter(el, [3, 6]);
+      return el;
+    });
+  }
+  if (look !== 'master') return [];
+  return Array.from({length: EMBERS}, (_, i) => {
+    const el = light('di-badge-ember', 8 + i * 15 + between(0, 8));
+    el.style.setProperty('--di-badge-drift', `${between(-4, 4).toFixed(1)}px`);
+    scatter(el, [2.4, 4]);
+    return el;
+  });
+}
+
 function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
-  const look = badge.kind === 'major' ? 'major' : badge.tier;
+  const look: Look = badge.kind === 'major' ? 'major' : badge.tier;
   const el = document.createElement('span');
   el.className = `di-badge di-badge--${look}`;
   el.dataset.badge = badge.kind;
   el.setAttribute('role', 'button');
   el.setAttribute('aria-label', `${chipText(badge)}. ${note}`);
   el.tabIndex = 0;
-  scatterGlint(el);
+  const round = ROUND_S[look];
+  if (round) scatter(el, round);
   const body = document.createElement('span');
   body.className = 'di-badge-body';
   const chip = document.createElement('span');
@@ -100,7 +144,8 @@ function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
     svg('di-badge-icon', '0 0 24 24', ICONS[badge.kind]),
     chipText(badge),
   );
-  body.append(chip);
+  // Before the chip, which covers the embers until they rise over it.
+  body.append(...lights(look), chip);
   const tip = document.createElement('span');
   tip.className = 'di-badge-note';
   tip.setAttribute('aria-hidden', 'true');

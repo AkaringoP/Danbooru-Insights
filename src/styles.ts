@@ -6010,7 +6010,7 @@ const GLOBAL_CSS = `
       opacity: 0.85;
     }
     /* The signature character's badges: a chip in its tier's colours, the
-       higher tiers with an effect (a rim, a passing glint, a glow). Its note lies over the card's monthly line. */
+       higher tiers with an effect (below). Its note lies over the card's monthly line. */
     .di-badges {
       grid-area: 2 / 1;
       display: flex;
@@ -6084,12 +6084,12 @@ const GLOBAL_CSS = `
     }
     .di-badge--diamond .di-badge-chip {
       --di-badge-rim: #a5c3ff;
-      background: linear-gradient(180deg, #3a68d8, #2b52bd 55%, #1f3d96);
+      --di-badge-flow: #2b52bd, #14708f, #5a48c8, #2b52bd, #2b52bd;
       color: #ffffff;
     }
     .di-badge--master .di-badge-chip {
       --di-badge-rim: #ecc2ff;
-      background: linear-gradient(180deg, #8a4be0, #6f30c6 55%, #5320a0);
+      --di-badge-flow: #6f30c6, #a92fae, #4747d6, #6f30c6, #6f30c6;
       color: #ffffff;
     }
     .di-badge--major .di-badge-chip {
@@ -6097,33 +6097,25 @@ const GLOBAL_CSS = `
       background: linear-gradient(180deg, #3a3342, #1b1722 55%, #0d0b12);
       color: #ffd257;
     }
-    /* From emerald, and on a major character's: a glint passes now and
-       then, twice a round at uneven gaps, each badge on a round of its own
-       (card-badges.ts draws its length and where in it the badge starts).
-       At rest it lies outside the chip. */
-    .di-badge--emerald .di-badge-chip::after,
-    .di-badge--diamond .di-badge-chip::after,
-    .di-badge--master .di-badge-chip::after,
-    .di-badge--major .di-badge-chip::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 0;
-      width: 45%;
-      transform: translateX(-130%) skewX(-20deg);
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-      animation: di-badge-glint var(--di-badge-round, 8s) ease-in-out var(--di-badge-start, 0s) infinite;
+    /* The effects. Each badge, spark and ember is on a clock of its own:
+       card-badges.ts draws the length of its round and where in it it
+       starts. At rest (reduced motion) the chips and their glow stay. */
+    /* Diamond and master: the colour flows through the chip, the gradient
+       ending as it begins so that a round has no seam. */
+    .di-badge--diamond .di-badge-chip,
+    .di-badge--master .di-badge-chip {
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 45%, rgba(0, 0, 0, 0.16)) 0 0 / 100% 100%,
+        linear-gradient(90deg, var(--di-badge-flow)) 0 0 / 200% 100%;
+      animation: di-badge-flow var(--di-badge-round, 7s) linear var(--di-badge-start, 0s) infinite;
     }
-    @keyframes di-badge-glint {
-      0%, 34% { transform: translateX(-130%) skewX(-20deg); }
-      12% {
-        transform: translateX(260%) skewX(-20deg);
-        animation-timing-function: step-end; /* back unseen */
-      }
-      46%, 100% { transform: translateX(260%) skewX(-20deg); }
+    @keyframes di-badge-flow {
+      from { background-position: 0 0, 200% 0; }
+      to { background-position: 0 0, 0 0; }
     }
-    /* Diamond: a soft glow. Master: a stronger one that breathes. */
+    /* Emerald and diamond: a soft glow. Master: a stronger one that
+       breathes. */
+    .di-badge--emerald .di-badge-body::before,
     .di-badge--diamond .di-badge-body::before,
     .di-badge--master .di-badge-body::before {
       content: "";
@@ -6131,6 +6123,9 @@ const GLOBAL_CSS = `
       inset: 0;
       border-radius: 9px;
       box-shadow: 0 0 7px 1px rgba(120, 165, 255, 0.75);
+    }
+    .di-badge--emerald .di-badge-body::before {
+      box-shadow: 0 0 7px 1px rgba(70, 220, 135, 0.6);
     }
     .di-badge--master .di-badge-body::before {
       box-shadow: 0 0 9px 2px rgba(196, 120, 255, 0.9);
@@ -6140,6 +6135,56 @@ const GLOBAL_CSS = `
     @keyframes di-badge-glow {
       from { opacity: 0.35; }
       to { opacity: 1; }
+    }
+    /* Master: embers rise from behind the chip. */
+    .di-badge-ember {
+      position: absolute;
+      bottom: 14px;
+      width: 2.5px;
+      height: 2.5px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 4px 1px rgba(196, 120, 255, 0.9);
+      opacity: 0;
+      pointer-events: none;
+      animation: di-badge-ember var(--di-badge-round, 3s) linear var(--di-badge-start, 0s) infinite;
+    }
+    @keyframes di-badge-ember {
+      0% { opacity: 0; transform: none; }
+      15% { opacity: 1; }
+      100% { opacity: 0; transform: translate(var(--di-badge-drift, 0), -16px) scale(0.4); }
+    }
+    /* Major: sparks twinkle along its edge, and the crown flashes. */
+    .di-badge-spark {
+      position: absolute;
+      z-index: 1;
+      width: 9px;
+      height: 9px;
+      background:
+        radial-gradient(closest-side, #ffffff 0 18%, transparent 19%),
+        linear-gradient(#ffffff, #ffffff) 50% / 1px 100% no-repeat,
+        linear-gradient(#ffffff, #ffffff) 50% / 100% 1px no-repeat;
+      opacity: 0;
+      pointer-events: none;
+      animation: di-badge-spark var(--di-badge-round, 4s) ease-in-out var(--di-badge-start, 0s) infinite;
+    }
+    @keyframes di-badge-spark {
+      0%, 16%, 100% { opacity: 0; transform: scale(0.2) rotate(45deg); }
+      7% { opacity: 1; transform: scale(1.15) rotate(20deg); }
+    }
+    .di-badge--major .di-badge-icon {
+      animation: di-badge-flash var(--di-badge-round, 6s) ease-in-out var(--di-badge-start, 0s) infinite;
+    }
+    @keyframes di-badge-flash {
+      0%, 20%, 100% { transform: none; filter: none; }
+      6% {
+        transform: scale(1.35) rotate(-10deg);
+        filter: drop-shadow(0 0 4px #fff0b8) brightness(1.6);
+      }
+      12% {
+        transform: scale(1.1) rotate(7deg);
+        filter: drop-shadow(0 0 3px #fff0b8) brightness(1.2);
+      }
     }
     .di-badge-note {
       display: none;
