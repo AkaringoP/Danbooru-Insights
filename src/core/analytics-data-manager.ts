@@ -544,8 +544,6 @@ function copyThumb(item: DistributionItem, prev: DistributionItem): void {
   if (prev.thumbRule) item.thumbRule = prev.thumbRule;
 }
 
-/** Uploads offered per character slice, enough to find a `solo` one. */
-const PIE_CHARACTER_PICTURES = 10;
 /**
  * Which rule picked a character slice's thumbnail, kept with it
  * (`DistributionItem.thumbRule`): one kept under another number is picked
@@ -6113,7 +6111,6 @@ export class AnalyticsDataManager extends DataManager {
           'character',
           tag,
           forms?.get(tag),
-          {most: PIE_CHARACTER_PICTURES},
         );
         if (groups.length) groupsOf.set(item, groups);
       }

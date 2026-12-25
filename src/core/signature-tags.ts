@@ -283,12 +283,13 @@ function aloneGroups(
 /**
  * A tag's picture candidates in groups, the best first (Signature
  * Characters' lead tag; for a character, the Character pie and the profile
- * card too, which take `most` posts and, the card, `live` ones). Every one is
+ * card too, the card taking only `live` ones). Every one is
  * rating g and not banned, and one of a character is of that character
  * alone ({@link aloneGroups}): the best scored upload of a character is
  * often a crossover or a group picture, and in one with somebody else, solo
  * or not, the other may be the one drawn. Without such a post there is no
- * picture. Within a group the higher score, then the newer post; the lookup
+ * picture. Within a group the fewer character tags, then the higher score,
+ * then the newer post; the lookup
  * takes a group's first `solo` post before its others, so a post of another
  * kind is a group of its own.
  */
@@ -297,7 +298,7 @@ export function pickSignaturePictures(
   kind: SignatureKind,
   tag: string,
   forms: ReadonlySet<string> = new Set(),
-  {most = CHARACTER_PICTURES, live = false} = {},
+  {live = false} = {},
 ): number[][] {
   const number = rows.names.indexOf(tag);
   if (number < 0) return [];
@@ -330,8 +331,8 @@ export function pickSignaturePictures(
     return best(withTag, OTHER_PICTURES).map(id => [id]);
   }
   const [home, crossover] = aloneGroups(rows, withTag, tag, forms);
-  const first = best(home, most);
-  const second = best(crossover, most - first.length);
+  const first = best(home, CHARACTER_PICTURES);
+  const second = best(crossover, CHARACTER_PICTURES - first.length);
   return [first, second].filter(ids => ids.length > 0);
 }
 
