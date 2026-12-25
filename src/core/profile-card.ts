@@ -13,10 +13,11 @@
  * The picture is the user's best-scored rating:g upload of their signature
  * character alone, a `solo` one first (`core/character-picture.ts`), that is
  * not deleted, pending, flagged or banned; failing that, their best-scored
- * such upload of any character. A user without a signature character (or
- * without synced rows, which it is found from) gets Danbooru's logo: the
- * character most uploaded says little of one user. Everything here is pure but {@link loadProfileCard}, which sends its
- * requests through what it is given.
+ * such upload of any character (synced rows only). A user without a
+ * signature character gets Danbooru's logo: the character most uploaded says
+ * little of one user. Without synced rows both come from Danbooru
+ * (`core/remote-signature.ts`). Everything here is pure but
+ * {@link loadProfileCard}, which sends its requests through what it is given.
  */
 import type {HistoryEntry, PostRecord} from '../types';
 import {getBestThumbnailUrl} from '../utils';
@@ -31,6 +32,12 @@ import {
   type MonthlyCounts,
 } from './monthly-report';
 import type {LocalDistributions} from './local-distributions';
+import {
+  RELATED_SAMPLE,
+  remoteCharacters,
+  remotePictures,
+  type RemoteSignatureRequests,
+} from './remote-signature';
 
 export type CardRating = 'g' | 's' | 'q' | 'e';
 export const CARD_RATINGS: readonly CardRating[] = ['g', 's', 'q', 'e'];
@@ -105,10 +112,11 @@ export type CardTrend =
 
 /**
  * The number of the rule the card is made by. A card kept under another
- * number (or none: before v10.2.1, which named the most uploaded character and
- * gave the deleted share) is made again, so an update shows at once and not a cache's time later.
+ * number (or none: before v10.2.1, which named the most uploaded
+ * character and gave the deleted share) is made again, so an update shows at
+ * once and not a cache's time later.
  */
-export const PROFILE_CARD_RULE = 4;
+export const PROFILE_CARD_RULE = 5;
 
 /** A signature character's uploads by the user and posts on Danbooru. */
 interface CardSignature {
@@ -162,12 +170,9 @@ export interface CardLocal {
 }
 
 /** What {@link loadProfileCard} sends its requests through. */
-export interface ProfileCardRequests {
-  /** GETs a JSON reply; throws on an HTTP error. */
-  fetchJson(url: string): Promise<unknown>;
-  /** One `/counts/posts.json` count; throws when it cannot be had. */
-  count(tags: string): Promise<number>;
-}
+export type ProfileCardRequests = RemoteSignatureRequests;
+
+type CharacterSignature = CardSignature & {name: string};
 
 export interface ProfileCardOptions {
   /** The synced rows' share, or null for a user not (wholly) synced. */
@@ -179,8 +184,11 @@ export interface ProfileCardOptions {
     /** The pie's count of `copyright`, when it has one. */
     copyrightCount?: number;
   };
-  /** Signature Characters' lead character, when the rows give one. */
-  signature?: (CardSignature & {name: string}) | null;
+  /**
+   * Signature Characters' lead character, when the rows give one. Without
+   * `local` it is asked of Danbooru instead.
+   */
+  signature?: CharacterSignature | null;
   /** A logged-out viewer: no reports. */
   anonymous: boolean;
   /** The reports' `to` (a day past today in the account's zone). */
@@ -229,11 +237,11 @@ function topRelatedTag(body: unknown): {
   return null;
 }
 
-/** The `/related_tag.json` URL of a user's top tags of one category. */
-function relatedTagUrl(userName: string, category: 3 | 4): string {
+/** The `/related_tag.json` URL of a user's top copyrights. */
+function topCopyrightUrl(userName: string): string {
   const params = new URLSearchParams({
     commit: 'Search',
-    'search[category]': String(category),
+    'search[category]': '3',
     'search[order]': 'Frequency',
     'search[query]': `user:${userName}`,
     limit: '10',
@@ -299,13 +307,16 @@ async function pictureOf(
   return firstPictured(ids, postRows(body));
 }
 
-/** The picture from the synced rows' candidates (one request, rarely two). */
-async function localBackground(
-  local: CardLocal,
+/** The signature character's picture (from synced rows, usually one request). */
+async function signatureBackground(
+  userName: string,
   character: string,
+  local: CardLocal | null,
   requests: ProfileCardRequests,
 ): Promise<CardBackground | null> {
-  const groups = await local.picturesOf(character);
+  const groups = local
+    ? await local.picturesOf(character)
+    : await remotePictures(userName, character, requests);
   const ids = groups.flat();
   if (ids.length) {
     const replies = postRows(
@@ -317,7 +328,7 @@ async function localBackground(
     const shown = shownPicture(groups, active);
     if (shown) return {postId: shown.id, url: shown.url};
   }
-  return pictureOf(local.best, requests);
+  return local ? pictureOf(local.best, requests) : null;
 }
 
 /** The numbers of a card: the ratings, and what they are shares of. */
@@ -443,19 +454,32 @@ async function topCopyright(
   const count = Math.round((top?.frequency ?? 0) * total);
   return {
     copyright: top?.name ?? null,
-    copyrightUploads: count ? {count, estimated: true} : null,
+    copyrightUploads: count ? {count, estimated: total > RELATED_SAMPLE} : null,
   };
 }
 
-/** The character the card names: the signature one, else the most uploaded. */
-async function topCharacter(
+/** The user's signature character and most uploaded one, where known. */
+async function topCharacters(
+  userName: string,
   opts: ProfileCardOptions,
-  related: () => Promise<RelatedTag>,
-): Promise<string | null> {
-  const name = opts.signature?.name ?? opts.known.character;
-  if (name) return name;
-  if (opts.local) return mostCounted(opts.local.local.characters);
-  return (await related())?.name ?? null;
+  requests: ProfileCardRequests,
+  total: number,
+): Promise<{
+  most: string | null;
+  signature: CharacterSignature | null;
+  partial: boolean;
+}> {
+  const {local, known, signature = null} = opts;
+  if (local) {
+    const most = known.character ?? mostCounted(local.local.characters);
+    return {most, signature, partial: false};
+  }
+  try {
+    const found = await remoteCharacters(userName, total, requests);
+    return {...found, most: known.character ?? found.most};
+  } catch {
+    return {most: known.character, signature: null, partial: true};
+  }
 }
 
 /** The user's top character and copyright: cached pies, rows, or related tags. */
@@ -466,17 +490,24 @@ async function topTags(
   total: number,
 ) {
   let lost = false;
-  const related = (category: 3 | 4) => () =>
+  const related = () =>
     requests
-      .fetchJson(relatedTagUrl(userName, category))
+      .fetchJson(topCopyrightUrl(userName))
       .then(topRelatedTag)
       .catch(() => {
         lost = true;
         return null;
       });
-  const copyright = await topCopyright(opts, related(3), total);
-  const character = await topCharacter(opts, related(4));
-  return {character, ...copyright, lost};
+  const [copyright, {most, signature, partial}] = await Promise.all([
+    topCopyright(opts, related, total),
+    topCharacters(userName, opts, requests, total),
+  ]);
+  return {
+    character: signature?.name ?? most,
+    signature,
+    ...copyright,
+    lost: lost || partial,
+  };
 }
 
 /**
@@ -501,26 +532,24 @@ export async function loadProfileCard(
   const trendPromise = cardTrend(userName, opts, requests);
   const tags = await topTags(userName, opts, requests, total);
   let pictureLost = false;
-  const background =
-    opts.local && opts.signature
-      ? await localBackground(opts.local, opts.signature.name, requests).catch(
-          () => {
-            pictureLost = true;
-            return null;
-          },
-        )
-      : null;
+  const {signature} = tags;
+  const background = signature
+    ? await signatureBackground(
+        userName,
+        signature.name,
+        opts.local,
+        requests,
+      ).catch(() => {
+        pictureLost = true;
+        return null;
+      })
+    : null;
   const [counts, trend] = await Promise.all([countsPromise, trendPromise]);
   return {
     rule: PROFILE_CARD_RULE,
     character: tags.character,
-    ...(opts.signature
-      ? {
-          signature: {
-            uploads: opts.signature.uploads,
-            posts: opts.signature.posts,
-          },
-        }
+    ...(signature
+      ? {signature: {uploads: signature.uploads, posts: signature.posts}}
       : {}),
     copyright: tags.copyright,
     copyrightUploads: tags.copyrightUploads,

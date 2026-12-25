@@ -3092,6 +3092,8 @@ export class AnalyticsDataManager extends DataManager {
           return resp.json();
         },
         count: tags => counts.lookup(tags),
+        topLevel: names => getTopLevelFlags(this.rateLimiter, this.db, names),
+        formsOf: async tag => (await this.formsOf([tag])).get(tag),
       },
       {
         local: local

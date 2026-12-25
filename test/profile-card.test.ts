@@ -83,6 +83,8 @@ function fakeRequests(answer: (url: string) => unknown): ProfileCardRequests & {
       counted.push(tags);
       return 25;
     },
+    topLevel: async names => new Map(names.map(n => [n, true])),
+    formsOf: async () => new Set(FORMS),
   };
 }
 
@@ -291,7 +293,12 @@ describe('loadProfileCard', () => {
   it('sends a logged-in viewer two reports and no picture search', async () => {
     const req = fakeRequests(url => {
       if (url.includes('category]=4')) {
-        return {related_tags: [{tag: {name: 'reimu'}, frequency: 0.5}]};
+        return {
+          post_count: 100,
+          related_tags: [
+            {tag: {name: 'reimu', post_count: 70_000}, frequency: 0.5},
+          ],
+        };
       }
       if (url.includes('category]=3')) {
         return {related_tags: [{tag: {name: 'touhou'}, frequency: 0.9}]};
@@ -318,8 +325,8 @@ describe('loadProfileCard', () => {
       copyright: 'touhou',
       background: null,
       ratings: {g: 60, s: 40, q: 0, e: 0},
-      // 0.9 of a sample of the 100 uploads.
-      copyrightUploads: {count: 90, estimated: true},
+      // 0.9 of the 100 uploads: all of them were read, not a sample.
+      copyrightUploads: {count: 90, estimated: false},
       base: 100,
       source: 'reports',
       partial: false,
@@ -375,7 +382,47 @@ describe('loadProfileCard', () => {
       }),
     );
     expect(card.copyrightUploads).toEqual({count: 40, estimated: false});
-    expect(req.urls.some(u => u.includes('related_tag'))).toBe(false);
+    expect(card.character).toBe('reimu');
+    expect(req.urls.some(u => u.includes('category]=3'))).toBe(false);
+  });
+
+  it('names and pictures the signature character of a user not synced', async () => {
+    const req = fakeRequests(url => {
+      if (url.includes('category]=4')) {
+        return {
+          post_count: 2989,
+          related_tags: [
+            {tag: {name: 'elysia', post_count: 9000}, frequency: 300 / 2989},
+            {tag: {name: 'sara', post_count: 168}, frequency: 101 / 2989},
+          ],
+        };
+      }
+      if (url.includes('tags=user:u sara')) {
+        return [
+          {id: 7, score: 9, tag_string_character: 'sara elysia'},
+          {id: 8, score: 5, tag_string_character: 'sara'},
+        ];
+      }
+      if (url.includes('tags=id:8&')) return [imageOf(8)];
+      return [];
+    });
+    const card = await loadProfileCard('u', 2989, req, options({}));
+    expect(card).toMatchObject({
+      character: 'sara',
+      signature: {uploads: 101, posts: 168},
+      background: {postId: 8},
+      source: 'reports',
+    });
+  });
+
+  it('estimates the copyright share only past what Danbooru reads', async () => {
+    const req = fakeRequests(url =>
+      url.includes('category]=3')
+        ? {related_tags: [{tag: {name: 'touhou'}, frequency: 0.5}]}
+        : [],
+    );
+    const card = await loadProfileCard('u', 9000, req, options({}));
+    expect(card.copyrightUploads).toEqual({count: 4500, estimated: true});
   });
 
   it('marks a card whose picture was lost partial', async () => {

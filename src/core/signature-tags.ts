@@ -243,6 +243,19 @@ export function leadTag(data: SignatureKindData): SignatureTag | null {
   return data.signature[0] ?? data.nearlyAll[0] ?? null;
 }
 
+/** The lead among `tags`, by {@link leadTag}'s rule. */
+export function leadOf(tags: readonly SignatureTag[]): SignatureTag | null {
+  const first = (listed: (t: SignatureTag) => boolean) =>
+    tags.filter(listed).sort(byWeight)[0];
+  return first(isSignature) ?? first(isNearlyAll) ?? null;
+}
+
+/** Whether a tag is in either list, its conditions times `slack` (1: as is). */
+export function mayLead(t: SignatureTag, slack: number): boolean {
+  const eased = {...t, uploads: t.uploads / slack, share: t.share / slack};
+  return isSignature(eased) || isNearlyAll(eased);
+}
+
 /** The tags of `kind` on `row`, as numbers into `rows.names`. */
 function tagsOn(rows: SignatureRows, row: number, kind: SignatureKind) {
   const at = 3 * row + KIND_OFFSET[kind];
