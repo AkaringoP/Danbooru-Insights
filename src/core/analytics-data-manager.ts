@@ -3092,7 +3092,6 @@ export class AnalyticsDataManager extends DataManager {
           return resp.json();
         },
         count: tags => counts.lookup(tags),
-        formsOf: async tag => (await this.formsOf([tag])).get(tag) ?? new Set(),
       },
       {
         local: local
