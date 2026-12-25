@@ -3,7 +3,8 @@
  * already says (the name and the next milestone; the level, join date and
  * uploads are left to the profile page beside it), then
  * filled when {@link ProfileCardData} arrives — the picture, the top
- * character and copyright, the ratings and deleted share, the monthly line.
+ * character and copyright, the ratings, how much of the signature character's
+ * posts are the user's, the monthly line.
  * DOM nodes only, no HTML strings. White text over a dark veil on the
  * picture, so it reads whatever the picture and the theme.
  */
@@ -13,7 +14,7 @@ import {
   type CardTrend,
   type ProfileCardData,
 } from '../core/profile-card';
-import {characterLabel, ordinal} from '../utils';
+import {characterLabel, ordinal, sharePercent} from '../utils';
 import {createSparkline} from './sparkline';
 
 const RATING_NAMES: Record<CardRating, string> = {
@@ -82,16 +83,25 @@ function milestoneLine(header: ProfileCardHeader): HTMLElement | null {
 }
 
 function tagsLine(data: ProfileCardData, user: string): HTMLElement | null {
-  const tags: Array<[tag: string, text: string]> = [];
+  const MOST = 'Most uploaded: ';
+  // A signature character is not the most uploaded one: each says which.
+  const tags: Array<[tag: string, text: string, label: string]> = [];
   if (data.character) {
-    tags.push([data.character, characterLabel(data.character)]);
+    tags.push([
+      data.character,
+      characterLabel(data.character),
+      data.signature ? 'Signature: ' : MOST,
+    ]);
   }
-  if (data.copyright) tags.push([data.copyright, tagText(data.copyright)]);
+  if (data.copyright) {
+    tags.push([data.copyright, tagText(data.copyright), MOST]);
+  }
   if (!tags.length) return null;
   // Two lines at most: a series' name with its qualifier runs long.
-  const line = div('di-pcard-line di-pcard-line--tags', 'Most uploaded: ');
-  tags.forEach(([tag, text], i) => {
+  const line = div('di-pcard-line di-pcard-line--tags', '');
+  tags.forEach(([tag, text, label], i) => {
     if (i) line.append(' · ');
+    if (label !== tags[i - 1]?.[2]) line.append(label);
     const link = searchLink(`user:${user} ${tag}`, text);
     link.classList.add('di-pcard-tag');
     line.append(link);
@@ -132,19 +142,46 @@ function ratingsBlock(
   return block;
 }
 
-function mixBlock(data: ProfileCardData, user: string): HTMLElement {
+/**
+ * What is this user's own: how much of their signature character's posts on
+ * Danbooru they uploaded or, without one, how much of their uploads their
+ * most uploaded copyright is. No names: the line on the left has them.
+ */
+function standoutBlock(data: ProfileCardData): HTMLElement | null {
+  const {signature, copyrightUploads, base} = data;
+  let label: string;
+  let share: string;
+  let counts: string;
+  if (signature && data.character) {
+    const {uploads, posts} = signature;
+    label = 'Signature share: ';
+    share = sharePercent(uploads / posts);
+    counts = `${uploads.toLocaleString('en-US')} of ${posts.toLocaleString('en-US')} on Danbooru`;
+  } else if (data.copyright && copyrightUploads && base) {
+    // An estimate, or a pie older than the ratings, can pass the uploads.
+    const count = Math.min(copyrightUploads.count, base);
+    const about = copyrightUploads.estimated ? '≈' : '';
+    label = 'Copyright share: ';
+    share = about + percentText(count, base);
+    counts = `${about}${count.toLocaleString('en-US')} of ${base.toLocaleString('en-US')} uploads`;
+  } else {
+    return null;
+  }
+  const box = div('di-pcard-standout');
+  const line = div('di-pcard-line', label);
+  const strong = document.createElement('strong');
+  strong.textContent = share;
+  line.append(strong);
+  box.append(line, div('di-pcard-standout-counts', counts));
+  return box;
+}
+
+function mixBlock(data: ProfileCardData): HTMLElement {
   const mix = div('di-pcard-mix');
   const base = data.base;
   if (data.ratings && base) mix.appendChild(ratingsBlock(data.ratings, base));
-  if (data.deleted !== null && base) {
-    const line = div('di-pcard-line');
-    const link = searchLink(
-      `user:${user} status:deleted`,
-      percentText(data.deleted, base),
-    );
-    line.append('Deleted ', link, ` (${data.deleted.toLocaleString('en-US')})`);
-    mix.appendChild(line);
-  }
+  const standout = standoutBlock(data);
+  if (standout) mix.appendChild(standout);
   if (data.background) {
     const a = document.createElement('a');
     a.className = 'di-pcard-link di-pcard-credit';
@@ -237,7 +274,7 @@ export function createProfileCard(header: ProfileCardHeader): ProfileCardView {
       el.dataset.state = 'ready';
       const tags = tagsLine(data, header.searchName);
       if (tags) who.insertBefore(tags, milestone);
-      top.appendChild(mixBlock(data, header.searchName));
+      top.appendChild(mixBlock(data));
       trend.replaceWith(trendBlock(data.trend));
       showPicture(art, data.background?.url ?? null);
     },

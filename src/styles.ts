@@ -303,6 +303,13 @@ const GLOBAL_CSS = `
         color: #d73a49;
         transition: all 0.2s;
     }
+    /* The status line while a pinned preview loads (ui/status-note.ts). */
+    .di-status-note-head {
+        font-weight: bold;
+    }
+    .di-status-note-sub {
+        font-weight: normal;
+    }
     /* The status line's ⚙, 🧩 and 📋. */
     .di-status-btn {
         margin-left: 6px;
@@ -5905,7 +5912,7 @@ const GLOBAL_CSS = `
       opacity: 1;
     }
     .di-pcard-art--logo {
-      opacity: 0.35;
+      opacity: 1;
       background: url("/images/danbooru-logo-500x500.png") right 16px center / 120px 120px no-repeat;
     }
     .di-pcard-veil {
@@ -5979,6 +5986,9 @@ const GLOBAL_CSS = `
       display: flex;
       gap: 7px;
       margin-top: 3px;
+      font-size: var(--text-xxs, 9px);
+    }
+    .di-pcard-standout-counts {
       font-size: var(--text-xxs, 9px);
     }
     a.di-pcard-link.di-pcard-credit {
@@ -6175,27 +6185,6 @@ const GLOBAL_CSS = `
     @keyframes di-preview-pulse {
       0%, 100% { opacity: 1; }
       50% { opacity: 0.5; }
-    }
-    /* Unified-loading spinner (touch + pinned): spans the grid, one spinner
-       for both sections instead of per-section skeletons. */
-    .di-preview-loading {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 120px;
-    }
-    .di-preview-loading::after {
-      content: '';
-      width: 24px;
-      height: 24px;
-      border: 3px solid var(--di-border, #e1e4e8);
-      border-top-color: var(--di-text-secondary, #888);
-      border-radius: 50%;
-      animation: di-preview-spin 0.7s linear infinite;
-    }
-    @keyframes di-preview-spin {
-      to { transform: rotate(360deg); }
     }
     .di-preview-msg {
       grid-column: 1 / -1;
@@ -6606,10 +6595,6 @@ const GLOBAL_CSS = `
         }
         .di-pie-updating-badge .di-pie-updating-spin {
             animation-duration: 0.9s !important;
-            animation-iteration-count: infinite !important;
-        }
-        .di-preview-loading::after {
-            animation-duration: 0.7s !important;
             animation-iteration-count: infinite !important;
         }
         /* The upload card still turns its panes (and pauses), without the

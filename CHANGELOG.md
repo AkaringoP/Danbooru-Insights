@@ -4,6 +4,74 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.2.1"></a>
+
+## v10.2.1 — The profile card names the signature character
+
+### Changed
+
+- **The profile card** (the top of the preview popover) names the user's
+  signature character, the first of Signature Characters, where it named
+  the character uploaded most, and its picture is of that character:
+  "Signature: Fujita Kotone · Most uploaded: gakuen idolmaster". The
+  character everybody uploads most of says little of one user. The
+  copyright stays the most uploaded one, and a user without a signature
+  character keeps "Most uploaded" for both. It is there before any sync:
+  Danbooru's related tags give each character's uploads and posts in one
+  request, exactly for up to 5,000 uploads; above that the five likeliest
+  are counted. Once the uploads are synced, the tags' post counts are the
+  ones Signature Characters keeps for a day, so the card asks for them (up
+  to four requests) only when the dashboard has not been opened that day. A card
+  an earlier version kept is made again, so the change shows at once.
+- **The profile card says how much of that character is the user's** in
+  place of the deleted share: "Signature share: 24%", and under it
+  "1,234 of 5,100 on Danbooru". Almost everybody's deleted share is near
+  0, and At a glance gives it right below. A user without a signature character
+  gets their most uploaded copyright's share of their uploads,
+  marked "≈" only above 5,000 uploads.
+- **A user without a signature character gets Danbooru's logo** where the
+  card has its picture, drawn clearer than the faint one a card without a
+  picture had. It was their best upload of the character they
+  uploaded most, or of any.
+- **The preview popover opens whole, and a computer chooses how.** It
+  came up at once, and its card, summary, uploads and activity filled in
+  one after another. Now it loads first, the status line beside 📊 saying
+  how far it is ("Loading preview · 2/4", "Waiting for the profile
+  card…"), and opens once everything, the pictures too, is there; after
+  15 seconds it opens with what it has. On a computer a mouse resting on
+  📊 still opens it (moving away before it shows gives it up), and ⚙ has a
+  new **Preview** setting that puts a 📋 button beside ⚙ and 🧩 in the
+  hover's place, as on a touch screen: a keyboard reaches it, the popover
+  it opens stays until closed (a click elsewhere or Escape), and a mouse
+  on 📊 then opens nothing. A touch screen's 📋, and 📊 on an account of
+  30 uploads or fewer, load first the same way.
+- **Taste Timeline's year detail follows the tab.** With Character chosen
+  it listed the year's top copyrights too, and the other way round. It now
+  describes the year by the kind shown alone, and adds two things of that
+  kind: how many different tags of it the year's uploads have, and, from
+  the second year on, the characters (or copyrights) whose share of the
+  uploads clearly rose from the year before, with the share then and now
+  ("Up from 2025: Fujita Kotone 2.1% → 9.8%"): up by five points or more,
+  or by one or more and at least doubled; three at most, among the year's
+  ten most uploaded. A year without such a rise leaves the part out.
+
+### Internal
+
+- `ProfileCardData.signature` and `rule` (`PROFILE_CARD_RULE`: a kept card
+  of another rule is not used), `AnalyticsDataManager.signatureCharacter`
+  (a card whose signature lookup lost its counts is not kept);
+  `TasteKind.rising` and `tags` (`core/taste-timeline.ts`).
+- `core/remote-signature.ts`: the signature character and its picture for a
+  user whose uploads are not synced.
+- `DashboardPreviewPopoverOptions.onLoading` (`PreviewLoading`,
+  `READY_CAP_MS`, `PICTURES_CAP_MS`), `ui/status-note.ts`; the setting
+  `previewOpen` (`PreviewOpenMode`, `SettingsManager.getPreviewOpen`,
+  `PREVIEW_OPEN_SELECT_HTML`), read at each hover; the touch screen's
+  one-spinner load (`loadUnified`) is gone.
+- Tests 2363 → 2399, 77 e2e tests.
+
+---
+
 <a id="v10.2.0"></a>
 
 ## v10.2.0 — Uploader Type

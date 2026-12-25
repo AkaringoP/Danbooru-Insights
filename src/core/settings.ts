@@ -3,6 +3,7 @@ import type {
   AutoTuneSchedule,
   DarkModePreference,
   Metric,
+  PreviewOpenMode,
   SettingsData,
   Theme,
   Threshold4,
@@ -428,6 +429,16 @@ export class SettingsManager {
   /** Sets snap-to-edge preference and persists it. */
   setSnapToEdge(enabled: boolean): void {
     this.save({snapToEdge: enabled});
+  }
+
+  /** How a desktop opens the preview popover (default: 'hover'). */
+  getPreviewOpen(): PreviewOpenMode {
+    return this.settings.previewOpen === 'button' ? 'button' : 'hover';
+  }
+
+  /** Sets how a desktop opens the preview popover. */
+  setPreviewOpen(mode: PreviewOpenMode): void {
+    this.save({previewOpen: mode});
   }
 }
 

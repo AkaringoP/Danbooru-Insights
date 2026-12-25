@@ -98,6 +98,38 @@ export interface TasteKind {
   series: TasteSeries[];
   /** Per year, its top tags, most uploaded first (the year's detail). */
   top: TasteTagCount[][];
+  /**
+   * Per year, the tags whose share of the uploads rose clearly from the
+   * year before ({@link roseClearly}), among the year's most uploaded
+   * ({@link TASTE_CANDIDATES_PER_YEAR}), the largest rise first, at most
+   * {@link TASTE_TOP_PER_YEAR}. None for the first year, which has no year
+   * before.
+   */
+  rising: TasteRise[][];
+  /** Per year, how many different tags of the kind its uploads have. */
+  tags: number[];
+}
+
+/** A tag's uploads in a year and in the year before. */
+interface TasteRise extends TasteTagCount {
+  /** Its uploads the year before, 0 when it had none. */
+  before: number;
+}
+
+/** A rise of a share that is told whatever the share was, in points. */
+const TASTE_RISE_CLEAR = 5;
+
+/** A rise told when the share at least doubled with it, in points. */
+const TASTE_RISE_MIN = 1;
+
+/**
+ * Whether a share rose enough to be worth telling: by five points, or, for
+ * a small one (most characters'), by one with the share at least doubled.
+ */
+function roseClearly(was: number, now: number): boolean {
+  // To a tenth of a point, as the shares are written: 20% to 25% is five.
+  const by = Math.round((now - was) * 1000) / 10;
+  return by >= TASTE_RISE_CLEAR || (by >= TASTE_RISE_MIN && now >= 2 * was);
 }
 
 /** Each year's most uploaded tags, ranked, then by name. */
@@ -139,17 +171,40 @@ export function buildTasteKind(
   byYear: Map<string, Map<string, number>>,
   isTopLevel: (tag: string) => boolean,
 ): TasteKind {
-  const top = years.map(year =>
+  const candidates = years.map(year =>
     rankedTags(byYear.get(year))
       .slice(0, TASTE_CANDIDATES_PER_YEAR)
-      .filter(({tag}) => isTopLevel(tag))
-      .slice(0, TASTE_TOP_PER_YEAR),
+      .filter(({tag}) => isTopLevel(tag)),
   );
+  const top = candidates.map(list => list.slice(0, TASTE_TOP_PER_YEAR));
+  const share = (count: number, i: number) =>
+    posts[i] > 0 ? count / posts[i] : 0;
+  const rising = years.map((_year, i) => {
+    if (i === 0) return [];
+    const last = byYear.get(years[i - 1]);
+    return candidates[i]
+      .map(({tag, count}) => {
+        const before = last?.get(tag) ?? 0;
+        return {
+          rise: {tag, count, before},
+          was: share(before, i - 1),
+          now: share(count, i),
+        };
+      })
+      .filter(({was, now}) => roseClearly(was, now))
+      .sort(
+        (a, b) =>
+          b.now - b.was - (a.now - a.was) ||
+          a.rise.tag.localeCompare(b.rise.tag),
+      )
+      .slice(0, TASTE_TOP_PER_YEAR)
+      .map(({rise}) => rise);
+  });
+  const tags = years.map(year => byYear.get(year)?.size ?? 0);
   const peak = new Map<string, number>();
   top.forEach((list, i) => {
     for (const {tag, count} of list) {
-      const share = posts[i] > 0 ? count / posts[i] : 0;
-      peak.set(tag, Math.max(peak.get(tag) ?? 0, share));
+      peak.set(tag, Math.max(peak.get(tag) ?? 0, share(count, i)));
     }
   });
   const kept = [...peak]
@@ -165,7 +220,7 @@ export function buildTasteKind(
       const total = (s: TasteSeries) => s.counts.reduce((x, y) => x + y, 0);
       return total(b) - total(a) || a.tag.localeCompare(b.tag);
     });
-  return {series, top};
+  return {series, top, rising, tags};
 }
 
 /** A year's highest-scored upload. */

@@ -3,7 +3,6 @@
  * The profile card's pure core (v10 stage 4): the picture candidates, the
  * monthly line, and which requests each kind of viewer sends.
  */
-import {sameCharacter} from '../src/core/character-picture';
 import {
   createSignatureScan,
   pickSignaturePictures,
@@ -14,7 +13,6 @@ import {
   createBackgroundPicker,
   loadProfileCard,
   monthsFromDays,
-  walkBestScores,
   type CardLocal,
   type ProfileCardOptions,
   type ProfileCardRequests,
@@ -75,7 +73,6 @@ function fakeRequests(answer: (url: string) => unknown): ProfileCardRequests & {
   return {
     urls,
     counted,
-    formsOf: async () => new Set(FORMS),
     fetchJson: async url => {
       urls.push(decodeURIComponent(url).replace(/\+/g, ' '));
       const body = answer(decodeURIComponent(url).replace(/\+/g, ' '));
@@ -84,8 +81,10 @@ function fakeRequests(answer: (url: string) => unknown): ProfileCardRequests & {
     },
     count: async tags => {
       counted.push(tags);
-      return tags.includes('deleted') ? 5 : 25;
+      return 25;
     },
+    topLevel: async names => new Map(names.map(n => [n, true])),
+    formsOf: async () => new Set(FORMS),
   };
 }
 
@@ -176,91 +175,6 @@ describe('monthsFromDays', () => {
   });
 });
 
-describe('walkBestScores', () => {
-  it('raises the floor until a page comes back short', async () => {
-    const full = Array.from({length: 200}, (_, i) => ({
-      id: i + 1,
-      score: i % 31,
-    }));
-    const req = fakeRequests(url =>
-      url.includes('score:>94')
-        ? []
-        : url.includes('score:>30')
-          ? [
-              {id: 900, score: 94},
-              {id: 901, score: 50},
-            ]
-          : full,
-    );
-    const best = await walkBestScores(
-      'user:u reimu rating:g status:active',
-      sameCharacter('reimu'),
-      req,
-    );
-    expect(best.map(c => c.id)).toEqual([900, 901, 186]);
-    expect(req.urls).toHaveLength(2);
-    expect(req.urls[1]).toContain('score:>30');
-  });
-
-  it('takes only the posts of the character alone', async () => {
-    const req = fakeRequests(() => [
-      {id: 1, score: 92, tag_string_character: 'sensei_(ba) mob_(ba)'},
-      {
-        id: 2,
-        score: 22,
-        tag_string_character: 'doodle_sensei_(ba) sensei_(ba)',
-      },
-      {id: 3, score: 19, tag_string_character: 'sensei_(ba)'},
-    ]);
-    const isOwn = sameCharacter('sensei_(ba)', new Set(FORMS));
-    const best = await walkBestScores('user:u sensei_(ba)', isOwn, req);
-    // The tag alone before a better scored post with one of its forms.
-    expect(best.map(c => c.id)).toEqual([3, 2]);
-  });
-
-  it('puts the posts with fewer character tags first', async () => {
-    const req = fakeRequests(() => [
-      {
-        id: 1,
-        score: 48,
-        tag_string_character:
-          'female_sensei_(ba) female_sensei_(ba)_(vivo) sensei_(ba)',
-      },
-      {
-        id: 2,
-        score: 22,
-        tag_string_character: 'doodle_sensei_(ba) sensei_(ba)',
-      },
-      {
-        id: 3,
-        score: 30,
-        tag_string_character: 'sensei_(ba) sensei_(ba_the_animation)',
-      },
-    ]);
-    const isOwn = sameCharacter(
-      'sensei_(ba)',
-      new Set([...FORMS, 'female_sensei_(ba)', 'sensei_(ba_the_animation)']),
-    );
-    const best = await walkBestScores('user:u sensei_(ba) solo', isOwn, req);
-    expect(best.map(c => c.id)).toEqual([3, 2, 1]);
-  });
-
-  it('stops at a full page without a better post, or without any', async () => {
-    const page = (chr: string) =>
-      Array.from({length: 200}, (_, i) => ({
-        id: i + 1,
-        score: 5,
-        tag_string_character: chr,
-      }));
-    const same = fakeRequests(() => page('reimu'));
-    await walkBestScores('q', sameCharacter('reimu'), same);
-    expect(same.urls).toHaveLength(2);
-    const none = fakeRequests(() => page('reimu marisa'));
-    expect(await walkBestScores('q', sameCharacter('reimu'), none)).toEqual([]);
-    expect(none.urls).toHaveLength(1);
-  });
-});
-
 describe('loadProfileCard', () => {
   it('reads the synced rows and asks only for the picture', async () => {
     const local = localOf([
@@ -272,7 +186,9 @@ describe('loadProfileCard', () => {
     ]);
     // id 2's image is withheld from this viewer (a banned or restricted post).
     const req = fakeRequests(() => [{id: 2}, imageOf(1)]);
-    const card = await loadProfileCard('u', 5, req, options({local}));
+    const signature = {name: 'reimu', uploads: 4, posts: 20};
+    const opts = options({local, signature});
+    const card = await loadProfileCard('u', 5, req, opts);
     expect(req.urls).toEqual([
       expect.stringContaining('/posts.json?tags=id:2,1&limit=2'),
     ]);
@@ -281,7 +197,7 @@ describe('loadProfileCard', () => {
       copyright: 'touhou',
       background: {postId: 1, url: 'https://cdn.donmai.us/720x720/1.webp'},
       ratings: {g: 4, s: 0, q: 0, e: 1},
-      deleted: 1,
+      copyrightUploads: {count: 5, estimated: false},
       base: 5,
       source: 'local',
       partial: false,
@@ -289,19 +205,72 @@ describe('loadProfileCard', () => {
     expect(card.trend).toMatchObject({state: 'ready'});
   });
 
-  it('pictures the best of any character past a top one of two posts', async () => {
+  it('names and pictures the signature character before the most uploaded', async () => {
+    const local = localOf([
+      row({id: 1, score: 90, chr: 'producer', cpy: 'idolmaster'}),
+      row({id: 2, score: 80, chr: 'producer', cpy: 'idolmaster'}),
+      row({id: 3, score: 70, chr: 'producer', cpy: 'idolmaster'}),
+      row({id: 4, score: 60, chr: 'producer', cpy: 'idolmaster'}),
+      row({id: 5, score: 10, chr: 'kotone', cpy: 'idolmaster'}),
+      row({id: 6, score: 20, chr: 'kotone', cpy: 'idolmaster'}),
+      row({id: 7, score: 30, chr: 'kotone', cpy: 'idolmaster'}),
+    ]);
+    const req = fakeRequests(() => [imageOf(7), imageOf(6), imageOf(5)]);
+    const card = await loadProfileCard(
+      'u',
+      7,
+      req,
+      options({
+        local,
+        known: {character: 'producer', copyright: 'idolmaster'},
+        signature: {name: 'kotone', uploads: 3, posts: 9},
+      }),
+    );
+    expect(card).toMatchObject({
+      character: 'kotone',
+      signature: {uploads: 3, posts: 9},
+      // The work stays the most uploaded one.
+      copyright: 'idolmaster',
+      background: {postId: 7},
+    });
+    expect(req.urls[0]).toContain('tags=id:7,6,5&');
+  });
+
+  it('has no picture without a signature character', async () => {
     const local = localOf([
       row({id: 1, score: 9, chr: 'reimu'}),
       row({id: 2, score: 40, chr: 'reimu'}),
+      row({id: 3, score: 99, chr: 'reimu'}),
+    ]);
+    const req = fakeRequests(url => new Error(`unexpected ${url}`));
+    const card = await loadProfileCard(
+      'u',
+      3,
+      req,
+      options({local, signature: null}),
+    );
+    expect(req.urls).toEqual([]);
+    // Named as the most uploaded one, not called a signature.
+    expect(card.character).toBe('reimu');
+    expect(card.signature).toBeUndefined();
+    expect(card.background).toBeNull();
+    expect(card.partial).toBe(false);
+  });
+
+  it('pictures the best upload when none is of the signature alone', async () => {
+    const local = localOf([
+      row({id: 1, score: 9, chr: 'reimu marisa'}),
       row({id: 4, score: 99}),
     ]);
     const req = fakeRequests(() => [imageOf(4)]);
-    const card = await loadProfileCard('u', 3, req, options({local}));
-    expect(req.urls[0]).toContain('id:4,2,1');
+    const signature = {name: 'reimu', uploads: 1, posts: 2};
+    const opts = options({local, signature});
+    const card = await loadProfileCard('u', 2, req, opts);
+    expect(req.urls).toEqual([expect.stringContaining('id:4,1&')]);
     expect(card.background?.postId).toBe(4);
   });
 
-  it('pictures the top character alone, a solo upload first', async () => {
+  it('pictures the signature character alone, a solo upload first', async () => {
     const chr = 'sensei_(ba)';
     const local = localOf([
       row({id: 1, score: 92, chr: `${chr} mob_(ba)`}),
@@ -314,42 +283,22 @@ describe('loadProfileCard', () => {
       {...imageOf(3), tag_string_general: '1boy solo'},
       {...imageOf(4), tag_string_general: 'solo', is_pending: true},
     ]);
-    const card = await loadProfileCard('u', 4, req, options({local}));
+    const signature = {name: chr, uploads: 4, posts: 20};
+    const opts = options({local, signature});
+    const card = await loadProfileCard('u', 4, req, opts);
     expect(req.urls).toEqual([expect.stringContaining('tags=id:2,4,3&')]);
     expect(card.background?.postId).toBe(3);
   });
 
-  it('asks for solo uploads first, then for any of the character', async () => {
-    document.body.setAttribute('data-current-user-level', '20');
-    const answer = (url: string) => {
-      if (url.includes('category]=4')) {
-        return {related_tags: [{tag: {name: 'reimu'}, frequency: 0.5}]};
-      }
-      if (url.includes('related_tag')) return {related_tags: []};
-      if (url.startsWith('/reports/')) return [];
-      if (url.includes(' solo')) return [];
-      if (url.includes('reimu rating:g')) return [{id: 7, score: 12}];
-      return [imageOf(7)];
-    };
-    const member = fakeRequests(answer);
-    const card = await loadProfileCard('u', 100, member, options({}));
-    expect(card.background?.postId).toBe(7);
-    const searches = (urls: string[]) =>
-      urls.filter(u => u.includes('reimu rating:g'));
-    expect(searches(member.urls)).toHaveLength(2);
-    expect(searches(member.urls)[0]).toContain('status:active solo');
-    // A third term: over a logged-out viewer's two.
-    document.body.setAttribute('data-current-user-level', '0');
-    const anonymous = fakeRequests(answer);
-    await loadProfileCard('u', 100, anonymous, options({anonymous: true}));
-    expect(searches(anonymous.urls)).toHaveLength(1);
-    expect(searches(anonymous.urls)[0]).not.toContain('solo');
-  });
-
-  it('sends a logged-in viewer three reports and walks the scores', async () => {
+  it('sends a logged-in viewer two reports and no picture search', async () => {
     const req = fakeRequests(url => {
       if (url.includes('category]=4')) {
-        return {related_tags: [{tag: {name: 'reimu'}, frequency: 0.5}]};
+        return {
+          post_count: 100,
+          related_tags: [
+            {tag: {name: 'reimu', post_count: 70_000}, frequency: 0.5},
+          ],
+        };
       }
       if (url.includes('category]=3')) {
         return {related_tags: [{tag: {name: 'touhou'}, frequency: 0.9}]};
@@ -360,12 +309,6 @@ describe('loadProfileCard', () => {
           {rating: 's', posts: 40},
         ];
       }
-      if (url.includes('group]=is_deleted')) {
-        return [
-          {is_deleted: false, posts: 90},
-          {is_deleted: true, posts: 10},
-        ];
-      }
       if (url.includes('period]=month')) {
         return [
           {date: '2026-12-01', posts: 3},
@@ -374,17 +317,16 @@ describe('loadProfileCard', () => {
           {date: '2026-09-01', posts: 0},
         ];
       }
-      if (url.includes('reimu rating:g')) return [{id: 7, score: 12}];
-      if (url.includes('id:7')) return [imageOf(7)];
       return new Error(`unexpected ${url}`);
     });
     const card = await loadProfileCard('u', 100, req, options({}));
     expect(card).toMatchObject({
       character: 'reimu',
       copyright: 'touhou',
-      background: {postId: 7},
+      background: null,
       ratings: {g: 60, s: 40, q: 0, e: 0},
-      deleted: 10,
+      // 0.9 of the 100 uploads: all of them were read, not a sample.
+      copyrightUploads: {count: 90, estimated: false},
       base: 100,
       source: 'reports',
       partial: false,
@@ -398,11 +340,10 @@ describe('loadProfileCard', () => {
     ).toBe(true);
   });
 
-  it('counts five times for a logged-out viewer, no reports, no trend', async () => {
+  it('counts four times for a logged-out viewer, no reports, no trend', async () => {
     document.body.setAttribute('data-current-user-level', '0');
     const req = fakeRequests(url => {
       if (url.includes('related_tag')) return {related_tags: []};
-      if (url.includes('order:score')) return [imageOf(3)];
       return new Error(`unexpected ${url}`);
     });
     const card = await loadProfileCard(
@@ -416,14 +357,13 @@ describe('loadProfileCard', () => {
       'user:u rating:s',
       'user:u rating:q',
       'user:u rating:e',
-      'user:u status:deleted',
     ]);
     expect(req.urls.some(u => u.startsWith('/reports/'))).toBe(false);
     expect(card).toMatchObject({
       character: null,
-      background: {postId: 3},
+      background: null,
       ratings: {g: 25, s: 25, q: 25, e: 25},
-      deleted: 5,
+      copyrightUploads: null,
       base: 100,
       trend: {state: 'locked'},
       source: 'counts',
@@ -431,20 +371,80 @@ describe('loadProfileCard', () => {
     });
   });
 
+  it('takes the count of a cached pie for a user not synced', async () => {
+    const req = fakeRequests(() => []);
+    const card = await loadProfileCard(
+      'u',
+      100,
+      req,
+      options({
+        known: {character: 'reimu', copyright: 'touhou', copyrightCount: 40},
+      }),
+    );
+    expect(card.copyrightUploads).toEqual({count: 40, estimated: false});
+    expect(card.character).toBe('reimu');
+    expect(req.urls.some(u => u.includes('category]=3'))).toBe(false);
+  });
+
+  it('names and pictures the signature character of a user not synced', async () => {
+    const req = fakeRequests(url => {
+      if (url.includes('category]=4')) {
+        return {
+          post_count: 2989,
+          related_tags: [
+            {tag: {name: 'elysia', post_count: 9000}, frequency: 300 / 2989},
+            {tag: {name: 'sara', post_count: 168}, frequency: 101 / 2989},
+          ],
+        };
+      }
+      if (url.includes('tags=user:u sara')) {
+        return [
+          {id: 7, score: 9, tag_string_character: 'sara elysia'},
+          {id: 8, score: 5, tag_string_character: 'sara'},
+        ];
+      }
+      if (url.includes('tags=id:8&')) return [imageOf(8)];
+      return [];
+    });
+    const card = await loadProfileCard('u', 2989, req, options({}));
+    expect(card).toMatchObject({
+      character: 'sara',
+      signature: {uploads: 101, posts: 168},
+      background: {postId: 8},
+      source: 'reports',
+    });
+  });
+
+  it('estimates the copyright share only past what Danbooru reads', async () => {
+    const req = fakeRequests(url =>
+      url.includes('category]=3')
+        ? {related_tags: [{tag: {name: 'touhou'}, frequency: 0.5}]}
+        : [],
+    );
+    const card = await loadProfileCard('u', 9000, req, options({}));
+    expect(card.copyrightUploads).toEqual({count: 4500, estimated: true});
+  });
+
+  it('marks a card whose picture was lost partial', async () => {
+    const local = localOf([row({id: 1, score: 9, chr: 'reimu'})]);
+    const req = fakeRequests(() => new Error('HTTP 502'));
+    const signature = {name: 'reimu', uploads: 1, posts: 2};
+    const opts = options({local, signature});
+    const card = await loadProfileCard('u', 1, req, opts);
+    expect(card).toMatchObject({background: null, partial: true});
+  });
+
   it('leaves out what failed and marks the card partial', async () => {
     const req = fakeRequests(url => {
       if (url.includes('group]=rating')) return new Error('HTTP 500');
       if (url.includes('period]=month')) return new Error('HTTP 500');
       if (url.includes('related_tag')) return {related_tags: []};
-      if (url.includes('order:score')) return new Error('HTTP 502');
-      if (url.includes('is_deleted')) return [{is_deleted: true, posts: 2}];
       return new Error(`unexpected ${url}`);
     });
     const card = await loadProfileCard('u', 10, req, options({}));
     expect(card).toMatchObject({
       background: null,
       ratings: null,
-      deleted: 2,
       base: null,
       trend: {state: 'failed'},
       partial: true,

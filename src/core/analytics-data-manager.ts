@@ -31,8 +31,10 @@ import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
 import {
   createBackgroundPicker,
   loadProfileCard,
+  PROFILE_CARD_RULE,
   type CardCandidate,
   type ProfileCardData,
+  type ProfileCardOptions,
 } from './profile-card';
 import {accountIanaZone} from './account-time-zone';
 import {
@@ -161,6 +163,7 @@ import {
   signatureCounts,
   SIGNATURE_KINDS,
   type SignatureData,
+  type SignatureTag,
   type SignatureRows,
 } from './signature-tags';
 import {
@@ -3051,8 +3054,8 @@ export class AnalyticsDataManager extends DataManager {
   /**
    * The preview popover's profile card (v10 stage 4, `core/profile-card.ts`):
    * from the synced rows when they qualify for the local pies (one request,
-   * the picture's), else from three reports for a logged-in viewer, else
-   * from five counts with no monthly line. The top character and copyright
+   * the picture's), else from two reports for a logged-in viewer, else
+   * from four counts with no monthly line. The top character and copyright
    * are the pies' when cached. Kept in piestats `profile_card` for the count
    * TTL; a card with a lost part is not kept.
    * @param total The user's uploads (the profile's count).
@@ -3064,33 +3067,18 @@ export class AnalyticsDataManager extends DataManager {
   ): Promise<ProfileCardData> {
     const uploaderId = parseInt(userInfo.id || '0');
     const cacheKey = 'profile_card';
-    const cached = await this.tryGetCachedStats<ProfileCardData>(
-      cacheKey,
-      uploaderId,
-      forceRefresh,
-      getCountCacheTtlMs(),
-    );
-    // A card made while logged out has no monthly line ("needs a login"):
-    // not shown to a viewer who has logged in since.
-    const lockedForAnother =
-      cached?.trend.state === 'locked' && !isAnonymousViewer();
-    if (cached && !lockedForAnother) return cached;
+    const cached = await this.keptProfileCard(uploaderId, forceRefresh);
+    if (cached) return cached;
 
     const local =
       uploaderId && (await this.getLocalDistributions(uploaderId))
         ? await this.getRowSnapshot(uploaderId)
         : null;
-    const topOf = async (key: string): Promise<string | null> => {
-      if (!uploaderId) return null;
-      const items = (await this.getStats(key, uploaderId)) as
-        | DistributionItem[]
-        | null;
-      return items?.find(i => !i.isOther && i.tagName)?.tagName ?? null;
-    };
-    const [character, copyright] = await Promise.all([
-      topOf('character_dist'),
-      topOf('copyright_dist'),
-    ]);
+    const known = await this.cachedTopTags(uploaderId);
+    // Undefined: its post counts were lost, so the card is not kept.
+    const signature = local
+      ? await this.signatureCharacter(uploaderId, local.signature)
+      : null;
     const counts = this.countBatch();
     const card = await loadProfileCard(
       userInfo.name.replace(/ /g, '_'),
@@ -3104,7 +3092,8 @@ export class AnalyticsDataManager extends DataManager {
           return resp.json();
         },
         count: tags => counts.lookup(tags),
-        formsOf: async tag => (await this.formsOf([tag])).get(tag) ?? new Set(),
+        topLevel: names => getTopLevelFlags(this.rateLimiter, this.db, names),
+        formsOf: async tag => (await this.formsOf([tag])).get(tag),
       },
       {
         local: local
@@ -3122,14 +3111,15 @@ export class AnalyticsDataManager extends DataManager {
                 ),
             }
           : null,
-        known: {character, copyright},
+        known,
+        signature: signature ?? null,
         anonymous: isAnonymousViewer(),
         to: defaultReportTo(),
         now: new Date(),
         zone: accountIanaZone(),
       },
     );
-    if (card.partial) {
+    if (card.partial || signature === undefined) {
       log.warn('Profile card partial, not cached', {user: userInfo.name});
     } else if (uploaderId) {
       await this.saveStats(cacheKey, uploaderId, card);
@@ -4092,6 +4082,78 @@ export class AnalyticsDataManager extends DataManager {
       copyright: buildTasteKind(years, posts, counts.copyrights, isTopLevel),
       character: buildTasteKind(years, posts, counts.characters, isTopLevel),
     };
+  }
+
+  /** The cached pies' first character and copyright, for the profile card. */
+  private async cachedTopTags(
+    uploaderId: number,
+  ): Promise<ProfileCardOptions['known']> {
+    const topOf = async (key: string): Promise<DistributionItem | null> => {
+      if (!uploaderId) return null;
+      const items = (await this.getStats(key, uploaderId)) as
+        | DistributionItem[]
+        | null;
+      return items?.find(i => !i.isOther && i.tagName) ?? null;
+    };
+    const [character, copyright] = await Promise.all([
+      topOf('character_dist'),
+      topOf('copyright_dist'),
+    ]);
+    return {
+      character: character?.tagName ?? null,
+      copyright: copyright?.tagName ?? null,
+      copyrightCount: copyright?.count,
+    };
+  }
+
+  /** The kept profile card, when it can stand for a new one. */
+  private async keptProfileCard(
+    uploaderId: number,
+    forceRefresh: boolean,
+  ): Promise<ProfileCardData | null> {
+    const cached = await this.tryGetCachedStats<ProfileCardData>(
+      'profile_card',
+      uploaderId,
+      forceRefresh,
+      getCountCacheTtlMs(),
+    );
+    if (!cached) return null;
+    // A card made by another rule (an older version's) is made again.
+    if (cached.rule !== PROFILE_CARD_RULE) return null;
+    // A card made while logged out has no monthly line ("needs a login"):
+    // not shown to a viewer who has logged in since.
+    if (cached.trend.state === 'locked' && !isAnonymousViewer()) return null;
+    return cached;
+  }
+
+  /**
+   * Signature Characters' lead character for the profile card, as
+   * {@link getSignatureTags} finds it (the same saved post counts, so a
+   * dashboard opened that day has asked them already; else up to four
+   * `/tags.json` requests). Null without one; undefined when the counts
+   * could not be had. Either way the card names the most uploaded
+   * character, and the latter is not kept, so the next open asks again.
+   */
+  private async signatureCharacter(
+    uploaderId: number,
+    rows: SignatureRows,
+  ): Promise<SignatureTag | null | undefined> {
+    try {
+      const names = signatureCandidates(signatureCounts(rows, 'character'));
+      if (names.length === 0) return null;
+      const sizes = await this.tagSizes(SIGNATURE_SIZES_KEY, uploaderId, names);
+      const flags = await getTopLevelFlags(this.rateLimiter, this.db, names);
+      const built = buildSignatureKind(
+        'character',
+        rows,
+        sizes,
+        tag => flags.get(tag) !== false,
+      );
+      return leadTag(built);
+    } catch (error: unknown) {
+      log.warn('Signature character not found for the card', {error});
+      return undefined;
+    }
   }
 
   /**

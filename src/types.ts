@@ -126,7 +126,16 @@ export interface SettingsData {
   seasonalBackdrop?: boolean;
   /** Enable magnet-snap when resizing grass to full width (default: true). */
   snapToEdge?: boolean;
+  /** How a desktop opens the preview popover (default: 'hover'). */
+  previewOpen?: PreviewOpenMode;
 }
+
+/**
+ * How a desktop opens the profile's preview popover: by a mouse resting on
+ * 📊, or by a 📋 button of its own on the status line. A touch screen has
+ * the button whatever this says.
+ */
+export type PreviewOpenMode = 'hover' | 'button';
 
 /** Contribution metric identifier. */
 export type Metric = 'uploads' | 'approvals' | 'notes';
