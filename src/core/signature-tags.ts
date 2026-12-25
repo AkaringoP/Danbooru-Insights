@@ -65,6 +65,12 @@ export interface SignatureRows {
   scores: number[];
   /** Rating g and not banned: a post anyone can be shown. */
   pictured: boolean[];
+  /**
+   * Neither deleted nor banned. Signature Characters counts every row (a
+   * tag's post count keeps its deleted posts); Uploader Type these alone, as
+   * the archive its other uploaders are counted from holds no others.
+   */
+  live: boolean[];
   /** The earliest `created_at` of a row with the tag, by the tag's number. */
   first: string[];
 }
@@ -88,6 +94,7 @@ export function createSignatureScan(): {
     postIds: [],
     scores: [],
     pictured: [],
+    live: [],
     first: [],
   };
   const push = (tagString: string | undefined, at: string) => {
@@ -114,6 +121,7 @@ export function createSignatureScan(): {
       rows.postIds.push(row.id);
       rows.scores.push(row.score || 0);
       rows.pictured.push(row.rating === 'g' && !row.is_banned);
+      rows.live.push(!row.is_deleted && !row.is_banned);
     },
     result: () => rows,
   };

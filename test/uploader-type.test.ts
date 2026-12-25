@@ -401,13 +401,47 @@ describe('the type', () => {
     expect(typesNear(0.59, 0.41)).toEqual(['Devotee']);
   });
 
-  it('is null without a kind of 100 uploads', () => {
+  it('has no plane without a kind of 100 uploads', () => {
     for (const rows of [
       scan(),
       scan(rowsOf(60, 'a', 'w'), rowsOf(60, '', 'original', 'x')),
     ]) {
-      expect(buildUploaderType(rows, sampleOf(rows), new Map())).toBeNull();
+      expect(build(rows).planes).toEqual([]);
     }
+  });
+
+  it('leaves the deleted and the banned uploads out, as the archive does', () => {
+    const gone = (rows: PostRecord[], field: 'is_deleted' | 'is_banned') =>
+      rows.map(row => ({...row, [field]: true}));
+    const rows = scan(
+      rowsOf(150, 'known', 'work'),
+      gone(rowsOf(200, 'few', 'other'), 'is_deleted'),
+      gone(rowsOf(50, 'few', 'other'), 'is_banned'),
+      gone(rowsOf(120, '', 'original', 'x'), 'is_deleted'),
+    );
+    const data = build(rows, {known: 9000, few: 3});
+    // The 150 left are all of one copyright, none with a rare character,
+    // and the original works left are too few for a plane.
+    expect(data).toMatchObject({uploads: 150, planes: [{uploads: 150}]});
+    expect(data.planes[0]).toMatchObject({
+      plane: 'works',
+      tag: 'work',
+      focus: {share: 1},
+      rare: {share: 0},
+    });
+    // Nothing is asked for the tags of the uploads left out.
+    expect(sampleOf(rows).unsized).toEqual([]);
+  });
+
+  it('still knows a tag is not rare by the uploads left out', () => {
+    // A tag's post count keeps its deleted posts: 100 of the account's own,
+    // deleted or not, are 100 posts on Danbooru.
+    const rows = scan(
+      rowsOf(100, 'mine', 'w'),
+      rowsOf(100, 'mine', 'w').map(row => ({...row, is_deleted: true})),
+    );
+    expect(sampleOf(rows).unsized).toEqual([]);
+    expect(build(rows).planes[0].rare.share).toBe(0);
   });
 });
 

@@ -101,11 +101,12 @@ export const uploaderTypeWidget: UserWidgetDef = {
           // A later load has started (its answer is the one to show), or
           // the widget is gone.
           if (run !== runs || ctx.signal.aborted) return;
-          drawn = !!data;
-          show(
-            data ? {kind: 'data', data} : {kind: 'none', updating: watching},
-          );
-          if (data) loadNames(data);
+          const placed = !!data && data.planes.length > 0;
+          drawn = placed;
+          if (!data) show({kind: 'none', updating: watching});
+          else if (!placed) show({kind: 'few'});
+          else show({kind: 'data', data});
+          if (data && placed) loadNames(data);
         })
         .catch((e: unknown) => {
           log.warn('Uploader type failed to load', {error: e});

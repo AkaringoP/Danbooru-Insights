@@ -2270,9 +2270,12 @@ const GLOBAL_CSS = `
     .di-sig-swatch--on {
         background: var(--di-btn-active-bg, #005ac3);
     }
+    [data-di-theme="dark"] .di-sig-swatch--on {
+        background: var(--di-link, #58a6ff);
+    }
     .di-sig-swatch--off {
         background: var(--di-text-faint, #999);
-        opacity: 0.6;
+        opacity: 0.85;
     }
     .di-sig-map-box {
         position: relative;
@@ -2298,18 +2301,27 @@ const GLOBAL_CSS = `
     .di-sig-edge {
         fill: none;
         stroke: var(--di-link, #007bff);
-        stroke-opacity: 0.55;
+        stroke-opacity: 0.7;
         stroke-dasharray: 4 4;
     }
+    /* Every mark of the map is 3:1 or more against the frame, the tinted
+       area included, on both themes: the grey dots 3.2 (light) and 4.4, the
+       listed ones 6.5 and 6.7, the area's edge 3.5 and 4.0. The chosen-tab
+       blue the light theme's listed dots take is 2.6 on the dark frame, so
+       there they take the link blue, and their numbers the frame's colour
+       (6.7 on it, where white is 2.5). */
     .di-sig-dot {
         fill: var(--di-text-faint, #999);
-        fill-opacity: 0.6;
+        fill-opacity: 0.85;
     }
     .di-sig-dot--on {
         fill: var(--di-btn-active-bg, #005ac3);
         fill-opacity: 1;
         stroke: var(--di-chart-bg, #fff);
         stroke-width: 1.5;
+    }
+    [data-di-theme="dark"] .di-sig-dot--on {
+        fill: var(--di-link, #58a6ff);
     }
     .di-sig-dot:hover {
         fill-opacity: 1;
@@ -2321,6 +2333,9 @@ const GLOBAL_CSS = `
         font-size: 11px;
         font-weight: 700;
         pointer-events: none;
+    }
+    [data-di-theme="dark"] .di-sig-dot-no {
+        fill: var(--di-chart-bg, #1a1a2e);
     }
     .di-sig-tip {
         position: absolute;
@@ -2533,6 +2548,10 @@ const GLOBAL_CSS = `
     .di-utype-note {
         margin: 6px 0 0;
         color: var(--di-text-muted, #666);
+    }
+    /* How the chart is asked, right under it. */
+    .di-utype-hint {
+        margin: 6px 0 0;
     }
     .di-utype-axis {
         margin-top: 18px;

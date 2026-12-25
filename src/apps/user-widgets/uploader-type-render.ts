@@ -23,7 +23,11 @@ import {
 } from '../../core/uploader-type-rules';
 import {UPLOADER_TYPE_SAMPLE} from '../../core/uploader-type-sample';
 import {loadFailedView} from '../../ui/load-failed';
-import {isFingerClick, tapAgainHint} from '../../ui/two-step-tap';
+import {
+  isFingerClick,
+  isTouchDevice,
+  tapAgainHint,
+} from '../../ui/two-step-tap';
 import {getLevelClass} from '../../utils';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -49,6 +53,8 @@ const MOUSE = 12;
 const SPREAD = 10;
 /** Less than this of the other kind goes unsaid in a measure's words. */
 const FEW_OTHERS = 0.1;
+/** The window widths the widget is one column at (`styles.ts`). */
+const STACKED = '(max-width: 1000px)';
 
 /**
  * What each side of a measure means: a sentence is a focus and a rare, so
@@ -131,6 +137,8 @@ export interface UploaderTypeOptions {
 export type UploaderTypeState =
   | {kind: 'loading'}
   | {kind: 'none'; updating: boolean}
+  /** Neither kind has the uploads for a plane. */
+  | {kind: 'few'}
   | {kind: 'failed'; retry: () => void}
   | {kind: 'data'; data: UploaderType};
 
@@ -761,8 +769,38 @@ function dotsNote(
     `${minUploads} or more uploads from ${from} to ${to}, at least ` +
     `${PLANE_MIN_UPLOADS} of them ${kind} works. Each dot is one of ` +
     `${options.dots[plane].length} of these, picked at random each time${listed}; a bigger dot has more ` +
-    'uploads that year.' +
+    'uploads that year. Deleted and banned uploads are counted for nobody.' +
     leftOut(data)
+  );
+}
+
+/** What stands in the widget's place while there is no type to draw. */
+function waitingWords(
+  state: Exclude<UploaderTypeState, {kind: 'data'} | {kind: 'failed'}>,
+): string {
+  if (state.kind === 'loading') return 'Counting…';
+  if (state.kind === 'few') {
+    return (
+      `Too few uploads to place: this takes ${PLANE_MIN_UPLOADS} franchise ` +
+      `works or ${PLANE_MIN_UPLOADS} original ones that are neither deleted ` +
+      'nor banned.'
+    );
+  }
+  return state.updating
+    ? 'Updating the stored posts. This is counted when that ends.'
+    : 'This needs all uploads synced. Sync this profile to see it.';
+}
+
+/**
+ * How the chart is asked: a finger has no hover to find it out by.
+ */
+function drawHint(): HTMLElement {
+  return el(
+    'p',
+    'di-utype-note di-utype-hint',
+    isTouchDevice()
+      ? 'Tap a dot to see the uploader, or a level to mark its dots.'
+      : 'Point at a dot to see the uploader, or click a level to mark its dots.',
   );
 }
 
@@ -1045,13 +1083,7 @@ export function renderUploaderType(
     return;
   }
   if (state.kind !== 'data') {
-    const text =
-      state.kind === 'loading'
-        ? 'Counting…'
-        : state.updating
-          ? 'Updating the stored posts. This is counted when that ends.'
-          : 'This needs all uploads synced. Sync this profile to see it.';
-    frame.append(el('p', 'di-utype-note', text));
+    frame.append(el('p', 'di-utype-note', waitingWords(state)));
     return;
   }
   const data = state.data;
@@ -1059,6 +1091,11 @@ export function renderUploaderType(
   let key: TypeKey | null = null;
   // Kept over a change of plane, not over an open, as the charts' switches.
   let all = false;
+  // In one column the words stand over the chart, and the tabs go over the
+  // words they change; side by side they are over the chart, by its switch.
+  const stacked =
+    typeof window.matchMedia === 'function' ? window.matchMedia(STACKED) : null;
+  let placeTabs = () => {};
   const paint = (plane: TypePlane, focus = false) => {
     const cols = el('div', `di-utype-cols ${typeClass(plane.type)}`);
     const side = el('div', 'di-utype-side');
@@ -1066,20 +1103,25 @@ export function renderUploaderType(
     const box = chart.box;
     box.classList.toggle('di-utype-chart--all', all);
     const bar = el('div', 'di-utype-bar');
-    if (data.planes.length > 1) {
-      bar.append(drawTabs(data, plane, next => paint(next, true)));
-    }
+    const tabs =
+      data.planes.length > 1
+        ? drawTabs(data, plane, next => paint(next, true))
+        : null;
     bar.append(
       drawSwitch(all, on => {
         all = on;
         box.classList.toggle('di-utype-chart--all', on);
       }),
     );
-    side.append(bar, box);
+    side.append(bar, box, drawHint());
     cols.append(
       drawWords(data, plane, options, id => chart?.point(id), chart.tipId),
       side,
     );
+    placeTabs = () => {
+      if (tabs) (stacked?.matches ? cols : bar).prepend(tabs);
+    };
+    placeTabs();
     key = drawKey(
       dotsOn(plane, options).dots,
       options.levels[plane.plane],
@@ -1092,10 +1134,14 @@ export function renderUploaderType(
     );
     // The tab clicked was drawn anew: the keyboard stays on it.
     if (focus) {
-      side.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+      cols
+        .querySelector<HTMLElement>('.di-utype-tabs [aria-pressed="true"]')
+        ?.focus();
     }
   };
   paint(data.planes[0]);
+  // (A stand-in for matchMedia, or a browser of before 2020, has no events.)
+  stacked?.addEventListener?.('change', () => placeTabs(), {signal});
   let pending = 0;
   window.addEventListener(
     'resize',

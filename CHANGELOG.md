@@ -29,7 +29,10 @@ All notable changes to Danbooru Insights are documented here.
   chart, each with its user level and a link to its profile; a mouse on a
   name shows its dot. On a phone a tap anywhere but on the key lets go of a
   level kept there; Escape closes an open tip or list. The words and the
-  chart stand in one column up to a 1000px window.
+  chart stand in one column up to a 1000px window, the tabs then over the
+  words they change. A line under the chart says that a dot and a level can
+  be pressed. Deleted and banned uploads are not counted, as they are not for
+  the uploaders the account is compared with.
 
 - **At a glance in three lengths**: an arrow at the card's top right opens a
   short list that sets how
@@ -73,6 +76,10 @@ All notable changes to Danbooru Insights are documented here.
   - The lead picture was asked for again at every change of tab.
   - "Show all": selecting text in the list and letting go outside it closed
     the window.
+  - The map's dots were hard to see: on the dark theme the listed ones were
+    hardly brighter than the frame. They are a lighter blue there with dark
+    numbers, and the grey dots and the dashed edge are stronger on both
+    themes.
 - A user's name in its level colour (Signature Characters, Uploader Type, the
   ranking cards) took Danbooru's lighter colours on our light theme, under
   AA contrast for Gold and Platinum. It takes the darker ones the other

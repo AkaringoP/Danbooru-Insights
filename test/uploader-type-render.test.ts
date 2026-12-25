@@ -830,10 +830,73 @@ describe('Uploader Type', () => {
     expect(host.querySelector('.di-utype-similar')).toBeNull();
   });
 
+  it('says under the chart how it is asked, by the pointer at hand', () => {
+    const hint = () =>
+      draw({kind: 'data', data: DATA}).querySelector(
+        '.di-utype-side .di-utype-chart + .di-utype-hint',
+      )?.textContent;
+    expect(hint()).toBe(
+      'Point at a dot to see the uploader, or click a level to mark its dots.',
+    );
+    vi.stubGlobal('matchMedia', () => ({matches: true}));
+    expect(hint()).toBe(
+      'Tap a dot to see the uploader, or a level to mark its dots.',
+    );
+    // Whose uploads are counted is in the note under the key.
+    expect(text(draw({kind: 'data', data: DATA}))).toContain(
+      'Deleted and banned uploads are counted for nobody.',
+    );
+  });
+
+  it('puts the tabs over the words in one column, over the chart beside them', () => {
+    let narrow = false;
+    let changed = () => {};
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return query === '(max-width: 1000px)' && narrow;
+      },
+      addEventListener: (_: string, listener: () => void) => {
+        if (query === '(max-width: 1000px)') changed = listener;
+      },
+    }));
+    const host = draw({kind: 'data', data: BOTH});
+    const place = () => {
+      const tabs = host.querySelector('.di-utype-tabs')!;
+      return [
+        tabs.parentElement!.className.split(' ')[0],
+        tabs.nextElementSibling!.className,
+      ];
+    };
+    expect(place()).toEqual(['di-utype-bar', 'di-utype-all']);
+    // The window narrows: the same tabs move, nothing is drawn again.
+    const chart = host.querySelector('.di-utype-chart');
+    narrow = true;
+    changed();
+    expect(place()).toEqual(['di-utype-cols', 'di-utype-words']);
+    expect(host.querySelector('.di-utype-chart')).toBe(chart);
+    // A plane chosen there is drawn the same way, the focus on its tab.
+    host
+      .querySelector<HTMLButtonElement>(
+        '.di-utype-tabs [aria-pressed="false"]',
+      )!
+      .click();
+    expect(place()).toEqual(['di-utype-cols', 'di-utype-words']);
+    expect(document.activeElement?.textContent).toContain('Original');
+    expect(host.querySelector('.di-utype-bar .di-utype-all')).not.toBeNull();
+    // An account with one plane has no tabs to place.
+    expect(
+      draw({kind: 'data', data: DATA}).querySelector('.di-utype-tabs'),
+    ).toBeNull();
+  });
+
   it('says why it is not drawn, and tries again after a failure', () => {
     expect(text(draw({kind: 'loading'}))).toContain('Counting…');
     expect(text(draw({kind: 'none', updating: true}))).toContain('Updating');
     expect(text(draw({kind: 'none', updating: false}))).toContain('Sync');
+    expect(text(draw({kind: 'few'}))).toContain(
+      'Too few uploads to place: this takes 100 franchise works or 100 ' +
+        'original ones that are neither deleted nor banned.',
+    );
     const retry = vi.fn();
     draw({kind: 'failed', retry}).querySelector('button')!.click();
     expect(retry).toHaveBeenCalledOnce();

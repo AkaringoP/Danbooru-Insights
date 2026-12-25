@@ -9,8 +9,9 @@
  *   *focus* is the share by the most uploaded artist, *rare* the share by an
  *   artist of fewer than {@link RARE_ARTIST_POSTS} posts.
  *
- * The account's uploads of all time are placed among the uploaders of the
- * last year (`uploader-type-sample.ts`). On each plane the middle one of them
+ * The account's uploads of all time, but the deleted and the banned ones (the
+ * archive the others are counted from holds neither), are placed among the
+ * uploaders of the last year (`uploader-type-sample.ts`). On each plane the middle one of them
  * on each measure cuts four types. A plane needs {@link PLANE_MIN_UPLOADS} uploads of its kind; the one
  * with more uploads is the account's first. Pure:
  * `AnalyticsDataManager.getUploaderType` brings the rows and the post counts.
@@ -68,8 +69,12 @@ export interface TypePlane {
 }
 
 export interface UploaderType {
+  /** The uploads counted: those neither deleted nor banned. */
   uploads: number;
-  /** The planes the account has the uploads for, the larger kind first. */
+  /**
+   * The planes the account has the uploads for, the larger kind first. None
+   * when neither kind has {@link PLANE_MIN_UPLOADS}.
+   */
   planes: TypePlane[];
 }
 
@@ -153,7 +158,9 @@ export function uploaderTypeSample(
   const isOriginal = originalRows(rows);
   const works: number[] = [];
   const original: number[] = [];
-  isOriginal.forEach((flag, row) => (flag ? original : works).push(row));
+  isOriginal.forEach((flag, row) => {
+    if (rows.live[row]) (flag ? original : works).push(row);
+  });
   const sample: UploaderTypeSample = {
     works: spreadOver(works, rows.postIds),
     original: withArtists ? spreadOver(original, rows.postIds) : null,
@@ -300,13 +307,13 @@ function buildPlane(
   };
 }
 
-/** Null without a kind of {@link PLANE_MIN_UPLOADS} uploads. */
+/** Without a kind of {@link PLANE_MIN_UPLOADS} uploads, no plane. */
 export function buildUploaderType(
   rows: SignatureRows,
   sample: UploaderTypeSample,
   sizes: ReadonlyMap<string, number>,
-): UploaderType | null {
-  const uploads = rows.postIds.length;
+): UploaderType {
+  const uploads = rows.live.reduce((n, live) => n + (live ? 1 : 0), 0);
   const planes: TypePlane[] = [];
   for (const plane of ['works', 'original'] as const) {
     const of = sample[plane];
@@ -320,7 +327,6 @@ export function buildUploaderType(
       );
     planes.push(buildPlane(rows, plane, of, postsOf));
   }
-  if (planes.length === 0) return null;
   planes.sort((a, b) => b.uploads - a.uploads);
   return {uploads, planes};
 }
