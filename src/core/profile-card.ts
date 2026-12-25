@@ -71,9 +71,13 @@ export function ranksAbove(a: CardCandidate, b: CardCandidate): boolean {
 }
 
 /** Adds `c` to the best-first `list`, keeping {@link CANDIDATES_KEPT}. */
-function keepBest(list: CardCandidate[], c: CardCandidate): void {
+function keepBest<C extends CardCandidate>(
+  list: C[],
+  c: C,
+  above: (a: C, b: C) => boolean = ranksAbove,
+): void {
   if (list.some(x => x.id === c.id)) return;
-  let at = list.findIndex(x => ranksAbove(c, x));
+  let at = list.findIndex(x => above(c, x));
   if (at < 0) at = list.length;
   if (at >= CANDIDATES_KEPT) return;
   list.splice(at, 0, c);
@@ -297,18 +301,23 @@ async function pictureOf(
 }
 
 /**
- * The best scored posts `query` finds that `isOwn` lets stand for the
- * character (every character tag of theirs), without `order:score` (a counted
- * term, which would put the search over a logged-out viewer's two): the
- * newest 200, then with `score:>` the best seen, until a page comes back short
- * or without a better one, at most {@link SCORE_ROUNDS} pages.
+ * The best posts `query` finds that `isOwn` lets stand for the character
+ * (every character tag of theirs): those with the fewest character tags
+ * first (the tag alone, then with one of its forms, as `chartags:1`,
+ * `chartags:2` would), the best scored among them. Without `order:score` (a
+ * counted term, which would put the search over a logged-out viewer's two):
+ * the newest 200, then with `score:>` the best seen, until a page comes back
+ * short or without a better one, at most {@link SCORE_ROUNDS} pages.
  */
 export async function walkBestScores(
   query: string,
   isOwn: (character: string) => boolean,
   requests: Pick<ProfileCardRequests, 'fetchJson'>,
 ): Promise<CardCandidate[]> {
-  const best: CardCandidate[] = [];
+  type Counted = CardCandidate & {tags: number};
+  const fewerTags = (a: Counted, b: Counted) =>
+    a.tags !== b.tags ? a.tags < b.tags : ranksAbove(a, b);
+  const best: Counted[] = [];
   let floor: number | null = null;
   for (let round = 0; round < SCORE_ROUNDS; round++) {
     const tags: string = floor === null ? query : `${query} score:>${floor}`;
@@ -318,15 +327,16 @@ export async function walkBestScores(
       ),
     );
     for (const row of rows) {
-      if (!tagsOf(row.tag_string_character).every(isOwn)) continue;
+      const tags = tagsOf(row.tag_string_character);
+      if (!tags.every(isOwn)) continue;
       const c = asCandidate(row);
-      if (c) keepBest(best, c);
+      if (c) keepBest(best, {...c, tags: tags.length}, fewerTags);
     }
     if (rows.length < WALK_PAGE || !best.length) break;
     if (floor === best[0].score) break;
     floor = best[0].score;
   }
-  return best;
+  return best.map(({id, score}) => ({id, score}));
 }
 
 /**

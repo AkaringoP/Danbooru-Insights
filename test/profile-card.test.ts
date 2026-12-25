@@ -214,7 +214,35 @@ describe('walkBestScores', () => {
     ]);
     const isOwn = sameCharacter('sensei_(ba)', new Set(FORMS));
     const best = await walkBestScores('user:u sensei_(ba)', isOwn, req);
-    expect(best.map(c => c.id)).toEqual([2, 3]);
+    // The tag alone before a better scored post with one of its forms.
+    expect(best.map(c => c.id)).toEqual([3, 2]);
+  });
+
+  it('puts the posts with fewer character tags first', async () => {
+    const req = fakeRequests(() => [
+      {
+        id: 1,
+        score: 48,
+        tag_string_character:
+          'female_sensei_(ba) female_sensei_(ba)_(vivo) sensei_(ba)',
+      },
+      {
+        id: 2,
+        score: 22,
+        tag_string_character: 'doodle_sensei_(ba) sensei_(ba)',
+      },
+      {
+        id: 3,
+        score: 30,
+        tag_string_character: 'sensei_(ba) sensei_(ba_the_animation)',
+      },
+    ]);
+    const isOwn = sameCharacter(
+      'sensei_(ba)',
+      new Set([...FORMS, 'female_sensei_(ba)', 'sensei_(ba_the_animation)']),
+    );
+    const best = await walkBestScores('user:u sensei_(ba) solo', isOwn, req);
+    expect(best.map(c => c.id)).toEqual([3, 2, 1]);
   });
 
   it('stops at a full page without a better post, or without any', async () => {

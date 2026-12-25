@@ -268,10 +268,11 @@ export interface DistributionItem {
   frequency: number;
   thumb: string | null;
   /**
-   * The thumbnail is of an upload of the character alone (v10.2,
-   * `core/character-picture.ts`). One kept without this mark is picked again.
+   * The thumbnail is of an upload of the character alone, of those with the
+   * fewest character tags (v10.2, `pickSignaturePictures`). One kept without
+   * this mark is picked again.
    */
-  thumbAlone?: boolean;
+  thumbByTags?: boolean;
   /**
    * The post the thumbnail is of (v10.2), opened by a tap on it. A thumbnail
    * kept from before has none and is asked for again.

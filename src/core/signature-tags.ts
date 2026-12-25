@@ -310,12 +310,18 @@ export function pickSignaturePictures(
       }
     }
   });
+  // A character's go by how few character tags they carry first: the tag
+  // alone, then with one of its forms, as `chartags:1`, `chartags:2` would.
+  const tagCount = (row: number) =>
+    kind === 'character' ? tagsOn(rows, row, 'character').length : 0;
   const best = (posts: number[], count: number) =>
     posts
       .filter(row => rows.pictured[row] && (!live || rows.live[row]))
       .sort(
         (a, b) =>
-          rows.scores[b] - rows.scores[a] || rows.postIds[b] - rows.postIds[a],
+          tagCount(a) - tagCount(b) ||
+          rows.scores[b] - rows.scores[a] ||
+          rows.postIds[b] - rows.postIds[a],
       )
       .slice(0, count)
       .map(row => rows.postIds[row]);

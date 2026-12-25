@@ -533,14 +533,14 @@ const CHARACTER_KEY = 'character_dist';
 
 /** Whether a saved slice's thumbnail is kept for the pie counted anew. */
 function keepsThumb(prev: DistributionItem, aloneOnly: boolean): boolean {
-  return !!prev.thumb && !!prev.thumbPost && (!!prev.thumbAlone || !aloneOnly);
+  return !!prev.thumb && !!prev.thumbPost && (!!prev.thumbByTags || !aloneOnly);
 }
 
 function copyThumb(item: DistributionItem, prev: DistributionItem): void {
   item.thumb = prev.thumb;
   item.thumbPost = prev.thumbPost;
   if (prev.thumbTerms) item.thumbTerms = prev.thumbTerms;
-  if (prev.thumbAlone) item.thumbAlone = true;
+  if (prev.thumbByTags) item.thumbByTags = true;
 }
 
 /** Uploads offered per character slice, enough to find a `solo` one. */
@@ -5925,7 +5925,7 @@ export class AnalyticsDataManager extends DataManager {
    * @param {number} uploaderId The user the distribution belongs to.
    * @param {DistributionItem[]} items Freshly computed items, mutated in place.
    * @param {boolean} aloneOnly Only thumbs picked among the uploads of the
-   *   character alone (`thumbAlone`): the character pie of the synced rows,
+   *   character alone (`thumbByTags`): the character pie of the synced rows,
    *   whose thumbs from a remote count may show somebody else.
    */
   private async carryOverThumbs(
@@ -6136,7 +6136,7 @@ export class AnalyticsDataManager extends DataManager {
       if (alone) {
         const post = posts.find(p => p.id === picture.id);
         const count = post?.tag_count_character;
-        item.thumbAlone = true;
+        item.thumbByTags = true;
         item.thumbTerms = [
           ...(count ? [`chartags:${count}`] : []),
           ...(isSolo(post) ? ['solo'] : []),

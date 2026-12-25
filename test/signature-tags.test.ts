@@ -309,11 +309,34 @@ describe("the lead tag's picture", () => {
     ];
     const pick = (forms?: Set<string>) =>
       pickSignaturePictures(scan(posts), 'character', 'rover_(ww)', forms);
+    // Two character tags before three, better scored as that one is.
     expect(pick(new Set(['male_rover_(ww)', 'female_rover_(ww)']))).toEqual([
-      [9503, 9502],
+      [9502, 9503],
     ]);
     // Not known to be Rover's: nobody else's picture instead.
     expect(pick()).toEqual([]);
+  });
+
+  it('offers the posts with fewer character tags first', () => {
+    // `chartags:2` before `chartags:3`, whatever the scores.
+    const posts = [
+      row({
+        id: 9601,
+        chr: 'female_sensei_(ba) female_sensei_(ba)_(vivo) sensei_(ba)',
+        score: 48,
+      }),
+      row({id: 9602, chr: 'doodle_sensei_(ba) sensei_(ba)', score: 22}),
+      row({id: 9603, chr: 'sensei_(ba) sensei_(ba_the_animation)', score: 42}),
+      row({id: 9604, chr: 'sensei_(ba) mob_(ba)', score: 92}),
+    ];
+    const forms = new Set([
+      'female_sensei_(ba)',
+      'doodle_sensei_(ba)',
+      'sensei_(ba_the_animation)',
+    ]);
+    expect(
+      pickSignaturePictures(scan(posts), 'character', 'sensei_(ba)', forms),
+    ).toEqual([[9603, 9602, 9601]]);
   });
 
   it('takes no post that is not rating g or is banned', () => {

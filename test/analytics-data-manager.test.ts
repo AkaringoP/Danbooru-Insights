@@ -682,7 +682,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
           count: 8,
           thumb: 'b.jpg',
           thumbPost: 2,
-          thumbAlone: true,
+          thumbByTags: true,
         },
       ] as never);
 
@@ -703,7 +703,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
 
       // It may show somebody else; one picked alone stays marked.
       expect(fresh[0].thumb).toBeNull();
-      expect(fresh[1]).toMatchObject({thumb: 'b.jpg', thumbAlone: true});
+      expect(fresh[1]).toMatchObject({thumb: 'b.jpg', thumbByTags: true});
     });
 
     it('is a no-op when there is no cached distribution yet', async () => {
@@ -6220,13 +6220,16 @@ describe('Signature Characters (getSignatureTags)', () => {
     expect(character.pictureIds[0][0]).toBe(90);
   });
 
-  it('takes a tag that implies the lead character for the character', async () => {
+  it("offers the lead character's tag alone before a post with one of its forms", async () => {
     const {adm, user} = setUp({heroForms: ['side']});
 
     const data = await adm.getSignatureTags(user);
 
-    // `hero side side_(swimsuit)` is then the hero alone, and better scored.
-    expect(data!.kinds.character!.pictureIds[0][0]).toBe(120);
+    // `hero side side_(swimsuit)` (post 120) is the hero alone too and better
+    // scored, but twenty posts carry the hero's tag and no other.
+    const offered = data!.kinds.character!.pictureIds[0];
+    expect(offered[0]).toBe(90);
+    expect(offered).not.toContain(120);
   });
 
   it('never gives a share above the whole when Danbooru counts fewer posts', async () => {
@@ -6573,7 +6576,7 @@ describe('Signature Characters (getSignatureTags)', () => {
       thumb: 'https://cdn.donmai.us/180x180/3.jpg',
       thumbPost: 3,
       thumbTerms: 'chartags:2 solo',
-      thumbAlone: true,
+      thumbByTags: true,
     });
     // Nobody else in place of one who is never alone.
     expect(items[1].thumb).toBeNull();
