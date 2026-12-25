@@ -5905,7 +5905,7 @@ const GLOBAL_CSS = `
       opacity: 1;
     }
     .di-pcard-art--logo {
-      opacity: 0.35;
+      opacity: 1;
       background: url("/images/danbooru-logo-500x500.png") right 16px center / 120px 120px no-repeat;
     }
     .di-pcard-veil {

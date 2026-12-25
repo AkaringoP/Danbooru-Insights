@@ -28,7 +28,8 @@ All notable changes to Danbooru Insights are documented here.
   gets their most uploaded copyright's share of their uploads. A user
   whose uploads are not synced costs one request less.
 - **A user without a signature character gets Danbooru's logo** where the
-  card has its picture. It was their best upload of the character they
+  card has its picture, drawn clearer than the faint one a card without a
+  picture had. It was their best upload of the character they
   uploaded most, or of any. A user whose uploads are not synced in the
   browser gets the logo too, since the signature character is found from
   the synced uploads; the card no longer searches for a picture there.
