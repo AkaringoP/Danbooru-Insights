@@ -33,17 +33,18 @@ All notable changes to Danbooru Insights are documented here.
   card has its picture, drawn clearer than the faint one a card without a
   picture had. It was their best upload of the character they
   uploaded most, or of any.
-- **The preview popover opens by its 📋 button, and whole.** On a
-  computer it opened when the mouse rested on 📊, came up at once, and its
-  card, summary, uploads and activity filled in one after another. The 📋
-  button beside ⚙ and 🧩, a touch screen's until now, is on every device
-  and is the way in (a keyboard reaches it too); a mouse on 📊 opens
-  nothing. Pressed, the popover loads first, the status line beside 📊
-  saying how far it is ("Loading preview · 2/4", "Waiting for the profile
-  card…"), and opens once everything, the pictures too, is there. After
-  15 seconds it opens with what it has. It stays until it is closed: a
-  click elsewhere or Escape. 📊 on an account of 30 uploads or fewer opens
-  it the same way.
+- **The preview popover opens whole, and a computer chooses how.** It
+  came up at once, and its card, summary, uploads and activity filled in
+  one after another. Now it loads first, the status line beside 📊 saying
+  how far it is ("Loading preview · 2/4", "Waiting for the profile
+  card…"), and opens once everything, the pictures too, is there; after
+  15 seconds it opens with what it has. On a computer a mouse resting on
+  📊 still opens it (moving away before it shows gives it up), and ⚙ has a
+  new **Preview** setting that puts a 📋 button beside ⚙ and 🧩 in the
+  hover's place, as on a touch screen: a keyboard reaches it, the popover
+  it opens stays until closed (a click elsewhere or Escape), and a mouse
+  on 📊 then opens nothing. A touch screen's 📋, and 📊 on an account of
+  30 uploads or fewer, load first the same way.
 - **Taste Timeline's year detail follows the tab.** With Character chosen
   it listed the year's top copyrights too, and the other way round. It now
   describes the year by the kind shown alone, and adds two things of that
@@ -63,10 +64,11 @@ All notable changes to Danbooru Insights are documented here.
 - `core/remote-signature.ts`: the signature character and its picture for a
   user whose uploads are not synced.
 - `DashboardPreviewPopoverOptions.onLoading` (`PreviewLoading`,
-  `READY_CAP_MS`, `PICTURES_CAP_MS`), `ui/status-note.ts`; the touch
-  screen's one-spinner load (`loadUnified`) and the app's hover wiring
-  (`PREVIEW_HOVER_REST_MS`) are gone.
-- Tests 2363 → 2390, 76 e2e tests.
+  `READY_CAP_MS`, `PICTURES_CAP_MS`), `ui/status-note.ts`; the setting
+  `previewOpen` (`PreviewOpenMode`, `SettingsManager.getPreviewOpen`,
+  `PREVIEW_OPEN_SELECT_HTML`), read at each hover; the touch screen's
+  one-spinner load (`loadUnified`) is gone.
+- Tests 2363 → 2399, 77 e2e tests.
 
 ---
 

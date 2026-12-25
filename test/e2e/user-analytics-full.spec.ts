@@ -1844,7 +1844,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
 });
 
 test.describe('UserAnalyticsApp preview popover profile card', () => {
-  test('a desktop opens it by 📋 too, and a mouse on 📊 opens nothing', async ({
+  test('a mouse resting on 📊: the status line says it loads, then it opens whole', async ({
     page,
   }) => {
     await page.setViewportSize({width: 1280, height: 1200});
@@ -1852,14 +1852,53 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     await watchOpening(page);
     const line = page.locator('[id$="-header-status"]');
     const before = await line.textContent();
-    // It opened by a mouse resting on 📊 until v10.2.1.
+    // A desktop's default: no 📋 on the line.
+    await expect(
+      page.getByRole('button', {name: 'Open quick mini-report'}),
+    ).toHaveCount(0);
+    await page.hover('.di-analytics-entry-btn');
+    const popover = page.locator('.di-preview-popover');
+    await expect(popover).toBeVisible();
+    await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
+    expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
+    expect(await line.textContent()).toBe(before);
+    await expect(
+      page.getByRole('button', {name: 'Settings', exact: true}),
+    ).toBeVisible();
+    // Not pinned: it goes when the mouse does.
+    await page.mouse.move(5, 900);
+    await expect(popover).toBeHidden();
+    expectCleanRun(mock, errors);
+  });
+
+  test('set to the button in ⚙: a 📋 opens it, and a mouse on 📊 opens nothing', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 1200});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const line = page.locator('[id$="-header-status"]');
+    const before = await line.textContent();
+    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    const settings = page.getByRole('dialog', {name: 'Settings'});
+    const choice = settings.getByLabel('Open the preview');
+    await expect(choice).toHaveValue('hover');
+    await choice.selectOption('button');
+    await settings.getByRole('button', {name: 'Save'}).click();
+    await expect(settings).toHaveCount(0);
+
+    // The line is drawn again with its 📋, at once.
+    const mini = page.getByRole('button', {name: 'Open quick mini-report'});
+    await expect(mini).toBeVisible();
+    expect(before).not.toContain('📋');
+    expect(await line.textContent()).toContain('📋');
+    await watchOpening(page);
     await page.hover('.di-analytics-entry-btn');
     await page.waitForTimeout(800);
     const popover = page.locator('.di-preview-popover');
     await expect(popover).toHaveCount(0);
     expect(await seenOpening(page)).toEqual([]);
 
-    await page.getByRole('button', {name: 'Open quick mini-report'}).click();
+    await mini.click();
     await expect(popover).toBeVisible();
     await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
     expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
@@ -1869,10 +1908,15 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     await expect(popover).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(popover).toBeHidden();
-    expect(await line.textContent()).toBe(before);
-    await expect(
-      page.getByRole('button', {name: 'Settings', exact: true}),
-    ).toBeVisible();
+
+    // The choice is kept for the next page load.
+    expect(
+      await page.evaluate(() =>
+        Object.values({...localStorage}).some(v =>
+          v.includes('"previewOpen":"button"'),
+        ),
+      ),
+    ).toBe(true);
     expectCleanRun(mock, errors);
   });
 
@@ -1886,7 +1930,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
         ...(theme === 'dark' ? {theme} : {}),
       });
       const before = mock.requests.length;
-      await page.getByRole('button', {name: 'Open quick mini-report'}).click();
+      await page.hover('.di-analytics-entry-btn');
       const card = page.locator('.di-pcard');
       await expect(card).toHaveAttribute('data-state', 'ready');
       await expect(card.locator('.di-pcard-art--shown')).toHaveCount(1);

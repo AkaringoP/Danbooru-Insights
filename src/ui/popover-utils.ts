@@ -361,6 +361,24 @@ export const DASHBOARD_THEME_SELECT_HTML = settingsGroupHtml(
 );
 
 /**
+ * How a desktop opens the profile's preview popover (`#preview-open-select`,
+ * a `PreviewOpenMode`), part of the Save / Cancel batch as the rest. A touch
+ * screen is not asked: it has the 📋 alone.
+ */
+export const PREVIEW_OPEN_SELECT_HTML = settingsGroupHtml(
+  'Preview',
+  `
+    <div class="di-setting">
+      <label class="di-setting-label" for="preview-open-select">Open the preview</label>
+      <select id="preview-open-select" class="di-setting-select" aria-describedby="preview-open-hint">
+        <option value="hover">By resting the mouse on 📊</option>
+        <option value="button">By a 📋 button</option>
+      </select>
+      <div class="di-setting-hint" id="preview-open-hint">Either way it loads first, the status line saying how far it is, and opens whole. Opened by the button, it stays until you close it.</div>
+    </div>`,
+);
+
+/**
  * Idempotent body-attached tooltip element. Sets the four technical base
  * styles (position:absolute, opacity:0, pointer-events:none, max z-index)
  * that every existing d3 tooltip site assigns identically; visual styles

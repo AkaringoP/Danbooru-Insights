@@ -62,6 +62,7 @@ import {
   DASHBOARD_THEME_SELECT_HTML,
   countRefreshSettingHtml,
   numberSettingHtml,
+  PREVIEW_OPEN_SELECT_HTML,
   settingsGroupHtml,
 } from '../ui/popover-utils';
 import type {ProfileCardHeader} from '../ui/profile-card-view';
@@ -77,12 +78,13 @@ import {
   suspiciousPostsUrl,
 } from '../core/dashboard-preview';
 import {createLogger} from '../core/logger';
+import {isTouchDevice} from '../ui/two-step-tap';
 import {showToast} from '../ui/toast';
 import {markUpdateOn, updateNoticeGroup} from '../ui/update-notice';
 import {actAsButton} from '../ui/keyboard-button';
 import type {Database} from '../core/database';
 import type {ProfileContext} from '../core/profile-context';
-import type {SyncOutcome, TargetUser} from '../types';
+import type {PreviewOpenMode, SyncOutcome, TargetUser} from '../types';
 
 /** Turns of the preview popover's requests (`RequestGroup`). */
 const PREVIEW_TURN = {main: 0, feed: 1, closed: 2};
@@ -99,6 +101,17 @@ const GRASS_LOCK_DELAY_MS = 400;
 const GRASS_LOCK_CLASS = 'di-grass-locked';
 const GRASS_LOCK_MESSAGE =
   'The contribution graph is still loading. Try again in a moment';
+
+/**
+ * How long the pointer must rest on 📊 before the preview popover starts to
+ * load (a desktop set to open it by a hover). Every move over the icon
+ * restarts the wait, so a pointer crossing it on the way elsewhere opens
+ * nothing and fetches nothing.
+ */
+const PREVIEW_HOVER_REST_MS = 400;
+
+/** What 📊 says of itself where no popover opens under the mouse. */
+const REPORT_BUTTON_TITLE = 'Open Analytics Report';
 
 /** ProfileContext with a guaranteed non-null targetUser (post-validation). */
 type ValidatedProfileContext = ProfileContext & {
@@ -1033,6 +1046,8 @@ export class UserAnalyticsApp {
 
   /** The status line's ⚙ now: a rebuilt line has a new one. */
   private settingBtn: HTMLElement | null = null;
+  /** The profile's 📊. */
+  private reportBtn: HTMLElement | null = null;
 
   /** Grass's loading state; the report waits for it (G-7). */
   private readonly grassGate: GrassLoadGate;
@@ -1278,8 +1293,8 @@ export class UserAnalyticsApp {
         // The profile card on top (v10 stage 4): the page's facts at once,
         // the rest from the rows, two reports or four counts.
         onVisibleChange: preview.onVisibleChange,
-        // It opens whole: the status line says how far its sections are
-        // meanwhile.
+        // It opens whole, by a hover as by a press: the status line says
+        // how far its sections are meanwhile.
         onLoading: progress => this.notePreviewLoading(progress),
         profileCard: {
           header: () => this.profileCardHeader(),
@@ -1295,14 +1310,49 @@ export class UserAnalyticsApp {
       // Hoist so updateHeaderStatus() can attach the 📋 next to the gear.
       this.previewPopover = previewPopover;
 
-      // The popover opens by its own button on the status line (📋), on a
-      // desktop as on a touch screen (v10.2.1; a mouse resting on 📊 opened
-      // it until then), so 📊 says what it opens itself.
-      btn.title = 'Open Analytics Report';
+      this.reportBtn = btn;
+      this.nameReportButton();
+
+      // A desktop set to it (the default; ⚙ offers the 📋 button in its
+      // place) opens the popover once the pointer rests on the icon
+      // (PREVIEW_HOVER_REST_MS, debounced on movement): loaded first, the
+      // status line saying how far it is, and given up when the pointer
+      // leaves before it shows. The setting is read at each event, so a
+      // change needs no new wiring. A touch screen has no hover: its way in
+      // is the 📋 (isTouchDevice, as the other touch-only paths, R-08).
+      let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+      const dropHoverTimer = () => {
+        if (hoverTimer !== null) clearTimeout(hoverTimer);
+        hoverTimer = null;
+      };
+      const waitForRest = () => {
+        dropHoverTimer();
+        hoverTimer = setTimeout(() => {
+          hoverTimer = null;
+          if (this.previewByHover()) previewPopover.show();
+        }, PREVIEW_HOVER_REST_MS);
+      };
+      btn.addEventListener('mouseenter', () => {
+        if (!this.previewByHover()) return;
+        // Cursor back on the icon during the grace/fade window: keep the
+        // open popover alive instead of letting it close and re-load (R-04).
+        previewPopover.keepOpen();
+        waitForRest();
+      });
+      // Moving restarts the wait, until it opens: moves after that leave
+      // the open popover alone.
+      btn.addEventListener('mousemove', () => {
+        if (hoverTimer !== null) waitForRest();
+      });
+      btn.addEventListener('mouseleave', () => {
+        dropHoverTimer();
+        if (this.previewByHover()) previewPopover.scheduleHide();
+      });
 
       btn.onclick = async e => {
         e.preventDefault();
         e.stopPropagation();
+        dropHoverTimer();
 
         // Wait for the initial sync-status check before reading
         // isFullySynced / totalPostCount (avoids racing the first check after
@@ -1326,7 +1376,7 @@ export class UserAnalyticsApp {
         // Grass first (G-7): no sync or dashboard while the graph loads.
         if (this.refuseWhileGrassLoads()) return;
 
-        // Normal path: close an open popover, sync if needed, open modal.
+        // Normal path: dismiss any hover popover, sync if needed, open modal.
         previewPopover.hide({keepEntry: true});
         if (this.isFullySynced === false) {
           try {
@@ -1340,8 +1390,9 @@ export class UserAnalyticsApp {
       this.wireGrassLock(btn);
       container.appendChild(btn);
 
-      // The 📋 mini-report button lives in updateHeaderStatus(),
-      // sized to match and sitting right after the ⚙️ sync-settings gear.
+      // The 📋 mini-report button (a touch screen's, and a desktop's set to
+      // it) lives in updateHeaderStatus(), sized to match and sitting right
+      // after the ⚙️ sync-settings gear.
 
       // Status Text (Mobile/Compact friendly)
       const statusText = document.createElement('div');
@@ -1706,14 +1757,29 @@ export class UserAnalyticsApp {
   }
 
   /**
+   * Whether a mouse resting on 📊 opens the preview popover: a desktop whose
+   * viewer left the setting at its default. Otherwise the 📋 does.
+   */
+  private previewByHover(): boolean {
+    return !isTouchDevice() && this.settings.getPreviewOpen() === 'hover';
+  }
+
+  /** 📊 says what it opens where no popover under the mouse does. */
+  private nameReportButton(): void {
+    if (!this.reportBtn) return;
+    if (this.previewByHover()) this.reportBtn.removeAttribute('title');
+    else this.reportBtn.title = REPORT_BUTTON_TITLE;
+  }
+
+  /**
    * The 📋 mini-report button, sized to the ⚙️ sync-settings gear and placed
    * after it in the header status row: the preview popover's way in, pinned,
-   * on every device (v10.2.1; until then a touch screen's only, a desktop
-   * opening the popover by a mouse resting on 📊). Returns null before the
-   * preview popover has been created.
+   * on a touch screen and on a desktop set to it in ⚙ (v10.2.1; until then
+   * a touch screen's only). Returns null where a hover opens the popover, or
+   * before the preview popover has been created.
    */
   private buildMiniReportButton(): HTMLSpanElement | null {
-    if (!this.previewPopover) return null;
+    if (!this.previewPopover || this.previewByHover()) return null;
     const reportBtn = document.createElement('span');
     reportBtn.className = 'di-status-btn';
     actAsButton(reportBtn, 'Open quick mini-report');
@@ -1898,8 +1964,12 @@ export class UserAnalyticsApp {
         hint: 'The report opens at once while no more than this many uploads are missing. With more missing, it syncs first; an account of 1,200 uploads or fewer always does.',
       }) + countRefreshSettingHtml(currentCountTtl),
     );
+    // A touch screen has the 📋 alone: nothing to choose there.
+    const previewSettings = isTouchDevice() ? '' : PREVIEW_OPEN_SELECT_HTML;
+    const currentPreviewOpen = settingsManager.getPreviewOpen();
     popover.innerHTML = `
       ${syncSettings}
+      ${previewSettings}
       ${DASHBOARD_THEME_SELECT_HTML}
       <div class="di-popover-actions">
         <button id="popover-cancel-btn" class="di-popover-btn di-popover-btn-cancel">Cancel</button>
@@ -1926,15 +1996,24 @@ export class UserAnalyticsApp {
       '#popover-cancel-btn',
     ) as HTMLButtonElement;
 
+    const previewSelect = popover.querySelector<HTMLSelectElement>(
+      '#preview-open-select',
+    );
+    if (previewSelect) previewSelect.value = currentPreviewOpen;
+    const previewChanged = () =>
+      !!previewSelect && previewSelect.value !== currentPreviewOpen;
+
     const checkDirty = (): void => {
       const isDirty =
         syncThreshInput.value !== String(currentVal) ||
         countTtlInput.value !== String(currentCountTtl) ||
+        previewChanged() ||
         themeChoice.changed();
       saveBtn.disabled = !isDirty;
     };
     syncThreshInput.addEventListener('input', checkDirty);
     countTtlInput.addEventListener('input', checkDirty);
+    previewSelect?.addEventListener('change', checkDirty);
     const themeChoice = bindDashboardThemeChoice(
       popover,
       settingsManager,
@@ -1991,6 +2070,13 @@ export class UserAnalyticsApp {
       }
       if (countTtlVal !== currentCountTtl) {
         setCountCacheTtlMin(countTtlVal);
+      }
+      if (previewSelect && previewChanged()) {
+        // The status line is drawn again with or without its 📋.
+        settingsManager.setPreviewOpen(previewSelect.value as PreviewOpenMode);
+        this.previewPopover?.hide();
+        this.nameReportButton();
+        needsHeaderRefresh = true;
       }
       themeChoice.save();
 

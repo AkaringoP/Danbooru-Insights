@@ -51,7 +51,7 @@ The script updates itself from the `build` branch. It needs no permission from t
 **On a profile** (`/users/<id>`, or your own `/profile`):
 
 1. The **contribution graph** appears beside the Statistics table. Pick Uploads, Approvals or Notes and a year; hover a cell for its count, click it for that day's search.
-2. Click **📋** on the status line beside the user's name for a mini-report.
+2. Rest the mouse on **📊** beside the user's name for a mini-report (on a phone, tap **📋**; ⚙ can give a computer that button too).
 3. Click **📊** for the dashboard. The first time, the user's uploads are fetched once and kept in your browser; a large account takes a couple of minutes, later opens take seconds.
 4. **🧩** on the status line chooses which widgets the dashboard shows and in what order; **⚙** holds its settings.
 
