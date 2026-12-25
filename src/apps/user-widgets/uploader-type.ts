@@ -29,7 +29,7 @@ export const uploaderTypeWidget: UserWidgetDef = {
   title: 'Uploader Type',
   icon: '🧭',
   description:
-    'How this user uploads: one copyright or many, few rare characters or many, as one of four types among uploaders of the last year. Original works are placed apart, by their artists.',
+    "How this user uploads: one copyright or many, few rare characters or many, as one of four types among the last year's uploaders. Original uploads are placed by their artists.",
   preview: {light: typeLight, dark: typeDark},
   width: 'full',
   lock: {

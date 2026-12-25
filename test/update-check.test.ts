@@ -6,9 +6,11 @@ import {
   availableUpdate,
   checkForUpdate,
   compareVersions,
-  latestAnnounced,
+  latestListed,
   onUpdateChecked,
+  RELEASE_NOTES_URL,
   scheduleUpdateCheck,
+  sectionOf,
   SCRIPT_INSTALL_URL,
   updateCheckDue,
   updateCheckKnown,
@@ -17,7 +19,7 @@ import {
 } from '../src/core/update-check';
 import type {RateLimitedFetch} from '../src/core/rate-limiter';
 import {markUpdateOn, updateNoticeGroup} from '../src/ui/update-notice';
-import {APP_AUTHOR_ID, APP_VERSION} from '../src/version';
+import {APP_AUTHOR_ID, APP_FORUM_POST_ID, APP_VERSION} from '../src/version';
 
 const KEY = 'di.update.check';
 const DAY = 24 * 60 * 60 * 1000;
@@ -34,11 +36,33 @@ const ok = (posts: unknown) => ({
   status: 200,
   json: async () => posts,
 });
-const post = (id: number, body: string, creator = APP_AUTHOR_ID) => ({
-  id,
-  creator_id: creator,
-  body,
-});
+/** The author's post as Danbooru returns it (CRLF line ends). */
+const post = (
+  body: string,
+  creator = APP_AUTHOR_ID,
+  id = APP_FORUM_POST_ID,
+) => ({id, creator_id: creator, body: body.replace(/\n/g, '\r\n')});
+/** The post's shape: an introduction, the newest release, all of them. */
+const intro = (latest: string, history = 'Version 1.0') =>
+  [
+    'A userscript. It needs Tampermonkey; tested as v10.0.0 and up.',
+    '',
+    'h4. Final',
+    '',
+    'Any feedback is appreciated.',
+    '',
+    'h4. Latest edits',
+    '',
+    '* (2026-12-25)',
+    `** [b]Version ${latest}[/b] — What it brought.`,
+    '',
+    'h4. Versions ',
+    '',
+    '[expand]',
+    `** [b]${history}[/b] — Initial release.`,
+    '** [b]Version 98.0.0[/b] — An older one.',
+    '[/expand]',
+  ].join('\n');
 const stored = () => JSON.parse(localStorage.getItem(KEY) ?? 'null');
 
 beforeEach(() => {
@@ -58,40 +82,65 @@ describe('versions', () => {
     expect(compareVersions('next', '10.2.0')).toBe(0);
   });
 
-  it('reads a release as the announcements write it, not a bare number', () => {
+  it('reads a release as the post writes it, not a bare number', () => {
     expect(
-      versionsNamed('Pushed [b]Version 10.0.0[/b], a major update'),
+      versionsNamed('** [b]Version 10.0.0[/b] — A dashboard you arrange'),
     ).toEqual(['10.0.0']);
     expect(versionsNamed('fixed in v9.0.1 and V9.0.2.')).toEqual([
       '9.0.1',
       '9.0.2',
     ]);
+    // The early releases had two parts.
+    expect(versionsNamed('[b]Version 6.5[/b]')).toEqual(['6.5.0']);
     // A library's or a browser's version, an address, a longer number.
     expect(versionsNamed('needs Dexie 4.4.7 and Firefox 131.0.0')).toEqual([]);
     expect(versionsNamed('version 1.2.3.4 or v1.2.3456')).toEqual([]);
   });
 
-  it("takes the highest version of the author's posts, and its newest post", () => {
-    const posts = [
-      post(50, 'Somebody else says Version 99.0.0 is out', 123),
-      post(40, 'Pushed [b]Version 10.2.0[/b]'),
-      post(30, 'Pushed [b]Version 10.0.0[/b]'),
-      post(10, 'The first post, updated: Version 10.2.0'),
-    ];
-    expect(latestAnnounced(posts, APP_AUTHOR_ID)).toEqual({
-      version: '10.2.0',
-      postId: 40,
-    });
-    expect(latestAnnounced([post(1, 'hello')], APP_AUTHOR_ID)).toBeNull();
-    expect(latestAnnounced([{id: 1}, {}], APP_AUTHOR_ID)).toBeNull();
+  it('cuts a section out of the post by its heading', () => {
+    const body = intro('10.2.0');
+    expect(sectionOf(body, 'latest edits')).toContain('Version 10.2.0');
+    expect(sectionOf(body, 'latest edits')).not.toContain('98.0.0');
+    // The heading has a space after it on the site; the last section runs
+    // to the end.
+    expect(sectionOf(body, 'versions')).toContain('Version 98.0.0');
+    expect(sectionOf(body, 'final')).toBe('\nAny feedback is appreciated.\n');
+    expect(sectionOf(body, 'changes')).toBeNull();
+  });
+
+  it('takes the highest version under Latest edits', () => {
+    expect(latestListed(post(intro('10.2.0')))).toBe('10.2.0');
+    // Two rows there: the higher, whatever their order.
+    const two = intro('10.2.0').replace(
+      'h4. Versions',
+      '** [b]Version 10.2.1[/b] — A fix.\n\nh4. Versions',
+    );
+    expect(latestListed(post(two))).toBe('10.2.1');
+    // The introduction's own words and the older list are not read.
+    expect(latestListed(post(intro('9.0.0')))).toBe('9.0.0');
+  });
+
+  it('falls back to the Versions list, and knows nothing without either', () => {
+    const noLatest = intro('10.2.0').replace('h4. Latest edits', 'Lately');
+    expect(latestListed(post(noLatest))).toBe('98.0.0');
+    // A Latest edits section without a version gives way to the list too.
+    const empty = intro('10.2.0').replace('[b]Version 10.2.0[/b]', 'soon');
+    expect(latestListed(post(empty))).toBe('98.0.0');
+    expect(latestListed(post('Version 99.0.0 with no heading'))).toBeNull();
+  });
+
+  it("reads only the author's own post", () => {
+    const body = intro('99.0.0');
+    expect(latestListed(post(body, 123))).toBeNull();
+    expect(latestListed(post(body, APP_AUTHOR_ID, 5))).toBeNull();
+    expect(latestListed({id: APP_FORUM_POST_ID})).toBeNull();
+    expect(latestListed({})).toBeNull();
   });
 });
 
 describe('checkForUpdate', () => {
-  it("asks for the author's posts in the script's topic, once", async () => {
-    const {limiter, fetch} = limiterOf(() =>
-      ok([post(7, `Pushed [b]Version ${NEWER}[/b]`)]),
-    );
+  it("asks for the author's post, once", async () => {
+    const {limiter, fetch} = limiterOf(() => ok(post(intro(NEWER))));
     const heard = vi.fn();
     const off = onUpdateChecked(heard);
     expect(updateCheckDue(1000)).toBe(true);
@@ -100,33 +149,49 @@ describe('checkForUpdate', () => {
 
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(updateCheckUrl()).toBe(
-      `/forum_posts.json?search[topic_id]=34968&search[creator_id]=${APP_AUTHOR_ID}&limit=20&only=id,creator_id,body`,
+      '/forum_posts/417969.json?only=id,creator_id,body',
     );
     expect(fetch).toHaveBeenCalledWith(updateCheckUrl());
-    expect(stored()).toEqual({at: 1000, version: NEWER, postId: 7});
-    expect(availableUpdate()).toEqual({version: NEWER, postId: 7});
+    expect(stored()).toEqual({at: 1000, version: NEWER});
+    expect(availableUpdate()).toEqual({version: NEWER});
     expect(heard).toHaveBeenCalledTimes(1);
     expect(updateCheckDue(1000 + DAY - 1)).toBe(false);
     expect(updateCheckDue(1000 + DAY)).toBe(true);
     off();
   });
 
-  it('knows no update when the running version is the announced one', async () => {
-    const {limiter} = limiterOf(() =>
-      ok([post(7, `Pushed Version ${APP_VERSION}`), post(6, 'Version 1.0.0')]),
-    );
+  it('knows no update when the running version is the listed one', async () => {
+    const {limiter} = limiterOf(() => ok(post(intro(APP_VERSION))));
     expect(updateCheckKnown()).toBe(false);
     await checkForUpdate(limiter, 1000);
     expect(availableUpdate()).toBeNull();
     expect(updateCheckKnown()).toBe(true);
   });
 
-  it('forgets the notice once the announced version is installed', () => {
+  it('knows nothing, not "up to date", when the post lists no release', async () => {
+    localStorage.setItem(KEY, JSON.stringify({at: 0, version: NEWER}));
+    const heard = vi.fn();
+    const off = onUpdateChecked(heard);
+    const {limiter} = limiterOf(() => ok(post('Rewritten, no headings.')));
+    await checkForUpdate(limiter, 5 * DAY);
+    expect(stored()).toEqual({at: 5 * DAY});
+    expect(availableUpdate()).toBeNull();
+    expect(updateCheckKnown()).toBe(false);
+    // The ⚙ on screen loses its dot, and a day passes before the next ask.
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(updateCheckDue(5 * DAY + 60 * 60 * 1000)).toBe(false);
+    off();
+  });
+
+  it('forgets the notice once the listed version is installed', () => {
+    localStorage.setItem(KEY, JSON.stringify({at: 1, version: APP_VERSION}));
+    expect(availableUpdate()).toBeNull();
+    // A check kept by a build that also stored a post id is still read.
     localStorage.setItem(
       KEY,
-      JSON.stringify({at: 1, version: APP_VERSION, postId: 7}),
+      JSON.stringify({at: 1, version: NEWER, postId: 7}),
     );
-    expect(availableUpdate()).toBeNull();
+    expect(availableUpdate()).toEqual({version: NEWER});
     // Garbage in the store is no update either.
     localStorage.setItem(KEY, '{"at":1,"version":"<b>","postId":7}');
     expect(availableUpdate()).toBeNull();
@@ -136,21 +201,19 @@ describe('checkForUpdate', () => {
   });
 
   it('keeps what it knew when the check fails, and tries again in an hour', async () => {
-    localStorage.setItem(
-      KEY,
-      JSON.stringify({at: 0, version: NEWER, postId: 7}),
-    );
+    localStorage.setItem(KEY, JSON.stringify({at: 0, version: NEWER}));
     const now = 10 * DAY;
     for (const answer of [
       () => ({ok: false, status: 429, json: async () => ({})}),
-      () => ok({success: false}),
+      () => ok([post(intro('99.9.9'))]),
+      () => ok(null),
       () => {
         throw new TypeError('network');
       },
     ]) {
       const {limiter} = limiterOf(answer);
       await checkForUpdate(limiter, now);
-      expect(availableUpdate()).toEqual({version: NEWER, postId: 7});
+      expect(availableUpdate()).toEqual({version: NEWER});
       expect(updateCheckDue(now + 59 * 60 * 1000)).toBe(false);
       expect(updateCheckDue(now + 60 * 60 * 1000)).toBe(true);
     }
@@ -159,7 +222,7 @@ describe('checkForUpdate', () => {
   it('is scheduled a few seconds in, and only when a day has passed', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(5 * DAY);
-    const {limiter, fetch} = limiterOf(() => ok([]));
+    const {limiter, fetch} = limiterOf(() => ok(post(intro(NEWER))));
     scheduleUpdateCheck(limiter);
     expect(fetch).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(4000);
@@ -180,8 +243,8 @@ describe('checkForUpdate', () => {
 });
 
 describe('the update notice', () => {
-  const announce = (version: string, postId = 7) =>
-    localStorage.setItem(KEY, JSON.stringify({at: 1, version, postId}));
+  const announce = (version: string) =>
+    localStorage.setItem(KEY, JSON.stringify({at: 1, version}));
 
   it('names the running version alone before any check', () => {
     const group = updateNoticeGroup();
@@ -197,7 +260,7 @@ describe('the update notice', () => {
   });
 
   it('offers the newer version: install and what is new, in new tabs', () => {
-    announce(NEWER, 491226);
+    announce(NEWER);
     const group = updateNoticeGroup();
     expect(group.dataset.update).toBe(NEWER);
     expect(group.textContent).toContain(`Version ${NEWER} is available.`);
@@ -209,11 +272,12 @@ describe('the update notice', () => {
     expect(SCRIPT_INSTALL_URL).toMatch(/\/danbooruinsights\.user\.js$/);
     expect(install.target).toBe('_blank');
     const notes = group.querySelector<HTMLAnchorElement>('a.di-update-notes')!;
-    expect(notes.getAttribute('href')).toBe('/forum_posts/491226');
+    expect(notes.getAttribute('href')).toBe('/forum_posts/417969');
+    expect(RELEASE_NOTES_URL).toBe('/forum_posts/417969');
     expect(notes.rel).toBe('noopener');
   });
 
-  it('dots the ⚙ while a newer version is announced, and when a check says so', async () => {
+  it('dots the ⚙ while a newer version is listed, and when a check says so', async () => {
     const gear = document.createElement('span');
     gear.title = 'Settings';
     document.body.append(gear);
@@ -221,14 +285,14 @@ describe('the update notice', () => {
     expect(gear.querySelector('.di-update-dot')).toBeNull();
     expect(gear.getAttribute('aria-label')).toBe('Settings');
 
-    const {limiter} = limiterOf(() => ok([post(9, `Version ${NEWER}`)]));
+    const {limiter} = limiterOf(() => ok(post(intro(NEWER))));
     await checkForUpdate(limiter, 1000);
     expect(gear.querySelectorAll('.di-update-dot')).toHaveLength(1);
     expect(gear.title).toBe(`Settings (version ${NEWER} is available)`);
     expect(gear.getAttribute('aria-label')).toBe(gear.title);
 
     // Installed since: the next check takes the dot away.
-    const same = limiterOf(() => ok([post(9, `Version ${APP_VERSION}`)]));
+    const same = limiterOf(() => ok(post(intro(APP_VERSION))));
     await checkForUpdate(same.limiter, 2000);
     expect(gear.querySelector('.di-update-dot')).toBeNull();
     expect(gear.title).toBe('Settings');

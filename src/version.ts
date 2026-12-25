@@ -20,11 +20,11 @@ export const APP_AUTHOR_ID = 701499;
 export const APP_AUTHOR_URL = `https://danbooru.donmai.us/users/${APP_AUTHOR_ID}`;
 
 /**
- * The script's forum topic on Danbooru, where the author announces each
- * release: the update notice reads the versions named there
- * (`core/update-check.ts`).
+ * The first post of the script's forum topic on Danbooru (topic 34968),
+ * the author's introduction: its "Latest edits" section names the newest
+ * release, which the update notice reads (`core/update-check.ts`).
  */
-export const APP_FORUM_TOPIC_ID = 34968;
+export const APP_FORUM_POST_ID = 417969;
 
 /**
  * Where the script is installed from: the `build` branch's file, or the

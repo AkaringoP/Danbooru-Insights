@@ -1,12 +1,13 @@
 /**
  * The update notice of both dashboards' settings popovers: the running
- * version, and, when the author has announced a newer one
- * (`core/update-check.ts`), a link that installs it and a link to its
- * announcement. The ⚙ that opens the popover carries a dot meanwhile.
+ * version, and, when the author's forum post lists a newer one
+ * (`core/update-check.ts`), a link that installs it and a link to that
+ * post. The ⚙ that opens the popover carries a dot meanwhile.
  */
 import {
   availableUpdate,
   onUpdateChecked,
+  RELEASE_NOTES_URL,
   SCRIPT_INSTALL_URL,
   updateCheckKnown,
 } from '../core/update-check';
@@ -66,16 +67,9 @@ export function updateNoticeGroup(): HTMLElement {
       `Install ${update.version}`,
     ),
   );
-  // No post to point at when the version was named in a post since gone.
-  if (update.postId > 0) {
-    actions.append(
-      newTabLink(
-        'di-update-notes',
-        `/forum_posts/${update.postId}`,
-        "What's new",
-      ),
-    );
-  }
+  actions.append(
+    newTabLink('di-update-notes', RELEASE_NOTES_URL, "What's new"),
+  );
   group.append(
     actions,
     el(
@@ -109,7 +103,7 @@ function syncDot(button: HTMLElement): void {
 let listening = false;
 
 /**
- * Marks a ⚙ with a dot while a newer version is announced, now and when
+ * Marks a ⚙ with a dot while a newer version is listed, now and when
  * a check that is still under way comes back.
  */
 export function markUpdateOn(button: HTMLElement): void {

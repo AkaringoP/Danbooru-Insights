@@ -1575,7 +1575,7 @@ test.describe('UserAnalyticsApp update notice', () => {
     await page.addInitScript(() => {
       localStorage.setItem(
         'di.update.check',
-        JSON.stringify({at: Date.now(), version: '99.1.0', postId: 491226}),
+        JSON.stringify({at: Date.now(), version: '99.1.0'}),
       );
     });
     const {mock, errors} = await openDashboard(page, {profile: true});
@@ -1596,7 +1596,7 @@ test.describe('UserAnalyticsApp update notice', () => {
     await expect(install).toHaveAttribute('target', '_blank');
     await expect(
       version.getByRole('link', {name: "What's new"}),
-    ).toHaveAttribute('href', '/forum_posts/491226');
+    ).toHaveAttribute('href', '/forum_posts/417969');
     // The notice asks nothing by itself: the check is the page's, once a day.
     expect(mock.requests.filter(r => r.includes('/forum_posts'))).toEqual([]);
     expectCleanRun(mock, errors);

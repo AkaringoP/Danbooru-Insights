@@ -93,7 +93,7 @@ const MEANING: Readonly<
 const WORDS = {
   works: {
     tab: 'Franchise',
-    kind: 'franchise works',
+    kind: 'franchise uploads',
     across: 'Many copyrights ↔ One copyright',
     up: 'Few ↔ Many rare characters',
     focusEnds: ['Many copyrights', 'One copyright'],
@@ -105,7 +105,7 @@ const WORDS = {
   },
   original: {
     tab: 'Original',
-    kind: 'original works',
+    kind: 'original uploads',
     across: 'Many artists ↔ One artist',
     up: 'Few ↔ Many little-known artists',
     focusEnds: ['Many artists', 'One artist'],
@@ -348,7 +348,7 @@ function drawWords(
         'p',
         'di-utype-note',
         `Their ${WORDS[other.plane].kind} ` +
-          `(${percent(other.uploads / data.uploads)} of the uploads) ` +
+          `(${percent(other.uploads / data.uploads)} of all uploads) ` +
           `make them ${typeWords(other)}.`,
       ),
     );
@@ -443,7 +443,11 @@ function drawSimilar(
     who.append(
       user,
       el('span', 'di-utype-similar-level', dot.level),
-      el('span', 'di-utype-similar-count', `about ${fmt(dot.uploads)} uploads`),
+      el(
+        'span',
+        'di-utype-similar-count',
+        `≈${fmt(dot.uploads)} uploads that year`,
+      ),
     );
     // Its two measures, to read against the account's own above.
     const numbers = el(
@@ -771,7 +775,7 @@ function leftOut(data: UploaderType): string {
   const share = otherShare(data, plane);
   if (data.planes.length > 1 || share <= 0) return '';
   const other = plane.plane === 'works' ? 'Original' : 'Franchise';
-  return ` ${other} works (${percent(share)} of the uploads) are left out.`;
+  return ` ${other} uploads (${percent(share)} of all uploads) are left out.`;
 }
 
 /** Who the account and the dots of a plane are. */
@@ -791,7 +795,7 @@ function dotsNote(
   return (
     `${label}'s uploads of all time, placed among the ${fmt(uploaders)} uploaders with ` +
     `${minUploads} or more uploads from ${from} to ${to}, at least ` +
-    `${PLANE_MIN_UPLOADS} of them ${kind} works. Each dot is one of ` +
+    `${PLANE_MIN_UPLOADS} of them ${kind} uploads. Each dot is one of ` +
     `${options.dots[plane].length} of these, picked at random each time${listed}; a bigger dot has more ` +
     'uploads that year. Deleted and banned uploads are not counted for anyone.' +
     leftOut(data)
@@ -806,7 +810,7 @@ function waitingWords(
   if (state.kind === 'few') {
     return (
       `Too few uploads to place: this takes ${PLANE_MIN_UPLOADS} franchise ` +
-      `works or ${PLANE_MIN_UPLOADS} original ones that are neither deleted ` +
+      `uploads or ${PLANE_MIN_UPLOADS} original ones that are neither deleted ` +
       'nor banned.'
     );
   }
@@ -814,7 +818,7 @@ function waitingWords(
     return 'Updating the stored posts. This is counted when that ends.';
   }
   return state.kind === 'unread'
-    ? 'The original works are read by their artists, which the stored ' +
+    ? 'The original uploads are read by their artists, which the stored ' +
         'posts do not hold yet. This is counted once they are updated.'
     : 'This needs all uploads synced. Sync this profile to see it.';
 }

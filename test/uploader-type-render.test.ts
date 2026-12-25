@@ -125,7 +125,7 @@ describe('Uploader Type', () => {
     ).toEqual(['?tags=user%3Asome_one%20fate_(series)']);
     // The kind without a plane is named under the chart.
     expect(text(host)).toContain(
-      'Original works (13% of the uploads) are left out.',
+      'Original uploads (13% of all uploads) are left out.',
     );
     // One plane: nothing to change it to.
     expect(host.querySelector('.di-utype-tabs')).toBeNull();
@@ -178,12 +178,12 @@ describe('Uploader Type', () => {
         data: {uploads: 14500, planes: [other, plane]},
       });
       expect(text(both)).toContain(
-        `Their franchise works (48% of the uploads) make them ${type}`,
+        `Their franchise uploads (48% of all uploads) make them ${type}`,
       );
     },
   );
 
-  it('says the same of the original works, by their artists', () => {
+  it('says the same of the original uploads, by their artists', () => {
     const plane = {
       ...ORIGINAL,
       near: typesNear(0.45, 0.45),
@@ -205,7 +205,7 @@ describe('Uploader Type', () => {
     const host = draw({kind: 'data', data: {uploads: 8000, planes: [works]}});
     expect(text(host)).toContain('41% of the uploads are of fate (series)');
     expect(text(host)).toContain(
-      'Original works (1% of the uploads) are left out.',
+      'Original uploads (1% of all uploads) are left out.',
     );
 
     const original = {...ORIGINAL, uploads: 990};
@@ -218,7 +218,7 @@ describe('Uploader Type', () => {
       '5% of the uploads are by an artist with under 50 posts',
     );
     expect(text(other)).toContain(
-      'Franchise works (1% of the uploads) are left out.',
+      'Franchise uploads (1% of all uploads) are left out.',
     );
 
     // With a plane for each kind, the words name the kind however few.
@@ -245,10 +245,10 @@ describe('Uploader Type', () => {
       ['Original · 13%', 'false'],
     ]);
     expect(text(host)).toContain(
-      "some one's franchise works: about average focus on one",
+      "some one's franchise uploads: about average focus on one",
     );
     expect(text(host)).toContain(
-      'Their original works (13% of the uploads) make them a Curator.',
+      'Their original uploads (13% of all uploads) make them a Curator.',
     );
     expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
       dotCount(WORKS),
@@ -264,10 +264,10 @@ describe('Uploader Type', () => {
     expect(host.querySelector('.di-utype-big')!.textContent).toBe('Curator');
     expect(host.querySelector('.di-utype--curator')).not.toBeNull();
     expect(text(host)).toContain(
-      "some one's original works: many artists, and few little-known ones.",
+      "some one's original uploads: many artists, and few little-known ones.",
     );
     expect(text(host)).toContain(
-      'Their franchise works (88% of the uploads) make them an Archivist, close to an Explorer.',
+      'Their franchise uploads (88% of all uploads) make them an Archivist, close to an Explorer.',
     );
     expect(text(host)).toContain(
       '7% of the original uploads are by some artist',
@@ -282,7 +282,7 @@ describe('Uploader Type', () => {
     );
     expect(text(host)).toContain('Many artists ↔ One artist');
     expect(text(host)).toMatch(
-      /some one's uploads of all time, placed among the \d+ uploaders with 200 or more uploads from \S+ to \S+, at least 100 of them original works\./,
+      /some one's uploads of all time, placed among the \d+ uploaders with 200 or more uploads from \S+ to \S+, at least 100 of them original uploads\./,
     );
 
     // Its dots speak of artists.
@@ -579,7 +579,7 @@ describe('Uploader Type', () => {
     expect(host.querySelector('.di-utype-big')!.textContent).toBe('Archivist');
   });
 
-  it('says so when the original works cannot be read yet', () => {
+  it('says so when the original uploads cannot be read yet', () => {
     expect(text(draw({kind: 'unread', updating: true}))).toContain(
       'Updating the stored posts. This is counted when that ends.',
     );
@@ -883,7 +883,7 @@ describe('Uploader Type', () => {
     const share = (n: number) => `${Math.round(n * 100)}%`;
     expect(rows[0].textContent).toBe(
       `near one${similar[0].level}` +
-        `about ${similar[0].uploads.toLocaleString('en-US')} uploads` +
+        `≈${similar[0].uploads.toLocaleString('en-US')} uploads that year` +
         `${share(similar[0].focusShare)} one copyright · ` +
         `${share(similar[0].rareShare)} rare characters`,
     );
@@ -1036,7 +1036,7 @@ describe('Uploader Type', () => {
     expect(text(draw({kind: 'none', updating: true}))).toContain('Updating');
     expect(text(draw({kind: 'none', updating: false}))).toContain('Sync');
     expect(text(draw({kind: 'few'}))).toContain(
-      'Too few uploads to place: this takes 100 franchise works or 100 ' +
+      'Too few uploads to place: this takes 100 franchise uploads or 100 ' +
         'original ones that are neither deleted nor banned.',
     );
     const retry = vi.fn();

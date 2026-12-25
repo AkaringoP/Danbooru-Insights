@@ -256,7 +256,7 @@ test.describe('accessibility of the user dashboard', () => {
       await page.addInitScript(() => {
         localStorage.setItem(
           'di.update.check',
-          JSON.stringify({at: Date.now(), version: '99.1.0', postId: 491226}),
+          JSON.stringify({at: Date.now(), version: '99.1.0'}),
         );
       });
       const {mock, errors} = await openDashboard(page, {profile: true, theme});

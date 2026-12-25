@@ -30,7 +30,7 @@ All notable changes to Danbooru Insights are documented here.
   - **Similar uploaders** lists up to three uploaders of the same type
     nearest on the chart, each with its level, its uploads of the year and
     its two measures, and a link to the profile.
-  - Original works, where a copyright and a character say nothing, are
+  - Original uploads, where a copyright and a character say nothing, are
     placed apart, by their artists: one artist or many, few little-known
     artists (under 50 posts) or many. An account with 100 uploads of both
     kinds changes between them with tabs over the chart.
@@ -55,9 +55,9 @@ All notable changes to Danbooru Insights are documented here.
   - The preview popover's summary is unchanged.
 
 - **Update notice**: the ⚙ settings of both dashboards end with a Version
-  section. When a newer version has been announced in the script's forum
-  topic, the ⚙ gets a red dot and the section offers "Install" (your
-  userscript manager asks in a new tab) and "What's new" (the announcement).
+  section. When the first post of the script's forum topic lists a newer
+  version, the ⚙ gets a red dot and the section offers "Install" (your
+  userscript manager asks in a new tab) and "What's new" (that post).
   Checked once a day, with one request to Danbooru.
 
 ### Changed
@@ -147,7 +147,7 @@ All notable changes to Danbooru Insights are documented here.
   to one revision are refused.
 - Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
   override (three advisories). The built script is the same, byte for byte.
-- Tests 2152 → 2333, 73 e2e tests. No change to the schema.
+- Tests 2152 → 2337, 73 e2e tests. No change to the schema.
 
 ---
 
