@@ -23,6 +23,7 @@ import {
   tallySources,
   withUnknownSources,
 } from './source-sites';
+import {isSolo, shownPicture} from './character-picture';
 import {bestPostFor, createBestPostPicker, type BestPosts} from './best-posts';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
@@ -30,7 +31,7 @@ import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
 import {
   createBackgroundPicker,
   loadProfileCard,
-  type BackgroundCandidates,
+  type CardCandidate,
   type ProfileCardData,
 } from './profile-card';
 import {accountIanaZone} from './account-time-zone';
@@ -43,6 +44,7 @@ import {
   type SyncMetaPatch,
 } from './sync-meta';
 import {zonedDateString} from './account-time-zone';
+import {artistBreadth} from './glance-habits';
 import type {ApiItem} from './data-manager';
 import type {Database} from './database';
 import type {RateLimitedFetch} from './rate-limiter';
@@ -95,7 +97,7 @@ import {
   buildRecentWindowUrl,
   danbooruPostToWindowPoint,
 } from './profile-summary';
-import {CONFIG} from '../config';
+import {CONFIG, DAY_MS} from '../config';
 
 const log = createLogger('Analytics');
 const workerLog = createLogger('Analytics:Worker');
@@ -152,6 +154,8 @@ import {
 } from './taste-timeline';
 import {
   buildSignatureKind,
+  leadTag,
+  pickSignaturePictures,
   createSignatureScan,
   signatureCandidates,
   signatureCounts,
@@ -160,6 +164,11 @@ import {
   type SignatureRows,
 } from './signature-tags';
 import {
+  buildUploaderType,
+  uploaderTypeSample,
+  type UploaderType,
+} from './uploader-type';
+import {
   classifySyncFetchError,
   SYNC_PAGE_MAX_ATTEMPTS,
   syncRetryDelayMs,
@@ -167,6 +176,7 @@ import {
 import type {
   TargetUser,
   DistributionItem,
+  ProfileSummaryInput,
   SyncMetaRecord,
   SyncProgress,
   ScatterDataPoint,
@@ -196,6 +206,20 @@ interface ActivityDescriptor {
   endpoint: string;
   param: string;
   extra?: string;
+}
+
+/** Danbooru's four ratings, as a post's `rating` writes them. */
+export type PostRating = 'g' | 's' | 'q' | 'e';
+const POST_RATINGS: readonly PostRating[] = ['g', 's', 'q', 'e'];
+
+/** One post for each rating: the Popular Posts card's three choices. */
+export interface PostsByRating {
+  g: DanbooruPost | null;
+  s: DanbooruPost | null;
+  q: DanbooruPost | null;
+  e: DanbooruPost | null;
+  /** Some request failed: a `null` may be a post that was not got. */
+  failed?: boolean;
 }
 
 /** Summary statistics for a user's upload history. */
@@ -460,6 +484,8 @@ const ROW_SNAPSHOT_MEMO_MS = 60_000;
 
 /** Piestats key of the post counts Signature Characters asked for. */
 const SIGNATURE_SIZES_KEY = 'signature_sizes';
+/** The same for Uploader Type, a key of its own: the two load together. */
+const UPLOADER_TYPE_SIZES_KEY = 'uploader_type_sizes';
 /** How long those post counts stand: a tag's size moves slowly. */
 const SIGNATURE_SIZES_TTL_MS = 24 * 60 * 60 * 1000;
 /** Tag names per `/tags.json` request (a URL of about 2 kB). */
@@ -479,7 +505,7 @@ interface RowSnapshot {
   /** The taste timeline's counts; used only when the local pies qualify. */
   years: YearTagCounts;
   /** The profile card's picture candidates; used only when they qualify. */
-  candidates: BackgroundCandidates;
+  candidates: CardCandidate[];
   /** The pies' pictures; used only when the rows can count the pie. */
   best: BestPosts;
   /** Each row's tags for Signature Characters; used only when the pies qualify. */
@@ -491,15 +517,62 @@ interface RowSnapshot {
   recentSourceHosts: Map<string, number>;
 }
 
-/** Which of the rows' best posts picture a pie's slices, by piestats key. */
+/**
+ * Which of the rows' best posts picture a pie's slices, by piestats key; the
+ * Character pie's are picked apart ({@link CHARACTER_KEY}).
+ */
 const PICTURE_KINDS: Readonly<Record<string, keyof BestPosts | undefined>> = {
-  character_dist: 'characters',
   copyright_dist: 'copyrights',
   artist_dist: 'artists',
   breasts_dist: 'flags',
   hair_length_dist: 'flags',
   hair_color_dist: 'flags',
 };
+
+const CHARACTER_KEY = 'character_dist';
+
+/** Whether a saved slice's thumbnail is kept for the pie counted anew. */
+function keepsThumb(prev: DistributionItem, aloneOnly: boolean): boolean {
+  const byRule = prev.thumbRule === CHARACTER_PICTURE_RULE;
+  return !!prev.thumb && !!prev.thumbPost && (byRule || !aloneOnly);
+}
+
+function copyThumb(item: DistributionItem, prev: DistributionItem): void {
+  item.thumb = prev.thumb;
+  item.thumbPost = prev.thumbPost;
+  if (prev.thumbTerms) item.thumbTerms = prev.thumbTerms;
+  if (prev.thumbRule) item.thumbRule = prev.thumbRule;
+  if (prev.thumbAt) item.thumbAt = prev.thumbAt;
+}
+
+function dropThumb(item: DistributionItem): void {
+  item.thumb = '';
+  delete item.thumbPost;
+  delete item.thumbTerms;
+  delete item.thumbRule;
+  delete item.thumbAt;
+}
+
+/**
+ * A thumbnail picked from the synced rows is picked again after this long:
+ * a better scored upload since, or a vote, changes which post it should be,
+ * and the whole pie's lookup is one request. One found by a search per
+ * slice (a pie the rows cannot count, Fav_Copy) is kept as it is.
+ */
+const THUMB_REPICK_MS = DAY_MS;
+
+/** Whether a kept thumbnail is due to be picked again, at `now`. */
+function thumbIsOld(item: DistributionItem, now: number): boolean {
+  return !!item.thumb && now - (item.thumbAt ?? 0) > THUMB_REPICK_MS;
+}
+
+/**
+ * Which rule picked a character slice's thumbnail, kept with it
+ * (`DistributionItem.thumbRule`): one kept under another number is picked
+ * again. Raise it when the rule changes. 1: the character alone, the fewest
+ * character tags first, by the scores Danbooru answers with.
+ */
+const CHARACTER_PICTURE_RULE = 1;
 
 /** Rows per read of a scan ({@link AnalyticsDataManager} `eachRowBatch`). */
 const ROW_BATCH = 1000;
@@ -1091,18 +1164,19 @@ export class AnalyticsDataManager extends DataManager {
    * @param {string} tags The tag string to search for.
    * @param {number=} retries Number of allowed retries (default: 3).
    * @param {number=} delay Initial delay in ms before retry (default: 2000).
-   * @return {Promise<string>} The preview URL or an empty string if not found or failed.
+   * @return The post and its preview URL, or null if not found or failed.
    */
   async fetchThumbnailWithRetry(
     tags: string,
     retries: number = 3,
     delay: number = 2000,
-  ): Promise<string> {
+  ): Promise<{id: number; url: string} | null> {
     // The pie tooltip shows it at 80×80: the 180×180 preview is enough, so
     // no `media_asset[variants]` here (T-506).
-    const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=preview_file_url,rating`;
+    const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,preview_file_url`;
     const [post] = await this.fetchThumbnailPosts(url, retries, delay);
-    return post ? getBestThumbnailUrl(post) : '';
+    const picture = post ? getBestThumbnailUrl(post) : '';
+    return picture ? {id: post.id, url: picture} : null;
   }
 
   /**
@@ -2654,7 +2728,12 @@ export class AnalyticsDataManager extends DataManager {
       });
     }
 
-    await this.carryOverThumbs(cacheKey, uploaderId, top10);
+    await this.carryOverThumbs(
+      cacheKey,
+      uploaderId,
+      top10,
+      kind === 'character',
+    );
     const shown = await this.cacheUnlessPartial(
       cacheKey,
       uploaderId,
@@ -3025,10 +3104,23 @@ export class AnalyticsDataManager extends DataManager {
           return resp.json();
         },
         count: tags => counts.lookup(tags),
+        formsOf: async tag => (await this.formsOf([tag])).get(tag) ?? new Set(),
       },
       {
         local: local
-          ? {local: local.local, days: local.days, candidates: local.candidates}
+          ? {
+              local: local.local,
+              days: local.days,
+              best: local.candidates,
+              picturesOf: async tag =>
+                pickSignaturePictures(
+                  local.signature,
+                  'character',
+                  tag,
+                  (await this.formsOf([tag])).get(tag),
+                  {live: true},
+                ),
+            }
           : null,
         known: {character, copyright},
         anonymous: isAnonymousViewer(),
@@ -3328,14 +3420,7 @@ export class AnalyticsDataManager extends DataManager {
   async getTopPostsByType(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
-  ): Promise<{
-    g: DanbooruPost | null;
-    s: DanbooruPost | null;
-    q: DanbooruPost | null;
-    e: DanbooruPost | null;
-    /** Some request failed: a `null` may be a post that was not got. */
-    failed?: boolean;
-  }> {
+  ): Promise<PostsByRating> {
     if (!userInfo.name) return {g: null, s: null, q: null, e: null};
 
     const uploaderId = parseInt(userInfo.id || '0');
@@ -3392,41 +3477,38 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * Fetches Recent Popular (age < 1w) posts for SFW and NSFW in parallel.
-   * Cached in piestats; refreshCriticalStats() passes forceRefresh=true so the
-   * cache is populated on every sync and dashboard reads are free.
-   * @param {!Object} userInfo The user's info object.
-   * @param {boolean} forceRefresh Bypass cache and re-fetch.
-   * @return {!Promise<{sfw: ?Object, nsfw: ?Object}>} Recent popular post per SFW/NSFW.
+   * The best scored upload of the last 7 days for each rating (G/S/Q/E), in
+   * parallel: `user:X order:score rating:<r> age:<1w status:active`, two
+   * counted terms, so a logged-out viewer gets it too. Cached in piestats;
+   * refreshCriticalStats() passes forceRefresh=true so the cache is filled
+   * on every sync and dashboard reads are free.
    */
   async getRecentPopularPosts(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
-  ): Promise<{
-    sfw: DanbooruPost | null;
-    nsfw: DanbooruPost | null;
-    failed?: boolean;
-  }> {
-    if (!userInfo.name) return {sfw: null, nsfw: null};
+  ): Promise<PostsByRating> {
+    if (!userInfo.name) return {g: null, s: null, q: null, e: null};
 
     const uploaderId = parseInt(userInfo.id || '0');
     const cacheKey = 'recent_popular_posts';
 
-    const cached = await this.tryGetCachedStats<{
-      sfw: DanbooruPost | null;
-      nsfw: DanbooruPost | null;
-    }>(cacheKey, uploaderId, forceRefresh);
-    if (cached) return cached;
+    const cached = await this.tryGetCachedStats<Partial<PostsByRating>>(
+      cacheKey,
+      uploaderId,
+      forceRefresh,
+    );
+    // One saved before v10.2 holds an SFW and an NSFW post: asked again.
+    if (cached && 'g' in cached) return cached as PostsByRating;
 
     let failed = false; // see cacheUnlessPartial
     const fetchTop = async (
-      ratingTag: string,
+      rating: PostRating,
     ): Promise<DanbooruPost | null> => {
       try {
         const normalizedName = userInfo.name.replace(/ /g, '_');
         // status:active excludes banned/deleted posts that would render as a
         // blank thumbnail cell.
-        const query = `user:${normalizedName} order:score ${ratingTag} age:<1w status:active`;
+        const query = `user:${normalizedName} order:score rating:${rating} age:<1w status:active`;
         const url = `/posts.json?tags=${encodeURIComponent(query)}&limit=1&only=id,preview_file_url,file_url,media_asset[variants],rating,score,fav_count,created_at,tag_string_artist,tag_string_copyright,tag_string_character`;
         const r = await this.rateLimiter.fetch(url);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -3435,21 +3517,18 @@ export class AnalyticsDataManager extends DataManager {
           return resp[0];
         }
       } catch (e: unknown) {
-        log.warn('Failed to fetch recent top post', {ratingTag, error: e});
+        log.warn('Failed to fetch recent top post', {rating, error: e});
         failed = true;
       }
       return null;
     };
 
-    const [sfw, nsfw] = await Promise.all([
-      fetchTop('is:sfw'),
-      fetchTop('is:nsfw'),
-    ]);
+    const [g, s, q, e] = await Promise.all(POST_RATINGS.map(fetchTop));
 
     return this.cacheUnlessPartial(
       cacheKey,
       uploaderId,
-      failed ? {sfw, nsfw, failed} : {sfw, nsfw},
+      failed ? {g, s, q, e, failed} : {g, s, q, e},
       failed,
     );
   }
@@ -3890,26 +3969,24 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * Fetches Random posts for SFW and NSFW in parallel.
-   * @param {!Object} userInfo The user's info object.
-   * @return {!Promise<{sfw: ?Object, nsfw: ?Object}>} Random post per SFW/NSFW.
+   * A random upload for each rating asked (all four unless `ratings` names
+   * some: 🔄 asks for the one being shown), in parallel.
    */
-  async getRandomPosts(userInfo: TargetUser): Promise<{
-    sfw: DanbooruPost | null;
-    nsfw: DanbooruPost | null;
-    failed?: boolean;
-  }> {
-    if (!userInfo.name) return {sfw: null, nsfw: null};
+  async getRandomPosts(
+    userInfo: TargetUser,
+    ratings: readonly PostRating[] = POST_RATINGS,
+  ): Promise<Partial<PostsByRating>> {
+    if (!userInfo.name) return {};
     let failed = false;
 
     const fetchRandom = async (
-      ratingTag: string,
+      rating: PostRating,
     ): Promise<DanbooruPost | null> => {
       try {
         const normalizedName = userInfo.name.replace(/ /g, '_');
         // status:active excludes banned/deleted posts — without it, random
         // could land on a banned post and render an empty card (user report).
-        const query = `user:${normalizedName} ${ratingTag} status:active`;
+        const query = `user:${normalizedName} rating:${rating} status:active`;
         const url = `/posts/random.json?tags=${encodeURIComponent(query)}&only=id,preview_file_url,file_url,media_asset[variants],rating,score,fav_count,created_at,tag_string_artist,tag_string_copyright,tag_string_character`;
         const r = await this.rateLimiter.fetch(url);
         // No post matches: Danbooru's answer for "none", not a failure.
@@ -3920,18 +3997,20 @@ export class AnalyticsDataManager extends DataManager {
           return resp;
         }
       } catch (e: unknown) {
-        log.warn('Failed to fetch random post', {ratingTag, error: e});
+        log.warn('Failed to fetch random post', {rating, error: e});
         failed = true;
       }
       return null;
     };
 
-    const [sfw, nsfw] = await Promise.all([
-      fetchRandom('is:sfw'),
-      fetchRandom('is:nsfw'),
-    ]);
-
-    return failed ? {sfw, nsfw, failed} : {sfw, nsfw};
+    const posts: Partial<PostsByRating> = {};
+    await Promise.all(
+      ratings.map(async rating => {
+        posts[rating] = await fetchRandom(rating);
+      }),
+    );
+    if (failed) posts.failed = true;
+    return posts;
   }
 
   /**
@@ -3956,7 +4035,7 @@ export class AnalyticsDataManager extends DataManager {
    */
   async getGlanceHabits(userInfo: TargetUser): Promise<{
     days: string[];
-    breadth: {copyrights: number; characters: number} | null;
+    breadth: ProfileSummaryInput['breadth'] | null;
     sources: {life: SourceTally; lately: SourceTally} | null;
   }> {
     const uploaderId = parseInt(userInfo.id ?? '0');
@@ -3972,6 +4051,7 @@ export class AnalyticsDataManager extends DataManager {
         ? {
             copyrights: local.copyrights.size,
             characters: local.characters.size,
+            ...(sourced ? artistBreadth(sourced.artists) : {}),
           }
         : null,
       sources: sourced
@@ -4039,7 +4119,8 @@ export class AnalyticsDataManager extends DataManager {
       kind,
       names: signatureCandidates(signatureCounts(rows, kind)),
     }));
-    const sizes = await this.signatureSizes(
+    const sizes = await this.tagSizes(
+      SIGNATURE_SIZES_KEY,
       uploaderId,
       candidates.flatMap(c => c.names),
     );
@@ -4051,36 +4132,124 @@ export class AnalyticsDataManager extends DataManager {
     const isTopLevel = (tag: string) => flags.get(tag) !== false;
     const data: SignatureData = {uploads: local.rows, kinds: {}};
     for (const kind of kinds) {
-      data.kinds[kind] = buildSignatureKind(kind, rows, sizes, isTopLevel);
+      const built = buildSignatureKind(kind, rows, sizes, isTopLevel);
+      const lead = leadTag(built);
+      if (lead) {
+        // The character pie has usually asked (and kept) these already.
+        const forms =
+          kind === 'character' ? await this.formsOf([lead.name]) : null;
+        built.pictureIds = pickSignaturePictures(
+          rows,
+          kind,
+          lead.name,
+          forms?.get(lead.name),
+        );
+      }
+      data.kinds[kind] = built;
     }
     return data;
+  }
+
+  /**
+   * Uploader Type: how far the uploads are of one copyright, and how
+   * many have a rare character (`core/uploader-type.ts`). Counted from the
+   * open's one scan of the rows; the post counts of the characters of up to
+   * 1,000 uploads are asked as {@link getSignatureTags} asks its own, and
+   * kept a day. Null when the rows cannot stand for the uploads.
+   */
+  async getUploaderType(userInfo: TargetUser): Promise<UploaderType | null> {
+    const uploaderId = parseInt(userInfo.id ?? '0');
+    if (!uploaderId || !(await this.getLocalDistributions(uploaderId))) {
+      return null;
+    }
+    // The original works are read by their artists (fields version 4).
+    const withArtists = !!(await this.getLocalSourceCounts(uploaderId));
+    const {signature: rows} = await this.getRowSnapshot(uploaderId);
+    const sample = uploaderTypeSample(rows, withArtists);
+    const sizes = await this.tagSizes(
+      UPLOADER_TYPE_SIZES_KEY,
+      uploaderId,
+      sample.unsized,
+    );
+    return buildUploaderType(rows, sample, sizes);
+  }
+
+  /** The names of the users with these ids, as Danbooru writes them. */
+  async getUserNames(ids: number[]): Promise<Map<number, string>> {
+    const query = new URLSearchParams({
+      'search[id]': ids.join(','),
+      only: 'id,name',
+      limit: String(ids.length),
+    });
+    const resp = await this.rateLimiter.fetch(`/users.json?${query}`, {
+      headers: {Accept: 'application/json'},
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const users = (await resp.json()) as Array<{id: number; name: string}>;
+    // `User#pretty_name`: an underscore within a name reads as a space.
+    return new Map(
+      users.map(user => [
+        user.id,
+        user.name.replace(/([^_])_+(?=[^_])/g, '$1 '),
+      ]),
+    );
   }
 
   /**
    * The post counts of `names`, from the day's saved ones and, for the
    * names those lack, from Danbooru. The saved set keeps its day, so a tag
    * that newly needs a count does not put off the others' refresh.
+   *
+   * A count of 0 is no count: a tag on one of the user's uploads has a post,
+   * so a 0 is a tag renamed or aliased since the rows were stored (Danbooru
+   * keeps the old name, emptied), and its callers leave such a tag out.
+   * The names asked that got no count are saved beside the counts (`none`)
+   * and not asked again that day: asked at every open, one lost request
+   * for them failed a call whose counts were all at hand. A 0 saved among
+   * the counts (before the list was kept) is still asked for.
+   *
+   * A batch lost to a 429, a 5xx or the network is asked once more. When it
+   * is lost again nothing more is sent, what did arrive is saved, so that
+   * the next call asks only for the rest, and the call throws: lists and
+   * shares made from a part of the counts would read as the truth.
    */
-  private async signatureSizes(
+  private async tagSizes(
+    key: typeof SIGNATURE_SIZES_KEY | typeof UPLOADER_TYPE_SIZES_KEY,
     uploaderId: number,
     names: string[],
   ): Promise<Map<string, number>> {
-    const saved = (await this.getStats(SIGNATURE_SIZES_KEY, uploaderId)) as {
+    const saved = (await this.getStats(key, uploaderId)) as {
       at: number;
-      sizes: Record<string, number>;
+      sizes: Record<string, unknown>;
+      none?: unknown;
     } | null;
     const age = saved ? Date.now() - saved.at : -1;
     const fresh = !!saved && age >= 0 && age < SIGNATURE_SIZES_TTL_MS;
-    const sizes = new Map<string, number>(
-      fresh ? Object.entries(saved.sizes) : [],
+    const sizes = new Map<string, number>();
+    const keep = (name: unknown, posts: unknown) => {
+      if (typeof name === 'string' && typeof posts === 'number' && posts > 0) {
+        sizes.set(name, posts);
+      }
+    };
+    if (fresh && saved.sizes && typeof saved.sizes === 'object') {
+      for (const [name, posts] of Object.entries(saved.sizes)) {
+        keep(name, posts);
+      }
+    }
+    const none = new Set<string>(
+      fresh && Array.isArray(saved.none)
+        ? saved.none.filter(name => typeof name === 'string')
+        : [],
     );
-    const missing = [...new Set(names)].filter(name => !sizes.has(name));
+    const missing = [...new Set(names)].filter(
+      name => !sizes.has(name) && !none.has(name),
+    );
     if (missing.length === 0) return sizes;
     const batches: string[][] = [];
     for (let i = 0; i < missing.length; i += SIGNATURE_SIZE_BATCH) {
       batches.push(missing.slice(i, i + SIGNATURE_SIZE_BATCH));
     }
-    await this.mapConcurrent(batches, 3, async batch => {
+    const ask = async (batch: string[]) => {
       const url =
         `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}` +
         `&only=name,post_count&limit=${batch.length}`;
@@ -4090,40 +4259,58 @@ export class AnalyticsDataManager extends DataManager {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const list: unknown = await resp.json();
       if (!Array.isArray(list)) throw new Error('Not a list of tags');
-      for (const tag of list as Array<{name?: string; post_count?: number}>) {
-        if (
-          typeof tag.name === 'string' &&
-          typeof tag.post_count === 'number'
-        ) {
-          sizes.set(tag.name, tag.post_count);
+      for (const tag of list as Array<{name?: unknown; post_count?: unknown}>) {
+        keep(tag?.name, tag?.post_count);
+      }
+      for (const name of batch) if (!sizes.has(name)) none.add(name);
+    };
+    let answered = 0;
+    let lost: {error: unknown} | null = null;
+    await this.mapConcurrent(batches, 3, async batch => {
+      if (lost) return;
+      try {
+        try {
+          await ask(batch);
+        } catch (first: unknown) {
+          if (classifySyncFetchError(first) === 'fatal') throw first;
+          await ask(batch);
         }
+        answered++;
+      } catch (error: unknown) {
+        lost ??= {error};
       }
     });
-    await this.saveStats(SIGNATURE_SIZES_KEY, uploaderId, {
-      at: fresh ? saved.at : Date.now(),
-      sizes: Object.fromEntries(sizes),
-    });
+    if (answered > 0) {
+      await this.saveStats(key, uploaderId, {
+        at: fresh ? saved.at : Date.now(),
+        sizes: Object.fromEntries(sizes),
+        none: [...none],
+      });
+    }
+    if (lost) throw (lost as {error: unknown}).error;
     return sizes;
   }
 
   /**
-   * The lead tag's picture: the first of `postIds` Danbooru gives an image
-   * for (a post the viewer may not see has none), in one `id:` lookup.
+   * The lead tag's picture, in one `id:` lookup: from the first group of
+   * posts with an image Danbooru gives (a post the viewer may not see has
+   * none), its first `solo` one, else its first.
    */
   async getSignaturePicture(
-    postIds: number[],
+    groups: number[][],
   ): Promise<{id: number; url: string} | null> {
-    if (postIds.length === 0) return null;
+    const ids = groups.flat();
+    if (ids.length === 0) return null;
     const posts = await this.fetchThumbnailPosts(
-      `/posts.json?tags=${encodeURIComponent(`id:${postIds.join(',')}`)}` +
-        `&limit=${postIds.length}&only=id,preview_file_url,media_asset[variants]`,
+      `/posts.json?tags=${encodeURIComponent(`id:${ids.join(',')}`)}` +
+        `&limit=${ids.length}&only=id,score,tag_count_character,tag_string_general,preview_file_url,media_asset[variants]`,
     );
-    for (const id of postIds) {
-      const post = posts.find(p => p.id === id);
-      const url = post ? getBestThumbnailUrl(post) : '';
-      if (url) return {id, url};
-    }
-    return null;
+    return shownPicture(groups, posts);
+  }
+
+  /** The tags that imply each of `characters`, kept 180 days. */
+  private formsOf(characters: string[]) {
+    return fetchSubTagsForParents(this.rateLimiter, this.db, characters);
   }
 
   /**
@@ -5756,7 +5943,8 @@ export class AnalyticsDataManager extends DataManager {
    * The trade-off is a thumb that lags its tag's current top-scoring post.
    * That is the right side to err on: the picture is decoration, the counts
    * beside it are the data, and a genuinely new tag has no cached thumb to
-   * inherit so it still gets fetched.
+   * inherit so it still gets fetched, as does one kept from before v10.2,
+   * without the post it is of (`thumbPost`).
    *
    * Must run *before* the caller's `saveStats` — that write replaces the
    * cached record this reads from.
@@ -5764,11 +5952,15 @@ export class AnalyticsDataManager extends DataManager {
    * @param {string} cacheKey The piestats key for this distribution.
    * @param {number} uploaderId The user the distribution belongs to.
    * @param {DistributionItem[]} items Freshly computed items, mutated in place.
+   * @param {boolean} aloneOnly Only thumbs picked among the uploads of the
+   *   character alone by the current rule (`thumbRule`): the character pie of the synced rows,
+   *   whose thumbs from a remote count may show somebody else.
    */
   private async carryOverThumbs(
     cacheKey: string,
     uploaderId: number,
     items: DistributionItem[],
+    aloneOnly = false,
   ): Promise<void> {
     if (!uploaderId) return;
     const cached = (await this.getStats(cacheKey, uploaderId)) as
@@ -5776,10 +5968,10 @@ export class AnalyticsDataManager extends DataManager {
       | null;
     if (!cached) return;
 
-    const thumbByTag = new Map<string, string>();
+    const thumbByTag = new Map<string, DistributionItem>();
     for (const prev of cached) {
       const key = distributionItemKey(prev);
-      if (key && prev.thumb) thumbByTag.set(key, prev.thumb);
+      if (key && keepsThumb(prev, aloneOnly)) thumbByTag.set(key, prev);
     }
     if (thumbByTag.size === 0) return;
 
@@ -5787,7 +5979,7 @@ export class AnalyticsDataManager extends DataManager {
       if (item.isOther || item.thumb) continue;
       // '' is never a stored key, so a keyless row simply misses.
       const prev = thumbByTag.get(distributionItemKey(item));
-      if (prev) item.thumb = prev;
+      if (prev) copyThumb(item, prev);
     }
   }
 
@@ -5873,7 +6065,9 @@ export class AnalyticsDataManager extends DataManager {
   /**
    * Fills in the pictures a pie's slices lack: from the synced rows with one
    * lookup when they can count the pie ({@link localPictures}), otherwise
-   * with one search by score per slice.
+   * with one search by score per slice. The rows' lookup also picks again
+   * the pictures kept for a day ({@link THUMB_REPICK_MS}); such a slice
+   * shows its old one until the answer.
    */
   async enrichThumbnails(
     cacheKey: string,
@@ -5883,15 +6077,32 @@ export class AnalyticsDataManager extends DataManager {
     _statusCallback: ((msg: string) => void) | null = null,
     persist = true,
   ): Promise<void> {
-    const toFetch = items.filter(
-      i => !i.isOther && !i.thumb && !i.unknown && (i.tagName || i.originalTag),
+    const now = Date.now();
+    const pictured = items.filter(
+      i => !i.isOther && !i.unknown && (i.tagName || i.originalTag),
     );
-    if (toFetch.length === 0) return;
+    const lacking = pictured.filter(i => !i.thumb);
+    const old = pictured.filter(i => thumbIsOld(i, now));
+    if (lacking.length + old.length === 0) return;
 
-    const pictures = await this.localPictures(cacheKey, uploaderId);
-    const found = pictures
-      ? await this.lookUpPictures(toFetch, pictures)
-      : await this.searchPictures(cacheKey, toFetch, userInfo);
+    const pictures = await this.localPictures(cacheKey, uploaderId, [
+      ...lacking,
+      ...old,
+    ]);
+    let found: boolean;
+    if (pictures) {
+      // The rows have nobody to show for the slice any more.
+      for (const item of old) if (!pictures.has(item)) dropThumb(item);
+      found = await this.lookUpPictures(pictures, cacheKey === CHARACTER_KEY);
+      // Asked and answered: an old one without a new picture keeps its own
+      // for another day. An answer lost leaves them due.
+      if (found) for (const item of old) if (item.thumb) item.thumbAt = now;
+      found ||= old.some(i => !i.thumb);
+    } else {
+      found = lacking.length
+        ? await this.searchPictures(cacheKey, lacking, userInfo)
+        : false;
+    }
     if (!found || !uploaderId) return;
 
     // Save updated stats — unless `items` is a partial result its caller
@@ -5906,16 +6117,19 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * The best post per tag of a pie's kind among the synced rows, or null
-   * when they cannot count that pie (the conditions of its own counts), or
-   * it is not of the user's uploads (Fav_Copy).
+   * The uploads that can picture each slice among the synced rows, in groups
+   * as {@link shownPicture} reads them, or null when the rows cannot count
+   * that pie (the conditions of its own counts), or it is not of the user's
+   * uploads (Fav_Copy). A slice without one is left out: a character with no
+   * upload of theirs alone gets no picture of somebody else.
    */
   private async localPictures(
     cacheKey: string,
     uploaderId: number,
-  ): Promise<BestPosts[keyof BestPosts] | null> {
+    items: DistributionItem[],
+  ): Promise<Map<DistributionItem, number[][]> | null> {
     const kind = PICTURE_KINDS[cacheKey];
-    if (!kind || !uploaderId) return null;
+    if (!uploaderId || (!kind && cacheKey !== CHARACTER_KEY)) return null;
     const local =
       kind === 'flags'
         ? await this.getLocalTagCounts(uploaderId)
@@ -5923,31 +6137,58 @@ export class AnalyticsDataManager extends DataManager {
           ? await this.getLocalSourceCounts(uploaderId)
           : await this.getLocalDistributions(uploaderId);
     if (!local) return null;
-    return (await this.getRowSnapshot(uploaderId)).best[kind];
+    const {best, signature} = await this.getRowSnapshot(uploaderId);
+    const tagOf = (i: DistributionItem) => i.tagName || i.originalTag || '';
+    const groupsOf = new Map<DistributionItem, number[][]>();
+    const forms = kind ? null : await this.formsOf(items.map(tagOf));
+    for (const item of items) {
+      const tag = tagOf(item);
+      if (kind) {
+        const id = bestPostFor(best[kind], tag);
+        if (id !== null) groupsOf.set(item, [[id]]);
+      } else {
+        const groups = pickSignaturePictures(
+          signature,
+          'character',
+          tag,
+          forms?.get(tag),
+        );
+        if (groups.length) groupsOf.set(item, groups);
+      }
+    }
+    return groupsOf;
   }
 
-  /** The slices' best posts, all in one `id:` lookup (a free metatag). */
+  /**
+   * The slices' pictures, all in one `id:` lookup (a free metatag). `alone`:
+   * of characters, each picked among several uploads of them alone.
+   */
   private async lookUpPictures(
-    items: DistributionItem[],
-    pictures: BestPosts[keyof BestPosts],
+    groupsOf: Map<DistributionItem, number[][]>,
+    alone: boolean,
   ): Promise<boolean> {
-    const idOf = new Map<DistributionItem, number>();
-    for (const item of items) {
-      const id = bestPostFor(pictures, item.tagName || item.originalTag || '');
-      if (id !== null) idOf.set(item, id);
-    }
-    if (idOf.size === 0) return false;
-    const ids = [...new Set(idOf.values())];
+    const ids = [...new Set([...groupsOf.values()].flat(2))];
+    if (ids.length === 0) return false;
     const posts = await this.fetchThumbnailPosts(
       `/posts.json?tags=${encodeURIComponent(`id:${ids.join(',')}`)}` +
-        `&limit=${ids.length}&only=id,preview_file_url`,
+        `&limit=${ids.length}&only=id,${alone ? 'score,tag_count_character,tag_string_general,' : ''}preview_file_url`,
     );
-    const thumbs = new Map(posts.map(p => [p.id, getBestThumbnailUrl(p)]));
     let found = false;
-    for (const [item, id] of idOf) {
-      const thumb = thumbs.get(id);
-      if (!thumb) continue;
-      item.thumb = thumb;
+    for (const [item, groups] of groupsOf) {
+      const picture = shownPicture(groups, posts);
+      if (!picture) continue;
+      item.thumb = picture.url;
+      item.thumbPost = picture.id;
+      item.thumbAt = Date.now();
+      if (alone) {
+        const post = posts.find(p => p.id === picture.id);
+        const count = post?.tag_count_character;
+        item.thumbRule = CHARACTER_PICTURE_RULE;
+        item.thumbTerms = [
+          ...(count ? [`chartags:${count}`] : []),
+          ...(isSolo(post) ? ['solo'] : []),
+        ].join(' ');
+      }
       found = true;
     }
     return found;
@@ -5968,9 +6209,10 @@ export class AnalyticsDataManager extends DataManager {
       // `~bald ~bald_female`: over the viewer's limit the server answers
       // 422, so the slice goes without a thumbnail and no request is sent.
       if (!fitsViewerTagLimit(query)) return;
-      const thumb = await this.fetchThumbnailWithRetry(query);
-      if (!thumb) return;
-      item.thumb = thumb;
+      const picture = await this.fetchThumbnailWithRetry(query);
+      if (!picture) return;
+      item.thumb = picture.url;
+      item.thumbPost = picture.id;
       found = true;
     });
     return found;

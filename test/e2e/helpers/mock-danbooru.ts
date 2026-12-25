@@ -257,7 +257,12 @@ function thumbnails(post: SeedPost) {
 /** The post as `/posts.json` gives it, cut down to `only` when present. */
 function serializePost(post: SeedPost, only: string | null): object {
   const {has_commentary: _hasCommentary, ...fields} = post;
-  const full: Record<string, unknown> = {...fields, ...thumbnails(post)};
+  const characters = post.tag_string_character.split(' ').filter(Boolean);
+  const full: Record<string, unknown> = {
+    ...fields,
+    tag_count_character: characters.length,
+    ...thumbnails(post),
+  };
   if (!only) return full;
   const picked: Record<string, unknown> = {};
   for (const field of only.split(',')) {
@@ -682,6 +687,12 @@ const ENDPOINTS: Record<string, Endpoint> = {
     const word = (params.get('search[body_matches]') ?? '').split(' ')[0];
     return LEVEL_FEEDBACK.filter(f => f.body.includes(word));
   },
+  // The uploaders Uploader Type draws.
+  '/users.json': (_posts, params) =>
+    (params.get('search[id]') ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map(id => ({id: Number(id), name: `uploader_${id}`})),
   [`/users/${SEED_USER.id}.json`]: posts => ({
     id: SEED_USER.id,
     name: SEED_USER.name,
@@ -765,6 +776,26 @@ async function serveGlobalD3(page: Page): Promise<void> {
 }
 
 /**
+ * Uploader Type compares with a sample a release renews
+ * (`src/core/uploader-type-sample.ts`). The pictures must not follow it, so
+ * the page gets a sample that stays: that file as it was on 2026-12-24, its
+ * user ids replaced by made-up ones in the same order.
+ */
+async function serveFixedSample(page: Page): Promise<void> {
+  const sample = readFileSync(
+    'test/e2e/fixtures/uploader-type-sample.json',
+    'utf-8',
+  );
+  await page.route(/\/src\/core\/uploader-type-sample\.ts/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/javascript',
+      body: `export const UPLOADER_TYPE_SAMPLE = ${sample};`,
+    }),
+  );
+}
+
+/**
  * Routes the page's Danbooru API requests and thumbnail loads to the mock.
  * Call before `page.goto`.
  */
@@ -774,6 +805,7 @@ export async function mockDanbooru(
 ): Promise<MockDanbooru> {
   const seen: MockDanbooru = {requests: [], unhandled: []};
   await serveGlobalD3(page);
+  await serveFixedSample(page);
 
   await page.route(isApiRequest, async (route: Route) => {
     const url = new URL(route.request().url());

@@ -18,6 +18,8 @@ import {
 import {resetTopLevelSessionCache} from '../src/core/top-level-tags';
 import {POST_FIELDS_VERSION} from '../src/core/post-record';
 import {tagFlagsOf} from '../src/core/post-tag-flags';
+import {createSignatureScan} from '../src/core/signature-tags';
+import type {DistributionItem, PostRecord} from '../src/types';
 import {
   classifySyncFetchError,
   syncRetryDelayMs,
@@ -620,8 +622,21 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
         makeSyncRateLimiter() as never,
       );
       vi.spyOn(adm, 'getStats').mockResolvedValue([
-        {name: 'idolmaster', tagName: 'idolmaster', count: 9, thumb: 'a.jpg'},
-        {name: 'touhou', tagName: 'touhou', count: 8, thumb: 'b.jpg'},
+        {
+          name: 'idolmaster',
+          tagName: 'idolmaster',
+          count: 9,
+          thumb: 'a.jpg',
+          thumbPost: 1,
+        },
+        {
+          name: 'touhou',
+          tagName: 'touhou',
+          count: 8,
+          thumb: 'b.jpg',
+          thumbPost: 2,
+        },
+        {name: 'old', tagName: 'old', count: 3, thumb: 'old.jpg'},
         {name: 'Others', tagName: '', count: 1, thumb: '', isOther: true},
       ] as never);
 
@@ -630,6 +645,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
         {name: 'touhou', tagName: 'touhou', count: 8, thumb: 'kept.jpg'},
         {name: 'newcomer', tagName: 'newcomer', count: 5, thumb: null},
         {name: 'Others', tagName: '', count: 2, thumb: null, isOther: true},
+        {name: 'old', tagName: 'old', count: 3, thumb: null},
       ];
       await (
         adm as unknown as {
@@ -642,13 +658,52 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       ).carryOverThumbs('copyright_dist', 42, fresh);
 
       // Carried over by tag, leaving the refreshed counts alone.
-      expect(fresh[0].thumb).toBe('a.jpg');
+      expect(fresh[0]).toMatchObject({thumb: 'a.jpg', thumbPost: 1});
       // An already-present thumb is never overwritten.
       expect(fresh[1].thumb).toBe('kept.jpg');
       // A tag with no cached entry still needs a real fetch.
       expect(fresh[2].thumb).toBeNull();
       // "Others" is a synthetic bucket and never carries a picture.
       expect(fresh[3].thumb).toBeNull();
+      // One kept without its post (before v10.2) is asked for again.
+      expect(fresh[4].thumb).toBeNull();
+    });
+
+    it('picks a character thumb again when it came from a remote count', async () => {
+      const adm = new AnalyticsDataManager(
+        makeSyncDb(makePostsTable()) as never,
+        makeSyncRateLimiter() as never,
+      );
+      vi.spyOn(adm, 'getStats').mockResolvedValue([
+        {name: 'a', tagName: 'a', count: 9, thumb: 'a.jpg', thumbPost: 1},
+        {
+          name: 'b',
+          tagName: 'b',
+          count: 8,
+          thumb: 'b.jpg',
+          thumbPost: 2,
+          thumbRule: 1,
+        },
+      ] as never);
+
+      const fresh = [
+        {name: 'a', tagName: 'a', count: 9, thumb: null},
+        {name: 'b', tagName: 'b', count: 8, thumb: null},
+      ];
+      await (
+        adm as unknown as {
+          carryOverThumbs: (
+            k: string,
+            u: number,
+            i: unknown[],
+            aloneOnly: boolean,
+          ) => Promise<void>;
+        }
+      ).carryOverThumbs('character_dist', 42, fresh, true);
+
+      // It may show somebody else; one picked alone stays marked.
+      expect(fresh[0].thumb).toBeNull();
+      expect(fresh[1]).toMatchObject({thumb: 'b.jpg', thumbRule: 1});
     });
 
     it('is a no-op when there is no cached distribution yet', async () => {
@@ -2227,7 +2282,10 @@ describe('getCharacterDistribution — lost counts', () => {
   it('thumbnails for an uncached partial result reach the pie but not the cache', async () => {
     const {adm} = makeDistAdm(buildDistFetch(script, 'user'), 50_000);
     vi.mocked(adm.enrichThumbnails).mockRestore();
-    vi.spyOn(adm, 'fetchThumbnailWithRetry').mockResolvedValue('t.webp');
+    vi.spyOn(adm, 'fetchThumbnailWithRetry').mockResolvedValue({
+      id: 5,
+      url: 't.webp',
+    });
     const save = vi.spyOn(adm, 'saveStats');
     const items = [{name: 'noa', tagName: 'noa_(blue_archive)', count: 1}];
 
@@ -2531,7 +2589,7 @@ describe('enrichThumbnails — viewer tag limit', () => {
     );
     const fetchThumb = vi
       .spyOn(adm, 'fetchThumbnailWithRetry')
-      .mockResolvedValue('t.webp');
+      .mockResolvedValue({id: 5, url: 't.webp'});
     vi.spyOn(adm, 'saveStats').mockResolvedValue();
     const items = [
       {name: 'Long Hair', originalTag: 'long_hair', count: 9},
@@ -3891,10 +3949,10 @@ describe('failed fetches are not cached', () => {
 
   it('recent popular: a 429 is not cached, an empty week is', async () => {
     const post = {id: 7, score: 50};
-    let nsfwStatus = 429;
+    let explicitStatus = 429;
     const {adm, save} = makeAdm(async (url: string) => {
-      if (url.includes('is%3Ansfw')) {
-        return nsfwStatus === 200
+      if (url.includes('rating%3Ae')) {
+        return explicitStatus === 200
           ? {ok: true, status: 200, json: async () => []}
           : {
               ok: false,
@@ -3910,10 +3968,68 @@ describe('failed fetches are not cached', () => {
     await adm.getRecentPopularPosts(user, true);
     expect(save).not.toHaveBeenCalled();
 
-    nsfwStatus = 200; // no NSFW upload this week: a real "none"
+    explicitStatus = 200; // no Explicit upload this week: a real "none"
     const result = await adm.getRecentPopularPosts(user, true);
-    expect(result).toEqual({sfw: post, nsfw: null});
+    expect(result).toEqual({g: post, s: post, q: post, e: null});
     expect(save).toHaveBeenCalledWith('recent_popular_posts', 42, result);
+  });
+
+  it('recent popular: one request a rating, two counted terms each', async () => {
+    const urls: string[] = [];
+    const {adm} = makeAdm(async (url: string) => {
+      urls.push(decodeURIComponent(url));
+      return {ok: true, status: 200, json: async () => []};
+    });
+    await adm.getRecentPopularPosts(user, true);
+    expect(urls.map(u => /rating:(\w)/.exec(u)?.[1])).toEqual([
+      'g',
+      's',
+      'q',
+      'e',
+    ]);
+    for (const url of urls) {
+      expect(url).toMatch(
+        /tags=user:\S+ order:score rating:\w age:<1w status:active&/,
+      );
+    }
+  });
+
+  it('recent popular: a value saved as SFW / NSFW is asked again', async () => {
+    const {adm, getStats, save} = makeAdm(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    }));
+    getStats.mockResolvedValue({sfw: {id: 1}, nsfw: null});
+    const result = await adm.getRecentPopularPosts(user, false);
+    expect(result).toEqual({g: null, s: null, q: null, e: null});
+    expect(save).toHaveBeenCalledWith('recent_popular_posts', 42, result);
+  });
+
+  it('random posts: all four ratings, or only the one asked', async () => {
+    const urls: string[] = [];
+    const {adm} = makeAdm(async (url: string) => {
+      urls.push(decodeURIComponent(url));
+      return url.includes('rating%3As')
+        ? {ok: false, status: 404, json: async () => ({})}
+        : {ok: true, status: 200, json: async () => ({id: 3})};
+    });
+    // No Sensitive upload is Danbooru's 404: a "none", not a failure.
+    expect(await adm.getRandomPosts(user)).toEqual({
+      g: {id: 3},
+      s: null,
+      q: {id: 3},
+      e: {id: 3},
+    });
+    expect(urls).toHaveLength(4);
+    expect(urls[0]).toMatch(
+      /^\/posts\/random\.json\?tags=user:\S+ rating:g status:active&/,
+    );
+
+    urls.length = 0;
+    expect(await adm.getRandomPosts(user, ['q'])).toEqual({q: {id: 3}});
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain('rating:q');
   });
 
   it('top posts: an HTML error body marks the run failed', async () => {
@@ -5523,6 +5639,30 @@ describe('one row scan per dashboard open (T-501)', () => {
     expect(scansOf(posts)).toBe(1);
   });
 
+  it('does not draw a recent popular value saved as SFW / NSFW', async () => {
+    const service = new UserAnalyticsDataService(
+      makeSyncDb(makePostsTable(rows)) as never,
+      makeSyncRateLimiter() as never,
+    );
+    const {resources, dataManager} = service.open(makeSyncUser({id: '42'}), {
+      forceDistRevalidate: false,
+    });
+    // What v10.1 saved, still within its TTL.
+    vi.spyOn(dataManager, 'getStats').mockResolvedValue({
+      sfw: {id: 1},
+      nsfw: null,
+    });
+    const byRating = {g: null, s: null, q: null, e: null};
+    const ask = vi
+      .spyOn(dataManager, 'getRecentPopularPosts')
+      .mockResolvedValue(byRating);
+
+    await resources.load([['test', ['recentPopular']]]);
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(resources.peek('recentPopular')).toEqual({data: byRating});
+  });
+
   it('reads them again once they changed', async () => {
     const {adm, posts, user} = setUp();
 
@@ -5918,8 +6058,18 @@ describe('Signature Characters (getSignatureTags)', () => {
   function setUp(
     options: {
       fieldsVersion?: number;
-      saved?: {at: number; sizes: Record<string, number>} | null;
+      saved?: {
+        at: number;
+        sizes: Record<string, number>;
+        none?: string[];
+      } | null;
       tagsStatus?: number;
+      /** The status of each `/tags.json` answer in turn, 200 after them. */
+      tagsStatuses?: number[];
+      /** What Danbooru answers now, where it differs from `SIZES`. */
+      now?: Record<string, number>;
+      /** The tags that imply `hero`. */
+      heroForms?: string[];
     } = {},
   ) {
     const asked: string[][] = [];
@@ -5932,20 +6082,33 @@ describe('Signature Characters (getSignatureTags)', () => {
           ',',
         );
         asked.push(names);
-        const status = options.tagsStatus ?? 200;
+        const status =
+          options.tagsStatuses?.[asked.length - 1] ?? options.tagsStatus ?? 200;
+        const sizes = {...SIZES, ...options.now};
         return {
           ok: status === 200,
           status,
           json: async () =>
             names
-              .filter(name => name in SIZES)
-              .map(name => ({name, post_count: SIZES[name]})),
+              .filter(name => name in sizes)
+              .map(name => ({name, post_count: sizes[name]})),
         };
       }
       if (u.pathname === '/tag_implications.json') {
         const names = (
           u.searchParams.get('search[antecedent_name_comma]') ?? ''
         ).split(',');
+        if (u.searchParams.get('search[consequent_name_comma]') === 'hero') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () =>
+              (options.heroForms ?? []).map(name => ({
+                antecedent_name: name,
+                consequent_name: 'hero',
+              })),
+          };
+        }
         return {
           ok: true,
           status: 200,
@@ -5979,6 +6142,63 @@ describe('Signature Characters (getSignatureTags)', () => {
     return {adm, db, asked, urls, user: makeSyncUser({id: '42'})};
   }
 
+  it('gives the uploader type from the same rows, asking the small characters', async () => {
+    const {adm, db, asked, user} = setUp();
+
+    const data = await adm.getUploaderType(user);
+
+    // `hero` has 120 uploads of the user's own: not rare, not asked. The
+    // costume of `side` (100 posts) is not rare; `rare` has no count.
+    expect(asked.flat().sort()).toEqual([
+      'extra',
+      'rare',
+      'side',
+      'side_(swimsuit)',
+    ]);
+    // No original works: one plane, of all the uploads.
+    expect(data).toMatchObject({uploads: 185});
+    expect(data!.planes).toHaveLength(1);
+    expect(data!.planes[0]).toMatchObject({plane: 'works', tag: 'series'});
+    expect(data!.planes[0].focus.share).toBeCloseTo(150 / 185);
+    expect(data!.planes[0].rare.share).toBe(0);
+    expect(db.piestats.put).toHaveBeenCalledWith(
+      expect.objectContaining({key: 'uploader_type_sizes'}),
+    );
+  });
+
+  it('asks the names of users by id in one request', async () => {
+    const urls: string[] = [];
+    let ok = true;
+    const limiter = makeSyncRateLimiter(async url => {
+      urls.push(url);
+      return {
+        ok,
+        status: ok ? 200 : 500,
+        json: async () => [
+          {id: 5, name: 'two_words__here'},
+          {id: 9, name: '_edge_'},
+        ],
+      };
+    });
+    const adm = new AnalyticsDataManager({} as never, limiter as never);
+    expect([...(await adm.getUserNames([5, 9, 11]))]).toEqual([
+      [5, 'two words here'],
+      [9, '_edge_'],
+    ]);
+    expect(urls).toHaveLength(1);
+    const query = new URL(urls[0], 'https://danbooru.donmai.us').searchParams;
+    expect(query.get('search[id]')).toBe('5,9,11');
+    expect(query.get('limit')).toBe('3');
+    ok = false;
+    await expect(adm.getUserNames([5])).rejects.toThrow('HTTP 500');
+  });
+
+  it('gives no uploader type when the rows cannot stand for the uploads', async () => {
+    const {adm, asked, user} = setUp({fieldsVersion: 1});
+    expect(await adm.getUploaderType(user)).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
   it('lists the tags by the share of their posts the user uploaded', async () => {
     const {adm, user} = setUp();
 
@@ -5997,7 +6217,19 @@ describe('Signature Characters (getSignatureTags)', () => {
     // hero or side: every row but the 25 of `extra` and the 10 of `rare`.
     expect(character.covered).toBe(150);
     // The best scored upload of the hero alone, in its own work.
-    expect(character.pictureIds[0]).toBe(90);
+    expect(character.pictureIds[0][0]).toBe(90);
+  });
+
+  it("offers the lead character's tag alone before a post with one of its forms", async () => {
+    const {adm, user} = setUp({heroForms: ['side']});
+
+    const data = await adm.getSignatureTags(user);
+
+    // `hero side side_(swimsuit)` (post 120) is the hero alone too and better
+    // scored, but twenty posts carry the hero's tag and no other.
+    const offered = data!.kinds.character!.pictureIds[0];
+    expect(offered[0]).toBe(90);
+    expect(offered).not.toContain(120);
   });
 
   it('never gives a share above the whole when Danbooru counts fewer posts', async () => {
@@ -6151,6 +6383,336 @@ describe('Signature Characters (getSignatureTags)', () => {
     ).toBe(false);
   });
 
+  it('asks a lost batch once more', async () => {
+    const {adm, asked, user} = setUp({tagsStatuses: [502]});
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual(asked[0]);
+    expect(data!.kinds.character!.signature[0]).toMatchObject({name: 'hero'});
+  });
+
+  it('does not ask again after an answer that cannot change', async () => {
+    const {adm, asked, user} = setUp({tagsStatuses: [403]});
+
+    await expect(adm.getSignatureTags(user)).rejects.toThrow('HTTP 403');
+    expect(asked).toHaveLength(1);
+  });
+
+  it('leaves out a tag Danbooru has emptied (renamed since)', async () => {
+    // 120 uploads of a tag with no post would read as 100% of it.
+    const {adm, db, user} = setUp({now: {hero: 0}});
+
+    const data = await adm.getSignatureTags(user);
+
+    const character = data!.kinds.character!;
+    expect(
+      [...character.signature, ...character.nearlyAll, ...character.others].map(
+        t => t.name,
+      ),
+    ).not.toContain('hero');
+    const put = db.piestats.put.mock.calls
+      .map(c => (c as unknown[])[0] as {key: string; data: unknown})
+      .find(r => r.key === 'signature_sizes')!;
+    expect((put.data as {sizes: object}).sizes).not.toHaveProperty('hero');
+    // It was asked: not again that day.
+    expect((put.data as {none: string[]}).none).toEqual(['hero']);
+  });
+
+  it('does not ask again that day for a tag that got no count', async () => {
+    const {hero: _hero, ...withoutHero} = SIZES;
+    const {adm, asked, user} = setUp({
+      saved: {at: Date.now() - 3_600_000, sizes: withoutHero, none: ['hero']},
+      // A request for it would fail the whole call.
+      tagsStatus: 500,
+    });
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(asked).toEqual([]);
+    const character = data!.kinds.character!;
+    expect(
+      [...character.signature, ...character.nearlyAll, ...character.others].map(
+        t => t.name,
+      ),
+    ).not.toContain('hero');
+  });
+
+  it('asks for it again after the day', async () => {
+    const {hero: _hero, ...withoutHero} = SIZES;
+    const {adm, asked, user} = setUp({
+      saved: {
+        at: Date.now() - 25 * 3_600_000,
+        sizes: withoutHero,
+        none: ['hero'],
+      },
+    });
+
+    await adm.getSignatureTags(user);
+
+    expect(asked[0]).toContain('hero');
+  });
+
+  describe('more names than a request takes', () => {
+    // 100 names: a request of 80 and one of 20.
+    const names = Array.from({length: 100}, (_, i) => `tag_${i}`);
+    const now = Object.fromEntries(names.map(name => [name, 50]));
+    type Sizes = {
+      tagSizes(
+        key: 'signature_sizes',
+        uploaderId: number,
+        names: string[],
+      ): Promise<Map<string, number>>;
+    };
+    const savedBy = (db: ReturnType<typeof setUp>['db']) =>
+      db.piestats.put.mock.calls
+        .map(c => (c as unknown[])[0] as {key: string; data: unknown})
+        .filter(r => r.key === 'signature_sizes')
+        .map(r => r.data as {at: number; sizes: Record<string, number>});
+
+    it('saves what the other request answered, and fails', async () => {
+      // The second request is lost, and lost again when asked once more.
+      const first = setUp({now, tagsStatuses: [200, 500, 500]});
+
+      await expect(
+        (first.adm as unknown as Sizes).tagSizes('signature_sizes', 42, names),
+      ).rejects.toThrow('HTTP 500');
+
+      expect(first.asked.map(batch => batch.length)).toEqual([80, 20, 20]);
+      const saved = savedBy(first.db);
+      expect(saved).toHaveLength(1);
+      expect(Object.keys(saved[0].sizes)).toEqual(names.slice(0, 80));
+
+      // The next call asks only for the rest.
+      const next = setUp({now, saved: saved[0]});
+      const sizes = await (next.adm as unknown as Sizes).tagSizes(
+        'signature_sizes',
+        42,
+        names,
+      );
+      expect(next.asked).toEqual([names.slice(80)]);
+      expect(sizes.size).toBe(100);
+    });
+
+    it('sends nothing more once a request is lost for good', async () => {
+      const more = Array.from({length: 400}, (_, i) => `tag_${i}`);
+      const {adm, asked, db} = setUp({tagsStatus: 403});
+
+      await expect(
+        (adm as unknown as Sizes).tagSizes('signature_sizes', 42, more),
+      ).rejects.toThrow('HTTP 403');
+
+      // Three at a time: the two requests not started are never sent.
+      expect(asked).toHaveLength(3);
+      expect(savedBy(db)).toEqual([]);
+    });
+  });
+
+  it('does not trust a saved count of 0', async () => {
+    const {adm, asked, user} = setUp({
+      saved: {at: Date.now() - 3_600_000, sizes: {...SIZES, hero: 0}},
+    });
+
+    await adm.getSignatureTags(user);
+
+    expect(asked).toEqual([['hero']]);
+  });
+
+  it("pictures a character's slice with an upload of theirs alone, solo first", async () => {
+    const sensei = 'sensei_(ba)';
+    const scan = createSignatureScan();
+    for (const [id, score, chr] of [
+      // No upload has this tag by itself; the best scored is of the mob.
+      [1, 92, `${sensei} mob_(ba)`],
+      [2, 42, `${sensei} the_animation_sensei_(ba)`],
+      [3, 22, `doodle_sensei_(ba) ${sensei}`],
+      [4, 90, 'kazusa_(ba) mob_(ba)'],
+    ] as const) {
+      scan.add({id, score, chr, rating: 'g'} as PostRecord);
+    }
+    const asked: string[] = [];
+    const limiter = makeSyncRateLimiter(async (url: string) => {
+      asked.push(url);
+      const forms = ['the_animation_sensei_(ba)', 'doodle_sensei_(ba)'];
+      const body = url.startsWith('/tag_implications')
+        ? forms.map(f => ({antecedent_name: f, consequent_name: sensei}))
+        : [2, 3].map(id => ({
+            id,
+            tag_count_character: 2,
+            tag_string_general: id === 3 ? '1boy solo' : '1boy',
+            preview_file_url: `https://cdn.donmai.us/180x180/${id}.jpg`,
+          }));
+      return {ok: true, status: 200, json: async () => body};
+    });
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      limiter as never,
+    );
+    const inner = adm as unknown as Record<string, () => Promise<unknown>>;
+    vi.spyOn(inner, 'getLocalDistributions').mockResolvedValue({});
+    vi.spyOn(inner, 'getRowSnapshot').mockResolvedValue({
+      best: {},
+      signature: scan.result(),
+    });
+    vi.spyOn(adm, 'saveStats').mockResolvedValue();
+    vi.stubGlobal('window', {dispatchEvent: vi.fn()});
+    const items = [
+      {name: sensei, tagName: sensei, count: 3, thumb: null},
+      {name: 'kazusa_(ba)', tagName: 'kazusa_(ba)', count: 1, thumb: null},
+    ] as DistributionItem[];
+
+    await adm.enrichThumbnails(
+      'character_dist',
+      42,
+      items,
+      makeSyncUser({name: 'tester'}),
+    );
+
+    expect(asked.at(-1)).toContain(
+      `tags=${encodeURIComponent('id:2,3')}&limit=2&only=id,score,tag_count_character,tag_string_general,`,
+    );
+    expect(items[0]).toMatchObject({
+      thumb: 'https://cdn.donmai.us/180x180/3.jpg',
+      thumbPost: 3,
+      thumbTerms: 'chartags:2 solo',
+      thumbRule: 1,
+    });
+    // Nobody else in place of one who is never alone.
+    expect(items[1].thumb).toBeNull();
+  });
+
+  describe('a kept thumbnail, a day on', () => {
+    const DAY = 86_400_000;
+    const NOW = Date.UTC(2026, 11, 25);
+    /** A copyright pie the rows can picture: `work`'s best is post 7. */
+    const setUp = (reply: () => unknown[]) => {
+      const asked: string[] = [];
+      const limiter = makeSyncRateLimiter(async (url: string) => {
+        asked.push(url);
+        return {ok: true, status: 200, json: async () => reply()};
+      });
+      const adm = new AnalyticsDataManager(
+        makeSyncDb(makePostsTable([])) as never,
+        limiter as never,
+      );
+      const inner = adm as unknown as Record<string, () => Promise<unknown>>;
+      vi.spyOn(inner, 'getLocalDistributions').mockResolvedValue({});
+      vi.spyOn(inner, 'getRowSnapshot').mockResolvedValue({
+        best: {copyrights: new Map([['work', {id: 7, score: 50}]])},
+        signature: createSignatureScan().result(),
+      });
+      const saved = vi.spyOn(adm, 'saveStats').mockResolvedValue();
+      vi.stubGlobal('window', {dispatchEvent: vi.fn()});
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      const enrich = (items: DistributionItem[]) =>
+        adm.enrichThumbnails(
+          'copyright_dist',
+          42,
+          items,
+          makeSyncUser({name: 'tester'}),
+        );
+      return {asked, saved, enrich, adm};
+    };
+    const kept = (thumbAt?: number) =>
+      [
+        {
+          name: 'work',
+          tagName: 'work',
+          count: 9,
+          thumb: 'old.jpg',
+          thumbPost: 5,
+          thumbAt,
+        },
+      ] as DistributionItem[];
+    const post7 = () => [{id: 7, preview_file_url: 'new.jpg'}];
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is picked again from the rows, with one lookup', async () => {
+      const {asked, saved, enrich} = setUp(post7);
+      const items = kept(NOW - DAY - 1);
+
+      await enrich(items);
+
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain(encodeURIComponent('id:7'));
+      expect(items[0]).toMatchObject({
+        thumb: 'new.jpg',
+        thumbPost: 7,
+        thumbAt: NOW,
+      });
+      expect(saved).toHaveBeenCalled();
+    });
+
+    it('is picked again when it does not say when it was picked', async () => {
+      const {enrich} = setUp(post7);
+      const items = kept();
+
+      await enrich(items);
+
+      expect(items[0]).toMatchObject({thumbPost: 7, thumbAt: NOW});
+    });
+
+    it('is left alone within the day, sending nothing', async () => {
+      const {asked, enrich} = setUp(post7);
+      const items = kept(NOW - DAY + 1000);
+
+      await enrich(items);
+
+      expect(asked).toEqual([]);
+      expect(items[0]).toMatchObject({thumb: 'old.jpg', thumbPost: 5});
+    });
+
+    it('stays, and stays due, when the lookup brings nothing', async () => {
+      const {saved, enrich} = setUp(() => []);
+      const items = kept(NOW - 2 * DAY);
+
+      await enrich(items);
+
+      expect(items[0]).toMatchObject({
+        thumb: 'old.jpg',
+        thumbPost: 5,
+        thumbAt: NOW - 2 * DAY,
+      });
+      expect(saved).not.toHaveBeenCalled();
+    });
+
+    it('goes when the rows have no upload to show for the slice', async () => {
+      const {asked, saved, enrich} = setUp(post7);
+      const items = kept(NOW - 2 * DAY);
+      items[0].tagName = 'gone';
+
+      await enrich(items);
+
+      expect(asked).toEqual([]);
+      expect(items[0].thumb).toBe('');
+      expect(items[0].thumbPost).toBeUndefined();
+      expect(saved).toHaveBeenCalled();
+    });
+
+    it('is not searched for again in a pie the rows cannot count', async () => {
+      // Fav_Copy is never pictured from the rows: ten searches a day for a
+      // tooltip's picture are not worth it.
+      const {asked, saved, adm} = setUp(post7);
+      const items = kept(NOW - 2 * DAY);
+
+      await adm.enrichThumbnails(
+        'fav_copyright_dist',
+        42,
+        items,
+        makeSyncUser({name: 'tester'}),
+      );
+
+      expect(asked).toEqual([]);
+      expect(items[0]).toMatchObject({thumb: 'old.jpg', thumbPost: 5});
+      expect(saved).not.toHaveBeenCalled();
+    });
+  });
+
   it('shows the first candidate picture Danbooru gives an image for', async () => {
     const limiter = makeSyncRateLimiter(async () => ({
       ok: true,
@@ -6167,7 +6729,7 @@ describe('Signature Characters (getSignatureTags)', () => {
       limiter as never,
     );
 
-    expect(await adm.getSignaturePicture([7, 8, 9])).toEqual({
+    expect(await adm.getSignaturePicture([[7, 8, 9]])).toEqual({
       id: 8,
       url: 'https://cdn.donmai.us/180x180/8.jpg',
     });
@@ -6175,5 +6737,29 @@ describe('Signature Characters (getSignatureTags)', () => {
       `tags=${encodeURIComponent('id:7,8,9')}`,
     );
     expect(await adm.getSignaturePicture([])).toBeNull();
+  });
+
+  it('prefers a solo picture within a group, not one of a later group', async () => {
+    const posts = [
+      {id: 1, tag_string_general: '1girl 1boy'},
+      {id: 2, tag_string_general: '1girl solo_focus'},
+      {id: 3, tag_string_general: '1girl solo'},
+      {id: 4, tag_string_general: 'solo'},
+    ].map(p => ({
+      ...p,
+      preview_file_url: `https://cdn.donmai.us/180x180/${p.id}.jpg`,
+    }));
+    const limiter = makeSyncRateLimiter(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => posts,
+    }));
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      limiter as never,
+    );
+
+    expect((await adm.getSignaturePicture([[1, 2, 3], [4]]))?.id).toBe(3);
+    expect((await adm.getSignaturePicture([[1, 2], [4]]))?.id).toBe(1);
   });
 });

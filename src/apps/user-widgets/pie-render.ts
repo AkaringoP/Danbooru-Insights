@@ -12,12 +12,13 @@ import {
 } from '../../ui/subtag-breakdown-tooltip';
 
 const log = createLogger('UserAnalyticsCharts');
-import {escapeHtml} from '../../utils';
+import {characterLabel, escapeHtml} from '../../utils';
 import {
   buildSearchQuery,
   computePercentages,
   pickFittingPosition,
   safeColor,
+  pictureUrl,
   safeThumbUrl,
 } from './pie-helpers';
 import type {D3Any, DistributionItem, TargetUser} from '../../types';
@@ -189,6 +190,11 @@ function preprocessFrequencyTab(data: PieTabItem[]): PieTabItem[] {
   }));
 }
 
+/** A slice's name as read: a character's with capitals. */
+function sliceLabel(name: string, tab: string): string {
+  return tab === 'character' ? characterLabel(name) : name.replace(/_/g, ' ');
+}
+
 /**
  * Map a per-tab PieTabItem[] to the unified PieSlice[] shape consumed by
  * D3 (value+label+color+details). Centralizes the per-tab branching:
@@ -218,6 +224,8 @@ export function processSlices(
       color?: string;
       frequency?: number;
       thumb?: string | null;
+      thumbPost?: number;
+      thumbTerms?: string;
       count: number;
       unknown?: boolean;
       locked?: boolean;
@@ -234,6 +242,8 @@ export function processSlices(
       locked: item.locked,
       estimated: item.estimated,
       thumb: item.thumb,
+      thumbPost: item.thumbPost,
+      thumbTerms: item.thumbTerms,
       color: item.color,
       frequency: item.frequency,
       name: item.name,
@@ -312,7 +322,7 @@ export function processSlices(
       // from a different sample-estimated frequency).
       return {
         value: item.count ?? 0,
-        label: item.name ?? '',
+        label: sliceLabel(item.name ?? '', currentPieTab),
         color: sliceColor,
         details: tagDetails(),
       };
@@ -344,11 +354,12 @@ function setShadowVisibility(chartWrapper: HTMLElement, visible: boolean) {
  *
  * When the parent has no sub data: `parentColor` provided → single
  * full-circle slice for the parent itself (lets any legend row drill in);
- * `parentColor` omitted → returns `[]`.
+ * `parentColor` omitted → returns `[]`. `tab` says how the names are written.
  */
 export function buildSubChartSlices(
   parent: DistributionItem,
   parentColor?: string,
+  tab = '',
 ): PieSlice[] {
   const allSubs = parent.subTags ?? [];
   const displaySubs = allSubs.filter(s => !s.isOther);
@@ -358,10 +369,7 @@ export function buildSubChartSlices(
   // meaningless, the parent itself is more useful).
   if (displaySubs.length === 0) {
     if (!parentColor) return [];
-    const parentLabel = (parent.name || parent.tagName || '').replace(
-      /_/g,
-      ' ',
-    );
+    const parentLabel = sliceLabel(parent.name || parent.tagName || '', tab);
     return [
       {
         value: Math.max(1, parent.count ?? 0),
@@ -391,12 +399,12 @@ export function buildSubChartSlices(
 
   const slices: PieSlice[] = displaySubs.map((s, i) => ({
     value: s.count,
-    label: s.tagName.replace(/_/g, ' '),
+    label: sliceLabel(s.tagName, tab),
     color: PIE_PALETTE[i % PIE_PALETTE.length],
     details: {
       kind: 'tag',
       tagName: s.tagName,
-      name: s.tagName.replace(/_/g, ' '),
+      name: sliceLabel(s.tagName, tab),
       count: s.count,
       isOther: false,
       thumb: null,
@@ -450,7 +458,7 @@ export function subSlicesToTooltipItems(
     const tagName = isOther ? 'Others' : (details.tagName ?? '');
     return {
       tagName,
-      displayName: isOther ? 'Others' : tagName.replace(/_/g, ' '),
+      displayName: s.label,
       count: s.value,
       share: base > 0 ? s.value / base : 0,
       href: isOther
@@ -759,9 +767,19 @@ function bindDesktopPieInteractions(args: {
     });
 }
 
+/** What a tap on a slice's tooltip opens, as its last line. */
+function sliceTapHint(pictured: boolean): HTMLElement {
+  const hint = tapAgainHint();
+  if (pictured) {
+    hint.textContent = 'Tap to search, or the picture for its post';
+  }
+  return hint;
+}
+
 /**
  * Wire up the touch-only interaction model: tap slice → preview
- * (highlight + tooltip), tap it again (or the tooltip) → navigate. Uses createTwoStepTap +
+ * (highlight + tooltip), tap it again (or the tooltip) → navigate; a tap on
+ * the tooltip's picture opens the post it is of. Uses createTwoStepTap +
  * TapTracker so synthetic click after touchend doesn't double-fire, and
  * captures the slice datum at touchstart (elementFromPoint is unreliable
  * on the 3D-rotated SVG and was silently no-op-ing many taps before
@@ -779,6 +797,8 @@ function bindTouchPieInteractions(args: {
   handlePieClick: (d: d3.PieArcDatum<PieSlice>) => void;
   /** Whether a slice has a search of its own (Others has none). */
   canOpen: (d: d3.PieArcDatum<PieSlice>) => boolean;
+  /** The address of the post its tooltip pictures, if any. */
+  pictureUrlOf: (d: d3.PieArcDatum<PieSlice>) => string | null;
   hideTooltip: () => void;
 }): void {
   const {
@@ -792,6 +812,7 @@ function bindTouchPieInteractions(args: {
     pctFor,
     handlePieClick,
     canOpen,
+    pictureUrlOf,
     hideTooltip,
   } = args;
 
@@ -887,7 +908,8 @@ function bindTouchPieInteractions(args: {
     // because offsetWidth/offsetHeight reads below force a render
     // before the new style.left / style.top take effect ("ghost flash").
     tooltip.html(html);
-    if (canOpen(datum)) tooltip.node()?.append(tapAgainHint());
+    if (canOpen(datum))
+      tooltip.node()?.append(sliceTapHint(!!pictureUrlOf(datum)));
 
     // Pick the first candidate position that fits the tooltip's
     // natural size entirely inside (card-horizontal × wrapper-vertical
@@ -1012,9 +1034,17 @@ function bindTouchPieInteractions(args: {
       tooltipTapTracker.onTouchMove(event);
     })
     .on('touchend', (event: TouchEvent) => {
-      if (tooltipTapTracker.onTouchEnd(event)) {
+      if (!tooltipTapTracker.onTouchEnd(event)) return;
+      const onPicture =
+        event.target instanceof Element &&
+        event.target.closest('.di-pie-tip-thumb');
+      const post = onPicture && pieTap.active && pictureUrlOf(pieTap.active);
+      if (!post) {
         pieTap.navigateActive();
+        return;
       }
+      window.open(post, '_blank', 'noopener,noreferrer');
+      pieTap.reset();
     });
 }
 
@@ -1107,6 +1137,7 @@ export function renderPieLegend(args: {
       legendDiv,
       processedData,
       queryPrefix,
+      currentPieTab,
       chartModeControl,
     );
   }
@@ -1152,6 +1183,7 @@ function wireSubtagTooltipHandlers(
   legendDiv: Element,
   processedData: PieSlice[],
   queryPrefix: string,
+  tab: string,
   chartModeControl?: ChartModeControl,
 ): void {
   // Debounce gate (~120ms) shared across rows in this legend. Fast mouse
@@ -1272,7 +1304,7 @@ function wireSubtagTooltipHandlers(
     // (we don't pass parentColor — the tooltip stays hidden for such
     // rows). The chart-mode enter call below DOES pass parentColor, so
     // the chart still updates to a single-slice view.
-    const subSlices = buildSubChartSlices(parentItem);
+    const subSlices = buildSubChartSlices(parentItem, undefined, tab);
     const items = subSlicesToTooltipItems(
       subSlices,
       parentItem.count,
@@ -1776,6 +1808,13 @@ function renderPieFrame(args: {
             context.targetUser.normalizedName,
             currentPieTab,
           ),
+        pictureUrlOf: d =>
+          pictureUrl(
+            d.data.details,
+            d.data.label,
+            context.targetUser.normalizedName,
+            currentPieTab,
+          ),
         hideTooltip,
       });
     }
@@ -1848,7 +1887,7 @@ function renderPieFrame(args: {
     // parentColor lets buildSubChartSlices fall back to a single-slice
     // view of the parent when its sub breakdown is empty — so any legend
     // row triggers chart-mode, not just rows with subTags.
-    const subSlices = buildSubChartSlices(parent, parentColor);
+    const subSlices = buildSubChartSlices(parent, parentColor, currentPieTab);
     if (subSlices.length === 0) return;
     const subPctStrings = computePercentages(
       subSlices.map(s => s.value),

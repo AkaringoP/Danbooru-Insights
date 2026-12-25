@@ -13,7 +13,7 @@ import {
   type CardTrend,
   type ProfileCardData,
 } from '../core/profile-card';
-import {ordinal} from '../utils';
+import {characterLabel, ordinal} from '../utils';
 import {createSparkline} from './sparkline';
 
 const RATING_NAMES: Record<CardRating, string> = {
@@ -82,13 +82,17 @@ function milestoneLine(header: ProfileCardHeader): HTMLElement | null {
 }
 
 function tagsLine(data: ProfileCardData, user: string): HTMLElement | null {
-  const tags = [data.character, data.copyright].filter((t): t is string => !!t);
+  const tags: Array<[tag: string, text: string]> = [];
+  if (data.character) {
+    tags.push([data.character, characterLabel(data.character)]);
+  }
+  if (data.copyright) tags.push([data.copyright, tagText(data.copyright)]);
   if (!tags.length) return null;
   // Two lines at most: a series' name with its qualifier runs long.
   const line = div('di-pcard-line di-pcard-line--tags', 'Most uploaded: ');
-  tags.forEach((tag, i) => {
+  tags.forEach(([tag, text], i) => {
     if (i) line.append(' · ');
-    const link = searchLink(`user:${user} ${tag}`, tagText(tag));
+    const link = searchLink(`user:${user} ${tag}`, text);
     link.classList.add('di-pcard-tag');
     line.append(link);
   });

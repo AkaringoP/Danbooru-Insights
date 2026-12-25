@@ -184,6 +184,26 @@ describe('the two lists', () => {
     ]);
   });
 
+  it('leave out a tag Danbooru has emptied, which would read as 100%', () => {
+    const rows = scan([
+      ...rowsOf(150, {chr: 'old_name'}),
+      ...rowsOf(150, {chr: 'miku'}),
+    ]);
+    const kind = buildSignatureKind(
+      'character',
+      rows,
+      new Map([
+        ['old_name', 0],
+        ['miku', 300],
+      ]),
+      all,
+    );
+    expect(leadTag(kind)?.name).toBe('miku');
+    expect(
+      [...kind.signature, ...kind.nearlyAll, ...kind.others].map(t => t.name),
+    ).toEqual(['miku']);
+  });
+
   it('never give a share above 100%', () => {
     const t = data.others.find(o => o.name === 'short_of_50');
     expect(t).toMatchObject({uploads: 49, posts: 49, share: 1});
@@ -247,7 +267,7 @@ describe('without a tag in either list', () => {
 
 describe("the lead tag's picture", () => {
   const home = {cpy: 'series series_2'};
-  it('prefers the character alone in its own work over a better scored crossover', () => {
+  it('is of the character alone, its own work before a better scored crossover', () => {
     const posts = [
       row({id: 9001, chr: 'hero', ...home, score: 10}),
       row({
@@ -261,7 +281,8 @@ describe("the lead tag's picture", () => {
       ...rowsOf(6, {chr: 'hero', ...home, score: 1, rating: 's'}),
     ];
     expect(pickSignaturePictures(scan(posts), 'character', 'hero')).toEqual([
-      9004, 9001, 9002,
+      [9004, 9001],
+      [9002],
     ]);
   });
 
@@ -270,9 +291,52 @@ describe("the lead tag's picture", () => {
       row({id: 9101, chr: 'hero hero_(swimsuit)', ...home, score: 50}),
       row({id: 9102, chr: 'hero rival', ...home, score: 70}),
     ];
-    expect(pickSignaturePictures(scan(posts), 'character', 'hero')[0]).toBe(
+    expect(pickSignaturePictures(scan(posts), 'character', 'hero')[0]).toEqual([
       9101,
-    );
+    ]);
+  });
+
+  it('counts a tag that implies the character as the same one', () => {
+    // Every Rover post carries male_rover or female_rover.
+    const posts = [
+      row({id: 9501, chr: 'zani_(ww) male_rover_(ww) rover_(ww)', score: 113}),
+      row({id: 9502, chr: 'female_rover_(ww) rover_(ww)', score: 99}),
+      row({
+        id: 9503,
+        chr: 'male_rover_(spark)_(ww) male_rover_(ww) rover_(ww)',
+        score: 100,
+      }),
+    ];
+    const pick = (forms?: Set<string>) =>
+      pickSignaturePictures(scan(posts), 'character', 'rover_(ww)', forms);
+    // Two character tags before three, better scored as that one is.
+    expect(pick(new Set(['male_rover_(ww)', 'female_rover_(ww)']))).toEqual([
+      [9502, 9503],
+    ]);
+    // Not known to be Rover's: nobody else's picture instead.
+    expect(pick()).toEqual([]);
+  });
+
+  it('offers the posts with fewer character tags first', () => {
+    // `chartags:2` before `chartags:3`, whatever the scores.
+    const posts = [
+      row({
+        id: 9601,
+        chr: 'female_sensei_(ba) female_sensei_(ba)_(vivo) sensei_(ba)',
+        score: 48,
+      }),
+      row({id: 9602, chr: 'doodle_sensei_(ba) sensei_(ba)', score: 22}),
+      row({id: 9603, chr: 'sensei_(ba) sensei_(ba_the_animation)', score: 42}),
+      row({id: 9604, chr: 'sensei_(ba) mob_(ba)', score: 92}),
+    ];
+    const forms = new Set([
+      'female_sensei_(ba)',
+      'doodle_sensei_(ba)',
+      'sensei_(ba_the_animation)',
+    ]);
+    expect(
+      pickSignaturePictures(scan(posts), 'character', 'sensei_(ba)', forms),
+    ).toEqual([[9603, 9602, 9601]]);
   });
 
   it('takes no post that is not rating g or is banned', () => {
@@ -282,7 +346,7 @@ describe("the lead tag's picture", () => {
       row({id: 9203, chr: 'hero', score: 1}),
     ];
     expect(pickSignaturePictures(scan(posts), 'character', 'hero')).toEqual([
-      9203,
+      [9203],
     ]);
   });
 
@@ -294,22 +358,10 @@ describe("the lead tag's picture", () => {
       row({id: 9304, cpy: 'v', score: 50}),
     ];
     expect(pickSignaturePictures(scan(posts), 'copyright', 'w')).toEqual([
-      9303, 9302, 9301,
+      [9303],
+      [9302],
+      [9301],
     ]);
-  });
-
-  it('is set for the lead tag of a kind', () => {
-    const posts = [
-      ...rowsOf(100, {chr: 'hero', score: 1}),
-      row({id: 9401, chr: 'hero', score: 40}),
-    ];
-    const data = buildSignatureKind(
-      'character',
-      scan(posts),
-      new Map([['hero', 300]]),
-      all,
-    );
-    expect(data.pictureIds[0]).toBe(9401);
   });
 });
 

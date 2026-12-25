@@ -670,9 +670,12 @@ export function countArtistsLocally(
 /** What the Popular Posts card shows. */
 export type PopularPostMode = 'all' | 'month' | 'random';
 
+/** The rating a Popular Posts card shows: one of Danbooru's four. */
+export type PopularPostRating = 'g' | 's' | 'q' | 'e';
+
 /**
  * The search behind a Popular Posts mode: two counted terms (the tag and
- * `order:` or `random:`; `age:`, `is:` and `status:` are free), within an
+ * `order:` or `random:`; `age:`, `rating:` and `status:` are free), within an
  * anonymous viewer's limit. Posts that are not active are left out, as
  * the user dashboard's random post leaves them out.
  *
@@ -683,7 +686,7 @@ export type PopularPostMode = 'all' | 'month' | 'random';
 export function popularPostQuery(
   tagName: string,
   mode: PopularPostMode,
-  nsfw: boolean,
+  rating: PopularPostRating,
 ): string {
   const order =
     mode === 'random'
@@ -691,11 +694,11 @@ export function popularPostQuery(
       : mode === 'month'
         ? 'order:score age:..1mo'
         : 'order:score';
-  return `${tagName} ${order} ${popularPostFilter(nsfw)}`;
+  return `${tagName} ${order} ${popularPostFilter(rating)}`;
 }
 
-function popularPostFilter(nsfw: boolean): string {
-  return `${nsfw ? 'is:nsfw' : 'is:sfw'} status:active`;
+function popularPostFilter(rating: PopularPostRating): string {
+  return `rating:${rating} status:active`;
 }
 
 /**
@@ -705,11 +708,11 @@ function popularPostFilter(nsfw: boolean): string {
 export function popularPostsSearch(
   tagName: string,
   mode: PopularPostMode,
-  nsfw: boolean,
+  rating: PopularPostRating,
 ): string {
   return mode === 'random'
-    ? `${tagName} ${popularPostFilter(nsfw)}`
-    : popularPostQuery(tagName, mode, nsfw);
+    ? `${tagName} ${popularPostFilter(rating)}`
+    : popularPostQuery(tagName, mode, rating);
 }
 
 /** Collapses distribution slices into the `{tag: count}` shape the pie chart expects. */
@@ -1673,9 +1676,9 @@ export class TagAnalyticsDataService {
   async fetchPopularPost(
     tagName: string,
     mode: PopularPostMode,
-    nsfw: boolean,
+    rating: PopularPostRating,
   ): Promise<DanbooruPost | null> {
-    const tags = popularPostQuery(tagName, mode, nsfw);
+    const tags = popularPostQuery(tagName, mode, rating);
     const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,created_at,media_asset[variants],rating,score,fav_count,preview_file_url,tag_string_artist,tag_string_copyright,tag_string_character`;
     try {
       const resp = await this.rateLimiter.fetch(url);

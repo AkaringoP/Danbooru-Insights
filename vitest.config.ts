@@ -11,6 +11,9 @@ export default defineConfig({
     // dev/feature branches.
     __PERF_ENABLED__: JSON.stringify(true),
     __DEBUG_ENABLED__: JSON.stringify(true),
+    __SCRIPT_URL__: JSON.stringify(
+      'https://github.com/AkaringoP/Danbooru-Insights/raw/build/danbooruinsights.user.js',
+    ),
   },
   test: {
     environment: 'node',

@@ -1,7 +1,7 @@
 /**
  * Signature Characters' drawing: the lead tag in a sentence with its
- * picture, three totals, the two lists (three rows each until opened) and
- * the map of every tag with a known post count.
+ * picture, three totals, the two lists (three rows each, the whole list in
+ * a window of its own) and the map of every tag with a known post count.
  */
 import {
   leadTag,
@@ -17,10 +17,16 @@ import {
   type SignatureTag,
 } from '../../core/signature-tags';
 import {loadFailedView} from '../../ui/load-failed';
+import {openListDialog} from '../../ui/list-dialog';
 import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
+import {isFingerClick} from '../../ui/two-step-tap';
+import {characterLabel, sharePercent} from '../../utils';
 import {drawSignatureMap, type MapDot} from './signature-map';
 
-/** Rows a list shows before "Show all". */
+/** How far from a dot's edge a mouse and a finger still mean it, in px. */
+const MOUSE_REACH = 12;
+const FINGER_REACH = 24;
+/** Rows a list shows in the widget; "Show all" opens the rest. */
 const ROWS_SHOWN = 3;
 /** The map is drawn from this many dots: fewer say nothing a list does not. */
 const MAP_MIN_DOTS = 3;
@@ -40,14 +46,12 @@ export interface SignatureViewOptions {
   userName: string;
   /** The account's name as written. */
   userLabel: string;
-  /** The account's profile. */
-  userHref: string;
   /** Danbooru's class for the account's level (`user-gold`). */
   levelClass: string;
   signal: AbortSignal;
   listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
   /** The first of these posts with an image. */
-  loadPicture(postIds: number[]): Promise<{id: number; url: string} | null>;
+  loadPicture(groups: number[][]): Promise<{id: number; url: string} | null>;
   /** The user's place among the tag's uploaders, null when not known. */
   loadRank(tag: SignatureTag): Promise<number | null>;
 }
@@ -61,15 +65,9 @@ export type SignatureState =
   | {kind: 'data'; data: SignatureData};
 
 const fmt = (n: number) => n.toLocaleString('en-US');
-/** `fate_(series)` → `fate (series)`. */
-const tagLabel = (tag: string) => tag.replace(/_/g, ' ');
-
-/** A share as a percentage: whole from 10%, one decimal below. */
-export function sharePercent(share: number): string {
-  const p = share * 100;
-  if (p > 0 && p < 0.1) return '<0.1%';
-  if (p >= 10) return `${Math.floor(p)}%`;
-  return `${Math.floor(p * 10) / 10}%`;
+/** A tag as read: a character's with capitals, others as Danbooru has them. */
+export function tagLabel(tag: string, kind: SignatureKind): string {
+  return kind === 'character' ? characterLabel(tag) : tag.replace(/_/g, ' ');
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -84,8 +82,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** A link to the user's uploads of `tag`, which opens the uploader ranking. */
-function tagLink(tag: string, userName: string): HTMLAnchorElement {
-  const a = el('a', 'di-sig-link', tagLabel(tag));
+function tagLink(
+  tag: string,
+  kind: SignatureKind,
+  userName: string,
+): HTMLAnchorElement {
+  const a = el('a', 'di-sig-link', tagLabel(tag, kind));
   a.href = `/posts?tags=${encodeURIComponent(`user:${userName} ${tag}`)}`;
   a.target = '_blank';
   a.rel = 'noopener';
@@ -127,6 +129,32 @@ function drawHeader(
   return head;
 }
 
+/** The pictures found so far, by the posts asked: a tab shown again asks nothing. */
+const pictures = new WeakMap<
+  SignatureViewOptions,
+  Map<string, Promise<{id: number; url: string} | null>>
+>();
+
+function pictureOf(
+  groups: number[][],
+  options: SignatureViewOptions,
+): Promise<{id: number; url: string} | null> {
+  let found = pictures.get(options);
+  if (!found) pictures.set(options, (found = new Map()));
+  const key = groups.join(';');
+  let picture = found.get(key);
+  if (!picture) {
+    picture = options.loadPicture(groups);
+    found.set(key, picture);
+    // A lookup that failed, or found none, is made again the next time.
+    picture.then(
+      got => got || found.delete(key),
+      () => found.delete(key),
+    );
+  }
+  return picture;
+}
+
 /** The lead tag: its picture, the share in a sentence, and its facts. */
 function drawHero(
   data: SignatureKindData,
@@ -138,8 +166,7 @@ function drawHero(
   picture.target = '_blank';
   picture.rel = 'noopener';
   hero.append(picture);
-  void options
-    .loadPicture(data.pictureIds)
+  void pictureOf(data.pictureIds, options)
     .catch(() => null)
     .then(found => {
       if (options.signal.aborted || !picture.isConnected) return;
@@ -148,7 +175,7 @@ function drawHero(
         return;
       }
       const img = el('img', 'di-sig-img');
-      img.alt = `An upload of ${tagLabel(lead.name)}`;
+      img.alt = `An upload of ${tagLabel(lead.name, data.kind)}`;
       img.src = found.url;
       picture.href = `/posts/${found.id}`;
       picture.append(img);
@@ -156,11 +183,15 @@ function drawHero(
 
   const text = el('div', 'di-sig-hero-text');
   const sentence = el('p', 'di-sig-lead');
-  const user = el('a', `di-sig-user ${options.levelClass}`, options.userLabel);
-  user.href = options.userHref;
+  // No link: the profile is the page under the dashboard.
+  const user = el(
+    'span',
+    `di-sig-user ${options.levelClass}`,
+    options.userLabel,
+  );
   sentence.append(
     `of everything Danbooru has ${WORDS[data.kind].of} `,
-    tagLink(lead.name, options.userName),
+    tagLink(lead.name, data.kind, options.userName),
     ' was uploaded by ',
     user,
     '.',
@@ -242,67 +273,91 @@ function countsWidth(tags: SignatureTag[]): string {
   return `${Math.ceil(Math.max(...widths) * 10) / 10}ch`;
 }
 
-/**
- * One list: its name and count, {@link ROWS_SHOWN} rows, and the rest
- * behind "Show all". The first rows carry the numbers their dots have on
- * the map, counted on from `firstNumber`.
- */
-function drawList(
-  title: string,
-  rule: string,
-  tags: SignatureTag[],
-  firstNumber: number,
-  userName: string,
-  counts: string,
-): HTMLElement {
-  const section = el('section', 'di-sig-list');
-  section.style.setProperty('--di-sig-counts', counts);
-  const head = el('h4', 'di-sig-list-title', title);
-  head.append(el('span', 'di-sig-list-count', ` · ${fmt(tags.length)}`));
-  const top = el('div', 'di-sig-list-head');
-  top.append(
-    head,
-    el('span', 'di-sig-list-rule', `${rule} · by uploads × share`),
+/** One of the two lists. */
+interface TagList {
+  title: string;
+  rule: string;
+  tags: SignatureTag[];
+  kind: SignatureKind;
+  /** The number of its first row's dot on the map. */
+  firstNumber: number;
+  /** The width of its rows' last column ({@link countsWidth}). */
+  counts: string;
+}
+
+/** A list's name and count, and what puts a tag in it. */
+function listHead(list: TagList): HTMLElement {
+  const title = el('h4', 'di-sig-list-title', list.title);
+  title.append(el('span', 'di-sig-list-count', ` · ${fmt(list.tags.length)}`));
+  const head = el('div', 'di-sig-list-head');
+  head.append(
+    title,
+    el('span', 'di-sig-list-rule', `${list.rule} · by uploads × share`),
   );
-  const list = el('ol', 'di-sig-rows');
+  return head;
+}
+
+/** `tags` as rows, each with what `number` gives for its place. */
+function listRows(
+  tags: SignatureTag[],
+  list: TagList,
+  userName: string,
+  number: (i: number) => HTMLElement,
+): HTMLElement {
+  const rows = el('ol', 'di-sig-rows');
+  rows.style.setProperty('--di-sig-counts', list.counts);
   tags.forEach((tag, i) => {
     const row = el('li', 'di-sig-row');
-    row.hidden = i >= ROWS_SHOWN;
-    const no = el(
-      'span',
-      'di-sig-no',
-      i < ROWS_SHOWN ? String(firstNumber + i) : '',
-    );
-    if (i >= ROWS_SHOWN) no.classList.add('di-sig-no--none');
     const name = el('span', 'di-sig-name');
-    name.append(tagLink(tag.name, userName));
+    name.append(tagLink(tag.name, list.kind, userName));
     row.append(
-      no,
+      number(i),
       name,
       bar(tag.share, 'di-sig-rowbar'),
       el('span', 'di-sig-pct', sharePercent(tag.share)),
       el('span', 'di-sig-of', countsText(tag)),
     );
-    list.append(row);
+    rows.append(row);
   });
-  section.append(top, list);
+  return rows;
+}
+
+/**
+ * A list in the widget: {@link ROWS_SHOWN} rows, with the numbers their
+ * dots have on the map, and "Show all", which opens the whole list in a
+ * window. Opened in place, a list of some two hundred rows pushed the rest
+ * of the dashboard away, and closing it left the viewer in the widgets
+ * under it.
+ */
+function drawList(
+  list: TagList,
+  host: HTMLElement,
+  options: SignatureViewOptions,
+): HTMLElement {
+  const {tags} = list;
+  const section = el('section', 'di-sig-list');
+  section.append(
+    listHead(list),
+    listRows(tags.slice(0, ROWS_SHOWN), list, options.userName, i =>
+      el('span', 'di-sig-no', String(list.firstNumber + i)),
+    ),
+  );
   if (tags.length > ROWS_SHOWN) {
-    const more = el('button', 'di-sig-more');
-    more.type = 'button';
-    const set = (open: boolean) => {
-      more.setAttribute('aria-expanded', String(open));
-      more.textContent = open
-        ? 'Show fewer ▴'
-        : `Show all ${fmt(tags.length)} ▾`;
-      list
-        .querySelectorAll<HTMLElement>('.di-sig-row')
-        .forEach((row, i) => (row.hidden = !open && i >= ROWS_SHOWN));
-    };
-    set(false);
-    more.addEventListener('click', () =>
-      set(more.getAttribute('aria-expanded') !== 'true'),
+    const all = el('button', 'di-sig-more', `Show all ${fmt(tags.length)}`);
+    all.type = 'button';
+    all.setAttribute('aria-haspopup', 'dialog');
+    all.addEventListener('click', () =>
+      openListDialog({
+        host,
+        label: list.title,
+        head: [listHead(list)],
+        body: listRows(tags, list, options.userName, i =>
+          el('span', 'di-sig-place', String(i + 1)),
+        ),
+        signal: options.signal,
+      }),
     );
-    section.append(more);
+    section.append(all);
   }
   return section;
 }
@@ -316,10 +371,15 @@ function numberedTags(data: SignatureKindData): SignatureTag[] {
 }
 
 /** What a dot says under the pointer. */
-function showTip(tip: HTMLElement, box: HTMLElement, dot: MapDot): void {
+function showTip(
+  tip: HTMLElement,
+  box: HTMLElement,
+  dot: MapDot,
+  kind: SignatureKind,
+): void {
   const {tag} = dot;
   tip.replaceChildren(
-    el('b', 'di-sig-tip-name', tagLabel(tag.name)),
+    el('b', 'di-sig-tip-name', tagLabel(tag.name, kind)),
     el(
       'span',
       'di-sig-tip-value',
@@ -343,19 +403,20 @@ function showTip(tip: HTMLElement, box: HTMLElement, dot: MapDot): void {
 function drawMap(
   data: SignatureKindData,
   frame: HTMLElement,
-  options: SignatureViewOptions,
+  view: SignatureView,
 ): HTMLElement | null {
+  view.map = null;
   const total =
     data.signature.length + data.nearlyAll.length + data.others.length;
   if (total < MAP_MIN_DOTS) return null;
-  const section = el('section', 'di-sig-map di-sig-map--closed');
+  const section = el('section', 'di-sig-map');
   const words = WORDS[data.kind];
   const toggle = el('button', 'di-sig-map-toggle');
   toggle.type = 'button';
   const key = el(
     'p',
     'di-sig-map-key',
-    `The ${fmt(total)} ${total === 1 ? words.one : words.many} with ${SIGNATURE_MAP_MIN_UPLOADS}+ uploads, by their posts on Danbooru ` +
+    `The ${fmt(total)} ${data.capped ? 'most uploaded ' : ''}${total === 1 ? words.one : words.many} with ${SIGNATURE_MAP_MIN_UPLOADS}+ uploads, by their posts on Danbooru ` +
       'and the share uploaded here · numbers are the rows above · ',
   );
   const swatch = (className: string, text: string) => {
@@ -379,37 +440,64 @@ function drawMap(
     tip.hidden = true;
     box.replaceChildren(map.svg, tip);
   };
-  const over = (e: Event) => {
+  // The dot under the pointer, else the nearest one within reach of its
+  // edge: the grey dots are 6px across, too small to hit, a finger's more so.
+  const dotAt = (e: MouseEvent, reach: number): MapDot | undefined => {
     const hit = (e.target as Element | null)?.closest?.('[data-dot]');
-    const dot = hit ? dots[Number(hit.getAttribute('data-dot'))] : undefined;
-    if (dot) showTip(tip, box, dot);
+    if (hit) return dots[Number(hit.getAttribute('data-dot'))];
+    const at = box.getBoundingClientRect();
+    const x = e.clientX - at.left;
+    const y = e.clientY - at.top;
+    let nearest: MapDot | undefined;
+    let least = reach;
+    for (const dot of dots) {
+      const away = Math.hypot(dot.x - x, dot.y - y) - dot.r;
+      if (away <= least) {
+        least = away;
+        nearest = dot;
+      }
+    }
+    return nearest;
+  };
+  const over = (dot: MapDot | undefined) => {
+    if (dot) showTip(tip, box, dot, data.kind);
     else tip.hidden = true;
   };
-  box.addEventListener('mouseover', over);
-  box.addEventListener('click', over);
+  box.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'touch') over(dotAt(e, MOUSE_REACH));
+  });
+  box.addEventListener('click', e =>
+    over(dotAt(e, isFingerClick(e) ? FINGER_REACH : MOUSE_REACH)),
+  );
   box.addEventListener('mouseleave', () => (tip.hidden = true));
 
-  const set = (open: boolean) => {
+  const mark = (open: boolean) => {
     section.classList.toggle('di-sig-map--closed', !open);
     toggle.setAttribute('aria-expanded', String(open));
     toggle.textContent = open ? 'Hide the map ▴' : 'Show the map ▾';
-    if (open) draw();
   };
-  toggle.addEventListener('click', () =>
-    set(toggle.getAttribute('aria-expanded') !== 'true'),
-  );
-  toggle.setAttribute('aria-expanded', 'false');
-  toggle.textContent = 'Show the map ▾';
+  toggle.addEventListener('click', () => {
+    view.mapOpen = !view.mapOpen;
+    mark(view.mapOpen);
+    if (view.mapOpen) draw();
+  });
+  // As the viewer left it: a new drawing (another tab, the counts again)
+  // does not close the map being read.
+  mark(view.mapOpen);
   section.append(toggle, key, box);
   // Drawn once the frame is in the page: its width is the map's.
   queueMicrotask(draw);
-  let pending = 0;
-  options.listen(window, 'resize', () => {
-    cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => {
+  view.map = {
+    box,
+    redraw: () => {
       if (section.isConnected) draw();
-    });
-  });
+    },
+    close: () => {
+      const open = !tip.hidden;
+      tip.hidden = true;
+      return open;
+    },
+  };
   return section;
 }
 
@@ -435,7 +523,7 @@ function drawNone(
     const closest = el('p', 'di-sig-none-closest');
     closest.append(
       'The closest is ',
-      tagLink(t.name, options.userName),
+      tagLink(t.name, data.kind, options.userName),
       `: ${fmt(t.uploads)} of ${fmt(t.posts)} posts (${sharePercent(t.share)}).`,
     );
     box.append(closest);
@@ -447,8 +535,10 @@ function drawNone(
 function drawKind(
   data: SignatureKindData,
   uploads: number,
+  host: HTMLElement,
   frame: HTMLElement,
   options: SignatureViewOptions,
+  view: SignatureView,
 ): void {
   const words = WORDS[data.kind];
   const lead = leadTag(data);
@@ -456,34 +546,31 @@ function drawKind(
   if (lead) {
     parts.push(drawHero(data, lead, options), drawTotals(data, uploads));
     const counts = countsWidth([...data.signature, ...data.nearlyAll]);
-    if (data.signature.length > 0) {
-      parts.push(
-        drawList(
-          `Signature ${words.many}`,
-          SIGNATURE_RULE,
-          data.signature,
-          1,
-          options.userName,
-          counts,
-        ),
-      );
-    }
-    if (data.nearlyAll.length > 0) {
-      parts.push(
-        drawList(
-          'Almost all theirs',
-          NEARLY_ALL_RULE,
-          data.nearlyAll,
-          Math.min(ROWS_SHOWN, data.signature.length) + 1,
-          options.userName,
-          counts,
-        ),
-      );
+    const lists: TagList[] = [
+      {
+        title: `Signature ${words.many}`,
+        rule: SIGNATURE_RULE,
+        tags: data.signature,
+        kind: data.kind,
+        firstNumber: 1,
+        counts,
+      },
+      {
+        title: 'Almost all theirs',
+        rule: NEARLY_ALL_RULE,
+        tags: data.nearlyAll,
+        kind: data.kind,
+        firstNumber: Math.min(ROWS_SHOWN, data.signature.length) + 1,
+        counts,
+      },
+    ];
+    for (const list of lists) {
+      if (list.tags.length > 0) parts.push(drawList(list, host, options));
     }
   } else {
     parts.push(drawNone(data, options));
   }
-  const map = drawMap(data, frame, options);
+  const map = drawMap(data, frame, view);
   if (map) parts.push(map);
   frame.replaceChildren(...parts);
 }
@@ -493,8 +580,68 @@ function note(text: string): HTMLElement {
 }
 
 /**
+ * Puts the header and the frame in `host`, in place of the last ones. A
+ * list's window stays open: a drawing can come while it is read (the end
+ * of the stored posts' update).
+ */
+function fill(host: HTMLElement, head: HTMLElement, frame: HTMLElement): void {
+  for (const child of [...host.children]) {
+    if (!(child instanceof HTMLDialogElement)) child.remove();
+  }
+  host.prepend(head, frame);
+}
+
+/** What a host's drawings share: the tab chosen, and the map on screen. */
+interface SignatureView {
+  /** The widget's lifetime the listeners below were bound to. */
+  signal: AbortSignal;
+  kind: SignatureKind | null;
+  /** Whether the viewer opened the map (a narrow screen hides it at first). */
+  mapOpen: boolean;
+  map: {
+    box: HTMLElement;
+    redraw(): void;
+    /** Closes the dot's tip; whether it was open. */
+    close(): boolean;
+  } | null;
+}
+const views = new WeakMap<HTMLElement, SignatureView>();
+
+/**
+ * The host's view, made at the widget's first drawing with its listeners:
+ * one set a widget, whatever is drawn in it later.
+ */
+function viewOf(host: HTMLElement, options: SignatureViewOptions) {
+  const known = views.get(host);
+  if (known?.signal === options.signal) return known;
+  const view: SignatureView = {
+    signal: options.signal,
+    kind: null,
+    mapOpen: false,
+    map: null,
+  };
+  views.set(host, view);
+  let pending = 0;
+  options.listen(window, 'resize', () => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => view.map?.redraw());
+  });
+  // A press elsewhere or a scroll closes a dot's tip, as the other charts'
+  // (the dashboard scrolls a box of its own, hence the capture).
+  const away = (e: Event) => {
+    const target = e.target instanceof Node ? e.target : null;
+    if (!(target && view.map?.box.contains(target))) view.map?.close();
+  };
+  const outside = {signal: options.signal, capture: true, passive: true};
+  document.addEventListener('pointerdown', away, outside);
+  window.addEventListener('scroll', away, outside);
+  return view;
+}
+
+/**
  * Draws the widget into `host`, in place of what it held. The tab chosen
- * is kept on the host between drawings of the same data.
+ * is kept between the drawings of a widget: new data (the end of the stored
+ * posts' update) is shown on the tab that was being read.
  */
 export function renderSignature(
   host: HTMLElement,
@@ -502,8 +649,10 @@ export function renderSignature(
   options: SignatureViewOptions,
 ): void {
   host.classList.add('di-sig');
+  const view = viewOf(host, options);
   const frame = el('div', 'di-sig-frame');
   if (state.kind !== 'data') {
+    view.map = null;
     if (state.kind === 'loading') {
       frame.append(note('Counting…'));
       frame.setAttribute('aria-busy', 'true');
@@ -518,7 +667,8 @@ export function renderSignature(
         ),
       );
     }
-    host.replaceChildren(
+    fill(
+      host,
       drawHeader([], 'character', () => {}),
       frame,
     );
@@ -528,19 +678,32 @@ export function renderSignature(
   const {data} = state;
   const kinds = SIGNATURE_KINDS.filter(k => data.kinds[k]);
   const tabs = kinds.filter(k => leadTag(data.kinds[k]!));
-  let kind: SignatureKind = tabs[0] ?? kinds[0] ?? 'character';
-  const draw = () => {
+  let kind: SignatureKind =
+    view.kind && tabs.includes(view.kind)
+      ? view.kind
+      : (tabs[0] ?? kinds[0] ?? 'character');
+  const draw = (chosen = false) => {
     const shown = data.kinds[kind];
-    host.replaceChildren(
+    fill(
+      host,
       drawHeader(tabs, kind, k => {
         if (k === kind) return;
-        kind = k;
-        draw();
+        kind = view.kind = k;
+        draw(true);
       }),
       frame,
     );
-    if (shown) drawKind(shown, data.uploads, frame, options);
-    else frame.replaceChildren(note('No uploads with tags to count yet.'));
+    if (shown) drawKind(shown, data.uploads, host, frame, options, view);
+    else {
+      view.map = null;
+      frame.replaceChildren(note('No uploads with tags to count yet.'));
+    }
+    // The tab clicked was drawn anew: the keyboard stays on it.
+    if (chosen) {
+      host
+        .querySelector<HTMLElement>('.di-sig-tabs [aria-pressed="true"]')
+        ?.focus();
+    }
   };
   draw();
 }

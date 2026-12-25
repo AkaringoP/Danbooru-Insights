@@ -28,6 +28,12 @@ export function isTouchDevice(): boolean {
   return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 }
 
+/** Whether a click is a finger's; an older Safari's click does not say. */
+export function isFingerClick(e: MouseEvent): boolean {
+  const {pointerType} = e as PointerEvent;
+  return pointerType ? pointerType === 'touch' : isTouchDevice();
+}
+
 /** The cue under a tooltip that a first tap showed. */
 const TAP_AGAIN_TEXT = 'Tap again to open';
 

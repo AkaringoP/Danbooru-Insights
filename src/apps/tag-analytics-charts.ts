@@ -11,6 +11,7 @@ import {
 } from '../ui/two-step-tap';
 import {accountDayOf} from '../core/monthly-report';
 import {
+  characterLabel,
   escapeHtml,
   getLevelClass,
   getBestThumbnailUrl,
@@ -173,6 +174,7 @@ function sliceName(type: string, key: string): string {
   if (type === 'status') return key.charAt(0).toUpperCase() + key.slice(1);
   const names = SLICE_NAMES[type];
   if (names) return names[key] ?? key;
+  if (type === 'character') return characterLabel(key);
   return key.replace(/_/g, ' ');
 }
 

@@ -33,11 +33,15 @@ concurrency:
 
 permissions:
   contents: write
+  # The issue that asks for a new Uploader Type sample.
+  issues: write
 
 env:
   ARCHIVE_BRANCH: upload-archive
   # The first day of the first Recap year kept.
   ARCHIVE_FROM: '2025-12-01'
+  # The archive may get this many days ahead of the Uploader Type sample.
+  SAMPLE_MAX_DAYS: '90'
 
 jobs:
   collect:
@@ -53,12 +57,21 @@ jobs:
 
       - name: Check out the archive
         run: |
-          if git fetch --quiet --depth 1 origin "$ARCHIVE_BRANCH" 2>/dev/null; then
+          # Whether the branch exists is asked on its own: a fetch that failed
+          # (the network, GitHub) is not "no branch yet", and a run that took
+          # it for one would read every day again and fail at its push.
+          status=0
+          git ls-remote --exit-code --heads origin "$ARCHIVE_BRANCH" >/dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            git fetch --quiet --depth 1 origin "$ARCHIVE_BRANCH"
             git worktree add --quiet -B "$ARCHIVE_BRANCH" archive FETCH_HEAD
-          else
+          elif [ "$status" -eq 2 ]; then
             # The first run: a branch with no history and no files.
             git worktree add --quiet --detach archive
             git -C archive switch --quiet --orphan "$ARCHIVE_BRANCH"
+          else
+            echo "Could not ask for the $ARCHIVE_BRANCH branch (git ls-remote: $status)."
+            exit 1
           fi
 
       - name: Collect
@@ -76,6 +89,8 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: archive
         run: |
+          # The days alone: a file a stopped write left behind is not one.
+          find . -name '*.json.gz.tmp' -delete
           git add --all
           if git diff --cached --quiet; then
             echo "No new days."
@@ -86,3 +101,41 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --quiet -m "data: $days days of uploads (run #${GITHUB_RUN_ID})"
           git push --quiet origin "$ARCHIVE_BRANCH"
+
+      # The sample Uploader Type compares with is part of the script, so a
+      # release renews it (CLAUDE.md, "Uploader Type's sample"). Without a
+      # release it would stay as it is: once the archive is SAMPLE_MAX_DAYS
+      # ahead, an issue asks for one. One issue a sample: closing it without
+      # a release is not asked about again.
+      - name: Check the Uploader Type sample's age
+        id: sample
+        if: ${{ !cancelled() }}
+        run: node scripts/check-sample-age.ts --archive archive --max-days "$SAMPLE_MAX_DAYS"
+
+      - name: Ask for a new sample
+        if: ${{ !cancelled() && steps.sample.outputs.stale == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Renew the Uploader Type sample (it ends ${{ steps.sample.outputs.sample_to }})
+          SAMPLE_TO: ${{ steps.sample.outputs.sample_to }}
+          ARCHIVE_TO: ${{ steps.sample.outputs.archive_to }}
+          DAYS: ${{ steps.sample.outputs.days }}
+        run: |
+          # On its own line: a search that failed ends the step, and is not
+          # read as "not asked yet".
+          titles=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all \
+            --limit 500 --json title --jq '.[].title')
+          if printf '%s\n' "$titles" | grep -Fxq "$TITLE"; then
+            echo "Already asked."
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "\
+          The uploaders Uploader Type compares with are those of the year to $SAMPLE_TO. \
+          The upload archive now reaches $ARCHIVE_TO, $DAYS days later, and the sample \
+          is renewed at $SAMPLE_MAX_DAYS days at the latest.
+
+          1. Check out the \`$ARCHIVE_BRANCH\` branch into a folder.
+          2. \`node scripts/build-uploader-type-sample.ts --archive <folder> --not-drawn <the list>\`, then \`npm run fix\`. The list of the uploaders who asked not to be drawn is kept outside this repository: the script does not run without it.
+          3. Release it (a patch release when nothing else is waiting).
+
+          The tests and the pictures use a sample of their own, so they do not change."

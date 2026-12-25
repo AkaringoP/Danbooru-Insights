@@ -10,6 +10,7 @@ import {ProfileContext} from './core/profile-context';
 import {GrassApp} from './apps/grass-app';
 import {UserAnalyticsApp} from './apps/user-analytics-app';
 import {TagAnalyticsApp} from './apps/tag-analytics-app';
+import {scheduleUpdateCheck} from './core/update-check';
 import {shouldRunDiagnostic, showDiagnostic} from './dev/diagnostic';
 import {installLogCapture} from './dev/log-capture';
 
@@ -166,6 +167,7 @@ async function main(): Promise<void> {
   const targetTagName = detectCurrentTag();
 
   if (targetTagName) {
+    scheduleUpdateCheck(rateLimiter);
     // Tag Analytics Mode (Wiki or Artist)
     const tagAnalytics = new TagAnalyticsApp(
       db,
@@ -181,6 +183,7 @@ async function main(): Promise<void> {
     if (!context.isValidProfile()) {
       return;
     }
+    scheduleUpdateCheck(rateLimiter);
 
     // Grass first (G-7): the report button waits while the graph loads.
     const grassGate = new GrassLoadGate();

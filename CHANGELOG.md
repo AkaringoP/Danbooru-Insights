@@ -4,9 +4,182 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.2.0"></a>
+
+## v10.2.0 — Uploader Type
+
+### Added
+
+- **Uploader Type**, a new dashboard widget after Signature Characters. The
+  other widgets show what a user uploads; this one shows how, as one of four
+  types.
+  - Two measures make the type: how far the uploads are of one copyright,
+    and how many have a rare character (one with under 100 posts). An
+    **Explorer** uploads many copyrights and rare characters, an
+    **Archivist** one copyright and rare characters, a **Curator** many
+    copyrights and few rare characters, a **Devotee** one copyright and few
+    rare characters. Near the line between two types, a note says which type
+    the user is similar to and how they differ from it.
+  - The user is placed among everybody with 200 or more uploads in the last
+    year. A chart draws 120 of them as dots, others at each open, a bigger
+    dot for more uploads that year. A dot says its uploader's name, level,
+    type and numbers, and a click opens that profile. On a phone a first tap
+    shows it and a second opens it, and a tap among several dots lists them
+    all.
+  - The user's own quarter is filled with its type's colour and its dots
+    have their user levels' colours; the others are grey until the mouse is
+    on them. **Color all** colours all four quarters, and a level in the key
+    under the chart marks that level's dots.
+  - **Similar uploaders** lists up to three uploaders of the same type
+    nearest on the chart, each with its level, its uploads of the year and
+    its two measures, and a link to the profile.
+  - Original uploads, where a copyright and a character say nothing, are
+    placed apart, by their artists: one artist or many, few little-known
+    artists (under 50 posts) or many. An account with 100 uploads of both
+    kinds changes between them with tabs over the chart.
+  - Needs 200 synced uploads, 100 of them of one kind. Deleted and banned
+    uploads are not counted, for the user or for the uploaders they are
+    compared with.
+  - An account that would rather not be a dot on other people's charts can
+    ask the author by DMail: on its own dashboard a link under the chart
+    opens Danbooru's message form, filled in, to send. It is left out from
+    the script's next release on. Its type is still shown on its own
+    profile's dashboard, counted from its uploads like the rest.
+- **At a glance in three lengths**: an arrow at the card's top right opens a
+  short list that sets how much the dashboard's summary says. The choice is
+  kept, for every profile.
+  - **Brief** is one line: since when, the main copyrights, the counts by
+    status, and the pace only when it has slowed or stopped.
+  - **Standard** is the card as it was.
+  - **Detailed** adds how many artists the uploads are by and the one with
+    the most, how often the user uploads ("active on 62% of days (about 4.3
+    uploads on an active day)"), and the weekend's share, the busiest
+    weekday and the busiest season even when none stands out.
+  - The preview popover's summary is unchanged.
+
+- **Update notice**: the ⚙ settings of both dashboards end with a Version
+  section. When the first post of the script's forum topic lists a newer
+  version, the ⚙ gets a red dot and the section offers "Install" (your
+  userscript manager asks in a new tab) and "What's new" (its section of
+  this file). Checked once a day, with one request to Danbooru.
+
+### Changed
+
+- Popular Posts picks by rating on both dashboards: "Popular this week" and
+  "Random post" on the user dashboard, and all three choices on a tag page,
+  have G / S tabs, and Q / E while NSFW is on, as "Most popular of all"
+  already had. They were SFW / NSFW. A rating without a post says so ("No
+  Sensitive uploads in the last 7 days."), and the tag page's menu says
+  "Random post" too.
+- On a phone, the back button or gesture closes the quick mini-report (📋)
+  and no longer leaves the page. Closed by it, by a tap outside or by Escape,
+  the report fades out.
+- The account's own name in Signature Characters' sentence is no longer a
+  link (it led to the profile the dashboard is opened on), only written in
+  its level's colour.
+- **Signature Characters**: "Show all" opens the whole list in a window over
+  the dashboard instead of unrolling it in the widget, where a long one
+  pushed everything below it away and closing it left the page further down.
+- Characters' names are written with capitals ("Haru Haru (koikoko)") in the
+  widgets and cards of both dashboards and in the preview popover. Copyrights
+  and artists stay as Danbooru writes them.
+- **Seasonal backdrop**: the falling pieces (snow, petals, leaves, sparks,
+  confetti) come in three sizes, the smaller ones fainter and slower, so the
+  fall has depth; there are half as many again.
+- On a touch screen, a tap on the picture in a pie's tooltip opens the post it
+  is of, with the search that finds it in the post page's search box. A tap on
+  the rest of the tooltip opens the slice's search, as before.
+
+### Fixed
+
+- The Cancel button of the ⚙ settings is easier to read on the dark theme.
+- **Signature Characters**:
+  - A tag renamed after the uploads were synced has no posts left on
+    Danbooru, and stood in the lists at 100%, at worst as the lead tag. It is
+    left out.
+  - One failed request for the post counts failed the whole widget and threw
+    away what the other requests had answered. It is asked once more, the
+    answers are kept, and a count repeated at the end of the stored posts'
+    update leaves the widget as it is when it fails.
+  - The tab being read went back to Character when that update ended, and a
+    click on a tab lost the keyboard's focus. On a phone the map closed too.
+  - A tag that got no count (renamed since the sync) was asked for again at
+    every open. It is asked once a day.
+  - The map: a small dot was hard to point at (the nearest dot answers now,
+    a finger reaching further), a phone's tip stayed until another dot was
+    tapped, the axis labels ran into each other on a narrow chart, and an
+    account with more than 250 tags of a kind was told the map held all of
+    them.
+  - The lead picture could show somebody else: a character whose posts always
+    carry a second tag of theirs (Rover in Wuthering Waves, with Male Rover or
+    Female Rover) had no picture counted as theirs alone. Such tags count as
+    the character now, a solo picture goes first, and a picture with another
+    character is not used.
+  - The lead picture was asked for again at every change of tab.
+  - "Show all": selecting text in the list and letting go outside it closed
+    the window.
+  - The map's dots were hard to see: on the dark theme the listed ones were
+    hardly brighter than the frame. They are a lighter blue there with dark
+    numbers, and the grey dots and the dashed edge are stronger on both
+    themes.
+- A user's name in its level colour (Signature Characters, the ranking
+  cards) took Danbooru's lighter colours on our light theme, under
+  AA contrast for Gold and Platinum. It takes the darker ones the other
+  level names have.
+- A failed lookup of which tags are costumes or sub-series is asked once
+  more before every tag of it is taken for a tag of its own (the pies,
+  Taste Timeline and Signature Characters).
+- The pictures of the Character pie and of the preview popover's profile card
+  could be mostly of somebody else, with the character beside them: they were
+  the best scored uploads with the tag. They are of that character alone
+  now: the uploads with the fewest character tags first (the tag by itself,
+  then with a costume or a form of the character), a solo one among them, the
+  best scored of those.
+- A pie's pictures follow new uploads and votes: one picked from the synced
+  uploads is picked again a day later (one request a pie). It used to stay
+  for as long as its tag was in the top ten.
+- A failed lookup of a tag's costumes or sub-series was kept for 180 days as
+  "none", which left the pies' breakdown of that tag empty. It is asked again.
+- Tag names are written into the page more strictly.
+- The uploader ranking card rounded a share up, so 1,991 of 1,992 posts read
+  100% there and 99% in Signature Characters. Both round down now.
+- On a touch screen, a tap on a tag's uploader ranking card (Signature
+  Characters, At a glance), which says "Tap again to open", closed the card.
+  It opens the tag's posts, as a second tap on the link does.
+
+### Internal
+
+- The upload archive's collector reads a day again when it holds fewer posts
+  than Danbooru counts and stops without writing it when it still does, tries
+  a 200 that is not JSON again, and refuses options that are not numbers; its
+  workflow no longer takes a failed fetch of the archive for a first run, nor
+  a failed issue search for "not asked yet". A day Danbooru gives no count
+  for is written with a warning that it was not checked, and not at all
+  when it came back without posts; a challenge page that comes as a 200 is
+  waited out as a refusal.
+- The accessibility checks also cover what a press opens in At a glance,
+  Signature Characters and Uploader Type, light and dark.
+- The uploaders Uploader Type compares with are part of the script and are
+  renewed with every release, and every 90 days at the latest: the upload
+  archive's workflow opens an issue when the archive is that far ahead of
+  them (`scripts/check-sample-age.ts`). The tests draw a sample of their own,
+  so a renewal changes no picture.
+- The list of the uploaders who asked not to be drawn on other people's
+  charts is kept outside the repository, which is public and would name
+  them: the sample's script reads it from a file or an address given to it
+  and does not run without one. No message of the script repeats that
+  address, however it was mistyped; an empty list and a Gist address fixed
+  to one revision are refused.
+- Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
+  override (three advisories). The built script is the same, byte for byte.
+- Tests 2152 → 2363, 74 e2e tests. No change to the schema.
+
+---
+
 ## v10.1.0 — Signature Characters
 
 ### Added
+
 - **Signature Characters**, a new dashboard widget after Taste Timeline. The
   pies show which characters fill a user's uploads; this one shows the
   characters Danbooru would hardly have without them: the share of each
@@ -24,6 +197,7 @@ All notable changes to Danbooru Insights are documented here.
   - Needs synced uploads; the post counts are asked once a day.
 
 ### Internal
+
 - An upload archive for the Recap's comparison data: a workflow reads the
   posts of one more day into the `upload-archive` branch every day, one
   request a second at most (`scripts/collect-uploads.ts`). The script a
@@ -35,6 +209,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v10.0.4 — Danbooru's Christmas themes
 
 ### Fixed
+
 - **The dark one of Danbooru's two Christmas themes is read as dark.** The
   sync status by the 📊 button and on tag pages had the light themes' dark
   colours on it, hard to read, and a dashboard whose theme is Auto opened
@@ -42,6 +217,7 @@ All notable changes to Danbooru Insights are documented here.
   on 24 and 25 December. The light one needed no change.
 
 ### Internal
+
 - `christmas_night` (danbooru `5d95121`) joins `DANBOORU_DARK_THEMES`
   (`ui/theme-palette.ts`) and the status lines' rule in `styles.ts`.
 - Tests 2058 → 2063 (`test/theme-palette.test.ts`).
@@ -51,6 +227,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v10.0.3 — Messages that wait, and stay out of the dashboard's way
 
 ### Fixed
+
 - **The graph's tuning suggestions no longer cover the dashboard.** "Tune
   for this profile?" and "Scheduled auto-tune ready" were messages in the
   corner that stayed until closed, over an open report too, and one more
@@ -70,6 +247,7 @@ All notable changes to Danbooru Insights are documented here.
   stacks up messages; the one there shows the latest percentage.
 
 ### Changed
+
 - Messages stay 5 to 10 seconds, by their length, and 10 with an Undo.
 - Green and orange messages are darker, so their text reads well, and their
   buttons are larger, more so on a touch screen.
@@ -79,6 +257,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v10.0.2 — The status line keeps its size beside Profile Customizer
 
 ### Fixed
+
 - **The 📊 button and the sync status keep their usual size on a profile
   customised with Danbooru Profile Customizer.** That script moves them
   under the name and enlarges them 1.7 times in a way that takes no room,
@@ -90,6 +269,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v10.0.1 — Less empty space, a switch for the running total, season colour on tag pages
 
 ### Added
+
 - **The running total can be switched off.** "Cumulative" over Monthly
   Activity, and over the tag dashboard's Monthly Posts, is a switch now:
   the line and its axis on the right fade out, and back in.
@@ -97,6 +277,7 @@ All notable changes to Danbooru Insights are documented here.
   October (295)", and the same for the month a year before.
 
 ### Changed
+
 - **Less empty space on the user dashboard.** User History and the pie no
   longer stretch the cards beside them: the history scrolls within its
   row, and the pie's legend is as tall as its drawing.
@@ -112,6 +293,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v10.0.0 — A dashboard you arrange yourself: new widgets, keyboard access, seasonal backdrops
 
 ### Added
+
 - **Your own dashboard layout.** The 🧩 button on the profile's status line
   opens a layout editor: switch widgets on or off, drag them by their
   handle (or press ↑ ↓) into the order you want. Each widget has a card
@@ -172,6 +354,7 @@ All notable changes to Danbooru Insights are documented here.
 - **The 10,000th upload's star glows** on both dashboards' charts.
 
 ### Changed
+
 - **The first dashboard open after updating updates the stored posts
   once.** The posts are fetched again to add each one's source and
   artists. A progress line shows meanwhile, and the Source tab fills in
@@ -208,6 +391,7 @@ All notable changes to Danbooru Insights are documented here.
   after 14 days.**
 
 ### Fixed
+
 - **A load that failed read as "nothing here", or span for good.** The
   dashboard, Quick Sync, the pies, the tag cloud, Created Tags, Popular
   Posts and a tag analysis now say that the load failed and offer to try
@@ -247,6 +431,7 @@ All notable changes to Danbooru Insights are documented here.
 - **A modal closed twice went back two pages** in the browser's history.
 
 ### Performance
+
 - **The dashboard loads only what the widgets shown need.** Each widget
   names the data it reads; a widget switched off costs nothing. The
   loading line counts what is loaded and names what is still loading.
@@ -270,6 +455,7 @@ All notable changes to Danbooru Insights are documented here.
   scatter's band look up the calendar once per period, not per upload.
 
 ### Internal
+
 - The user dashboard is a list of widget definitions
   (`apps/dashboard-widget.ts`, `apps/user-widgets/registry.ts`), each in
   its own files, mounted with a lifetime of its own and fed from a store
@@ -302,6 +488,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.13.4 — Dashboards are dark under Danbooru's Halloween Night theme
 
 ### Fixed
+
 - **With the dashboard theme on Auto, the dashboards came out light on a
   dark Danbooru page when the page's theme was Halloween Night.** Danbooru
   has two dark themes, Dark and Halloween Night, and only Dark was read as
@@ -312,6 +499,7 @@ All notable changes to Danbooru Insights are documented here.
   or Dark is unchanged.
 
 ### Internal
+
 - `resolveEffectiveDashboardTheme` (`ui/theme-palette.ts`) reads
   `<body data-current-user-theme>` against the list of Danbooru's dark
   themes (`dark`, `halloween_night`; danbooru `f7128f8`,
@@ -324,6 +512,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.13.3 — The tag dashboard counts months as Danbooru does, and asks no reports when logged out
 
 ### Fixed
+
 - **The monthly history and dates on tag pages were in UTC, while Danbooru
   counts in your account's time zone.** Since late November Danbooru's
   reports count each month in the time zone set in your account, so the
@@ -343,6 +532,7 @@ All notable changes to Danbooru Insights are documented here.
   directly. A small tag (1,200 posts or fewer) is analysed as before.
 
 ### Internal
+
 - `core/account-time-zone.ts` maps the Rails zone name on
   `<body data-current-user-time-zone>` to an IANA id (ActiveSupport 8.1.4.1's
   table, as Danbooru runs it); searches use bare dates, which Danbooru reads
@@ -356,6 +546,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.13.2 — The contribution graph really stays on the current month beside Profile Customizer
 
 ### Fixed
+
 - **The contribution graph still opened on January on a profile laid out
   by Danbooru Profile Customizer.** v9.13.1 aligned the graph again after
   the customizer moved it, but the customizer then lays its page out again
@@ -368,6 +559,7 @@ All notable changes to Danbooru Insights are documented here.
   you scrolling the graph yourself.
 
 ### Internal
+
 - To measure, the customizer clears and resets the margins of its
   `.dpc-tail` in one task. For that moment the scroll box is wide enough
   for the whole year, the browser clamps its scroll to 0, and the box ends
@@ -394,6 +586,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.13.1 — The contribution graph stays on the current month when another script moves it
 
 ### Fixed
+
 - **The contribution graph could open on January instead of the current
   month.** It scrolls to the current month once it is drawn, but a browser
   puts a scroll box back at the start when the page takes it out and puts
@@ -406,6 +599,7 @@ All notable changes to Danbooru Insights are documented here.
   you put it, until the next year or metric is drawn.
 
 ### Internal
+
 - `followCurrentMonth` in `ui/graph-renderer.ts`, called after every paint:
   a MutationObserver on the page sees the scroll box (or an ancestor) leave
   its parent and aligns on the next frame; a ResizeObserver on the box sees
@@ -421,6 +615,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.13.0 — The database opens after an older copy of the script has touched it; PC Firefox gets the desktop layout; full-disk syncs recover
 
 ### Fixed
+
 - **A sync could keep failing on a full disk.** When the browser's storage
   for Danbooru was full, the script is meant to drop the saved posts of
   the user you looked at longest ago (never the one on screen) and try
@@ -445,6 +640,7 @@ All notable changes to Danbooru Insights are documented here.
   unchanged.
 
 ### Internal
+
 - `isTouchDevice` (`ui/two-step-tap.ts`) is `matchMedia('(hover: none)')`,
   the same test as the `@media (hover: hover)` rules, instead of
   `'ontouchstart' in window || navigator.maxTouchPoints > 0`; the old
@@ -493,6 +689,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.12.2 — The profile's Statistics table keeps its own layout
 
 ### Fixed
+
 - **The Statistics table on a profile page changed shape once the graph sat
   beside it.** The bold label column (User ID, Join Date, … Feedback) moved
   toward the left edge, and the longer labels (Deleted Posts, Favorite
@@ -503,6 +700,7 @@ All notable changes to Danbooru Insights are documented here.
   room, by the width the label column got back.
 
 ### Internal
+
 - Danbooru sizes the label column as 15% of the table, and the table
   shrank inside the script's flex row. The column is measured before the
   section is wrapped and each label cell gets that share of the row's
@@ -517,6 +715,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.12.1 — Dashboard reads its data once; the score plot cleans up after itself
 
 ### Fixed
+
 - **A pie tab could show counts from before the latest changes.** After the
   dashboard caught up with posts edited on Danbooru, a pie tab opened for
   the first time within the next minute was counted from the posts as they
@@ -530,6 +729,7 @@ All notable changes to Danbooru Insights are documented here.
   as the page stayed open. The plot now removes them when it is closed.
 
 ### Internal
+
 - `renderDashboardWidgets` hands every widget the open's manager
   (`fetchDashboardData`'s), which holds the row scan (T-501) and drops it on
   a catch-up or backfill. The app's long-lived manager kept a scan of its
@@ -545,6 +745,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.12.0 — Far fewer requests: pies from the synced posts, tag history from reports, pacing per Danbooru limit
 
 ### Fixed
+
 - **Clicks and fallbacks that Danbooru's new security policy silenced.**
   Since 2026-11-11 Danbooru blocks inline script in page markup. The monthly
   upload bars in the user dashboard did nothing on click, and a failed
@@ -596,6 +797,7 @@ All notable changes to Danbooru Insights are documented here.
   always showed the 180px preview. They show the 720px image now.
 
 ### Performance
+
 - **Requests are paced per Danbooru limit.** Danbooru limits counts,
   reports and related-tag lookups separately. Each now waits in its own
   lane, kept in step with the limit Danbooru reports on every response, so
@@ -633,6 +835,7 @@ All notable changes to Danbooru Insights are documented here.
   pages faster.
 
 ### Changed
+
 - **The report button waits for the contribution graph.** While the graph
   is loading, a click on 📊 shows a short notice instead of starting a sync
   that would slow both. The hover preview still works.
@@ -644,6 +847,7 @@ All notable changes to Danbooru Insights are documented here.
   their lifetime used to stay forever.
 
 ### Internal
+
 - The unit suite grew from 1040 to 1437 tests, with a standing simulation
   of the rate limiter against a model of Danbooru's server limits.
 - Database schema v13: a `sync_meta` table (per-user sync state), six
@@ -664,6 +868,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.11.3 — "?" tooltips close on a tap elsewhere (mobile)
 
 ### Fixed
+
 - **A "?" tooltip opened by a tap stayed open until the "?" was tapped
   again.** On mobile, tapping elsewhere in the preview popover left the
   Suspicious note (v9.11.2) and the Recent uploads colour legend up, and
@@ -678,6 +883,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.11.2 — Preview popover fits phones; Suspicious explained and reworked
 
 ### Added
+
 - **A "?" next to "Suspicious N" in the preview popover's activity legend.**
   Hover it on desktop or tap it on mobile for a short note on what counts as
   suspicious and how to open those posts. The note opens above the legend
@@ -685,6 +891,7 @@ All notable changes to Danbooru Insights are documented here.
   never triggers the label's own link or two-tap open.
 
 ### Changed
+
 - **What makes an upload "Suspicious" in the activity strip.** An upload now
   counts when its post is deleted, flagged, tagged `off-topic`,
   `third-party_edit`, `ai-generated` or `pixel-perfect_duplicate`, or scored
@@ -696,6 +903,7 @@ All notable changes to Danbooru Insights are documented here.
     post's Meta-category tags, so there are no extra requests.
 
 ### Fixed
+
 - **The preview popover was cut off on the right on phones.** It is 440px
   wide, and on a screen narrower than 456px no position could fit it, so
   the fifth thumbnail column and the end of the activity strip ran off the
@@ -712,6 +920,7 @@ All notable changes to Danbooru Insights are documented here.
   re-fits on every resize while open.
 
 ### Internal
+
 - `.claude/rules/api-endpoints.md` gains a **Search tag limit** section. It
   restores the Member 2-tag rule from the v8.0.3 design note (removed in
   `ec31b2c`): search metatags such as `user:` and `id:` are free, tag names
@@ -725,6 +934,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.11.1 — "At a glance": the user summed up in two lines
 
 ### Added
+
 - **An "At a glance" card at the top of the dashboard.** Two lines that sum
   up every synced upload, built only from data the dashboard already loads
   (no extra requests):
@@ -743,6 +953,7 @@ All notable changes to Danbooru Insights are documented here.
   amber and red for concerns. Deletion rates are graded against Danbooru's
   upload-limit break-even (10% / 23%), and "untagged" means ≤3 general tags
   more than 15 minutes after upload.
+
 - **The same summary for the newest 200 uploads in the preview popover**
   (desktop hover and the mobile 📋 mini report). It compares the recent
   window with the user's record: recent vs lifetime deletion rate,
@@ -752,6 +963,7 @@ All notable changes to Danbooru Insights are documented here.
   costs one `/posts.json` request, cached for the count-refresh period.
 
 ### Fixed
+
 - **The upload card's play/pause button was invisible on dark themes.** It
   drew in the browser's default black.
 - **The User History scrollbar never showed in Chrome.** The standard
@@ -768,6 +980,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.10.0 — Full syncs that finish, a rate limiter that adapts, fewer requests
 
 ### Fixed
+
 - **A full re-sync of a large account now finishes in one run.** Deleting
   local data and re-syncing a ~47k-post account stopped at around 42-44k
   every time: the dashboard opened behind a "Sync incomplete" toast, loaded
@@ -797,6 +1010,7 @@ All notable changes to Danbooru Insights are documented here.
   never cached.
 
 ### Performance
+
 - **Requests adapt to Danbooru's rate limit instead of hitting it
   repeatedly.** Measured on mobile, Danbooru's 429s arrive as HTML with no
   wait hint, and after a fixed 5 s pause the whole queued backlog fired at
@@ -815,6 +1029,7 @@ All notable changes to Danbooru Insights are documented here.
   Testing on a 46k-post account, a full re-sync plus the first dashboard
   load drew about 45 rate-limit hits with page retries alone, and 4 with
   this pacing; none of them lose data any more.
+
 - **The related-tag pies make one lookup instead of 119.** Character,
   copyright and fav-copyright checked every candidate tag's implications
   with its own request on every refresh. They now share one batched, cached
@@ -826,12 +1041,14 @@ All notable changes to Danbooru Insights are documented here.
   cached data yet, so a tab nobody opens costs nothing.
 
 ### Changed
+
 - **Sync progress turns amber while waiting on a rate limit.** The header
   status and the Resume Sync progress bar switch from red / green to amber
   during a rate-limit pause and back when requests resume, so a wait no
   longer looks like an error.
 
 ### Added
+
 - **The diagnostic panel keeps a log.** With `#di_diag` in the URL, warnings
   and errors since page load (newest 500, plus the script's own info lines)
   appear in a new **Logs** section, refreshed whenever the panel opens and
@@ -840,6 +1057,7 @@ All notable changes to Danbooru Insights are documented here.
   sections, which used to be a snapshot from page load.
 
 ### Internal
+
 - The unit suite grew from 896 to 954 tests. Every new test for a fix was
   checked to fail against the pre-fix code.
 - Top-level tag detection moved from the tag-page service into
@@ -855,10 +1073,11 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.9.2 — Grass race on rapid metric/year switching (issue #4)
 
 ### Fixed
+
 - **Switching contribution type or year mid-load no longer mislabels the
   graph.** Changing the metric (say, approvals → uploads) while the previous
   selection was still fetching let the slower fetch finish last and repaint
-  the grass with its own data under the *new* dropdown labels — an
+  the grass with its own data under the _new_ dropdown labels — an
   uploads-titled graph whose cells and tooltips held approvals counts
   (GitHub issue #4). Each view refresh now snapshots the selection it serves
   and carries a generation token; a run that resumes from a fetch to find a
@@ -872,7 +1091,8 @@ All notable changes to Danbooru Insights are documented here.
   current run reaches that step now.
 
 ### Internal
-- The superseded fetch is deliberately *not* aborted: its pages keep flowing
+
+- The superseded fetch is deliberately _not_ aborted: its pages keep flowing
   into the IndexedDB cache, so returning to that metric/year later paints
   instantly. Regression coverage in `test/grass-app-supersede.test.ts`
   (3 cases: stale-run discard, no-switch happy path, last-selection-wins
@@ -883,6 +1103,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.9.1 — Windows dashboard stutter + a silently-disabled architecture rule
 
 ### Fixed
+
 - **The dashboard no longer stutters and leaves trails on Windows.** The modal
   overlay and the modal window each ran a `backdrop-filter` blur (2px and
   10px) left over from when the overlay was translucent. The overlay has been
@@ -896,6 +1117,7 @@ All notable changes to Danbooru Insights are documented here.
   what sat behind them was a solid colour, nothing looks different.
 
 ### Internal
+
 - **An architecture rule was passing on Windows without checking anything.**
   `test/architecture.test.ts` selected files with `rel.startsWith('apps/')`,
   but `path.relative` emits backslashes on Windows (`apps\foo.ts`) — so the
@@ -912,6 +1134,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.9.0 — Faster dashboard, month popover charts, and a hardening pass
 
 ### Performance
+
 - **The report opens much faster after a sync.** The nine heavy tag
   distributions (character / copyright / hair colour / …) used to be
   force-refreshed on the blocking path before the dashboard could paint —
@@ -942,6 +1165,7 @@ All notable changes to Danbooru Insights are documented here.
   the shared limiter under `src/apps/`.
 
 ### Added
+
 - **A daily sparkline in the month popover.** Hovering a month label now
   shows the shape of that month beside its total — one bar per day, with the
   busiest day tinted darker so it matches the day named just below. Bars are
@@ -964,6 +1188,7 @@ All notable changes to Danbooru Insights are documented here.
   that is already dismissing.
 
 ### Fixed
+
 - **Tags with angle brackets no longer break the page.** Danbooru has real
   tags like `>_<` and `<o>_<o>`, and they were interpolated straight into the
   dashboard's markup — the top-post tag line, the tag-cloud tooltip, the
@@ -994,6 +1219,7 @@ All notable changes to Danbooru Insights are documented here.
   every single click.
 
 ### Internal
+
 - The unit suite grew from 782 to 893 tests: new coverage for the Quick Sync
   path (including the wipe-before-refetch step the larger sync's bookkeeping
   depends on), the events the pie widget and the dashboard use to talk to
@@ -1010,6 +1236,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.8.0 — Grass month-label hover popover
 
 ### Added
+
 - **Month statistics popover on the contribution graph.** Hovering (or tapping
   on touch) a month label in the grass heatmap opens a popover summarising that
   month for the currently-selected metric (uploads / approvals / notes):
@@ -1025,11 +1252,13 @@ All notable changes to Danbooru Insights are documented here.
   Theming follows the grass palette in both light and dark.
 
 ### Changed
+
 - **Mobile mini-report button (📋) resized and relocated.** It now matches the
   sync-settings gear (⚙️) and sits directly after it in the header status row,
   rather than as a large icon beside the analytics entry (📊).
 
 ### Fixed
+
 - **Grass interactions survive a theme change.** Switching grass theme
   destroys and re-paints the heatmap SVG; the cell tooltips/clicks, legend
   swatches, and the new month-label popover are now re-attached afterwards
@@ -1044,6 +1273,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.7.2 — Partial-sync staleness fixes
 
 ### Fixed
+
 - **Recent / Most Popular posts now refresh on partial (incremental) sync.**
   These API-driven widgets (`order:score`, `age:<1w`) were only re-fetched
   during a full sync, so large users' incremental re-syncs left the cached
@@ -1060,6 +1290,7 @@ All notable changes to Danbooru Insights are documented here.
   overlay is unaffected.
 
 ### Changed
+
 - **Full-refresh hint relaxed from 7 days to 30 days**
   (`CONFIG.FULL_REFRESH_HINT_DAYS`). Now that partial syncs keep counts,
   popular posts, and milestones fresh, the "full data refresh recommended"
@@ -1071,8 +1302,9 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.7.1 — Mintag / abandoned upload detection + colour legend
 
 ### Added
+
 - **Mintag detection.** A recent upload whose uploader added **≤ 10 tags** (the
-  count of tags *that user* added in the post's first version, read from
+  count of tags _that user_ added in the post's first version, read from
   `post_versions` `added_tags` — not the post's current total, which others
   inflate) now gets an **orange** label. Replaces the old
   `tag_count_general ≤ 5` heuristic, which wrongly counted everyone's tags.
@@ -1086,6 +1318,7 @@ All notable changes to Danbooru Insights are documented here.
   the orange/red label colours.
 
 ### Changed
+
 - **Suspicious-upload label is now score-only** (`score ≤ -3`). The general-tag
   side of the old heuristic moved to the dedicated mintag label above, so the
   red "suspicious" label no longer fires on merely sparse tagging.
@@ -1095,6 +1328,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.7.0 — Dashboard preview popover + created-tags sort headers
 
 ### Added
+
 - **Dashboard preview popover.** Hovering the analytics icon (or clicking it,
   for users with ≤30 uploads) now opens a two-section preview instead of a
   plain tooltip. **Section A — Recent uploads:** a grid of the user's newest
@@ -1107,7 +1341,7 @@ All notable changes to Danbooru Insights are documented here.
 - **Suspicious-activity detection.** Deleted/banned or heavily-downvoted
   uploads and downvoted comments are re-typed into a separate `suspicious`
   category (near-black + red border). Clicking the **Suspicious** legend item
-  opens the *exact* flagged posts via `/posts?tags=id:… status:any`.
+  opens the _exact_ flagged posts via `/posts?tags=id:… status:any`.
 - **Legend index links.** Each legend item opens that activity type's Danbooru
   index page with `&limit=200` (the whole analysed window on one page) and an
   `#anchor` that scrolls to the oldest in-window row.
@@ -1116,6 +1350,7 @@ All notable changes to Danbooru Insights are documented here.
   legends. The popover also follows the dashboard's dark theme.
 
 ### Changed
+
 - **Created-tags sort headers.** The Posts/Name/Date segmented control in the
   "Tags created by" table is replaced by per-column sort arrows. Each sortable
   column (Tag Name / Posts / Date) shows a single ▲/▼ arrow that stays hidden
@@ -1129,6 +1364,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.6.3 — Translation pie tab + Save/Cancel popover + dark-mode rank bar
 
 ### Added
+
 - **TagAnalytics: Translation pie tab.** Mirrors the UserAnalytics
   Translated / Requested / Untagged split for tag-side distribution.
   Untagged is computed via the same 6-query inclusion-exclusion
@@ -1139,6 +1375,7 @@ All notable changes to Danbooru Insights are documented here.
   tag-side (`{tagName}`) reuse the same helper.
 
 ### Changed
+
 - **TagAnalytics pie tabs split into two rows.** Top row: Copy /
   Char / Status / Rating. Bottom row: Commentary / Translation.
   Copyright / Character labels are shortened to fit four tabs on one
@@ -1160,6 +1397,7 @@ All notable changes to Danbooru Insights are documented here.
   touching the theme.
 
 ### Fixed
+
 - **TagAnalytics ranking row % bar was invisible in dark mode.** The
   per-row gradient fill was a hard-coded `rgba(0,0,0,0.06)` overlay —
   fine as a soft tint on the white card, nearly black-on-black on the
@@ -1173,6 +1411,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.6.2 — Dynamic candidate pool + count rerank + char filter unification
 
 ### Fixed
+
 - **Char / Copy / Fav legend: hovering the Others row left the previous
   row's sub-chart frozen on screen and its tooltip open.** Others was
   excluded from the legend-row attribute (`data-di-subtag-idx`) so the
@@ -1188,7 +1427,7 @@ All notable changes to Danbooru Insights are documented here.
   shiny/cinderella) could swap, and large dispersed-character uploaders
   could lose true top-10 tags beyond the 11+ candidate window entirely
   (Unbreakable-class catalogues at 276k posts). Accurate per-tag count
-  was fetched *after* the cut so it only fixed the displayed value, not
+  was fetched _after_ the cut so it only fixed the displayed value, not
   the selection.
 
   Selection now widens the candidate pool dynamically by total post
@@ -1200,6 +1439,7 @@ All notable changes to Danbooru Insights are documented here.
   under the rate limiter's 8-slot ceiling.
 
 ### Changed
+
 - **Character pie now applies the same `isTopLevelTag` filter** as
   Copyright and Fav-copyright. Costume / ascension variants
   (e.g. `abigail_williams_(first_ascension)_(fate)`) no longer appear in
@@ -1223,6 +1463,7 @@ All notable changes to Danbooru Insights are documented here.
 ## v9.6.1 — Sub-tag tooltip mobile placement fix
 
 ### Fixed
+
 - **Sub-tag breakdown tooltip mobile placement.** On touch devices the
   tooltip was anchored to the right edge of the legend row, which spilled
   past the viewport edge — and because mobile disables horizontal
@@ -1241,28 +1482,28 @@ apps, a more distinctive Tag Cloud General tab, and upload-count gating
 for widgets that need a minimum amount of data to be meaningful.
 
 ### Added
+
 - **Tag Cloud signature filter** (General tab). The General tab used to
   surface the same set of globally-common tags for every user (`1boy`,
   `simple_background`, `long_sleeves`, `shirt` …) because Cosine-ordered
   selection alone doesn't fully suppress high-volume globals. The cloud
-  now drops the 50 most-frequent General tags site-wide, *except* tags
+  now drops the 50 most-frequent General tags site-wide, _except_ tags
   that the user uses at a notably above-average rate (Lift ≥ 2.0 vs the
   global rate, with a small-sample floor of 3 uses). Result: each user's
   Tag Cloud highlights tags that are actually characteristic of their
   work. Two new globally-shared 24h-cached lookups
   (`/counts/posts.json?tags=status:any` for the global total,
-  `/related_tag.json?...&search[query]=status:any&limit=50` for the top
-  50) are added in [src/core/global-tag-stats.ts](src/core/global-tag-stats.ts);
+  `/related_tag.json?...&search[query]=status:any&limit=50` for the top 50) are added in [src/core/global-tag-stats.ts](src/core/global-tag-stats.ts);
   the per-user `/related_tag.json` call now requests `limit=50` for
   General to keep enough headroom after filtering.
 - **Sub-tag breakdown tooltip + sub-chart mode on Copy / Fav_Copy / Char
   pie legend.** Hovering (desktop) or tapping (mobile) a top-level
   copyright or character row in the pie chart legend now opens a
   tooltip showing how the user's posts distribute across the parent's
-  sub-tags, *and simultaneously swaps the pie chart itself* to that
+  sub-tags, _and simultaneously swaps the pie chart itself_ to that
   parent's sub-tag breakdown. For example, hovering `idolmaster` reveals
   the per-franchise tooltip rows (`deremas 60%`, `milimas 30%`, `Others
-  10%`) while the pie redraws to match. Each tooltip row is a link to
+10%`) while the pie redraws to match. Each tooltip row is a link to
   `/posts?tags=user:NAME+sub_tag` in a new tab; hovering a tooltip row
   on desktop also highlights the corresponding slice in the live chart.
   Notable details:
@@ -1306,6 +1547,7 @@ for widgets that need a minimum amount of data to be meaningful.
   in place of the widget. The data-layer fetch is skipped entirely when
   gated — small users save one tag-cloud round trip plus the scatter
   data preparation per dashboard open.
+
 - **Real-time loading progress** for both analytics apps. The spinner
   now shows the live phase counter ("Loading dashboard · N/14") plus a
   rotating substatus that reflects what the data layer is actually
@@ -1318,10 +1560,11 @@ for widgets that need a minimum amount of data to be meaningful.
   arbitrarily stale between syncs.
 
 ### Fixed
+
 - **Top-level tag detection now ignores deleted/declined/retired
   implications.** `/tag_implications.json` queries previously omitted
   `search[status]=active`, so historic implications counted toward
-  sub-tag judgement. Users with copyrights that *used to* imply a
+  sub-tag judgement. Users with copyrights that _used to_ imply a
   parent tag (e.g. `ninjago → the_lego_group`, now status=deleted)
   were incorrectly excluded from the copyright pie. Cache records are
   invalidated via an embedded schema version
@@ -1343,6 +1586,7 @@ for widgets that need a minimum amount of data to be meaningful.
   contract documented elsewhere in v9.6.0.
 
 ### Changed
+
 - **Scatter Plot Score-tab grid density** is now adaptive. The Y-axis
   step size picks the nicest round value (multiples of 1, 2, 2.5, 5,
   10 × 10^N) closest to `maxVal / 6`, so users with a small score
@@ -1361,11 +1605,13 @@ for widgets that need a minimum amount of data to be meaningful.
   still forces fresh counts even within the TTL window.
 
 ### Changed
+
 - `RateLimitedFetch` concurrency bumped 6 → 8 and rps 6 → 9 to absorb
   the new TTL-driven refresh fan-out without inflating wall-clock load
   time. Stays under the Danbooru 10 req/s server cap.
 
 ### Internals
+
 - `src/core/data-manager.ts:getStats` gains an optional `maxAgeMs` arg
   for the count-cache TTL path. Legacy callers (no arg) keep the
   trust-until-reset semantics.
@@ -1378,6 +1624,7 @@ for widgets that need a minimum amount of data to be meaningful.
 ## v9.5.4 — Auto-tune preview anchors + Notes click target
 
 ### Changed
+
 - **Threshold auto-tune preview modal** now annotates each row with the
   source of its proposed value: `Level 1 (≥1)` for the fixed L1 cutoff,
   `Level 2 (P40)` / `Level 3 (P70)` / `Level 4 (P90)` for the percentile-
@@ -1390,23 +1637,25 @@ for widgets that need a minimum amount of data to be meaningful.
   unchanged.
 
 ### Fixed
+
 - **Notes-metric grass-cell click** now navigates to `/note_versions`
   filtered by updater + created_at, showing the actual note edits the
   user made on that day. Previously the click target was
   `/posts?tags=noteupdater:USER+date:DATE` — the intersection of
   "posts whose notes user X has ever edited" with "posts uploaded on
   date Y" — which excluded most edit days, because users typically
-  translate *older* posts on a given day. The new URL mirrors the
+  translate _older_ posts on a given day. The new URL mirrors the
   `/note_versions.json` fetch already used by `getMetricData` in
   [src/core/data-manager.ts](src/core/data-manager.ts) (`search[updater_id]`
-  + `created_at`), so the page contents match the tooltip count
-  one-to-one.
+  - `created_at`), so the page contents match the tooltip count
+    one-to-one.
 
 ---
 
 ## v9.5.3 — Approvals year dropdown for users with later promotions
 
 ### Fixed
+
 - **Approvals year selector** now correctly shows the year a user first
   became an Approver, even after they've been promoted further (e.g.
   Approver → Moderator). Previously,
@@ -1425,6 +1674,7 @@ for widgets that need a minimum amount of data to be meaningful.
 ## v9.5.2 — Legend tap targets on mobile
 
 ### Fixed
+
 - **Grass legend swatches now respond reliably to taps on mobile.**
   The five Less/More color swatches at the bottom-right of the grass
   graph only had `mouseover` / `mouseout` handlers — on touch devices
@@ -1445,6 +1695,7 @@ for widgets that need a minimum amount of data to be meaningful.
 ## v9.5.1 — Hotfixes: mobile approval tooltip + post-paint handler race
 
 ### Fixed
+
 - **Mobile approvals tooltip tap now opens the post-list popover.** The
   desktop click handler on a grass cell special-cased the `approvals`
   metric to open `showApprovalsDetail` (paginated list of post IDs
@@ -1482,6 +1733,7 @@ graph proactively suggests tuning via a toast when the active-day
 distribution looks saturated. No schema changes.
 
 ### Added
+
 - **Auto-tune button in settings popover** (Set thresholds header,
   sparkles icon). One click, single metric (whichever is selected in
   the dropdown), reads the last 180 days of active-day counts
@@ -1495,7 +1747,7 @@ distribution looks saturated. No schema changes.
   [src/core/threshold-tuner.ts](src/core/threshold-tuner.ts) + 23
   unit tests.
 - **Auto-tune suggestion toast** after each grass render. Triggers only
-  when ≥90% of active days fall into the L1 or L4 bucket *and* a
+  when ≥90% of active days fall into the L1 or L4 bucket _and_ a
   simulation shows that proposed thresholds would reduce max-bucket
   concentration by ≥20 percentage points. Skips when the profile
   already has an override or was dismissed in the current session.
@@ -1509,6 +1761,7 @@ distribution looks saturated. No schema changes.
   toast write per-profile.
 
 ### Changed
+
 - `graph-renderer.ts` rendering paths now resolve thresholds via
   `getThresholdsForView` (cell paint + legend tooltip) so per-profile
   overrides actually take effect.
@@ -1520,7 +1773,7 @@ distribution looks saturated. No schema changes.
   immediately so they reflect the just-saved per-profile values
   instead of the previous global ones.
 - `ThresholdMap` is now a 4-tuple type (`Threshold4 = [number, number,
-  number, number]`) instead of `number[]`, locking the length-4
+number, number]`) instead of `number[]`, locking the length-4
   invariant at compile time across `computeAutoThresholds`,
   `simulateDistribution`, `wouldTuningImprove`, `detectSaturation`,
   and the popover/modal APIs. `getThresholds` and
@@ -1541,10 +1794,10 @@ distribution looks saturated. No schema changes.
   boundary. Backed by `mostRecentBoundary` in `threshold-tuner.ts` (8
   unit tests covering every interval) and per-(profile, metric) tune
   timestamps stored under `SettingsData.perProfileTuneTimes` (8 unit
-  tests). Scheduler runs *before* the saturation prompt and short-circuits
+  tests). Scheduler runs _before_ the saturation prompt and short-circuits
   it on the same render so the user is never double-prompted.
 - Auto-tune `Apply` (both the manual modal and the auto-detect toast)
-  now triggers the graph re-render *immediately* and keeps the settings
+  now triggers the graph re-render _immediately_ and keeps the settings
   popover open. The follow-up success toast carries an `Undo` action
   (8s window) that restores the prior state — either the previous
   per-profile override (via `setProfileThresholds`) or the bare global
@@ -1569,6 +1822,7 @@ distribution looks saturated. No schema changes.
   (previously frozen at first-render metric).
 
 ### Polish (added during the same release window)
+
 - **Settings popover layout reshuffle**: the Snap-to-edge row moved from
   the bottom of the threshold section up between the theme grid and the
   "Set thresholds" header, with a horizontal divider above the threshold
@@ -1579,7 +1833,7 @@ distribution looks saturated. No schema changes.
   keyboard-accessible (Enter / Space / Esc), themed via
   `applyPopoverPalette` so light/dark grass themes carry through. Custom
   tooltip (not native `title`) so it works on touch devices. Lists what
-  each interval boundary maps to (e.g. *Half year · 1st of Jan / Jul*).
+  each interval boundary maps to (e.g. _Half year · 1st of Jan / Jul_).
 - **`ToastOptions.onClose`** — fires when the user closes a toast via the
   × button or the auto-dismiss timer, NOT when an action button is
   clicked (a `actionTriggered` flag short-circuits). The auto-tune
@@ -1591,7 +1845,7 @@ distribution looks saturated. No schema changes.
 - **Manual auto-tune button now skips the modal when proposed values
   match the active thresholds** — applying would be a no-op, so the
   button just shows an info toast (`<Metric> thresholds already match
-  the recent activity — nothing to change`) and returns.
+the recent activity — nothing to change`) and returns.
 - **Schedule row alignment fix**: removed the `popover-select` class from
   the schedule dropdown — it forces `width:100%` and a bottom margin
   which broke the inline flex layout. Replaced with explicit inline
@@ -1609,6 +1863,7 @@ distribution looks saturated. No schema changes.
   handler caught it. Modal backdrop and card now `e.stopPropagation()`.
 
 ### Migration
+
 - Existing users get an empty `perProfileThresholds` object on next
   load (deep-merge in `SettingsManager.load`). The new
   `autoTuneSchedule` and `perProfileTuneTimes` fields also start empty.
@@ -1625,6 +1880,7 @@ tapped, and once it did appear, tapping a different cell wouldn't
 update or dismiss it. No schema changes.
 
 ### Fix
+
 - **Hourly cells now drive their tooltip from real touch events**: the
   per-cell handlers in `updateSummaryGrid` were `onmouseenter` /
   `onmouseleave` only, which on iOS Safari + Chrome Android rely on
@@ -1655,6 +1911,7 @@ users with many milestones (~20+ rows on mobile's 2-column layout) were
 still seeing the last row sliced in half once they clicked "Show More".
 
 ### Fix
+
 - **Expanded milestone grid now sizes to actual content height**: the
   expanded-state `max-height` was hardcoded to `2000px`, which on mobile
   fits ~19 rows of ~100px cards before clipping the next row mid-card —
@@ -1665,7 +1922,7 @@ still seeing the last row sliced in half once they clicked "Show More".
   `milestoneContainer.scrollHeight + 'px'` instead, so the container
   expands to exactly fit whatever the current milestone step (1k, 2.5k,
   5k, repdigit, …) produces. The existing `transition: max-height 0.3s
-  ease` animates smoothly from collapsed (90px mobile / 110px desktop)
+ease` animates smoothly from collapsed (90px mobile / 110px desktop)
   to the computed scrollHeight.
 
 ---
@@ -1676,6 +1933,7 @@ Two small but visible regressions in the User Analytics milestones widget
 on mobile. No schema changes.
 
 ### Fixes
+
 - **NSFW milestone cards no longer collapse into a 45×45 box**: the mobile
   CSS rule that resized the thumbnail wrapper (`#analytics-milestone-container > a > div:last-child`)
   fell through to the text div whenever the thumbnail was omitted (NSFW
@@ -1705,6 +1963,7 @@ placement, and a tag-cloud-style crossfade between tabs. No schema
 changes.
 
 ### Security
+
 - **Pie tooltip / legend XSS hardening**: every interpolation site that
   fed `tooltip.html(...)` or `legendDiv.innerHTML` (slice label, color,
   thumbnail URL) now goes through `escapeHtml` / a `safeColor` whitelist
@@ -1715,6 +1974,7 @@ changes.
   break out of an attribute and execute on the Danbooru origin.
 
 ### Correctness
+
 - **Pie percentages now sum to exactly 100%**: independent rounding per
   slice could yield 33+33+33=99 or 16.67×6=102. New `computePercentages`
   (largest-remainder method) is called once after `processedData` and
@@ -1729,15 +1989,16 @@ changes.
   `handlePieClick` and the legend builder call (replacing the "Mirror
   handlePieClick's logic" duplicated branch). Test coverage in
   `test/pie-search-query.test.ts`. `window.open(url, '_blank',
-  'noopener,noreferrer')` applied as part of the same pass.
+'noopener,noreferrer')` applied as part of the same pass.
 
 ### Dashboard isolation
+
 - **iOS-safe page scroll lock**
   (`feat(modal): scroll-lock 유틸 + iOS-safe 페이지 잠금`):
   `document.body.style.overflow = 'hidden'` alone is unreliable on iOS
   Safari (rubber-band still leaks the page underneath). New
   `src/core/scroll-lock.ts` puts `body { position: fixed;
-  top: -savedScrollY; width: 100%; overflow: hidden }` and matches
+top: -savedScrollY; width: 100%; overflow: hidden }` and matches
   `html { overflow: hidden }` while a modal is open, restoring
   everything (and `window.scrollTo(0, savedScrollY)`) on close.
   UserAnalytics + TagAnalytics both call the helper. Refcount supports
@@ -1745,12 +2006,13 @@ changes.
 - **Modal fully covers the underlying profile page**:
   `#danbooru-grass-modal-overlay` background changed from
   `rgba(0,0,0,0.4)` to opaque (`var(--di-overlay-bg, var(--di-bg,
-  #1a1a2e))`). `#danbooru-grass-modal-window` height is now 100% (was
+#1a1a2e))`). `#danbooru-grass-modal-window` height is now 100% (was
   80%, leaving a vertical bleed-through gap on desktop).
   `#tag-analytics-modal > div` `max-height: 90vh → 100dvh` for iOS
   address-bar safety.
 
 ### Pie chart mobile UX
+
 - **Slice hover/3D clipping resolved**: chart wrapper grew from 180×180
   to 220×220 (`PIE_SVG_SIZE` / `PIE_RADIUS` constants extracted).
   Visible chart diameter still 140 px; the extra 40 px headroom absorbs
@@ -1773,7 +2035,7 @@ changes.
   "touch + 15 px offset and clamp" but a priority list of candidate
   positions (4 touch-relative quadrants, then card-far-side anchors
   with 5 vertical alignments). The first that fits inside `cardRect ∩
-  wrapperRect ∩ viewport` wins. Tooltip natural width is preserved —
+wrapperRect ∩ viewport` wins. Tooltip natural width is preserved —
   only the position changes — and the `body { overflow-x: hidden }`
   from the scroll lock is the safety net for the pathological
   "tooltip wider than card" case. Test coverage in
@@ -1787,13 +2049,14 @@ changes.
   browser-back finds the chart in its default arc shape instead of a
   frozen `arcHover` slice with no `activeDatum` to dismiss it.
 - **Tab transition crossfade**: the mobile-only `filter: blur(6px) +
-  opacity: 0.5 + 380 ms` effect is replaced with the same 350 ms
+opacity: 0.5 + 380 ms` effect is replaced with the same 350 ms
   opacity crossfade pattern the tag-cloud widget uses. A `cloneNode`
   snapshot of the current chart + legend overlays `pieContent` while
   d3 re-renders the originals underneath, then fades out — desktop
   and mobile share the same animation now.
 
 ### Internal
+
 - New helpers: `src/core/scroll-lock.ts`,
   `src/ui/two-step-tap.ts::TapTracker`,
   `src/apps/user-analytics-pie-helpers.ts` (`pickFittingPosition`,
@@ -1815,6 +2078,7 @@ back to the start. The Tag Analytics flow on a 0-post tag silently
 returned with the status label stuck at "Waiting...". No schema changes.
 
 ### Fixes
+
 - **User Analytics** ([`hotfix/zero-post-user-empty-state`]): when
   `getTotalPostCount` reports 0 and the local DB is empty, `renderDashboard`
   now short-circuits before `fetchDashboardData` and renders an
@@ -1841,6 +2105,7 @@ Performance" scatter plot, plus a mobile layout fix for the downvote
 filter pill. No schema changes.
 
 ### UX
+
 - **Interactive Y-grid threshold** (scatter plot): hovering a Y-axis grid
   label (e.g. `50`, `100` on Score; `25`, `75` on Tag Count) dims points
   below that value and draws a dashed blue threshold line at `y = N`. The
@@ -1859,13 +2124,14 @@ filter pill. No schema changes.
 - **Downvote pill order on mobile** (`hotfix/scatter-downvote-mobile-order`):
   the v9.4.2 mobile fix made `.di-scatter-filter` and
   `.di-scatter-downvote` `position: static`, but DOM append order put
-  the downvote pill *above* the chart instead of below the
+  the downvote pill _above_ the chart instead of below the
   `891 items / G S Q E` count badge. Reordered the `appendChild` calls
   so the mobile static-flow stack ends with
   `[toggle][chart][filter][downvote]`. Desktop is unaffected — both
   pills stay absolute-positioned at `top:15px` / `top:45px right:15px`.
 
 ### Internal
+
 - New pure helpers `getEligibleYThresholds(scale)` and
   `buildPostsUrlForThreshold(userName, mode, value)` exported from
   `src/apps/user-analytics-scatter.ts` for unit testing. 10 new tests
@@ -1884,6 +2150,7 @@ chart, tag cloud, and scatter widgets, plus the Grass settings flyout and
 container layout.
 
 ### UX (mobile)
+
 - **Grass settings flyout** (`hotfix/settings-popover-fixes`): anchor the
   flyout under the selected theme button on mobile and dismiss on color pick,
   so the picker lands where the user is looking and doesn't linger after the
@@ -1915,6 +2182,7 @@ under the same flags. Bumped solely to keep version numbers aligned with
 the merge commit on `main`.
 
 ### Internal
+
 - **`vitest.config.ts`**: hardcode `__PERF_ENABLED__` and `__DEBUG_ENABLED__` to `true` instead of reading them from the build-flag branch fallback. The previous setup short-circuited `perfLogger.setEnabled` and `logger.debug` on `main`, causing the seven new perf-logger ring-buffer / p95 tests to silently no-op there. Tests now exercise the actual code paths regardless of which branch the developer is on; build-time gating remains the release-bundle optimization (verified by bundle inspection, not vitest).
 
 ---
@@ -1932,27 +2200,31 @@ v12 are the only schema delta of the release.
 
 Headline benchmarks (cold IDB, dev build):
 
-| Target | v9.3.x main | v9.4.0 | Δ |
-|---|---|---|---|
-| `umamusume` (198 k posts) full analysis | 84.7 s | 60.3 s | **-29 %** |
-| `gakuen_idolmaster` (22 k posts) full analysis | 28.6 s | 23.4 s | **-18 %** |
-| Backward history scan (rename target) | ~16 s | 6.98 s | **-56 %** |
+| Target                                         | v9.3.x main | v9.4.0 | Δ         |
+| ---------------------------------------------- | ----------- | ------ | --------- |
+| `umamusume` (198 k posts) full analysis        | 84.7 s      | 60.3 s | **-29 %** |
+| `gakuen_idolmaster` (22 k posts) full analysis | 28.6 s      | 23.4 s | **-18 %** |
+| Backward history scan (rename target)          | ~16 s       | 6.98 s | **-56 %** |
 
 Pipeline structure:
+
 - **Phase 1 (Quick Stats) and Phase 2 (Rankings & History) now run concurrently** instead of strictly sequentially. Phase 3 (Rating Counts) stays serial because it depends on `historyData.minDate`.
 - The earlier "progressive partial paint" experiment was reverted in favor of an **atomic dashboard render** — every widget paints once, after all data is ready. This kept the UI flow steady and made the savings below safe to take (no widget would surprise the user by re-laying-out mid-paint).
 
 Persistent caches (DB schema v12):
+
 - **`tag_monthly_counts`** — per-tag, per-month post count cache with **distance-based TTL** (the older the month, the longer the TTL — recent months stay short, ancient months effectively immutable, capped at 90 days). Wipes the cache on user-triggered cache reset; refuses to auto-resync after a reset (the reset itself is the user's signal that they wanted fresh state).
 - **`tag_implications_cache`** — global 180-day cache for `isTopLevelTag` results. Implications are de-facto immutable per Danbooru's editorial workflow, so a long TTL is safe.
 
 Network-shape changes:
+
 - **Batched `tag_implications` lookup** via `search[antecedent_name_comma]=t1,t2,…&limit=1000` collapses up to 20 individual API calls into a single request. Implementation lives in `TagAnalyticsDataService.fetchTopLevelTagsBatch`.
 - **Frequency-approximated distribution** with SWR swap-in: the related-tag pie chart paints immediately from the `frequency` field in `/related_tag.json`, then the exact `/counts/posts.json` per-tag values stream in and the chart re-renders silently. First paint is no longer blocked on N count queries.
 - **Stale-while-revalidate ranking reports** on revisit: the Ranking widget paints from cache instantly and only re-fetches the report set in the background, swapping in if anything changed. Removes the visible 2 – 4 s wait on cache-warm reloads.
 
 Backward-scan fixes (the rename-target path that walks history backwards
 to find the original tag's posts):
+
 - Duration is now isolated as a perf-logger span (`bw.*` family) so future
   regressions surface in p95 dashboards.
 - Override-block and first-100 resolution are deduped — a single
@@ -1962,6 +2234,7 @@ to find the original tag's posts):
   network calls within a session.
 
 UX touches that came along for the ride:
+
 - Diagnostic panel now starts hidden; a small "DI" reopen button replaces
   the always-on overlay.
 - Cache reset now also clears the monthly cache and immediately resets the
@@ -2015,9 +2288,11 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 ## v9.3.1 — Fix Missing Today's Uploads Across Timezones
 
 ### Bug Fix
+
 - **Today's uploads silently missing from the contribution graph**: The delta fetch upper bound was computed as `today + 1 day` in UTC, but Danbooru's `date:A...B` filter is upper-bound-exclusive AND evaluated in the user's configured timezone. For users whose Danbooru TZ is ahead of UTC (e.g. KST = UTC+9), the cutoff landed on the very day they were uploading — those posts were filtered out by the server and never cached, even though they showed up in a direct Danbooru search. Fix: expand the delta fetch window to a symmetric ±3 days around today, absorbing any browser↔Danbooru timezone offset and any future-dated posts (backend queueing, clock skew, rating review).
 
 ### Internal
+
 - **Per-branch dev builds via CI**: Pushes to `claude/**`, `fix/**`, `feature/**` branches now auto-publish a `(dev)` variant of the userscript to the `testbuild` branch, installable separately from prod in Tampermonkey for iterative real-environment testing.
 - **Diagnostic panel no longer races initial sync**: Previously, `#di_diag` opened in parallel with GrassApp's first sync, so its DB reads could reflect a stale pre-sync snapshot (showing `Today: not cached` / `MISMATCH` even when the grass calendar itself rendered correctly). GrassApp now dispatches a `di:sync-complete` event after the final render, and `main.ts` defers `showDiagnostic()` until that event fires, with a 6 s timeout fallback for tag pages and unusually slow syncs.
 
@@ -2026,24 +2301,29 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 ## v9.3.0 — Magnet Snap, Structured Logging, Mobile Fixes & Test Coverage
 
 ### GrassApp Magnet Snap-to-Edge Resize
+
 - **Magnet snap effect**: When resizing the grass container, width snaps to the current-month-to-December edge with a ±15 px hysteresis band. Togglable via "Snap to edge when resizing" checkbox in the settings popover.
 
 ### Structured Logging & Observability
+
 - **Structured logger**: Replaced all 123 raw `console.*` calls with a dual-gated structured logger (build-time dead-code elimination + runtime `localStorage` opt-in). Supports `debug`, `info`, `warn`, `error` levels with per-module namespaces.
 - **Toast notifications**: Replaced 6 `alert()` calls with non-blocking, auto-dismissing toast notifications for a smoother UX.
 - **Mobile diagnostic overlay**: All three apps (GrassApp, UserAnalyticsApp, TagAnalyticsApp) gain a floating diagnostic overlay on mobile for debugging sync status and cache state.
 - **v9.2.4 cache revalidation**: One-time migration that compares current-year local row sums against remote counts (uploads + approvals) and clears stale data left by the pre-v9.2.3 page-skip bug. Idempotent — stores a per-user flag in `localStorage` and skips on subsequent loads; retries automatically if the network check fails.
 
 ### Mobile Fixes
+
 - **Stats max-width reset**: The inline `maxWidth: 60%` (for GrassApp inline layout) was clipping profile stats on mobile. Reset via media query so stats reclaims full width on narrow viewports.
 - **Scatter downvote filter layout**: Converted `.di-scatter-downvote` to static positioning on mobile so it flows below the rating filter row instead of overlapping the chart.
 - **Milestones 2-column grid**: UserAnalytics milestones forced to a 2-column grid on mobile with compact padding and thumbnail sizing.
 - **Grass tooltip tap-only trigger**: Replaced `touchstart`+`touchmove` tooltip handlers with tap detection (≤10 px movement threshold). Drag gestures now only scroll — no accidental tooltip activations.
 
 ### Author Profile Link
+
 - **Dashboard footer**: AkaringoP author label in the dashboard footer now links to the Danbooru profile page.
 
 ### Internal
+
 - **DataManager data integrity tests**: 30 new test cases covering remote/local count comparison, safe deletion boundaries, year completion cache, 3-day safety buffer, user ID validation, hourly stats delta merge, `revalidateCurrentYearCache`, `clearCache`, `fetchRemoteCount`, and `fetchAllPages` pagination. Previously 0% test coverage for these critical data paths.
 - **185 tests pass** across 13 test files (up from 155).
 
@@ -2052,13 +2332,15 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 ## v9.2.3 — Fix Delta Fetch Page Skip
 
 ### Bug Fix
-- **Fix pages skipped during adaptive batch scale-up**: When delta fetch scaled batch size from 1 to 3 after a full first page, `page += batchSize` used the *new* batch size (3) instead of the *fetched* batch size (1), skipping pages 2–3 entirely. This caused partial data overwrites — e.g. a day with 1030 approvals could be written as 509. Fixed by tracking the actual fetched batch size separately.
+
+- **Fix pages skipped during adaptive batch scale-up**: When delta fetch scaled batch size from 1 to 3 after a full first page, `page += batchSize` used the _new_ batch size (3) instead of the _fetched_ batch size (1), skipping pages 2–3 entirely. This caused partial data overwrites — e.g. a day with 1030 approvals could be written as 509. Fixed by tracking the actual fetched batch size separately.
 
 ---
 
 ## v9.2.2 — Increase Page Limit for Approvals & Notes
 
 ### Improvement
+
 - **Approvals and Notes now fetch 1000 items per page** (up from 200). The Danbooru API allows up to 1000 for all endpoints except `/posts.json` (capped at 200). Combined with the adaptive batch size from v9.2.1, this reduces approvals/notes sync to ~1/25th of the original request count.
 
 ---
@@ -2066,9 +2348,11 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 ## v9.2.1 — Adaptive Batch Size for Approvals
 
 ### Bug Fix
+
 - **Approvals full fetch no longer throttled to batch size 1**: Approvals previously forced `BATCH_SIZE=1` regardless of context, making large fetches (e.g. 29,000+ items) ~5× slower than necessary. Now uses the same parallel batching (size 5) as uploads and notes.
 
 ### Improvement
+
 - **Adaptive batch size for delta fetches**: Delta fetches start with batch size 1 (optimal for the common case of ≤200 items in the 3-day safety buffer). If the first page returns full (200 items), batch size scales up to 5 for the remaining pages.
 
 ---
@@ -2076,6 +2360,7 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 ## v9.2.0 — GrassApp Vertical Drag, Performance & Theme Refresh
 
 ### GrassApp Vertical Drag-to-Below
+
 - **Inline ↔ Below layout switching**: Drag the move handle vertically (30px+ threshold) to toggle GrassApp between stats-beside (inline) and stats-below (below) mode. Hysteresis (30px activate / 10px deactivate) prevents accidental switches.
 - **Per-mode width & offset persistence**: Each layout mode independently remembers its width and horizontal offset — switching modes restores the previously set dimensions instead of resetting.
 - **Destination-bar visual hint**: A glowing pulse bar appears at the container edge in the drag direction with a directional label ("Move to below ↓" / "Move to side ↑").
@@ -2085,22 +2370,26 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 - **Visual mode detection**: Naturally-wrapped users (viewport too narrow for inline) are correctly detected via `offsetTop` fallback even without a saved `layoutMode`.
 
 ### GrassApp Width & Handle Improvements
+
 - **Natural width fit**: Container auto-sizes to CalHeatmap's 12-month width instead of stretching to fill the row. Eliminates the "empty space right of December" problem.
 - **Hourly panel as drag floor**: Minimum width clamped to the Hourly Distribution panel's rendered width instead of a hardcoded 300px.
 - **Resize handle visibility**: Left/right resize handles now have a faint background (`rgba(136,136,136,0.08)`) with hover darkening and rounded inside corners for discoverability.
 
 ### Dashboard Render Performance
+
 - **Stale-While-Revalidate (SWR) caching**: 4 cached `fetchData` children (Milestones, TopPosts, RecentPopular, LevelChange) return stale piestats instantly and revalidate in the background. Revalidation thunks are deferred via `setTimeout(0)` until after `render.total` completes to avoid rate-limiter contention.
 - **Random posts off critical path**: `getRandomPosts` moved from the blocking `Promise.all` to a post-render microtask.
 - **Status/Rating SWR**: Distribution stats also use the SWR pattern with deferred revalidation.
 - **Auto-sync race fix**: `isFullySynced` initialization awaited before the sync button handler reads it, preventing spurious partial syncs on fast page loads.
 
 ### Theme Changes
+
 - **Dracula replaces Newspaper**: Newspaper (`bg: #f0f0f0`) was a light theme misplaced in the dark section. Replaced with Dracula (`bg: #282a36`) with Green, Pink, Purple, and Cyan grass options. Existing Newspaper users auto-fallback to Light.
 - **Theme preview link**: "Preview all" link next to "Color Themes" in the settings popover opens the GitHub Pages-hosted preview page with all 12 themes and 48 grass palettes.
 - **Performance instrumentation**: Build-gated `PerfLogger` with two-stage gating (build-time dead-code elimination on main + runtime localStorage opt-in). 20+ labeled measurement points across sync and render paths.
 
 ### Internal
+
 - `GrassSettings` extended with `inlineWidth`, `inlineXOffset`, `belowWidth`, `belowXOffset`, `layoutMode` fields (Dexie schemaless — no version bump).
 - `scrollToCurrentMonth()` extracted as a `GraphRenderer` class method for reuse across paint, mode-switch, and resize contexts.
 - `measureNaturalWidth()` uses `.ch-domain` `getBoundingClientRect` with labels/padding accounting, cached with rAF-deferred invalidation.
@@ -2111,6 +2400,7 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 ## v9.1.0 — Dark Mode, Code Quality Overhaul & Perf Fix
 
 ### Dashboard Dark Mode (UserAnalyticsApp, TagAnalyticsApp)
+
 - **Auto / Light / Dark selector** in each app's ⚙️ settings popover. Default `auto` follows Danbooru's `data-current-user-theme` attribute; manual choices override and persist in localStorage.
 - **Scoped to dashboard containers**: dark overrides apply to our modals and popovers only (`[data-di-theme="dark"]`), never to `body` or `:root`. This avoided the full-page style recalculation that would otherwise hit Danbooru's large DOM.
 - **Semantic CSS variable system** (`--di-bg`, `--di-text`, `--di-border`, …) with light values as `var()` fallbacks — light mode is zero-cost (no variables defined). ~410 color references migrated across 11 files.
@@ -2118,18 +2408,21 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 - **Cross-tab sync** via the `storage` event: changing the theme in one tab reapplies it in any other tab that already has a dashboard open.
 - **GrassApp scope carve-outs**:
   - Contribution graph chrome (year selector, ⚙️/∨ buttons, panel border, legend, retry) stays fixed in light colors — its existing 12-theme palette system is independent of the dashboard dark mode.
-  - GrassApp settings popover follows the *selected grass theme* (top 6 themes → light popover, bottom 6 → dark) via `applyPopoverPalette` — no Danbooru theme detection, so no overhead on open.
+  - GrassApp settings popover follows the _selected grass theme_ (top 6 themes → light popover, bottom 6 → dark) via `applyPopoverPalette` — no Danbooru theme detection, so no overhead on open.
   - Approvals popover uses the same palette helper.
 - **Semantic point color** for the scatter plot `gentags < 10` highlight: `#000` → ruby red `#e0115f`, visible on both themes (slightly larger dots).
 
 ### GrassApp Delta-Fetch Performance (hotfix)
+
 - **Reload with cached data: ~2,100 ms → ~300 ms.** Two fixes in `DataManager.getMetricData`:
   1. **Batch size 1 for delta fetches.** `fetchAllPages` fired 5 `/posts.json` pages in parallel even when the delta range held <200 items, wasting 4 empty-page requests (~1.5 s). Added an `isDelta` parameter; set when `lastEntry` exists and no force-full-fetch is requested. Initial full loads still use 5 for parallelism.
-  2. **Narrow `endDate` for current-year delta fetches.** The range ran from `lastEntry − 3 days` to *Jan 1 of next year*, forcing the API to scan months of empty range. Now clamped to tomorrow when cached data exists for the current year.
+  2. **Narrow `endDate` for current-year delta fetches.** The range ran from `lastEntry − 3 days` to _Jan 1 of next year_, forcing the API to scan months of empty range. Now clamped to tomorrow when cached data exists for the current year.
 - Past-year paths unchanged — once `markYearComplete` caches a year, the API call is skipped entirely on subsequent opens.
 
 ### Code Quality Initiative (no user-facing changes)
+
 #### Lint as a hard CI gate
+
 - ESLint v9 flat config (`eslint.config.js`) vendor-bypasses the broken `gts@7.0.0` path under ESLint v9. Prettier brought in for formatting. `.github/workflows/build.yml` lint step is now a hard gate (no `continue-on-error`).
 - Full strict posture: **5,037 → 0** lint errors with **no rule relaxations**.
   - 285 `no-explicit-any` → replaced with real types (Danbooru API response interfaces in `src/types.ts` covering `/posts.json`, `/post_approvals.json`, `/note_versions.json`, `/counts/posts.json`, `/related_tag.json`, `/users.json`, `/tags.json`, `/reports/posts.json`, …). Two documented escape hatches: `D3Any` and `CalHeatmapAny` (single disable on alias definition — libraries lack type packages).
@@ -2138,19 +2431,23 @@ change. Full interpretation in `bench/reports/phase4-summary.md`
 - Tests included — no `warn` escape valve.
 
 #### Structural refactors
+
 - **Inline `style="..."` → `GLOBAL_CSS`**: `tag-analytics-app.ts` template literals migrated to ~350 new lines of `di-` prefixed CSS (`buildMainGrid`, `buildDashboardHeader`, `buildRankingsSection`, `buildBottomSections`, `showSettingsPopover`, `createButton`, `createModal`). One intentional dynamic survivor: the category-driven `<h2 style="color: ${titleColor};">`. Fixed a `.di-nsfw-monitor` base rule that would have crushed milestone-card layout (added the same `:not(.di-milestone-card)` carve-out the mobile override already used).
 - **`TagAnalyticsApp._fetchAndRender()` split**: 878-line method → 67-line orchestrator + 6 private helpers (`_checkCache`, `_fetchSmallTag`, `_calculateLocalTagDistribution`, `_fetchLargeTag`, `_runQuickStatsPhase`, `_buildHeavyStatPromises`). Cache-first / delta-sync / small-tag-optimization semantics preserved.
 - **Scatter plot decomposition**: `renderScatterPlot()` 1,252-line closure → 50-line orchestrator calling 22 top-level helpers. All 11 closure-captured variables moved into a `ScatterState` interface; 17 DOM references into `ScatterDom`. Pure helpers (`computeScatterScale`, `filterVisiblePoints`, `createInitialScatterState`) now testable without DOM mocking.
 - **Shared two-step tap utility** (`src/ui/two-step-tap.ts`): consolidated the touch-then-tap pattern used by the tag cloud, pie chart, and CalHeatmap. Exports a generic `createTwoStepTap<T>({onFirstTap, onSecondTap, onReset, …})` factory and a single `isTouchDevice()` detector — replaces 5 inline duplicates across widgets.
 
 #### Backfill error recovery (user-facing for heavy uploaders)
-- Scatter plot `down_score` backfill no longer retries indefinitely on failure. Tracks `{lastAttemptAt, failureCount}` per user in `localStorage`; skips if `failureCount ≥ 3` within a 24h cooldown. HTTP 429 is *not* counted (rate-limiter already backs off). 17 unit tests cover the threshold / cooldown / HTTP-status logic.
+
+- Scatter plot `down_score` backfill no longer retries indefinitely on failure. Tracks `{lastAttemptAt, failureCount}` per user in `localStorage`; skips if `failureCount ≥ 3` within a 24h cooldown. HTTP 429 is _not_ counted (rate-limiter already backs off). 17 unit tests cover the threshold / cooldown / HTTP-status logic.
 
 ### Minor features & fixes
+
 - **Created Tags sort control**: The Created Tags widget gains a segmented control to sort by creation date (default) or alias post count, with alias-aware tag links opening the consequent tag's search page.
 - **Scatter plot mobile layout fix**: Downvote filter bar moved below the rating buttons to avoid overlap on narrow viewports.
 
 ### Internal
+
 - **42 files changed** across the quality initiative, +7,706 / −3,489 lines.
 - **153 tests pass**, architecture fitness tests enforced (dependency direction `core/ → ui/ → apps/`, no `[key: string]: any`, no raw `fetch()`).
 - **Build**: 526 kB → 544 kB (+18 kB: mostly CSS variables, shared utilities, and type boundaries).
@@ -2177,6 +2474,7 @@ monorepo with its full git history preserved via `git subtree split`.
 ## v9.0.0 — Mobile Support, Scatter Plot Overhaul & Schema Migration
 
 ### Mobile Compatibility
+
 - **Fullscreen Modal**: UserAnalyticsApp and TagAnalyticsApp dashboards now fill the viewport on mobile (`100dvh` so the URL bar no longer leaks the page beneath).
 - **Responsive Layout**: Pie chart + legend stack vertically; summary cards collapse to one column; top posts, trending thumbnails, scatter plot toggle/filter, and tag analytics header all reflow under 768 px. TagAnalytics rankings switch to a horizontal scroll-snap swipe.
 - **Touch Interactions** (2-step pattern: tap → tooltip → action):
@@ -2190,6 +2488,7 @@ monorepo with its full git history preserved via `git subtree split`.
 - **Tag cloud font size** and SVG `overflow: hidden` tuned for narrow viewports.
 
 ### Scatter Plot Enhancements
+
 - **Tag Count mode Y=10 click**: The "10" tick is rendered red bold and is clickable. Clicking it shows a tooltip with two counts (`gentags:<10` / `tagcount:<10`) and deep links to the corresponding `/posts` queries. Points with t < 10 are highlighted in black on hover/active.
 - **Score mode downvote filter**: Four mutually-exclusive toggle buttons (`>0`, `>2`, `>5`, `>10`) above the chart. The filter applies to both the rendered points and the drag-selection popover so the count and list always agree.
 - **Post hover preview card**: Hovering a post in the scatter popover or the GrassApp approval popover now shows a small floating card with thumbnail, score, fav count, rating, and first artist/copyright/character tag. 100 ms debounce + in-memory cache. Disabled on touch devices.
@@ -2198,17 +2497,21 @@ monorepo with its full git history preserved via `git subtree split`.
 - **Effort scatter mode removed**: The previous attempt at correlating tag effort with score did not surface meaningful insight and was rolled back.
 
 ### Milestones
+
 - **Next Milestone Card**: Both UserAnalyticsApp and TagAnalyticsApp now show an extra "next milestone" placeholder card at the end of the milestones grid, with the upcoming milestone label, "X remaining", and a progress bar measured against the previous milestone. Respects the active step selector mode in UserAnalyticsApp.
 
 ### Database Schema (v9 → v10)
+
 - **New `user_stats` table**: caches `gentags_lt_10` and `tagcount_lt_10` counts per user with a 24 h expiry, used by the scatter plot Y=10 click feature.
 - **`posts` table** gains four new fields: `up_score`, `down_score`, `is_deleted`, `is_banned`. Sync requests now use `only=...,up_score,down_score,is_deleted,is_banned,...` and `score` is stored as `up_score + down_score`.
 - **Silent backfill** runs the next time the dashboard opens for any user with cached posts that predate these fields. It uses cursor pagination over `id:>X order:id status:any` so deleted/banned posts are included, fetches only the new fields, and merges them into existing records. Disables the downvote filter buttons with a "updating XX%" indicator until complete.
 
 ### GrassApp
+
 - **Width restoration fix**: Long-standing issue where the saved grass width / xOffset was clobbered on every dashboard open. The `renderGraph()` column wrapper used to force `mainContainer.style.width = '100%'` after `applyConstraints()` had already set the px value. Removing those two lines lets `applyConstraints` win, and a `ResizeObserver` re-applies once the wrapper has finished its initial layout pass so a 0-width first frame can no longer clamp the saved width down to 300 px.
 
 ### Internal
+
 - **Centralized version constant**: New `src/version.ts` exports `APP_VERSION`, `APP_REPO_URL`, `APP_AUTHOR`. `vite.config.ts` imports the version instead of hardcoding it, so future bumps only touch one file.
 - **Dashboard credit footer**: Both apps append a small centered credit line at the bottom of the dashboard with the version (linking to the GitHub repo) and author. Shared via `src/ui/dashboard-footer.ts`.
 - **Per-theme grass palette memory**: Grass palette selection is now remembered per theme instead of resetting to default on theme switch. Uses a `grassIndexByTheme` map with legacy `grassIndex` migration.
@@ -2265,10 +2568,12 @@ Closes #5.
 ## v8.0.0 — New Widgets, Theme System Overhaul & UX Improvements
 
 ### New Widgets
+
 - **Tag Cloud**: d3-cloud word cloud visualizing user's most-used tags across 4 categories (General/Artist/Copyright/Character). Log-scale font sizing, crossfade tab transitions, layout caching. General tags selected by Cosine similarity for user-characteristic results.
 - **Created Tags**: Discovers general tags created by the user via NNTBot forum report parsing. Auto-detects previous usernames, shows current status (Active/Aliased/Deprecated/Empty) with alias post counts. Lazy-loaded with progress indicator.
 
 ### Pie Chart Enhancements
+
 - **Gender Tab**: Girl/Boy/Other/No Humans distribution via OR queries.
 - **Commentary Tab**: Commentary/Requested/Untagged distribution.
 - **Translation Tab**: Translated/Requested/Untagged distribution.
@@ -2277,20 +2582,24 @@ Closes #5.
 - **Thumbnail Fix**: `enrichThumbnails()` now awaited — thumbnails fully loaded before dashboard opens.
 
 ### Theme System
+
 - **3 New Themes**: Lavender (Light), Monokai (Dark), Ember (Dark gradient). Sunset removed.
 - **Grass Color Picker**: 4 selectable grass palettes per theme (48 total). Flyout UI appears on theme icon click. d3-scale-chromatic inspired palettes (Viridis, Inferno, Plasma, etc.).
 - **Live Preview**: CalHeatmap destroy+repaint on theme/grass change with scroll position preserved.
 - **ThemeChanged Event**: Cross-component reactivity for instant color updates.
 
 ### Scatter Plot
+
 - **Drag Range Display**: Shows date range, score/tag count range, and post count during drag selection. Dark tooltip above selection box, debounced (50ms).
 - **Crosshair Cursor**: Visual indication of drag capability.
 
 ### Milestones
+
 - **Repdigit Option**: Milestones at repdigit numbers (11, 111, 222, ..., 9999, 11111+).
 - **Every 10k Option**: For large uploaders.
 
 ### Architecture & Quality
+
 - **Architecture Fitness Tests** (5): Dependency direction enforcement, `[key: string]: any` ban, raw `fetch()` ban. Found and fixed 2 existing raw fetch violations.
 - **Git Pre-commit Hook**: Auto-runs `npm run build` on DanbooruInsights changes.
 - **Rate Limit Fix**: `enrichThumbnails` concurrency reduced from 3 to 2 to prevent 429 errors.
@@ -2299,6 +2608,7 @@ Closes #5.
 - **Bug Fix**: `has:comments` → `has:commentary` in TagAnalytics commentary pie chart.
 
 ### Stats
+
 - **112 automated tests** (up from 86)
 - **12 themes** with 48 grass color options
 - **~15,000 lines of TypeScript**
@@ -2308,23 +2618,27 @@ Closes #5.
 ## v7.x — Architecture Refinement & Incremental Features
 
 ### v7.5.0
+
 - **Pie Chart**: Added Gender, Commentary, Translation tabs. 2-row tab layout. Title tooltips on hover.
 - **Scatter Plot**: Drag range display (date + score/tag count + post count), crosshair cursor.
 - **Milestones**: Repdigit (111, 222, ...) and Every 10k options.
 - **Bug Fix**: TagAnalytics `has:comments` → `has:commentary`.
 
 ### v7.4.0
+
 - **Created Tags Widget**: NNTBot forum report parsing to discover tags created by user.
 - Auto-detect previous usernames via `user_name_change_requests` API.
 - Optimized alias checking: only post_count=0 tags + parallel (concurrency 5).
 - Lazy loading with real-time progress indicator.
 
 ### v7.3.0
+
 - **Tag Cloud Widget**: d3-cloud word cloud with 4 category tabs (General/Artist/Copyright/Character).
 - Log-scale font sizing, crossfade transitions, layout caching.
 - General tags selected by Cosine similarity for user-characteristic results.
 
 ### v7.2.2
+
 - **Architecture Separation (Phase 5)**: Split monolithic TagAnalyticsApp and UserAnalyticsApp into data/charts/app modules.
 - **Type Safety**: Added core interfaces (TagCloudItem, CreatedTagItem, PostRecord, etc.), removed `[key: string]: any` index signatures.
 - **Code Cleanup**: Extracted shared utilities, centralized magic numbers, added debug logging to empty catch blocks.
@@ -2344,37 +2658,44 @@ Closes #5.
 ## v6.x — Tag Analytics & Architecture Overhaul
 
 ### v6.5.2
+
 - **Fix**: Extracted `isTopLevelTag()` as a shared utility, replacing duplicated inline implication-check logic in `TagAnalyticsApp` and `AnalyticsDataManager`.
 - **Fix**: Corrected copyright tag filtering to properly exclude sub-tags via `isTopLevelTag()`.
 
 ### v6.5
+
 - **3-Pane Animated Summary Card**: Redesigned the Tag Analytics Summary Card — Profile Info, Key Milestones (progress rings), and D3.js Pie Charts with hover states.
 - **Streak Duration**: Summary card now calculates and displays the user's maximum contribution streak.
 - **Dynamic Username Colors**: Username in Dashboard Header and Ranking Columns is colored by Danbooru level tier.
 - **CSS Architecture**: Consolidated all inline `<style>` strings into a single injected `GLOBAL_CSS` stylesheet. Renamed all internal CSS classes with `.di-` namespace prefix.
 
 ### v6.4
+
 - **UI**: Removed Bubble Chart for a cleaner dashboard.
 - **Performance**: Optimized thumbnail logic to prioritize WebP format; reduced storage/API overhead.
 - **Fix**: Corrected monthly chart date range; added random post refresh button; added link button to Recent Popular post.
 
 ### v6.3
+
 - **UI**: Refactored pie chart tabs into pill-shaped buttons.
 - **Feature**: Added dropdown menu for Most/Recent Popular and Random posts.
 - **Performance**: Implemented strict rate limiting (6 req/s) using Token Bucket algorithm.
 - **Fix**: Improved thumbnail loading with video support and quality priority.
 
 ### v6.2
+
 - **UI**: Dynamic level-tier colors for usernames in ranking lists.
 - **Fix**: Corrected hourly uploads distribution rendering.
 - **Feature**: Enabled commentary support for small tags; refined dashboard layout.
 
 ### v6.1
+
 - **Feature**: Added resizable and movable layout to GrassApp with per-user IndexedDB storage.
 - **Fix**: Fixed duplicate data rendering in UserAnalyticsApp during refresh.
 - **Compatibility**: Added support for other Danbooru-compatible boorus and subdomains.
 
 ### v6.0
+
 - **TagAnalyticsApp**: Full analytics support for any Tag, Artist, Copyright, or Character — historical trends, rankings, and milestones.
 - **Enhanced Progress Tracking**: Real-time, descriptive loading indicators replacing generic messages.
 - **Unified Architecture**: Single entry point (`main`), shared `Database`, optimized `SettingsManager`.
@@ -2385,21 +2706,25 @@ Closes #5.
 ## v5.x — Advanced Analytics
 
 ### v5.3
+
 - **Approvals Overhaul**: Migrated to `/post_approvals.json` with server-side filtering for a massive speed improvement.
 - **Fix**: Fixed critical fetching bugs (missing `creator_id`, empty current-year data).
 - **UX**: Improved loading progress indicators; restored click interactions; added GJS-compliant JSDoc.
 
 ### v5.2
+
 - **Stability**: Enhanced sync reliability for large datasets.
 - **Performance**: Refined thumbnail selection logic.
 
 ### v5.1
+
 - **Feature**: Bubble Chart visualizing Jaccard Similarity vs. Frequency for character tags.
 - **Feature**: Added Hair Length and Hair Color analysis tabs to Pie Chart.
 - **UX**: Improved Pie Chart interactivity (popup overlay, search navigation).
 - **Refactor**: Codebase aligned to Google JavaScript Style Guide with JSDoc.
 
 ### v5.0
+
 - **Advanced Approvals Tracking**: Tracks exact Post IDs for approval actions with a paginated "Detail View".
 - **Hourly Activity Analysis**: Visualizes contribution intensity by hour of day (00:00–23:00) with a dynamic heatmap.
 
@@ -2408,16 +2733,20 @@ Closes #5.
 ## v4.x — Analytics Dashboard
 
 ### v4.5
+
 - **Fix**: Resolved new year / January 1st edge cases in GrassApp date calculation.
 
 ### v4.4
+
 - **Feature**: Refined Milestone tracking, Monthly Activity chart, and Post Performance analytics.
 
 ### v4.2
+
 - Incremental fixes and UX improvements.
 
 ### v4.0
-- **Rebrand**: Renamed from *Danbooru Grass* to *Danbooru Insights*.
+
+- **Rebrand**: Renamed from _Danbooru Grass_ to _Danbooru Insights_.
 - **Analytics Dashboard**: Comprehensive dashboard with Tag Distribution, Milestones, and Top Posts.
 - **Scatter Plot**: Visualized post scores over time with interactive filtering and zoom.
 - **Enhanced Sync**: Background processing and progress indicators.

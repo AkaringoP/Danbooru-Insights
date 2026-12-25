@@ -5,8 +5,10 @@ import {
   dayFilePath,
   dayFilePosts,
   daySearch,
+  judgeReading,
   latestCollectableDay,
   missingDays,
+  daysFrom,
   nextDay,
   POST_STATE,
   recapYearOf,
@@ -53,6 +55,21 @@ const META = {
   count: 2,
 };
 
+describe('judgeReading', () => {
+  it('checks the posts read against the count', () => {
+    expect(judgeReading(4200, 4200)).toBe('whole');
+    // Posts added between the reading and the count's cache.
+    expect(judgeReading(4201, 4200)).toBe('whole');
+    expect(judgeReading(200, 4200)).toBe('short');
+    expect(judgeReading(0, 0)).toBe('whole');
+  });
+
+  it('takes posts without a count unchecked, and none at all as no reading', () => {
+    expect(judgeReading(4200, null)).toBe('unchecked');
+    expect(judgeReading(0, null)).toBe('empty');
+  });
+});
+
 describe('Recap years and paths', () => {
   it('counts December for the next Recap', () => {
     expect(recapYearOf('2025-12-01')).toBe(2026);
@@ -82,6 +99,10 @@ describe('days to read', () => {
   it('steps over a month and a leap day', () => {
     expect(nextDay('2026-11-30')).toBe('2026-12-01');
     expect(nextDay('2028-02-28')).toBe('2028-02-29');
+    expect(daysFrom('2026-11-13', '2026-11-13')).toBe(0);
+    expect(daysFrom('2026-11-13', '2027-02-11')).toBe(90);
+    expect(daysFrom('2028-02-28', '2028-03-01')).toBe(2);
+    expect(() => daysFrom('2026-11-13', 'soon')).toThrow('Not a day');
   });
 
   it('reads no day younger than the lag, by UTC days', () => {

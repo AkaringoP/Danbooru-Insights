@@ -20,95 +20,32 @@
 // the Upload Bounty collector's are: Danbooru's edge is known to refuse
 // Node's own client on some requests.
 
-import {execFile} from 'node:child_process';
 import {mkdir, readdir, rename, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
-import {parseArgs, promisify} from 'node:util';
+import {parseArgs} from 'node:util';
 import {gzipSync} from 'node:zlib';
 
+import {
+  getJson,
+  MIN_INTERVAL_MS,
+  newSession,
+  ORIGIN,
+  type Session,
+  StopRun,
+  USER_AGENT,
+} from './collector/client.ts';
 import {
   type ApiPost,
   COLLECT_POST_FIELDS,
   dayFilePath,
   daySearch,
+  judgeReading,
   latestCollectableDay,
   missingDays,
   toDayFile,
 } from './collector/day-file.ts';
-import {
-  decide,
-  DEFAULT_PACING,
-  initialPacing,
-  type PacingConfig,
-  type PacingState,
-  type ResponseInfo,
-} from './collector/pacing.ts';
 
-const ORIGIN = 'https://danbooru.donmai.us';
 const PAGE_SIZE = 200;
-const REQUEST_TIMEOUT_S = 30;
-const MIN_INTERVAL_MS = 1000;
-// Names the collector and where its code is, so Danbooru's operators can
-// tell whose requests these are.
-const USER_AGENT =
-  'DanbooruInsights-collector/1 (github.com/AkaringoP/Danbooru-Insights)';
-const HEADER_FORMAT =
-  '\n%{http_code}\n%header{retry-after}\n%header{cf-mitigated}\n%header{x-rate-limit}';
-
-const run = promisify(execFile);
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-/** Ends the run: Danbooru refused, or a request kept failing. */
-class StopRun extends Error {}
-
-interface Session {
-  config: PacingConfig;
-  pacing: PacingState;
-  userAgent: string;
-  /** No request starts before this time (ms since the epoch). */
-  nextAt: number;
-  requests: number;
-}
-
-async function curl(url: string, userAgent: string) {
-  const args = ['-sS', '-g', '--compressed', '-m', `${REQUEST_TIMEOUT_S}`];
-  args.push('-A', userAgent, '-w', HEADER_FORMAT, url);
-  try {
-    const {stdout} = await run('curl', args, {maxBuffer: 256 * 1024 * 1024});
-    const lines = stdout.split('\n');
-    const [status, retryAfter, cfMitigated, rateLimit] = lines.slice(-4);
-    const info: ResponseInfo = {
-      status: Number(status) || 0,
-      retryAfter: retryAfter || undefined,
-      cfMitigated: cfMitigated || undefined,
-      rateLimit: rateLimit || undefined,
-    };
-    return {info, body: lines.slice(0, -4).join('\n')};
-  } catch {
-    return {info: {status: 0} as ResponseInfo, body: ''};
-  }
-}
-
-/** One GET, paced and retried. Returns the parsed JSON of a 200. */
-async function getJson(session: Session, url: string): Promise<unknown> {
-  for (let attempt = 1; ; attempt++) {
-    await sleep(Math.max(0, session.nextAt - Date.now()));
-    const {info, body} = await curl(url, session.userAgent);
-    session.requests++;
-    const {decision, state} = decide(
-      info,
-      attempt,
-      session.pacing,
-      session.config,
-    );
-    session.pacing = state;
-    if (decision.kind === 'stop') throw new StopRun(decision.why);
-    session.nextAt = Date.now() + decision.waitMs;
-    if (decision.kind === 'ok') return JSON.parse(body);
-    const seconds = Math.round(decision.waitMs / 1000);
-    console.warn(`  ${decision.why}: waiting ${seconds} s (try ${attempt})`);
-  }
-}
 
 function postsUrl(day: string, beforeId: number | null): string {
   const query = new URLSearchParams({
@@ -142,12 +79,39 @@ async function fetchDayCount(session: Session, day: string) {
   return typeof count === 'number' ? count : null;
 }
 
+/**
+ * The day's posts and Danbooru's own count of them. Fewer posts than it
+ * counts is a wrong answer (a short page that was no last page): the day is
+ * read once more, and a second short reading ends the run with nothing
+ * written, so that the day is not taken for read. Without a count the posts
+ * are written unchecked, with a warning, and no posts at all end the run.
+ */
+async function readDay(session: Session, day: string) {
+  for (let reading = 1; ; reading++) {
+    const startedAt = Date.now();
+    const posts = await fetchDayPosts(session, day);
+    const readTo = new Date().toISOString();
+    const count = await fetchDayCount(session, day);
+    const worth = judgeReading(posts.length, count);
+    if (worth === 'empty') {
+      throw new StopRun(`${day}: no posts, and no count from Danbooru`);
+    }
+    if (worth === 'unchecked') {
+      console.warn(
+        `  ${day}: Danbooru gave no count, the ${posts.length} posts are ` +
+          'not checked against it',
+      );
+    }
+    if (worth !== 'short') return {posts, count, readTo, startedAt};
+    const short = `${day}: ${posts.length} posts where Danbooru counts ${count}`;
+    if (reading === 2) throw new StopRun(short);
+    console.warn(`  ${short}: reading the day again`);
+  }
+}
+
 async function collectDay(session: Session, outDir: string, day: string) {
-  const startedAt = Date.now();
   const before = session.requests;
-  const posts = await fetchDayPosts(session, day);
-  const readTo = new Date().toISOString();
-  const count = await fetchDayCount(session, day);
+  const {posts, count, readTo, startedAt} = await readDay(session, day);
   const readFrom = new Date(startedAt).toISOString();
   const file = toDayFile(day, posts, {readFrom, readTo, count});
   const path = join(outDir, dayFilePath(day));
@@ -178,6 +142,22 @@ async function storedDays(outDir: string): Promise<Set<string>> {
   return days;
 }
 
+/** The longest a run may be told to go on for: the job ends at 350 minutes. */
+const MAX_MINUTES = 300;
+
+/**
+ * An option that is a number above 0. A mistyped one must not pass as
+ * `NaN`, which every comparison lets through: no pause, no time limit.
+ */
+function positive(name: string, text: string | undefined, unset: number) {
+  if (text === undefined || text === '') return unset;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`--${name} takes a number above 0, not "${text}"`);
+  }
+  return value;
+}
+
 function readOptions() {
   const {values} = parseArgs({
     options: {
@@ -195,14 +175,22 @@ function readOptions() {
   if (!values.out || !values.from) {
     throw new Error('--out <dir> and --from <YYYY-MM-DD> are required');
   }
-  const newest = latestCollectableDay(new Date(), Number(values['lag-days']));
+  const lagDays = positive('lag-days', values['lag-days'], 7);
+  const newest = latestCollectableDay(new Date(), lagDays);
   return {
     outDir: values.out,
     from: values.from,
     to: values.to && values.to < newest ? values.to : newest,
-    maxDays: Number(values['max-days'] ?? Infinity),
-    maxMs: Number(values['max-minutes'] ?? Infinity) * 60_000,
-    intervalMs: Math.max(MIN_INTERVAL_MS, Number(values['interval-ms'])),
+    maxDays: Math.ceil(positive('max-days', values['max-days'], Infinity)),
+    maxMs:
+      Math.min(
+        MAX_MINUTES,
+        positive('max-minutes', values['max-minutes'], MAX_MINUTES),
+      ) * 60_000,
+    intervalMs: Math.max(
+      MIN_INTERVAL_MS,
+      positive('interval-ms', values['interval-ms'], MIN_INTERVAL_MS),
+    ),
     userAgent: values['user-agent'],
     dryRun: values['dry-run'],
   };
@@ -223,14 +211,7 @@ async function main(): Promise<number> {
     console.log(days.join(' '));
     return 0;
   }
-  const config = {...DEFAULT_PACING, intervalMs: options.intervalMs};
-  const session: Session = {
-    config,
-    pacing: initialPacing(config),
-    userAgent: options.userAgent,
-    nextAt: 0,
-    requests: 0,
-  };
+  const session = newSession(options.intervalMs, options.userAgent);
   const startedAt = Date.now();
   let done = 0;
   try {

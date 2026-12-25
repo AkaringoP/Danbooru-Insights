@@ -5,6 +5,7 @@
  * import and test them without dragging in d3 or DOM-dependent code.
  */
 
+import {fitsViewerTagLimit} from '../../core/search-terms';
 import type {PieDetails} from '../user-analytics-data';
 
 /**
@@ -55,6 +56,36 @@ export function buildSearchQuery(
       return `user:${targetName} ${tag}`;
     }
   }
+}
+
+/**
+ * The address of the post a slice's tooltip pictures, or null when it is not
+ * known. `?q=` puts a search in the post page's search box, as a post opened
+ * from a search has it: the one that finds the picture first
+ * (`user:X <tag> chartags:2 solo order:score rating:g`), without the terms the
+ * viewer's tag limit does not take.
+ */
+export function pictureUrl(
+  details: PieDetails,
+  fallbackLabel: string,
+  targetName: string,
+  tab: string,
+): string | null {
+  if (details.kind !== 'tag' || !details.thumbPost) return null;
+  if (!safeThumbUrl(details.thumb)) return null;
+  const post = `/posts/${details.thumbPost}`;
+  const search = buildSearchQuery(details, fallbackLabel, targetName, tab);
+  if (!search) return post;
+  // A favourites pie's picture is the best scored, not the latest favourite.
+  let q = search.replace(/^ordfav:/, 'fav:');
+  const order = 'order:score';
+  const narrow = details.thumbTerms ? details.thumbTerms.split(' ') : [];
+  const ordered = fitsViewerTagLimit(`${q} ${order}`);
+  for (const term of ordered ? narrow : []) {
+    if (fitsViewerTagLimit(`${q} ${term} ${order}`)) q += ` ${term}`;
+  }
+  if (ordered) q += ` ${order}`;
+  return `${post}?${new URLSearchParams({q: `${q} rating:g`})}`;
 }
 
 /**

@@ -27,6 +27,8 @@ export interface OpenOptions {
   /** The clock's start, an ISO time (default `SEED_NOW`); the rows are
    * then synced an hour before it. */
   time?: string;
+  /** The viewer is the account itself, not somebody else. */
+  own?: boolean;
 }
 
 /**
@@ -54,6 +56,7 @@ export async function openDashboard(
   if (options.profile) params.set('profile', '');
   if (options.backfill) params.set('backfill', '');
   if (options.time) params.set('moved', '');
+  if (options.own) params.set('own', '');
   const query = params.size > 0 ? `?${params}` : '';
   await page.goto(`/test/e2e/harness/user-analytics-full.html${query}`);
   // `attached`, not visible: the open modal locks the body's scrolling,
