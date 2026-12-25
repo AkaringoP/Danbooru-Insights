@@ -26,21 +26,18 @@ All notable changes to Danbooru Insights are documented here.
   describes the year by the kind shown alone, and adds two things of that
   kind: how many different tags of it the year's uploads have, and, from
   the second year on, the characters (or copyrights) whose share of the
-  uploads rose most from the year before, with the share then and now
-  ("Up from 2025: Fujita Kotone 2.1% → 9.8%"; three at most, those up by a
-  point or more among the year's ten most uploaded). When a share fell by
-  five points or more, "Down from 2025" names it and where it went:
-  "idolmaster 83.0% → 43.2% · Mostly to blue archive" (the ones that rose
-  most that year; "Spread over smaller copyrights" when none rose by a
-  point).
+  uploads clearly rose from the year before, with the share then and now
+  ("Up from 2025: Fujita Kotone 2.1% → 9.8%"): up by five points or more,
+  or by one or more and at least doubled; three at most, among the year's
+  ten most uploaded. A year without such a rise leaves the part out.
 
 ### Internal
 
 - `ProfileCardData.signature` and `rule` (`PROFILE_CARD_RULE`: a kept card
   of another rule is not used), `AnalyticsDataManager.signatureCharacter`
   (a card whose signature lookup lost its counts is not kept);
-  `TasteKind.rising`, `falling` and `tags` (`core/taste-timeline.ts`).
-- Tests 2363 → 2377.
+  `TasteKind.rising` and `tags` (`core/taste-timeline.ts`).
+- Tests 2363 → 2375.
 
 ---
 

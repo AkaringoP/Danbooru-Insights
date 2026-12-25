@@ -99,59 +99,40 @@ export interface TasteKind {
   /** Per year, its top tags, most uploaded first (the year's detail). */
   top: TasteTagCount[][];
   /**
-   * Per year, the tags whose share of the uploads rose most from the year
-   * before, among the year's most uploaded
-   * ({@link TASTE_CANDIDATES_PER_YEAR}): those up by {@link TASTE_RISE_MIN}
-   * or more, the largest rise first, at most {@link TASTE_TOP_PER_YEAR}.
-   * None for the first year, which has no year before.
+   * Per year, the tags whose share of the uploads rose clearly from the
+   * year before ({@link roseClearly}), among the year's most uploaded
+   * ({@link TASTE_CANDIDATES_PER_YEAR}), the largest rise first, at most
+   * {@link TASTE_TOP_PER_YEAR}. None for the first year, which has no year
+   * before.
    */
   rising: TasteRise[][];
-  /**
-   * Per year, the tags whose share fell clearly from the year before and
-   * where that share went; null without such a fall, and for the first
-   * year.
-   */
-  falling: Array<TasteShift | null>;
   /** Per year, how many different tags of the kind its uploads have. */
   tags: number[];
 }
 
-/** Each year's most uploaded tags, ranked, then by name. */
-/** The least rise of a share that is told: a point of the year's uploads. */
-const TASTE_RISE_MIN = 0.01;
-
 /** A tag's uploads in a year and in the year before. */
-export interface TasteRise extends TasteTagCount {
+interface TasteRise extends TasteTagCount {
   /** Its uploads the year before, 0 when it had none. */
   before: number;
 }
 
-/** The least fall of a share that is told: five points of the uploads. */
-const TASTE_FALL_MIN = 0.05;
+/** A rise of a share that is told whatever the share was, in points. */
+const TASTE_RISE_CLEAR = 5;
 
-/** How many falls a year's detail names. */
-const TASTE_FALLS_PER_YEAR = 2;
+/** A rise told when the share at least doubled with it, in points. */
+const TASTE_RISE_MIN = 1;
 
-/** The falls of a year, and the tags that took their share. */
-export interface TasteShift {
-  /**
-   * The tags down by {@link TASTE_FALL_MIN} or more, among the ten most
-   * uploaded of the year before, the largest fall first, at most
-   * {@link TASTE_FALLS_PER_YEAR}. `count` is 0 for a tag not uploaded.
-   */
-  falls: TasteRise[];
-  /**
-   * Where the share went: the year's largest riser, and the next one when
-   * it rose a third as much or more. Empty when nothing rose by
-   * {@link TASTE_RISE_MIN}: the share is spread over smaller tags. The
-   * uploads are not followed from tag to tag (they cannot be): these are
-   * the tags that grew while the others shrank.
-   */
-  to: string[];
-  /** The tags of `to` rose by half of what fell, or more. */
-  most: boolean;
+/**
+ * Whether a share rose enough to be worth telling: by five points, or, for
+ * a small one (most characters'), by one with the share at least doubled.
+ */
+function roseClearly(was: number, now: number): boolean {
+  // To a tenth of a point, as the shares are written: 20% to 25% is five.
+  const by = Math.round((now - was) * 1000) / 10;
+  return by >= TASTE_RISE_CLEAR || (by >= TASTE_RISE_MIN && now >= 2 * was);
 }
 
+/** Each year's most uploaded tags, ranked, then by name. */
 function rankedTags(counts: Map<string, number> | undefined): TasteTagCount[] {
   return [...(counts ?? [])]
     .map(([tag, count]) => ({tag, count}))
@@ -198,45 +179,26 @@ export function buildTasteKind(
   const top = candidates.map(list => list.slice(0, TASTE_TOP_PER_YEAR));
   const share = (count: number, i: number) =>
     posts[i] > 0 ? count / posts[i] : 0;
-  // A tag's uploads in year `i` and the year before, and how far its share
-  // of the uploads moved between them.
-  const change = (tag: string, i: number) => {
-    const count = byYear.get(years[i])?.get(tag) ?? 0;
-    const before = byYear.get(years[i - 1])?.get(tag) ?? 0;
-    return {tag, count, before, by: share(count, i) - share(before, i - 1)};
-  };
-  const plain = ({tag, count, before}: TasteRise): TasteRise => ({
-    tag,
-    count,
-    before,
-  });
-  const risen = years.map((_year, i) =>
-    i === 0
-      ? []
-      : candidates[i]
-          .map(({tag}) => change(tag, i))
-          .filter(({by}) => by >= TASTE_RISE_MIN)
-          .sort((a, b) => b.by - a.by || a.tag.localeCompare(b.tag))
-          .slice(0, TASTE_TOP_PER_YEAR),
-  );
-  const rising = risen.map(list => list.map(plain));
-  const falling = years.map((_year, i): TasteShift | null => {
-    if (i === 0) return null;
-    const falls = candidates[i - 1]
-      .map(({tag}) => change(tag, i))
-      .filter(({by}) => -by >= TASTE_FALL_MIN)
-      .sort((a, b) => a.by - b.by || a.tag.localeCompare(b.tag))
-      .slice(0, TASTE_FALLS_PER_YEAR);
-    if (falls.length === 0) return null;
-    const lead = risen[i][0]?.by ?? 0;
-    const takers = risen[i].slice(0, 2).filter(({by}) => by * 3 >= lead);
-    const sum = (list: Array<{by: number}>) =>
-      list.reduce((total, {by}) => total + Math.abs(by), 0);
-    return {
-      falls: falls.map(plain),
-      to: takers.map(({tag}) => tag),
-      most: sum(takers) * 2 >= sum(falls),
-    };
+  const rising = years.map((_year, i) => {
+    if (i === 0) return [];
+    const last = byYear.get(years[i - 1]);
+    return candidates[i]
+      .map(({tag, count}) => {
+        const before = last?.get(tag) ?? 0;
+        return {
+          rise: {tag, count, before},
+          was: share(before, i - 1),
+          now: share(count, i),
+        };
+      })
+      .filter(({was, now}) => roseClearly(was, now))
+      .sort(
+        (a, b) =>
+          b.now - b.was - (a.now - a.was) ||
+          a.rise.tag.localeCompare(b.rise.tag),
+      )
+      .slice(0, TASTE_TOP_PER_YEAR)
+      .map(({rise}) => rise);
   });
   const tags = years.map(year => byYear.get(year)?.size ?? 0);
   const peak = new Map<string, number>();
@@ -258,7 +220,7 @@ export function buildTasteKind(
       const total = (s: TasteSeries) => s.counts.reduce((x, y) => x + y, 0);
       return total(b) - total(a) || a.tag.localeCompare(b.tag);
     });
-  return {series, top, rising, falling, tags};
+  return {series, top, rising, tags};
 }
 
 /** A year's highest-scored upload. */

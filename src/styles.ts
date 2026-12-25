@@ -1912,7 +1912,6 @@ const GLOBAL_CSS = `
     .di-taste-detail > .di-taste-detail-part:nth-child(2) { animation-delay: 0.05s; }
     .di-taste-detail > .di-taste-detail-part:nth-child(3) { animation-delay: 0.1s; }
     .di-taste-detail > .di-taste-detail-part:nth-child(4) { animation-delay: 0.15s; }
-    .di-taste-detail > .di-taste-detail-part:nth-child(5) { animation-delay: 0.2s; }
     @keyframes di-taste-detail-in {
         from { opacity: 0; transform: translateX(var(--di-taste-from)); }
         to { opacity: 1; transform: none; }

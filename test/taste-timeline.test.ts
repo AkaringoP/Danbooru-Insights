@@ -216,76 +216,23 @@ describe('buildTasteKind', () => {
     expect(kind.tags).toEqual([2, 3, 2]);
   });
 
-  it('counts a rise in shares, not in uploads, and only a point or more', () => {
+  it('counts a rise in shares, not in uploads, and only a clear one', () => {
     const byYear = new Map([
-      ['2020', tags({steady: 50, grown: 10, slight: 100})],
+      ['2020', tags({steady: 50, doubled: 10, slight: 8, big: 200, some: 100})],
       // Twice the uploads: steady doubled and kept its share.
-      ['2021', tags({steady: 100, grown: 60, slight: 203})],
-    ]);
-    const kind = buildTasteKind(['2020', '2021'], [1000, 2000], byYear, all);
-    // grown 1% → 3%; slight 10% → 10.15%, under a point.
-    expect(kind.rising[1]).toEqual([{tag: 'grown', count: 60, before: 10}]);
-  });
-
-  it('names the clear falls and the tags that took their share', () => {
-    const byYear = new Map([
-      ['2020', tags({main: 80, side: 15, small: 5})],
-      // main 80% → 40%; taker 0 → 45% and side 15% → 17% rose.
-      ['2021', tags({main: 40, taker: 45, side: 17})],
-      // Nothing moved by five points.
-      ['2022', tags({main: 42, taker: 44, side: 14})],
-    ]);
-    const kind = buildTasteKind(
-      ['2020', '2021', '2022'],
-      [100, 100, 100],
-      byYear,
-      all,
-    );
-    expect(kind.falling).toEqual([
-      null,
-      {
-        // small fell by five points too, less than main.
-        falls: [
-          {tag: 'main', count: 40, before: 80},
-          {tag: 'small', count: 0, before: 5},
-        ],
-        // side rose too, but not a third of taker's rise.
-        to: ['taker'],
-        most: true,
-      },
-      null,
-    ]);
-  });
-
-  it('says so when the share went to nobody in particular', () => {
-    const spread = Object.fromEntries(
-      Array.from({length: 60}, (_, i) => [`s${i}`, 1]),
-    );
-    const byYear = new Map([
-      ['2020', tags({main: 90, other: 10})],
-      // main 90% → 30%; other 10% → 20%, a sixth of the fall.
-      ['2021', tags({main: 30, other: 20, ...spread})],
-      // main gone, and nothing rose by a point: 200 tags of one upload.
       [
-        '2022',
-        tags(
-          Object.fromEntries(Array.from({length: 200}, (_, i) => [`z${i}`, 1])),
-        ),
+        '2021',
+        tags({steady: 100, doubled: 60, slight: 32, big: 500, some: 280}),
       ],
     ]);
-    const kind = buildTasteKind(
-      ['2020', '2021', '2022'],
-      [100, 100, 200],
-      byYear,
-      all,
-    );
-    expect(kind.falling[1]).toEqual({
-      falls: [{tag: 'main', count: 30, before: 90}],
-      to: ['other'],
-      most: false,
-    });
-    expect(kind.falling[2]).toMatchObject({to: [], most: false});
-    expect(kind.falling[2]?.falls.map(f => f.tag)).toEqual(['main', 'other']);
+    const kind = buildTasteKind(['2020', '2021'], [1000, 2000], byYear, all);
+    expect(kind.rising[1]).toEqual([
+      // 20% → 25%: five points, though far from doubled.
+      {tag: 'big', count: 500, before: 200},
+      // 1% → 3%: two points only, but three times the share.
+      {tag: 'doubled', count: 60, before: 10},
+      // Left out: some 10% → 14%, slight 0.8% → 1.6% (under a point).
+    ]);
   });
 
   it('keeps the three largest rises', () => {
@@ -308,7 +255,6 @@ describe('buildTasteKind', () => {
       series: [],
       top: [[]],
       rising: [[]],
-      falling: [null],
       tags: [0],
     });
   });

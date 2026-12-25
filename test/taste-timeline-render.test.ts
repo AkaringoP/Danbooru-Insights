@@ -30,24 +30,12 @@ const timeline = (): TasteTimeline => ({
       ],
     ],
     rising: [[], [{tag: 'blue_archive', count: 12, before: 0}]],
-    falling: [
-      null,
-      {
-        falls: [{tag: 'touhou', count: 4, before: 6}],
-        to: ['blue_archive'],
-        most: true,
-      },
-    ],
     tags: [3, 7],
   },
   character: {
     series: [{tag: 'cirno', counts: [3, 1]}],
     top: [[{tag: 'cirno', count: 3}], [{tag: 'cirno', count: 1}]],
     rising: [[], []],
-    falling: [
-      null,
-      {falls: [{tag: 'cirno', count: 1, before: 3}], to: [], most: false},
-    ],
     tags: [5, 2],
   },
 });
@@ -84,7 +72,6 @@ describe('yearSegments', () => {
       ],
       top: [[]],
       rising: [[]],
-      falling: [null],
       tags: [0],
     };
     expect(yearSegments(kind, 10, 0).at(-1)?.count).toBe(0);
@@ -288,7 +275,6 @@ describe('renderTasteTimeline', () => {
       '2025',
       'Top copyrights',
       'Up from 2024',
-      'Down from 2024',
       'Best score',
     ]);
     expect(head()).toBe('202520 uploads · 7 copyright tags');
@@ -301,21 +287,11 @@ describe('renderTasteTimeline', () => {
     ) as HTMLButtonElement;
     tab.click();
 
-    expect(keys()).toEqual([
-      '2025',
-      'Top characters',
-      'Up from 2024',
-      'Down from 2024',
-      'Best score',
-    ]);
+    expect(keys()).toEqual(['2025', 'Top characters', 'Best score']);
     expect(head()).toBe('202520 uploads · 2 character tags');
     const detail = host.querySelector('.di-taste-detail')?.textContent;
     expect(detail).toContain('Cirno 1\u00a0(5%)');
     expect(detail).not.toContain('blue archive');
-    // No character's share rose in 2025.
-    expect(host.querySelectorAll('.di-taste-detail-part')[2].textContent).toBe(
-      'Up from 2024Nothing rose by a point or more',
-    );
   });
 
   it('names the tags that rose from the year before, none in the first', () => {
@@ -325,22 +301,11 @@ describe('renderTasteTimeline', () => {
         part => part.textContent,
       );
     expect(parts()[2]).toBe('Up from 2024blue archive 0%\u00a0→\u00a060%');
-    // What fell, and under it the tag that took the share.
-    expect(parts()[3]).toBe(
-      'Down from 2024touhou 60%\u00a0→\u00a020%Mostly to blue archive',
-    );
-    const to = host.querySelector('.di-taste-detail-to a') as HTMLAnchorElement;
-    expect(decodeURIComponent(to.href)).toContain(
+    const a = host
+      .querySelectorAll('.di-taste-detail-part')[2]
+      .querySelector('a');
+    expect(decodeURIComponent(a!.href)).toContain(
       'user:some_user blue_archive date:2025-01-01...2026-01-01',
-    );
-
-    // A character whose share went to nobody in particular.
-    const tab = [...host.querySelectorAll('button.di-pie-tab')].find(
-      b => b.textContent === 'Character',
-    ) as HTMLButtonElement;
-    tab.click();
-    expect(parts()[3]).toBe(
-      'Down from 2024Cirno 30%\u00a0→\u00a05%Spread over smaller characters',
     );
 
     host.querySelector<HTMLButtonElement>('button.di-taste-year')!.click();
