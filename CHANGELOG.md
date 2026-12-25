@@ -25,9 +25,9 @@ All notable changes to Danbooru Insights are documented here.
   the other three quarters and their dots too. A level in the key under the
   chart marks its dots (a mouse on it, or a click or a tap to keep it) and
   says how many of that level's uploaders are drawn. Under the measures,
-  **Similar uploaders** lists up to five of the same type nearest on the
-  chart, each with its user level and a link to its profile; a mouse on a
-  name shows its dot. On a phone a tap anywhere but on the key lets go of a
+  **Similar uploaders** lists up to three of the same type nearest on the
+  chart, each with its user level, a link to its profile, its uploads of the
+  year and its two measures; a mouse on a name shows its dot. On a phone a tap anywhere but on the key lets go of a
   level kept there; Escape closes an open tip or list. The words and the
   chart stand in one column up to a 1000px window, the tabs then over the
   words they change. A line under the chart says that a dot and a level can

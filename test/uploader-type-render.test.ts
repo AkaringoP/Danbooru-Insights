@@ -787,7 +787,15 @@ describe('Uploader Type', () => {
     expect(links[0].getAttribute('href')).toBe(`/users/${similar[0].id}`);
     expect(links[0].target).toBe('_blank');
     expect(links[0].className).toMatch(/\buser-\w+/);
-    expect(rows[0].textContent).toBe(`near one${similar[0].level}`);
+    // Who, the year's uploads, and the two measures to read against the
+    // account's own.
+    const share = (n: number) => `${Math.round(n * 100)}%`;
+    expect(rows[0].textContent).toBe(
+      `near one${similar[0].level}` +
+        `about ${similar[0].uploads.toLocaleString('en-US')} uploads` +
+        `${share(similar[0].focusShare)} one copyright · ` +
+        `${share(similar[0].rareShare)} rare characters`,
+    );
     expect(text(host)).toContain(
       `Similar uploadersthe nearest ${WORKS.type}s on the chart`,
     );

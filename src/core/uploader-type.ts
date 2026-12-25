@@ -370,11 +370,11 @@ function everybody(plane: TypePlaneName, own: number): TypeDot[] {
 
 /** As near as this on the plane (places), an uploader uploads alike. */
 const SIMILAR_REACH = 0.08;
-const SIMILAR_MOST = 5;
+const SIMILAR_MOST = 3;
 
 /**
  * The compared uploaders nearest to the account on its plane, the nearest
- * first: of its own type only, within `SIMILAR_REACH`, five at most. From
+ * first: of its own type only, within `SIMILAR_REACH`, three at most. From
  * everybody, not from the dots drawn, so they are the same at every open.
  */
 export function similarUploaders(plane: TypePlane, own: number): TypeDot[] {

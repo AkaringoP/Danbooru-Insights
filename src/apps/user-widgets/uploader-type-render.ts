@@ -438,10 +438,24 @@ function drawSimilar(
       user.removeAttribute('aria-describedby');
       point(null);
     });
-    row.append(
-      el('i', `di-utype-similar-dot ${levelClasses(dot.level)}`),
+    const words = WORDS[plane.plane];
+    const who = el('div', 'di-utype-similar-who');
+    who.append(
       user,
       el('span', 'di-utype-similar-level', dot.level),
+      el('span', 'di-utype-similar-count', `about ${fmt(dot.uploads)} uploads`),
+    );
+    // Its two measures, to read against the account's own above.
+    const numbers = el(
+      'div',
+      'di-utype-similar-nums',
+      `${percent(dot.focusShare)} ${words.focusEnds[1].toLowerCase()} · ` +
+        `${percent(dot.rareShare)} ${words.leanRare}`,
+    );
+    row.append(
+      el('i', `di-utype-similar-dot ${levelClasses(dot.level)}`),
+      who,
+      numbers,
     );
     list.append(row);
   }

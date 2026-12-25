@@ -2577,13 +2577,15 @@ const GLOBAL_CSS = `
     /* The uploaders nearest on the chart, under the measures. */
     .di-utype-similar {
         margin-top: 18px;
+        padding-top: 12px;
+        border-top: 1px solid var(--di-border-light, #eee);
     }
     /* Whole pixels high, as its rows: the widgets below start on one. */
     .di-utype-similar-title {
         margin: 0;
-        line-height: 16px;
+        line-height: 20px;
         color: var(--di-text, #333);
-        font-size: var(--text-sm, 12px);
+        font-size: var(--text-md, 14px);
         font-weight: 700;
     }
     .di-utype-similar-whose {
@@ -2594,14 +2596,36 @@ const GLOBAL_CSS = `
     }
     .di-utype-similar-list {
         list-style: none;
-        margin: 4px 0 0;
+        margin: 6px 0 0;
         padding: 0;
     }
+    /* The swatch beside two lines: who, then their numbers. */
     .di-utype-similar-row {
-        display: flex;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
         align-items: center;
+        column-gap: 6px;
+        padding: 2px 0;
+    }
+    .di-utype-similar-who {
+        display: flex;
+        align-items: baseline;
         gap: 6px;
-        min-height: 20px;
+        min-width: 0;
+        line-height: 20px;
+    }
+    /* Its uploads of the year, at the line's end. */
+    .di-utype-similar-count {
+        flex: none;
+        margin-left: auto;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xs, 11px);
+    }
+    .di-utype-similar-nums {
+        grid-column: 2;
+        color: var(--di-text-muted, #666);
+        font-size: var(--text-xs, 11px);
+        line-height: 15px;
     }
     a.di-utype-similar-user {
         min-width: 0;
@@ -2910,11 +2934,6 @@ const GLOBAL_CSS = `
         }
         .di-utype-tabs {
             justify-content: flex-start;
-        }
-    }
-    @media (max-width: 768px) {
-        .di-utype-similar-row {
-            min-height: 32px;
         }
     }
 
@@ -5133,13 +5152,13 @@ const GLOBAL_CSS = `
       .di-taste-legend li {
         min-height: 32px;
       }
-      .di-utype-all,
-      .di-utype-similar-row {
+      .di-utype-all {
         min-height: 36px;
       }
-      /* The whole row's height is the link's. */
+      /* Room for a finger on the name, its numbers close under it. */
+      .di-utype-similar-who,
       a.di-utype-similar-user {
-        line-height: 36px;
+        line-height: 28px;
       }
     }
 
