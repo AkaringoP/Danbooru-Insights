@@ -61,7 +61,7 @@ describe('the archive counted for Uploader Type', () => {
     ]);
     const data = buildUploaderType(
       rows,
-      uploaderTypeSample(rows, true),
+      uploaderTypeSample(rows, true, 0),
       sizes,
     )!;
 

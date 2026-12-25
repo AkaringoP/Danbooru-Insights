@@ -4215,9 +4215,11 @@ export class AnalyticsDataManager extends DataManager {
   /**
    * Uploader Type: how far the uploads are of one copyright, and how
    * many have a rare character (`core/uploader-type.ts`). Counted from the
-   * open's one scan of the rows; the post counts of the characters of up to
-   * 1,000 uploads are asked as {@link getSignatureTags} asks its own, and
-   * kept a day. Null when the rows cannot stand for the uploads.
+   * open's one scan of the rows, those of the sample's year; the post counts
+   * of the characters of up to 1,000 uploads are asked as
+   * {@link getSignatureTags} asks its own, and kept a day (none for an
+   * account the sample has the measures of). Null when the rows cannot stand
+   * for the uploads.
    */
   async getUploaderType(userInfo: TargetUser): Promise<UploaderType | null> {
     const uploaderId = parseInt(userInfo.id ?? '0');
@@ -4227,7 +4229,7 @@ export class AnalyticsDataManager extends DataManager {
     // The original works are read by their artists (fields version 4).
     const withArtists = !!(await this.getLocalSourceCounts(uploaderId));
     const {signature: rows} = await this.getRowSnapshot(uploaderId);
-    const sample = uploaderTypeSample(rows, withArtists);
+    const sample = uploaderTypeSample(rows, withArtists, uploaderId);
     const sizes = await this.tagSizes(
       UPLOADER_TYPE_SIZES_KEY,
       uploaderId,

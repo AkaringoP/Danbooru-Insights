@@ -9,11 +9,15 @@
  *   *focus* is the share by the most uploaded artist, *rare* the share by an
  *   artist of fewer than {@link RARE_ARTIST_POSTS} posts.
  *
- * The account's uploads of all time, but the deleted and the banned ones (the
- * archive the others are counted from holds neither), are placed among the
- * uploaders of the last year (`uploader-type-sample.ts`). On each plane the middle one of them
- * on each measure cuts four types. A plane needs {@link PLANE_MIN_UPLOADS} uploads of its kind; the one
- * with more uploads is the account's first. Pure:
+ * The account is placed among the uploaders of the sample's year
+ * (`uploader-type-sample.ts`) by its own uploads of that year, but the deleted
+ * and the banned ones (the archive the others are counted from holds
+ * neither): counted over all time, it stood elsewhere on its own chart than
+ * on everybody else's, and the uploaders similar to it did not find it
+ * similar to them. With too few uploads that year it is placed by all of
+ * them. On each plane the middle uploader on each measure cuts four types. A
+ * plane needs {@link PLANE_MIN_UPLOADS} uploads of its kind; the one with
+ * more uploads is the account's first. Pure:
  * `AnalyticsDataManager.getUploaderType` brings the rows and the post counts.
  */
 import {
@@ -68,8 +72,13 @@ export interface TypePlane {
   rare: TypeMeasure;
 }
 
+/** The uploads an account is placed by: the sample's year's, or all. */
+type TypePeriod = 'year' | 'all';
+
 export interface UploaderType {
-  /** The uploads counted: those neither deleted nor banned. */
+  /** `all` for an account with too few uploads in the sample's year. */
+  period: TypePeriod;
+  /** The uploads counted: those of the period neither deleted nor banned. */
   uploads: number;
   /**
    * The planes the account has the uploads for, the larger kind first. None
@@ -94,6 +103,25 @@ const RARE_BELOW: Readonly<Record<TypePlaneName, number>> = {
   original: RARE_ARTIST_POSTS,
 };
 
+/** An account's measures in the sample, on each plane it is on. */
+type OwnEntries = Partial<Record<TypePlaneName, {focus: number; rare: number}>>;
+
+/**
+ * What everybody else's chart draws the account by. A tag's post count goes
+ * on growing after the sample is made, so counting its uploads again could
+ * put it beside its own dot.
+ */
+function ownEntries(own: number): OwnEntries {
+  const found: OwnEntries = {};
+  for (const plane of ['works', 'original'] as const) {
+    const entry = UPLOADER_TYPE_SAMPLE[plane].entries.find(
+      ([id]) => id === own,
+    );
+    if (entry) found[plane] = {focus: entry[2], rare: entry[3]};
+  }
+  return found;
+}
+
 /** The uploads of one kind looked at for rare tags. */
 interface PlaneRows {
   /** Every row of the kind. */
@@ -104,11 +132,14 @@ interface PlaneRows {
 
 /** What the post counts are asked for, and of which rows. */
 export interface UploaderTypeSample {
+  period: TypePeriod;
   works: PlaneRows;
   /** Null when the rows hold no artist tags (before fields version 4). */
   original: PlaneRows | null;
   /** The original works there are, read or not. */
   originals: number;
+  /** The account's own two measures on the planes it is a dot of. */
+  own: OwnEntries;
   /** Uploads per character and per artist, over all the rows. */
   counts: Map<string, number>;
   /** The characters and artists whose post counts have to be asked. */
@@ -155,32 +186,56 @@ function spreadOver(all: number[], postIds: readonly number[]): PlaneRows {
   };
 }
 
+/** The rows that count, by kind: of the sample's year, or of all time. */
+function rowsByKind(rows: SignatureRows): {
+  period: TypePeriod;
+  works: number[];
+  original: number[];
+} {
+  const isOriginal = originalRows(rows);
+  const live = isOriginal.map((_, row) => row).filter(row => rows.live[row]);
+  const split = (of: number[]) => ({
+    works: of.filter(row => !isOriginal[row]),
+    original: of.filter(row => isOriginal[row]),
+  });
+  // The sample's days are UTC ones, the last one whole.
+  const from = Date.parse(UPLOADER_TYPE_SAMPLE.period.from);
+  const until = Date.parse(UPLOADER_TYPE_SAMPLE.period.to) + 86_400_000;
+  const year = split(
+    live.filter(row => rows.times[row] >= from && rows.times[row] < until),
+  );
+  return Math.max(year.works.length, year.original.length) >= PLANE_MIN_UPLOADS
+    ? {period: 'year', ...year}
+    : {period: 'all', ...split(live)};
+}
+
 /**
  * The rows of each kind, those of them that are looked at, and the tags on
- * those that may be rare. `withArtists`: the rows hold their artist tags.
+ * those that may be rare. `withArtists`: the rows hold their artist tags;
+ * `own`: the account's user id.
  */
 export function uploaderTypeSample(
   rows: SignatureRows,
   withArtists: boolean,
+  own: number,
 ): UploaderTypeSample {
-  const isOriginal = originalRows(rows);
-  const works: number[] = [];
-  const original: number[] = [];
-  isOriginal.forEach((flag, row) => {
-    if (rows.live[row]) (flag ? original : works).push(row);
-  });
+  const {period, works, original} = rowsByKind(rows);
   const sample: UploaderTypeSample = {
+    period,
     works: spreadOver(works, rows.postIds),
     original: withArtists ? spreadOver(original, rows.postIds) : null,
     originals: original.length,
+    own: period === 'year' ? ownEntries(own) : {},
     counts: new Map(),
     unsized: [],
   };
   const unsized = new Set<string>();
   for (const plane of ['works', 'original'] as const) {
     // A kind too small for a plane is not read: no count is asked for it.
+    // Nor for one whose measures the sample has.
     const of = sample[plane];
     if (!of || of.all.length < PLANE_MIN_UPLOADS) continue;
+    if (sample.own[plane]) continue;
     const {picked} = of;
     const counts = signatureCounts(rows, RARE_KIND[plane]);
     for (const [name, count] of counts) sample.counts.set(name, count);
@@ -299,12 +354,19 @@ function buildPlane(
   plane: TypePlaneName,
   of: PlaneRows,
   postsOf: (tag: string) => number,
+  own?: {focus: number; rare: number},
 ): TypePlane {
   const kind = plane === 'works' ? 'copyright' : 'artist';
   const most = mostUploaded(rows, kind, of.all);
   const among = UPLOADER_TYPE_SAMPLE[plane];
-  const focus = measure(among.focus, most.uploads / of.all.length);
-  const rare = measure(among.rare, rareShare(rows, plane, of.picked, postsOf));
+  const focus = measure(
+    among.focus,
+    own?.focus ?? most.uploads / of.all.length,
+  );
+  const rare = measure(
+    among.rare,
+    own?.rare ?? rareShare(rows, plane, of.picked, postsOf),
+  );
   return {
     plane,
     uploads: of.all.length,
@@ -322,7 +384,8 @@ export function buildUploaderType(
   sample: UploaderTypeSample,
   sizes: ReadonlyMap<string, number>,
 ): UploaderType {
-  const uploads = rows.live.reduce((n, live) => n + (live ? 1 : 0), 0);
+  const {period} = sample;
+  const uploads = sample.works.all.length + sample.originals;
   const planes: TypePlane[] = [];
   for (const plane of ['works', 'original'] as const) {
     const of = sample[plane];
@@ -334,12 +397,12 @@ export function buildUploaderType(
         sample.counts.get(tag) ?? 0,
         sizes.get(tag) || RARE_BELOW[plane],
       );
-    planes.push(buildPlane(rows, plane, of, postsOf));
+    planes.push(buildPlane(rows, plane, of, postsOf, sample.own[plane]));
   }
   planes.sort((a, b) => b.uploads - a.uploads);
   const unread =
     sample.original === null && sample.originals >= PLANE_MIN_UPLOADS;
-  return unread ? {uploads, planes, unread} : {uploads, planes};
+  return unread ? {period, uploads, planes, unread} : {period, uploads, planes};
 }
 
 /** A dot of the chart: both places, and the size its uploads give it. */
