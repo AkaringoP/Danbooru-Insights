@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   compareUploaders,
   countPosts,
+  notDrawnSource,
   parseNotDrawn,
   percentiles,
   type Tally,
@@ -107,7 +108,8 @@ describe('the list of uploaders not drawn', () => {
     expect([
       ...parseNotDrawn('# asked by DMail\n123\n\n  456  # 2026-12-25\r\n123\n'),
     ]).toEqual([123, 456]);
-    expect(parseNotDrawn('').size).toBe(0);
+    // A list of nobody: a note alone.
+    expect(parseNotDrawn('# nobody yet\n').size).toBe(0);
   });
 
   it('refuses anything that is not the list', () => {
@@ -123,5 +125,51 @@ describe('the list of uploaders not drawn', () => {
       expect(() => parseNotDrawn(text)).toThrow(/line 1 is no user id/);
     }
     expect(() => parseNotDrawn('7\nsomebody\n')).toThrow(/line 2/);
+  });
+
+  it('refuses an empty answer, which is no list of nobody', () => {
+    for (const text of ['', '\n', '  \r\n\t']) {
+      expect(() => parseNotDrawn(text)).toThrow(/is empty/);
+    }
+  });
+
+  it('reads where the list is kept', () => {
+    expect(notDrawnSource('none')).toEqual({kind: 'none'});
+    expect(notDrawnSource(' lists/not-drawn.txt ')).toEqual({
+      kind: 'file',
+      path: 'lists/not-drawn.txt',
+    });
+    expect(notDrawnSource('C:\\lists\\not-drawn.txt').kind).toBe('file');
+    // A space pasted before the address, and capitals in the scheme.
+    expect(notDrawnSource('  HTTPS://host.example/a/b/raw/list.txt\n')).toEqual(
+      {kind: 'url', url: 'HTTPS://host.example/a/b/raw/list.txt'},
+    );
+    for (const none of [undefined, '', '   ']) {
+      expect(() => notDrawnSource(none)).toThrow(/is required/);
+    }
+  });
+
+  it('never repeats the address it refuses', () => {
+    const revision = 'a'.repeat(40);
+    for (const address of [
+      'http://host.example/SECRET/raw/list.txt',
+      'ftp://host.example/SECRET',
+      `https://host.example/SECRET/raw/${revision}/list.txt`,
+      `https://host.example/SECRET/raw/${revision}`,
+    ]) {
+      let message = '';
+      try {
+        notDrawnSource(address);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).not.toBe('');
+      expect(message).not.toContain('SECRET');
+      expect(message).not.toContain('host.example');
+    }
+    // The address without a revision is the one to give.
+    expect(
+      notDrawnSource('https://host.example/SECRET/raw/list.txt').kind,
+    ).toBe('url');
   });
 });

@@ -141,6 +141,11 @@ export interface UploaderTypeOptions {
 export type UploaderTypeState =
   | {kind: 'loading'}
   | {kind: 'none'; updating: boolean}
+  /**
+   * The original works would have a plane, but their artists are not stored
+   * yet: `updating` while the stored posts' update that adds them runs.
+   */
+  | {kind: 'unread'; updating: boolean}
   /** Neither kind has the uploads for a plane. */
   | {kind: 'few'}
   | {kind: 'failed'; retry: () => void}
@@ -660,6 +665,9 @@ function drawKey(
   dots: readonly TypeDot[],
   totals: ReadonlyMap<string, number>,
   pick: (level: string | null) => void,
+  /** The level kept in the drawing this one replaces, and where to note it. */
+  before: string | null,
+  onKeep: (level: string | null) => void,
 ): TypeKey {
   const drawn = new Map<string, number>();
   for (const {level} of dots) drawn.set(level, (drawn.get(level) ?? 0) + 1);
@@ -694,6 +702,7 @@ function drawKey(
   };
   const keep = (level: string | null) => {
     kept = level;
+    onKeep(level);
     for (const [name, button] of buttons) {
       button.setAttribute('aria-pressed', String(name === level));
     }
@@ -736,6 +745,7 @@ function drawKey(
     key.append(item);
   }
   key.append(tip);
+  if (before !== null && buttons.has(before)) keep(before);
   return {
     box: key,
     // A press elsewhere or a scroll closes a finger's tip; the level stays.
@@ -800,8 +810,12 @@ function waitingWords(
       'nor banned.'
     );
   }
-  return state.updating
-    ? 'Updating the stored posts. This is counted when that ends.'
+  if (state.updating) {
+    return 'Updating the stored posts. This is counted when that ends.';
+  }
+  return state.kind === 'unread'
+    ? 'The original works are read by their artists, which the stored ' +
+        'posts do not hold yet. This is counted once they are updated.'
     : 'This needs all uploads synced. Sync this profile to see it.';
 }
 
@@ -1090,6 +1104,18 @@ function drawChart(
 
 /** The lifetime of each host's current drawing. */
 const drawings = new WeakMap<HTMLElement, AbortController>();
+
+/**
+ * What the viewer set in a host, kept over a new drawing of it (the counts
+ * come again when the stored posts' update ends): the plane being read,
+ * Color all, and the level kept on that plane.
+ */
+interface TypeView {
+  plane: TypePlaneName | null;
+  all: boolean;
+  level: string | null;
+}
+const typeViews = new WeakMap<HTMLElement, TypeView>();
 let chartTips = 0;
 
 export function renderUploaderType(
@@ -1122,8 +1148,14 @@ export function renderUploaderType(
   const data = state.data;
   let chart: TypeChart | null = null;
   let key: TypeKey | null = null;
-  // Kept over a change of plane, not over an open, as the charts' switches.
-  let all = false;
+  // Color all is kept over a change of plane, not over an open, as the
+  // charts' switches; the level kept, on its plane only.
+  let view = typeViews.get(host);
+  if (!view) {
+    view = {plane: null, all: false, level: null};
+    typeViews.set(host, view);
+  }
+  const seen = view;
   // In one column the words stand over the chart, and the tabs go over the
   // words they change; side by side they are over the chart, by its switch.
   const stacked =
@@ -1134,15 +1166,17 @@ export function renderUploaderType(
     const side = el('div', 'di-utype-side');
     chart = drawChart(plane, options, () => key?.release());
     const box = chart.box;
-    box.classList.toggle('di-utype-chart--all', all);
+    box.classList.toggle('di-utype-chart--all', seen.all);
+    if (seen.plane !== plane.plane) seen.level = null;
+    seen.plane = plane.plane;
     const bar = el('div', 'di-utype-bar');
     const tabs =
       data.planes.length > 1
         ? drawTabs(data, plane, next => paint(next, true))
         : null;
     bar.append(
-      drawSwitch(all, on => {
-        all = on;
+      drawSwitch(seen.all, on => {
+        seen.all = on;
         box.classList.toggle('di-utype-chart--all', on);
       }),
     );
@@ -1159,6 +1193,8 @@ export function renderUploaderType(
       dotsOn(plane, options).dots,
       options.levels[plane.plane],
       level => chart?.pick(level),
+      seen.level,
+      level => (seen.level = level),
     );
     frame.replaceChildren(
       cols,
@@ -1173,7 +1209,9 @@ export function renderUploaderType(
         ?.focus();
     }
   };
-  paint(data.planes[0]);
+  paint(
+    data.planes.find(plane => plane.plane === seen.plane) ?? data.planes[0],
+  );
   // (A stand-in for matchMedia, or a browser of before 2020, has no events.)
   stacked?.addEventListener?.('change', () => placeTabs(), {signal});
   let pending = 0;

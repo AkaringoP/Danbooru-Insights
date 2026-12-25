@@ -5918,7 +5918,11 @@ describe('Signature Characters (getSignatureTags)', () => {
   function setUp(
     options: {
       fieldsVersion?: number;
-      saved?: {at: number; sizes: Record<string, number>} | null;
+      saved?: {
+        at: number;
+        sizes: Record<string, number>;
+        none?: string[];
+      } | null;
       tagsStatus?: number;
       /** The status of each `/tags.json` answer in turn, 200 after them. */
       tagsStatuses?: number[];
@@ -6247,6 +6251,97 @@ describe('Signature Characters (getSignatureTags)', () => {
       .map(c => (c as unknown[])[0] as {key: string; data: unknown})
       .find(r => r.key === 'signature_sizes')!;
     expect((put.data as {sizes: object}).sizes).not.toHaveProperty('hero');
+    // It was asked: not again that day.
+    expect((put.data as {none: string[]}).none).toEqual(['hero']);
+  });
+
+  it('does not ask again that day for a tag that got no count', async () => {
+    const {hero: _hero, ...withoutHero} = SIZES;
+    const {adm, asked, user} = setUp({
+      saved: {at: Date.now() - 3_600_000, sizes: withoutHero, none: ['hero']},
+      // A request for it would fail the whole call.
+      tagsStatus: 500,
+    });
+
+    const data = await adm.getSignatureTags(user);
+
+    expect(asked).toEqual([]);
+    const character = data!.kinds.character!;
+    expect(
+      [...character.signature, ...character.nearlyAll, ...character.others].map(
+        t => t.name,
+      ),
+    ).not.toContain('hero');
+  });
+
+  it('asks for it again after the day', async () => {
+    const {hero: _hero, ...withoutHero} = SIZES;
+    const {adm, asked, user} = setUp({
+      saved: {
+        at: Date.now() - 25 * 3_600_000,
+        sizes: withoutHero,
+        none: ['hero'],
+      },
+    });
+
+    await adm.getSignatureTags(user);
+
+    expect(asked[0]).toContain('hero');
+  });
+
+  describe('more names than a request takes', () => {
+    // 100 names: a request of 80 and one of 20.
+    const names = Array.from({length: 100}, (_, i) => `tag_${i}`);
+    const now = Object.fromEntries(names.map(name => [name, 50]));
+    type Sizes = {
+      tagSizes(
+        key: 'signature_sizes',
+        uploaderId: number,
+        names: string[],
+      ): Promise<Map<string, number>>;
+    };
+    const savedBy = (db: ReturnType<typeof setUp>['db']) =>
+      db.piestats.put.mock.calls
+        .map(c => (c as unknown[])[0] as {key: string; data: unknown})
+        .filter(r => r.key === 'signature_sizes')
+        .map(r => r.data as {at: number; sizes: Record<string, number>});
+
+    it('saves what the other request answered, and fails', async () => {
+      // The second request is lost, and lost again when asked once more.
+      const first = setUp({now, tagsStatuses: [200, 500, 500]});
+
+      await expect(
+        (first.adm as unknown as Sizes).tagSizes('signature_sizes', 42, names),
+      ).rejects.toThrow('HTTP 500');
+
+      expect(first.asked.map(batch => batch.length)).toEqual([80, 20, 20]);
+      const saved = savedBy(first.db);
+      expect(saved).toHaveLength(1);
+      expect(Object.keys(saved[0].sizes)).toEqual(names.slice(0, 80));
+
+      // The next call asks only for the rest.
+      const next = setUp({now, saved: saved[0]});
+      const sizes = await (next.adm as unknown as Sizes).tagSizes(
+        'signature_sizes',
+        42,
+        names,
+      );
+      expect(next.asked).toEqual([names.slice(80)]);
+      expect(sizes.size).toBe(100);
+    });
+
+    it('sends nothing more once a request is lost for good', async () => {
+      const more = Array.from({length: 400}, (_, i) => `tag_${i}`);
+      const {adm, asked, db} = setUp({tagsStatus: 403});
+
+      await expect(
+        (adm as unknown as Sizes).tagSizes('signature_sizes', 42, more),
+      ).rejects.toThrow('HTTP 403');
+
+      // Three at a time: the two requests not started are never sent.
+      expect(asked).toHaveLength(3);
+      expect(savedBy(db)).toEqual([]);
+    });
   });
 
   it('does not trust a saved count of 0', async () => {

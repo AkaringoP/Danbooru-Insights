@@ -107,8 +107,11 @@ export const uploaderTypeWidget: UserWidgetDef = {
           const placed = !!data && data.planes.length > 0;
           drawn = placed;
           if (!data) show({kind: 'none', updating: watching});
-          else if (!placed) show({kind: 'few'});
-          else show({kind: 'data', data});
+          else if (placed) show({kind: 'data', data});
+          // Original works enough for a plane, their artists not stored
+          // yet: not an account with too few uploads.
+          else if (data.unread) show({kind: 'unread', updating: watching});
+          else show({kind: 'few'});
           if (data && placed) loadNames(data);
         })
         .catch((e: unknown) => {

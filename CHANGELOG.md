@@ -76,7 +76,9 @@ All notable changes to Danbooru Insights are documented here.
     answers are kept, and a count repeated at the end of the stored posts'
     update leaves the widget as it is when it fails.
   - The tab being read went back to Character when that update ended, and a
-    click on a tab lost the keyboard's focus.
+    click on a tab lost the keyboard's focus. On a phone the map closed too.
+  - A tag that got no count (renamed since the sync) was asked for again at
+    every open. It is asked once a day.
   - The map: a small dot was hard to point at (the nearest dot answers now,
     a finger reaching further), a phone's tip stayed until another dot was
     tapped, the axis labels ran into each other on a narrow chart, and an
@@ -93,6 +95,9 @@ All notable changes to Danbooru Insights are documented here.
   ranking cards) took Danbooru's lighter colours on our light theme, under
   AA contrast for Gold and Platinum. It takes the darker ones the other
   level names have.
+- **Uploader Type**: when the stored posts' update ended, the widget went
+  back to its first plane with Color all off and the marked level let go.
+  It stays as it was left.
 - A failed lookup of which tags are costumes or sub-series is asked once
   more before every tag of it is taken for a tag of its own (the pies,
   Taste Timeline and Signature Characters).
@@ -108,7 +113,10 @@ All notable changes to Danbooru Insights are documented here.
   than Danbooru counts and stops without writing it when it still does, tries
   a 200 that is not JSON again, and refuses options that are not numbers; its
   workflow no longer takes a failed fetch of the archive for a first run, nor
-  a failed issue search for "not asked yet".
+  a failed issue search for "not asked yet". A day Danbooru gives no count
+  for is written with a warning that it was not checked, and not at all
+  when it came back without posts; a challenge page that comes as a 200 is
+  waited out as a refusal.
 - The accessibility checks also cover what a press opens in At a glance,
   Signature Characters and Uploader Type, light and dark.
 - The uploaders Uploader Type compares with are part of the script and are
@@ -119,7 +127,9 @@ All notable changes to Danbooru Insights are documented here.
 - The list of the uploaders who asked not to be drawn on other people's
   charts is kept outside the repository, which is public and would name
   them: the sample's script reads it from a file or an address given to it
-  and does not run without one.
+  and does not run without one. No message of the script repeats that
+  address, however it was mistyped; an empty list and a Gist address fixed
+  to one revision are refused.
 
 ---
 

@@ -149,6 +149,22 @@ function msToDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+/**
+ * What a reading of a day is worth against Danbooru's own count of it.
+ * `short`: fewer posts than it counts (a short page that was no last page).
+ * Without a count (Danbooru gives none when counting takes too long, and
+ * keeps that answer five minutes) nothing can be checked: the posts are
+ * taken as read (`unchecked`), but no posts at all are not (`empty`: a day
+ * of Danbooru has thousands).
+ */
+export function judgeReading(
+  posts: number,
+  count: number | null,
+): 'whole' | 'short' | 'unchecked' | 'empty' {
+  if (count === null) return posts > 0 ? 'unchecked' : 'empty';
+  return posts >= count ? 'whole' : 'short';
+}
+
 export function nextDay(day: string): string {
   return msToDay(dayStartMs(day) + DAY_MS);
 }

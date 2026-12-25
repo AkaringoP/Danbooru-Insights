@@ -5,6 +5,7 @@ import {
   dayFilePath,
   dayFilePosts,
   daySearch,
+  judgeReading,
   latestCollectableDay,
   missingDays,
   daysFrom,
@@ -53,6 +54,21 @@ const META = {
   readTo: '2026-12-24T00:00:52.000Z',
   count: 2,
 };
+
+describe('judgeReading', () => {
+  it('checks the posts read against the count', () => {
+    expect(judgeReading(4200, 4200)).toBe('whole');
+    // Posts added between the reading and the count's cache.
+    expect(judgeReading(4201, 4200)).toBe('whole');
+    expect(judgeReading(200, 4200)).toBe('short');
+    expect(judgeReading(0, 0)).toBe('whole');
+  });
+
+  it('takes posts without a count unchecked, and none at all as no reading', () => {
+    expect(judgeReading(4200, null)).toBe('unchecked');
+    expect(judgeReading(0, null)).toBe('empty');
+  });
+});
 
 describe('Recap years and paths', () => {
   it('counts December for the next Recap', () => {

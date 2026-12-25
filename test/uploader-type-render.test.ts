@@ -510,8 +510,99 @@ describe('Uploader Type', () => {
     document.removeEventListener('keydown', reached);
   });
 
+  it('keeps what the viewer set when the counts are drawn again', async () => {
+    const host = document.createElement('div');
+    document.body.replaceChildren(host);
+    const options = {
+      dots: DOTS,
+      levels: LEVELS,
+      userName: 'some_one',
+      userId: 1,
+      names: new Map<number, string>(),
+      userLabel: 'some one',
+      levelClass: 'user-gold',
+      signal: new AbortController().signal,
+    };
+    const tab = () =>
+      host.querySelector('.di-utype-tabs [aria-pressed="true"]')!.textContent;
+    const kept = () =>
+      host.querySelector('.di-utype-key-item[aria-pressed="true"]')
+        ?.textContent ?? null;
+    const level = (name: string) =>
+      [...host.querySelectorAll<HTMLElement>('.di-utype-key-item')].find(
+        item => item.textContent === name,
+      )!;
+    const all = () =>
+      host.querySelector<HTMLInputElement>('[role=switch]')!.checked &&
+      !!host.querySelector('.di-utype-chart--all');
+    renderUploaderType(host, {kind: 'data', data: BOTH}, options);
+    expect(tab()).toContain('Franchise');
+
+    host
+      .querySelector<HTMLButtonElement>(
+        '.di-utype-tabs [aria-pressed="false"]',
+      )!
+      .click();
+    host.querySelector<HTMLInputElement>('[role=switch]')!.click();
+    const name = host.querySelector('.di-utype-key-item')!.textContent!;
+    level(name).click();
+    expect([tab(), all(), kept()]).toEqual([
+      expect.stringContaining('Original'),
+      true,
+      name,
+    ]);
+
+    // The stored posts' update ended: the same widget, counted again.
+    renderUploaderType(host, {kind: 'data', data: {...BOTH}}, options);
+    // (The chart is drawn once its box is in the page.)
+    await Promise.resolve();
+    expect(tab()).toContain('Original');
+    expect(all()).toBe(true);
+    expect(kept()).toBe(name);
+    expect(host.querySelectorAll('.di-utype-dot--pick').length).toBeGreaterThan(
+      0,
+    );
+
+    // A level is kept on its plane only, Color all over the change.
+    host
+      .querySelector<HTMLButtonElement>(
+        '.di-utype-tabs [aria-pressed="false"]',
+      )!
+      .click();
+    expect(tab()).toContain('Franchise');
+    expect(kept()).toBeNull();
+    expect(all()).toBe(true);
+
+    // A plane the new counts no longer have falls back to the first.
+    renderUploaderType(host, {kind: 'data', data: DATA}, options);
+    expect(host.querySelector('.di-utype-tabs')).toBeNull();
+    expect(host.querySelector('.di-utype-big')!.textContent).toBe('Archivist');
+  });
+
+  it('says so when the original works cannot be read yet', () => {
+    expect(text(draw({kind: 'unread', updating: true}))).toContain(
+      'Updating the stored posts. This is counted when that ends.',
+    );
+    const waiting = text(draw({kind: 'unread', updating: false}));
+    expect(waiting).toContain('read by their artists');
+    expect(waiting).not.toContain('Too few');
+    expect(waiting).not.toContain('Sync this profile');
+  });
+
   it('adds no listener with a change of plane, and ends them with the next drawing', async () => {
-    const added = vi.spyOn(document, 'addEventListener');
+    const onDocument = vi.spyOn(document, 'addEventListener');
+    const onWindow = vi.spyOn(window, 'addEventListener');
+    const added = {
+      mock: {
+        get calls() {
+          return [...onDocument.mock.calls, ...onWindow.mock.calls];
+        },
+      },
+      mockRestore: () => {
+        onDocument.mockRestore();
+        onWindow.mockRestore();
+      },
+    };
     const host = document.createElement('div');
     document.body.replaceChildren(host);
     const options = {
@@ -526,6 +617,8 @@ describe('Uploader Type', () => {
     };
     renderUploaderType(host, {kind: 'data', data: BOTH}, options);
     const first = added.mock.calls.length;
+    // The document's two and the window's three (resize, scroll, keydown).
+    expect(first).toBe(5);
     const signals = added.mock.calls.map(
       call => (call[2] as AddEventListenerOptions).signal!,
     );

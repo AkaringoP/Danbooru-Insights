@@ -338,6 +338,29 @@ describe('the type', () => {
     )!;
     expect(data.planes.map(p => p.plane)).toEqual(['works']);
     expect(data).toMatchObject({uploads: 400, planes: [{uploads: 100}]});
+    // 300 original works would have a plane: not read yet, not too few.
+    expect(data.unread).toBe(true);
+  });
+
+  it('tells original works that cannot be read yet from too few uploads', () => {
+    const type = (rows: ReturnType<typeof scan>, withArtists: boolean) =>
+      buildUploaderType(rows, uploaderTypeSample(rows, withArtists), new Map());
+    // 60 franchise works and 3,000 original ones, their artists not stored.
+    const many = scan(rowsOf(60, 'a', 'w'), rowsOf(3000, '', 'original', 'x'));
+    expect(type(many, false)).toMatchObject({planes: [], unread: true});
+    // Read, they have their plane.
+    const read = type(many, true);
+    expect(read.planes.map(p => p.plane)).toEqual(['original']);
+    expect(read.unread).toBeUndefined();
+    // Under 100 of them would have no plane either way: too few.
+    const few = scan(rowsOf(60, 'a', 'w'), rowsOf(99, '', 'original', 'x'));
+    expect(type(few, false)).toEqual({uploads: 159, planes: []});
+    // Deleted ones do not count towards the 100.
+    const gone = scan(
+      rowsOf(60, 'a', 'w'),
+      rowsOf(150, '', 'original', 'x').map(row => ({...row, is_deleted: true})),
+    );
+    expect(type(gone, false)).toEqual({uploads: 60, planes: []});
   });
 
   it('does not take a tag that names no artist for one', () => {

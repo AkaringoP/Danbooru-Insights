@@ -409,7 +409,7 @@ function drawMap(
   const total =
     data.signature.length + data.nearlyAll.length + data.others.length;
   if (total < MAP_MIN_DOTS) return null;
-  const section = el('section', 'di-sig-map di-sig-map--closed');
+  const section = el('section', 'di-sig-map');
   const words = WORDS[data.kind];
   const toggle = el('button', 'di-sig-map-toggle');
   toggle.type = 'button';
@@ -471,17 +471,19 @@ function drawMap(
   );
   box.addEventListener('mouseleave', () => (tip.hidden = true));
 
-  const set = (open: boolean) => {
+  const mark = (open: boolean) => {
     section.classList.toggle('di-sig-map--closed', !open);
     toggle.setAttribute('aria-expanded', String(open));
     toggle.textContent = open ? 'Hide the map ▴' : 'Show the map ▾';
-    if (open) draw();
   };
-  toggle.addEventListener('click', () =>
-    set(toggle.getAttribute('aria-expanded') !== 'true'),
-  );
-  toggle.setAttribute('aria-expanded', 'false');
-  toggle.textContent = 'Show the map ▾';
+  toggle.addEventListener('click', () => {
+    view.mapOpen = !view.mapOpen;
+    mark(view.mapOpen);
+    if (view.mapOpen) draw();
+  });
+  // As the viewer left it: a new drawing (another tab, the counts again)
+  // does not close the map being read.
+  mark(view.mapOpen);
   section.append(toggle, key, box);
   // Drawn once the frame is in the page: its width is the map's.
   queueMicrotask(draw);
@@ -594,6 +596,8 @@ interface SignatureView {
   /** The widget's lifetime the listeners below were bound to. */
   signal: AbortSignal;
   kind: SignatureKind | null;
+  /** Whether the viewer opened the map (a narrow screen hides it at first). */
+  mapOpen: boolean;
   map: {
     box: HTMLElement;
     redraw(): void;
@@ -610,7 +614,12 @@ const views = new WeakMap<HTMLElement, SignatureView>();
 function viewOf(host: HTMLElement, options: SignatureViewOptions) {
   const known = views.get(host);
   if (known?.signal === options.signal) return known;
-  const view: SignatureView = {signal: options.signal, kind: null, map: null};
+  const view: SignatureView = {
+    signal: options.signal,
+    kind: null,
+    mapOpen: false,
+    map: null,
+  };
   views.set(host, view);
   let pending = 0;
   options.listen(window, 'resize', () => {

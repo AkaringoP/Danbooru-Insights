@@ -39,6 +39,7 @@ import {
   COLLECT_POST_FIELDS,
   dayFilePath,
   daySearch,
+  judgeReading,
   latestCollectableDay,
   missingDays,
   toDayFile,
@@ -82,7 +83,8 @@ async function fetchDayCount(session: Session, day: string) {
  * The day's posts and Danbooru's own count of them. Fewer posts than it
  * counts is a wrong answer (a short page that was no last page): the day is
  * read once more, and a second short reading ends the run with nothing
- * written, so that the day is not taken for read.
+ * written, so that the day is not taken for read. Without a count the posts
+ * are written unchecked, with a warning, and no posts at all end the run.
  */
 async function readDay(session: Session, day: string) {
   for (let reading = 1; ; reading++) {
@@ -90,9 +92,17 @@ async function readDay(session: Session, day: string) {
     const posts = await fetchDayPosts(session, day);
     const readTo = new Date().toISOString();
     const count = await fetchDayCount(session, day);
-    if (count === null || posts.length >= count) {
-      return {posts, count, readTo, startedAt};
+    const worth = judgeReading(posts.length, count);
+    if (worth === 'empty') {
+      throw new StopRun(`${day}: no posts, and no count from Danbooru`);
     }
+    if (worth === 'unchecked') {
+      console.warn(
+        `  ${day}: Danbooru gave no count, the ${posts.length} posts are ` +
+          'not checked against it',
+      );
+    }
+    if (worth !== 'short') return {posts, count, readTo, startedAt};
     const short = `${day}: ${posts.length} posts where Danbooru counts ${count}`;
     if (reading === 2) throw new StopRun(short);
     console.warn(`  ${short}: reading the day again`);

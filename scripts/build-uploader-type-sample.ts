@@ -11,7 +11,10 @@
 // line. It is kept outside the repository, which is public and would name
 // them (a secret Gist's raw URL, or a file), and the script does not run
 // without it: a sample written without the list would draw them again.
-// `none` says there is no list.
+// `none` says there is no list. A Gist's address is the one without a
+// revision (`…/raw/<file name>`): the Raw button's, with 40 characters after
+// `/raw/`, stays at that revision and is refused. No message repeats the
+// value given, and an empty list is refused as an answer that went wrong.
 //
 // `<dir>` is a checkout of the `upload-archive` branch
 // (scripts/collect-uploads.ts). It counts the archive's latest 365 days, and
@@ -37,6 +40,7 @@ import {
   compareUploaders,
   countPosts,
   type Measured,
+  notDrawnSource,
   parseNotDrawn,
   percentiles,
   type Tally,
@@ -110,15 +114,21 @@ const three = (n: number) => Math.round(n * 1000) / 1000;
  * be had ends the run at once. Where it is kept is not printed: a secret
  * Gist's address is all that keeps it.
  */
-async function notDrawn(source: string | undefined): Promise<Set<number>> {
-  if (!source) {
-    throw new Error(
-      '--not-drawn <file | https URL | none> is required (or DI_NOT_DRAWN)',
-    );
-  }
-  if (source === 'none') return new Set();
-  if (!/^https:\/\//.test(source)) {
-    return parseNotDrawn(await readFile(source, 'utf8'));
+async function notDrawn(raw: string | undefined): Promise<Set<number>> {
+  const source = notDrawnSource(raw);
+  if (source.kind === 'none') return new Set();
+  let text: string;
+  if (source.kind === 'file') {
+    try {
+      text = await readFile(source.path, 'utf8');
+    } catch (error) {
+      // Not the path: an address written wrongly is read as one.
+      const code = (error as {code?: unknown}).code;
+      throw new Error(
+        `The not-drawn list's file could not be read (${String(code)})`,
+      );
+    }
+    return parseNotDrawn(text);
   }
   try {
     const {stdout} = await promisify(execFile)('curl', [
@@ -128,26 +138,44 @@ async function notDrawn(source: string | undefined): Promise<Set<number>> {
       '--location',
       '--max-time',
       '30',
-      source,
+      source.url,
     ]);
-    return parseNotDrawn(stdout);
+    text = stdout;
   } catch (error) {
     // curl's own message would name the address.
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
-      'The not-drawn list could not be read: ' + reason.split(source).join('…'),
+      'The not-drawn list could not be read: ' +
+        reason.split(source.url).join('…'),
+    );
+  }
+  return parseNotDrawn(text);
+}
+
+/**
+ * The options. `parseArgs`' own message repeats the argument it stumbled
+ * on, which may be the list's address (a space after `--not-drawn=`).
+ */
+function options() {
+  try {
+    return parseArgs({
+      options: {
+        archive: {type: 'string'},
+        'not-drawn': {type: 'string', default: process.env.DI_NOT_DRAWN},
+        out: {type: 'string', default: 'src/core/uploader-type-sample.ts'},
+      },
+    }).values;
+  } catch (error) {
+    const code = (error as {code?: unknown}).code;
+    throw new Error(
+      `The options could not be read (${String(code)}). Usage: --archive ` +
+        '<dir> --not-drawn <file | https URL | none> [--out <file>]',
     );
   }
 }
 
 async function main(): Promise<void> {
-  const {values} = parseArgs({
-    options: {
-      archive: {type: 'string'},
-      'not-drawn': {type: 'string', default: process.env.DI_NOT_DRAWN},
-      out: {type: 'string', default: 'src/core/uploader-type-sample.ts'},
-    },
-  });
+  const values = options();
   if (!values.archive) throw new Error('--archive <dir> is required');
   const hidden = await notDrawn(values['not-drawn']);
   const files = (await dayFiles(values.archive)).slice(-DAYS);

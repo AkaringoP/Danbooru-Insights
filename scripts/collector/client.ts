@@ -81,14 +81,15 @@ export async function getJson(session: Session, url: string): Promise<unknown> {
     const answer = await curl(url, session.userAgent);
     session.requests++;
     // A 200 that is not JSON (a maintenance page, an interstitial) is no
-    // answer: tried again as a request that got none.
+    // answer: tried again as a request that got none. Its other marks stay:
+    // a challenge page with a 200 is still a refusal.
     let parsed: unknown;
     let info = answer.info;
     if (info.status === 200) {
       try {
         parsed = JSON.parse(answer.body);
       } catch {
-        info = {status: 0};
+        info = {...info, status: 0};
       }
     }
     const {decision, state} = decide(

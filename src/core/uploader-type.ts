@@ -76,6 +76,12 @@ export interface UploaderType {
    * when neither kind has {@link PLANE_MIN_UPLOADS}.
    */
   planes: TypePlane[];
+  /**
+   * The original works have the uploads for a plane, but the rows do not
+   * hold their artists yet (before fields version 4): without a plane, that
+   * is no account with too few uploads.
+   */
+  unread?: boolean;
 }
 
 /** The tag kind a plane is read by. */
@@ -101,6 +107,8 @@ export interface UploaderTypeSample {
   works: PlaneRows;
   /** Null when the rows hold no artist tags (before fields version 4). */
   original: PlaneRows | null;
+  /** The original works there are, read or not. */
+  originals: number;
   /** Uploads per character and per artist, over all the rows. */
   counts: Map<string, number>;
   /** The characters and artists whose post counts have to be asked. */
@@ -164,6 +172,7 @@ export function uploaderTypeSample(
   const sample: UploaderTypeSample = {
     works: spreadOver(works, rows.postIds),
     original: withArtists ? spreadOver(original, rows.postIds) : null,
+    originals: original.length,
     counts: new Map(),
     unsized: [],
   };
@@ -328,7 +337,9 @@ export function buildUploaderType(
     planes.push(buildPlane(rows, plane, of, postsOf));
   }
   planes.sort((a, b) => b.uploads - a.uploads);
-  return {uploads, planes};
+  const unread =
+    sample.original === null && sample.originals >= PLANE_MIN_UPLOADS;
+  return unread ? {uploads, planes, unread} : {uploads, planes};
 }
 
 /** A dot of the chart: both places, and the size its uploads give it. */

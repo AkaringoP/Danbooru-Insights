@@ -4120,6 +4120,10 @@ export class AnalyticsDataManager extends DataManager {
    * A count of 0 is no count: a tag on one of the user's uploads has a post,
    * so a 0 is a tag renamed or aliased since the rows were stored (Danbooru
    * keeps the old name, emptied), and its callers leave such a tag out.
+   * The names asked that got no count are saved beside the counts (`none`)
+   * and not asked again that day: asked at every open, one lost request
+   * for them failed a call whose counts were all at hand. A 0 saved among
+   * the counts (before the list was kept) is still asked for.
    *
    * A batch lost to a 429, a 5xx or the network is asked once more. When it
    * is lost again nothing more is sent, what did arrive is saved, so that
@@ -4134,6 +4138,7 @@ export class AnalyticsDataManager extends DataManager {
     const saved = (await this.getStats(key, uploaderId)) as {
       at: number;
       sizes: Record<string, unknown>;
+      none?: unknown;
     } | null;
     const age = saved ? Date.now() - saved.at : -1;
     const fresh = !!saved && age >= 0 && age < SIGNATURE_SIZES_TTL_MS;
@@ -4148,7 +4153,14 @@ export class AnalyticsDataManager extends DataManager {
         keep(name, posts);
       }
     }
-    const missing = [...new Set(names)].filter(name => !sizes.has(name));
+    const none = new Set<string>(
+      fresh && Array.isArray(saved.none)
+        ? saved.none.filter(name => typeof name === 'string')
+        : [],
+    );
+    const missing = [...new Set(names)].filter(
+      name => !sizes.has(name) && !none.has(name),
+    );
     if (missing.length === 0) return sizes;
     const batches: string[][] = [];
     for (let i = 0; i < missing.length; i += SIGNATURE_SIZE_BATCH) {
@@ -4167,6 +4179,7 @@ export class AnalyticsDataManager extends DataManager {
       for (const tag of list as Array<{name?: unknown; post_count?: unknown}>) {
         keep(tag?.name, tag?.post_count);
       }
+      for (const name of batch) if (!sizes.has(name)) none.add(name);
     };
     let answered = 0;
     let lost: {error: unknown} | null = null;
@@ -4188,6 +4201,7 @@ export class AnalyticsDataManager extends DataManager {
       await this.saveStats(key, uploaderId, {
         at: fresh ? saved.at : Date.now(),
         sizes: Object.fromEntries(sizes),
+        none: [...none],
       });
     }
     if (lost) throw (lost as {error: unknown}).error;

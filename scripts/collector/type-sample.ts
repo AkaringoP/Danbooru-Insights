@@ -122,6 +122,42 @@ export function twoFigures(n: number): number {
   return Math.round(n / unit) * unit;
 }
 
+/** Where the not-drawn list is read from. */
+export type NotDrawnSource =
+  | {kind: 'none'}
+  | {kind: 'file'; path: string}
+  | {kind: 'url'; url: string};
+
+/**
+ * Reads `--not-drawn`'s value. It may be a secret Gist's address, which is
+ * all that keeps the list, so no message here repeats the value: a mistyped
+ * one (another scheme, a space before it) must not end up in a log.
+ */
+export function notDrawnSource(raw: string | undefined): NotDrawnSource {
+  const source = raw?.trim();
+  if (!source) {
+    throw new Error(
+      '--not-drawn <file | https URL | none> is required (or DI_NOT_DRAWN)',
+    );
+  }
+  if (source === 'none') return {kind: 'none'};
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(source)) {
+    return {kind: 'file', path: source};
+  }
+  if (!/^https:\/\//i.test(source)) {
+    throw new Error("The not-drawn list's address is not an https one");
+  }
+  // A Gist's Raw button gives the address of one revision, which would be
+  // read for ever while later requests are added to the Gist.
+  if (/\/raw\/[0-9a-f]{40}(\/|$)/i.test(source)) {
+    throw new Error(
+      "The not-drawn list's address names one revision of the Gist: " +
+        'leave out the 40 characters after /raw/',
+    );
+  }
+  return {kind: 'url', url: source};
+}
+
 /**
  * The uploaders who asked not to be drawn, from the list kept outside the
  * repository: a user id a line, `#` and what follows it a note, empty lines
@@ -129,6 +165,13 @@ export function twoFigures(n: number): number {
  * page, a login form) must not pass for a list of nobody.
  */
 export function parseNotDrawn(text: string): Set<number> {
+  // Nothing at all is an answer that went wrong (an empty reply, a file cut
+  // off), not a list of nobody: that one holds a note, or is `none`.
+  if (!text.trim()) {
+    throw new Error(
+      'The not-drawn list is empty: a list of nobody holds a note (# …)',
+    );
+  }
   const ids = new Set<number>();
   text.split(/\r?\n/).forEach((raw, index) => {
     const line = raw.replace(/#.*$/, '').trim();

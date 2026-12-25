@@ -525,6 +525,34 @@ describe('the map', () => {
     );
   });
 
+  it('stays as the viewer left it when the widget is drawn again', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const options = optionsOf();
+    const state = () => data({character: characters()});
+    renderSignature(host, state(), options);
+    const section = () => host.querySelector('.di-sig-map')!;
+    const toggle = () =>
+      host.querySelector<HTMLButtonElement>('.di-sig-map-toggle')!;
+    const open = () => !section().classList.contains('di-sig-map--closed');
+    // Closed at first (a narrow screen shows the button).
+    expect(open()).toBe(false);
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+
+    toggle().click();
+    expect(open()).toBe(true);
+    // The stored posts' update ended: the same widget, new data.
+    renderSignature(host, state(), options);
+    await settle();
+    expect(open()).toBe(true);
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(toggle().textContent).toBe('Hide the map ▴');
+
+    toggle().click();
+    renderSignature(host, state(), options);
+    expect(open()).toBe(false);
+  });
+
   it('says so when it holds the most uploaded tags only', async () => {
     const host = draw(data({character: {...characters(), capped: true}}));
     await settle();
