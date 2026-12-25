@@ -219,14 +219,6 @@ function renderMessage(grid: HTMLElement, text: string): void {
   grid.appendChild(msg);
 }
 
-/** A single spinner spanning the grid — section A's stale/loading placeholder. */
-function renderGridSpinner(grid: HTMLElement): void {
-  grid.textContent = '';
-  const spinner = document.createElement('div');
-  spinner.className = 'di-preview-loading';
-  grid.appendChild(spinner);
-}
-
 /** Section B loading placeholder: clear + pulse the strip while its fetch runs. */
 function showActivityLoading(strip: HTMLElement, legend: HTMLElement): void {
   strip.textContent = '';
@@ -301,15 +293,6 @@ function runAbandonedPass(
     },
     () => {},
   );
-}
-
-/** The posts shown in the unified path: fresh cache, settled fetch, or none. */
-function unifiedShownPosts(
-  fresh: PostPreview[] | null,
-  result: PromiseSettledResult<PostPreview[]>,
-): PostPreview[] {
-  if (fresh) return fresh;
-  return result.status === 'fulfilled' ? result.value : [];
 }
 
 /**
@@ -933,6 +916,21 @@ export interface DashboardPreviewPopoverOptions {
     header: () => ProfileCardHeader;
     load: () => Promise<ProfileCardData>;
   };
+  /**
+   * Optional: where an open says that it is loading. With it, the popover
+   * opens once every section is ready, whole (or after {@link READY_CAP_MS},
+   * with what it has), and is told here of each section that arrives; null
+   * when it opens or the open is given up.
+   */
+  onLoading?: (progress: PreviewLoading | null) => void;
+}
+
+/** How far an open that loads first has come. */
+export interface PreviewLoading {
+  done: number;
+  total: number;
+  /** A section still loading ("the profile card"), or null. */
+  waiting: string | null;
 }
 
 export interface DashboardPreviewPopover {
@@ -973,23 +971,22 @@ function loadSummary(
   fetcher: CachedFetcher<ProfileSummary>,
   box: HTMLElement,
   isCurrent: () => boolean,
+  ready?: PromiseSettledResult<ProfileSummary>,
 ): void {
-  const fresh = fetcher.peekFresh();
-  if (fresh) {
-    renderSummaryText(box, fresh);
+  const show = (r: PromiseSettledResult<ProfileSummary>) => {
+    if (r.status === 'rejected') box.textContent = 'Summary unavailable.';
+    else if (r.value.lines.length) renderSummaryText(box, r.value);
+    else box.textContent = 'No recent uploads to summarise.';
+  };
+  const known = knownResult(fetcher, ready);
+  if (known) {
+    show(known);
     return;
   }
   box.textContent = 'Summarising recent uploads…';
-  void fetcher.get().then(
-    s => {
-      if (!isCurrent()) return;
-      if (s.lines.length) renderSummaryText(box, s);
-      else box.textContent = 'No recent uploads to summarise.';
-    },
-    () => {
-      if (isCurrent()) box.textContent = 'Summary unavailable.';
-    },
-  );
+  void settled(fetcher.get()).then(r => {
+    if (isCurrent()) show(r);
+  });
 }
 
 /**
@@ -1001,22 +998,20 @@ function loadCard(
   host: HTMLElement,
   header: ProfileCardHeader,
   isCurrent: () => boolean,
+  ready?: PromiseSettledResult<ProfileCardData>,
 ): void {
   const view = createProfileCard(header);
   host.replaceChildren(view.el);
-  const fresh = fetcher.peekFresh();
-  if (fresh) {
-    view.fill(fresh);
+  const show = (r: PromiseSettledResult<ProfileCardData>) =>
+    r.status === 'fulfilled' ? view.fill(r.value) : view.fail();
+  const known = knownResult(fetcher, ready);
+  if (known) {
+    show(known);
     return;
   }
-  void fetcher.get().then(
-    data => {
-      if (isCurrent()) view.fill(data);
-    },
-    () => {
-      if (isCurrent()) view.fail();
-    },
-  );
+  void settled(fetcher.get()).then(r => {
+    if (isCurrent()) show(r);
+  });
 }
 
 /**
@@ -1031,14 +1026,130 @@ function loadTopSections(
   },
   options: DashboardPreviewPopoverOptions,
   isCurrent: () => boolean,
+  ready: ReadySections = {},
 ): void {
   const {cardFetcher, summaryFetcher} = fetchers;
   if (cardFetcher && refs.card && options.profileCard) {
-    loadCard(cardFetcher, refs.card, options.profileCard.header(), isCurrent);
+    const header = options.profileCard.header();
+    loadCard(cardFetcher, refs.card, header, isCurrent, ready.card);
   }
   if (summaryFetcher && refs.summary) {
-    loadSummary(summaryFetcher, refs.summary, isCurrent);
+    loadSummary(summaryFetcher, refs.summary, isCurrent, ready.summary);
   }
+}
+
+/** A promise's outcome, never a rejection. */
+function settled<T>(promise: Promise<T>): Promise<PromiseSettledResult<T>> {
+  return Promise.allSettled([promise]).then(([result]) => result);
+}
+
+/** What a section draws without waiting: what was loaded for it, or a fresh cache. */
+function knownResult<T>(
+  fetcher: CachedFetcher<T>,
+  ready?: PromiseSettledResult<T>,
+): PromiseSettledResult<T> | null {
+  if (ready) return ready;
+  const fresh = fetcher.peekFresh();
+  return fresh === null ? null : {status: 'fulfilled', value: fresh};
+}
+
+/** How long an open waits for its sections before it opens anyway. */
+export const READY_CAP_MS = 15_000;
+/** How long it then waits for the pictures it is about to draw. */
+export const PICTURES_CAP_MS = 2500;
+
+/** The sections loaded before an open, each as it settled. */
+interface ReadySections {
+  card?: PromiseSettledResult<ProfileCardData>;
+  summary?: PromiseSettledResult<ProfileSummary>;
+  posts?: PromiseSettledResult<PostPreview[]>;
+  activity?: PromiseSettledResult<ActivityDistribution>;
+}
+
+/** Resolves with `work`, or after `ms` without it. */
+function withCap(work: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, ms);
+    void work.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+/** Has the browser fetch the pictures, so that they are drawn at once. */
+function preloadPictures(urls: string[]): Promise<void> {
+  const loads = urls.map(
+    url =>
+      new Promise<void>(resolve => {
+        const img = new Image();
+        img.onload = img.onerror = () => resolve();
+        img.src = url;
+      }),
+  );
+  return withCap(Promise.all(loads), PICTURES_CAP_MS);
+}
+
+/** The pictures the loaded sections will draw. */
+function picturesOf(ready: ReadySections): string[] {
+  const urls: string[] = [];
+  if (ready.card?.status === 'fulfilled') {
+    urls.push(ready.card.value.background?.url ?? '');
+  }
+  if (ready.posts?.status === 'fulfilled') {
+    urls.push(...ready.posts.value.map(post => post.thumbUrl));
+  }
+  return urls.filter(url => url !== '');
+}
+
+type PopoverFetchers = ReturnType<typeof createPopoverFetchers>;
+
+/** Whether every section can be drawn at once, from its fresh cache. */
+function allFresh(fetchers: PopoverFetchers): boolean {
+  return Object.values(fetchers).every(f => !f || f.peekFresh() !== null);
+}
+
+/**
+ * Loads every section before an open, telling `onProgress` of each that
+ * settles. `ready` fills as they do; `all` resolves once they all have and
+ * their pictures are in the browser's cache.
+ */
+function loadSections(
+  fetchers: PopoverFetchers,
+  onProgress: (progress: PreviewLoading) => void,
+): {ready: ReadySections; all: Promise<void>} {
+  const ready: ReadySections = {};
+  const waiting = new Set<string>();
+  let total = 0;
+  const report = () =>
+    onProgress({
+      done: total - waiting.size,
+      total,
+      waiting: [...waiting][0] ?? null,
+    });
+  const load = <T>(
+    name: string,
+    fetcher: CachedFetcher<T> | null,
+    keep: (result: PromiseSettledResult<T>) => void,
+  ): Promise<void> | null => {
+    if (!fetcher) return null;
+    total++;
+    waiting.add(name);
+    return settled(fetcher.get()).then(result => {
+      keep(result);
+      waiting.delete(name);
+      report();
+    });
+  };
+  const jobs = [
+    load('the profile card', fetchers.cardFetcher, r => (ready.card = r)),
+    load('the summary', fetchers.summaryFetcher, r => (ready.summary = r)),
+    load('the recent uploads', fetchers.postsFetcher, r => (ready.posts = r)),
+    load('the activity', fetchers.activityFetcher, r => (ready.activity = r)),
+  ];
+  report();
+  const all = Promise.all(jobs).then(() => preloadPictures(picturesOf(ready)));
+  return {ready, all};
 }
 
 /**
@@ -1236,8 +1347,10 @@ export function createDashboardPreviewPopover(
   let dismissed = false;
   let generation = 0;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
-  const {postsFetcher, activityFetcher, summaryFetcher, cardFetcher} =
-    createPopoverFetchers(options);
+  /** An open is loading its sections and has not shown the popover yet. */
+  let preparing = false;
+  const fetchers = createPopoverFetchers(options);
+  const {postsFetcher, activityFetcher, summaryFetcher, cardFetcher} = fetchers;
   const dismissers = createDismissers(anchor, e => dismiss(e));
   // Started in show(), stopped in hide(): only listens while visible.
   const viewport = createResizeWatcher(() => reposition());
@@ -1257,7 +1370,9 @@ export function createDashboardPreviewPopover(
     else backEntry.drop();
     dismissed = false;
     viewport.stop();
-    if (visible) options.onVisibleChange?.(false);
+    if (preparing) options.onLoading?.(null);
+    if (visible || preparing) options.onVisibleChange?.(false);
+    preparing = false;
     visible = false;
     pinned = false;
     generation++; // void any pending render
@@ -1299,6 +1414,11 @@ export function createDashboardPreviewPopover(
 
   function scheduleHide(): void {
     if (pinned || dismissed) return;
+    // The pointer left before a hover's open was ready: nothing to fade.
+    if (preparing) {
+      hide();
+      return;
+    }
     cancelHideTimer();
     hideTimer = setTimeout(startFadeOut, HIDE_GRACE_MS);
   }
@@ -1322,87 +1442,81 @@ export function createDashboardPreviewPopover(
       getGrid: () => refs?.grid ?? null,
     });
 
-  function loadPosts(gen: number): void {
+  function loadPosts(gen: number, ready?: ReadySections['posts']): void {
     if (!refs) return;
     const grid = refs.grid;
+    const show = (result: PromiseSettledResult<PostPreview[]>) => {
+      renderPostsResult(grid, result);
+      if (result.status === 'fulfilled') enhanceAbandoned(gen, result.value);
+    };
     // Serve a fresh cache synchronously — avoids a skeleton flash on rapid
     // re-hover. The popover only ever shows one user, so a single slot.
-    const fresh = postsFetcher.peekFresh();
-    if (fresh) {
-      renderGrid(grid, fresh);
-      enhanceAbandoned(gen, fresh);
+    const known = knownResult(postsFetcher, ready);
+    if (known) {
+      show(known);
       return;
     }
     renderSkeleton(grid);
-    void postsFetcher.get().then(
-      posts => {
-        if (gen === generation && visible) {
-          renderGrid(grid, posts);
-          enhanceAbandoned(gen, posts);
-        }
-      },
-      () => {
-        if (gen === generation && visible) {
-          renderMessage(grid, 'Could not load the recent uploads.');
-        }
-      },
-    );
+    void settled(postsFetcher.get()).then(result => {
+      if (gen === generation && visible) show(result);
+    });
   }
 
-  function loadActivity(gen: number): void {
+  function loadActivity(gen: number, ready?: ReadySections['activity']): void {
     if (!activityFetcher || !refs || !refs.strip || !refs.legend) return;
     const {strip, legend} = refs;
-    const fresh = activityFetcher.peekFresh();
-    if (fresh) {
-      renderActivity(strip, legend, fresh, activityHref);
+    const known = knownResult(activityFetcher, ready);
+    if (known) {
+      renderActivityResult(strip, legend, known, activityHref);
       return;
     }
     showActivityLoading(strip, legend);
-    void activityFetcher.get().then(
-      dist => {
-        if (gen === generation && visible) {
-          renderActivity(strip, legend, dist, activityHref);
-        }
-      },
-      () => {
-        if (gen === generation && visible) {
-          renderActivityMessage(strip, legend, 'Activity unavailable.');
-        }
-      },
-    );
+    void settled(activityFetcher.get()).then(result => {
+      if (gen === generation && visible) {
+        renderActivityResult(strip, legend, result, activityHref);
+      }
+    });
   }
 
-  // Touch + pinned (the mobile mini-report): each section renders the instant
-  // its own data is fresh; only a stale section shows a spinner. A fresh grid
-  // no longer blanks behind a unified spinner just because activity is still
-  // loading (R-10). When both are stale this is still effectively one spinner.
-  async function loadUnified(gen: number): Promise<void> {
-    if (!refs) return;
-    const {grid, strip, legend} = refs;
-    const freshPosts = postsFetcher.peekFresh();
-    const freshAct = activityFetcher ? activityFetcher.peekFresh() : null;
-    if (freshPosts) renderGrid(grid, freshPosts);
-    else renderGridSpinner(grid);
-    if (strip && legend) {
-      if (freshAct) renderActivity(strip, legend, freshAct, activityHref);
-      else showActivityLoading(strip, legend);
-    }
-    const [postsR, actR] = await Promise.allSettled([
-      postsFetcher.get(),
-      activityFetcher ? activityFetcher.get() : Promise.resolve(null),
-    ]);
-    if (gen !== generation || !visible) return;
-    // Only the sections that *weren't* served fresh above get their settled
-    // result rendered now (strip/legend are non-null iff activity was wired).
-    if (!freshPosts) renderPostsResult(grid, postsR);
-    if (strip && legend && !freshAct) {
-      renderActivityResult(strip, legend, actR, activityHref);
-    }
-    enhanceAbandoned(gen, unifiedShownPosts(freshPosts, postsR));
+  /**
+   * An open with somewhere to say it is loading: the sections are loaded
+   * first and the popover opens whole. A section still out at
+   * {@link READY_CAP_MS} loads in the open popover. A hover's open is given
+   * up when the pointer leaves (`scheduleHide`); what it asked for stays
+   * asked, so the next one is the quicker.
+   */
+  async function openWhenReady(toPin: boolean): Promise<void> {
+    preparing = true;
+    pinned = toPin;
+    cancelHideTimer();
+    const gen = ++generation;
+    options.onVisibleChange?.(true);
+    const {ready, all} = loadSections(fetchers, progress => {
+      if (preparing && gen === generation) options.onLoading?.(progress);
+    });
+    await withCap(all, READY_CAP_MS);
+    if (!preparing || gen !== generation) return;
+    preparing = false;
+    options.onLoading?.(null);
+    open(pinned, ready);
   }
 
   function show(opts?: {pinned?: boolean}): void {
-    pinned = opts?.pinned ?? false;
+    const toPin = opts?.pinned ?? false;
+    // An open is on its way: a press pins the one a hover began.
+    if (preparing) {
+      pinned ||= toPin;
+      return;
+    }
+    if (!visible && options.onLoading && !allFresh(fetchers)) {
+      void openWhenReady(toPin);
+      return;
+    }
+    open(toPin);
+  }
+
+  function open(toPin: boolean, ready: ReadySections = {}): void {
+    pinned = toPin;
     if (!refs) {
       refs = buildPopoverDom({
         hasActivity: !!fetchActivity,
@@ -1432,15 +1546,15 @@ export function createDashboardPreviewPopover(
     else dismissers.stop();
     rankCards.open(refs);
     const isCurrent = () => gen === generation && visible;
-    loadTopSections(refs, {cardFetcher, summaryFetcher}, options, isCurrent);
-    // Touch + pinned (the mobile mini-report): one spinner → render both
-    // sections at once. Desktop keeps the progressive A-first / B-background.
-    if (isTouchDevice() && pinned) {
-      void loadUnified(gen);
-    } else {
-      loadPosts(gen);
-      loadActivity(gen);
-    }
+    loadTopSections(
+      refs,
+      {cardFetcher, summaryFetcher},
+      options,
+      isCurrent,
+      ready,
+    );
+    loadPosts(gen, ready.posts);
+    loadActivity(gen, ready.activity);
   }
 
   function destroy(): void {

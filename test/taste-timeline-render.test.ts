@@ -29,10 +29,14 @@ const timeline = (): TasteTimeline => ({
         {tag: 'touhou', count: 4},
       ],
     ],
+    rising: [[], [{tag: 'blue_archive', count: 12, before: 0}]],
+    tags: [3, 7],
   },
   character: {
     series: [{tag: 'cirno', counts: [3, 1]}],
     top: [[{tag: 'cirno', count: 3}], [{tag: 'cirno', count: 1}]],
+    rising: [[], []],
+    tags: [5, 2],
   },
 });
 
@@ -67,6 +71,8 @@ describe('yearSegments', () => {
         {tag: 'b', counts: [5]},
       ],
       top: [[]],
+      rising: [[]],
+      tags: [0],
     };
     expect(yearSegments(kind, 10, 0).at(-1)?.count).toBe(0);
   });
@@ -256,6 +262,60 @@ describe('renderTasteTimeline', () => {
       'button.di-pie-tab[aria-pressed="true"]',
     );
     expect(pressed?.textContent).toBe('Character');
+  });
+
+  it('describes the year by the kind shown, and by nothing of the other', () => {
+    const host = draw(timeline());
+    const keys = () =>
+      [...host.querySelectorAll('.di-taste-detail-key')].map(
+        k => k.textContent,
+      );
+    const head = () => host.querySelector('.di-taste-detail-part')?.textContent;
+    expect(keys()).toEqual([
+      '2025',
+      'Top copyrights',
+      'Up from 2024',
+      'Best score',
+    ]);
+    expect(head()).toBe('202520 uploads · 7 copyright tags');
+    expect(host.querySelector('.di-taste-detail')?.textContent).not.toContain(
+      'Cirno',
+    );
+
+    const tab = [...host.querySelectorAll('button.di-pie-tab')].find(
+      b => b.textContent === 'Character',
+    ) as HTMLButtonElement;
+    tab.click();
+
+    expect(keys()).toEqual(['2025', 'Top characters', 'Best score']);
+    expect(head()).toBe('202520 uploads · 2 character tags');
+    const detail = host.querySelector('.di-taste-detail')?.textContent;
+    expect(detail).toContain('Cirno 1\u00a0(5%)');
+    expect(detail).not.toContain('blue archive');
+  });
+
+  it('names the tags that rose from the year before, none in the first', () => {
+    const host = draw(timeline());
+    const parts = () =>
+      [...host.querySelectorAll('.di-taste-detail-part')].map(
+        part => part.textContent,
+      );
+    expect(parts()[2]).toBe('Up from 2024blue archive 0%\u00a0→\u00a060%');
+    const a = host
+      .querySelectorAll('.di-taste-detail-part')[2]
+      .querySelector('a');
+    expect(decodeURIComponent(a!.href)).toContain(
+      'user:some_user blue_archive date:2025-01-01...2026-01-01',
+    );
+
+    host.querySelector<HTMLButtonElement>('button.di-taste-year')!.click();
+
+    // The first year has no year before: the part is left out.
+    expect(parts().map(text => text?.slice(0, 3))).toEqual([
+      '202',
+      'Top',
+      'Bes',
+    ]);
   });
 
   it("moves the columns from the works' shares to the characters'", async () => {

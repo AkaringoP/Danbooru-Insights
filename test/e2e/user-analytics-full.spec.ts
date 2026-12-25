@@ -1687,6 +1687,43 @@ test.describe('UserAnalyticsApp update notice', () => {
   });
 });
 
+/**
+ * Records what the status line and the preview popover hold at each change
+ * of the page, as `window.seen`: a loading note or the line, and the popover
+ * closed, open and still loading, or open and whole.
+ */
+async function watchOpening(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as {seen: string[]}).seen = seen;
+    const look = () => {
+      const note = document.querySelector('.di-status-note');
+      const popover = document.querySelector<HTMLElement>(
+        '.di-preview-popover',
+      );
+      const open = !!popover && popover.style.display === 'block';
+      const waiting = popover?.querySelector(
+        '.di-preview-skeleton, .di-activity-loading, ' +
+          '.di-pcard[data-state="loading"]',
+      );
+      const state = `${note ? 'note' : 'line'}:${
+        open ? (waiting ? 'loading' : 'whole') : 'closed'
+      }`;
+      if (seen.at(-1) !== state) seen.push(state);
+    };
+    new MutationObserver(look).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  });
+}
+
+/** What {@link watchOpening} saw. */
+const seenOpening = (page: Page) =>
+  page.evaluate(() => (window as unknown as {seen: string[]}).seen);
+
 test.describe('UserAnalyticsApp preview popover on a phone', () => {
   const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
   test.use({...phone});
@@ -1721,6 +1758,31 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     await open();
     return {mock, errors, url, length, before, popover, open};
   }
+
+  test('a tap says on the status line that it loads, then opens whole', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await watchOpening(page);
+    const line = page.locator('[id$="-header-status"]');
+    const before = await line.textContent();
+    await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
+    const popover = page.locator('.di-preview-popover');
+    await expect(popover).toBeVisible();
+    await expect(popover.locator('.di-pcard')).toHaveAttribute(
+      'data-state',
+      'ready',
+    );
+    await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
+    // The note while it loaded, never an open popover still loading.
+    expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
+    // The line is back, its buttons with it.
+    expect(await line.textContent()).toBe(before);
+    await expect(
+      page.getByRole('button', {name: 'Open quick mini-report'}),
+    ).toBeVisible();
+    expectCleanRun(mock, errors);
+  });
 
   test('back closes the card, fading, and leaves the page where it is', async ({
     page,
@@ -1782,6 +1844,82 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
 });
 
 test.describe('UserAnalyticsApp preview popover profile card', () => {
+  test('a mouse resting on 📊: the status line says it loads, then it opens whole', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 1200});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await watchOpening(page);
+    const line = page.locator('[id$="-header-status"]');
+    const before = await line.textContent();
+    // A desktop's default: no 📋 on the line.
+    await expect(
+      page.getByRole('button', {name: 'Open quick mini-report'}),
+    ).toHaveCount(0);
+    await page.hover('.di-analytics-entry-btn');
+    const popover = page.locator('.di-preview-popover');
+    await expect(popover).toBeVisible();
+    await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
+    expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
+    expect(await line.textContent()).toBe(before);
+    await expect(
+      page.getByRole('button', {name: 'Settings', exact: true}),
+    ).toBeVisible();
+    // Not pinned: it goes when the mouse does.
+    await page.mouse.move(5, 900);
+    await expect(popover).toBeHidden();
+    expectCleanRun(mock, errors);
+  });
+
+  test('set to the button in ⚙: a 📋 opens it, and a mouse on 📊 opens nothing', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 1200});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const line = page.locator('[id$="-header-status"]');
+    const before = await line.textContent();
+    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    const settings = page.getByRole('dialog', {name: 'Settings'});
+    const choice = settings.getByLabel('Open the preview');
+    await expect(choice).toHaveValue('hover');
+    await choice.selectOption('button');
+    await settings.getByRole('button', {name: 'Save'}).click();
+    await expect(settings).toHaveCount(0);
+
+    // The line is drawn again with its 📋, at once.
+    const mini = page.getByRole('button', {name: 'Open quick mini-report'});
+    await expect(mini).toBeVisible();
+    expect(before).not.toContain('📋');
+    expect(await line.textContent()).toContain('📋');
+    await watchOpening(page);
+    await page.hover('.di-analytics-entry-btn');
+    await page.waitForTimeout(800);
+    const popover = page.locator('.di-preview-popover');
+    await expect(popover).toHaveCount(0);
+    expect(await seenOpening(page)).toEqual([]);
+
+    await mini.click();
+    await expect(popover).toBeVisible();
+    await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
+    expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
+    // Pinned: it stays when the mouse goes elsewhere, and Escape closes it.
+    await page.mouse.move(5, 900);
+    await page.waitForTimeout(800);
+    await expect(popover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(popover).toBeHidden();
+
+    // The choice is kept for the next page load.
+    expect(
+      await page.evaluate(() =>
+        Object.values({...localStorage}).some(v =>
+          v.includes('"previewOpen":"button"'),
+        ),
+      ),
+    ).toBe(true);
+    expectCleanRun(mock, errors);
+  });
+
   for (const theme of ['light', 'dark'] as const) {
     test(`${theme}: the card of a synced user, from its rows`, async ({
       page,

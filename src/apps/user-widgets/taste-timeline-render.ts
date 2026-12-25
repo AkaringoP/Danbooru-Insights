@@ -473,6 +473,7 @@ function wireLegend(
 
 /** One line of the detail: a heading over its tags, each a search. */
 function detailTags(
+  heading: string,
   kind: Kind,
   tags: TasteTagCount[],
   posts: number,
@@ -483,7 +484,7 @@ function detailTags(
   box.className = 'di-taste-detail-part';
   const k = document.createElement('div');
   k.className = 'di-taste-detail-key';
-  k.textContent = `Top ${kind}s`;
+  k.textContent = heading;
   box.append(k);
   if (tags.length === 0) {
     box.append('—');
@@ -506,18 +507,56 @@ function detailTags(
   return box;
 }
 
+/**
+ * The tags whose share of the uploads rose clearly from the year before,
+ * each with its share then and now ("12.5% → 23.9%").
+ */
+function detailRises(
+  kind: Kind,
+  data: TasteTimeline,
+  i: number,
+  userName: string,
+): HTMLElement {
+  const year = data.years[i];
+  const box = document.createElement('div');
+  box.className = 'di-taste-detail-part';
+  const k = document.createElement('div');
+  k.className = 'di-taste-detail-key';
+  k.textContent = `Up from ${data.years[i - 1]}`;
+  box.append(k);
+  data[kind].rising[i].forEach(({tag, count, before}, n) => {
+    if (n > 0) box.append(' · ');
+    const a = document.createElement('a');
+    a.className = 'di-taste-link';
+    a.href = searchUrl(`user:${userName} ${tag} ${yearTerm(year)}`);
+    a.target = '_blank';
+    a.textContent = tagLabel(tag, kind);
+    const was = sharePercent(before, data.posts[i - 1]);
+    const now = sharePercent(count, data.posts[i]);
+    // No-break spaces keep a tag's two shares on one line.
+    box.append(a, ` ${was}\u00a0→\u00a0${now}`);
+  });
+  return box;
+}
+
 /** A year as Danbooru reads a bare date: in the account's time zone. */
 function yearTerm(year: string): string {
   return `date:${year}-01-01...${Number(year) + 1}-01-01`;
 }
 
+/**
+ * The chosen year in words, of the kind the columns show: a Character
+ * timeline's detail says nothing of copyrights.
+ */
 function drawDetail(
   data: TasteTimeline,
+  kind: Kind,
   i: number,
   options: TasteTimelineOptions,
 ): HTMLElement {
   const year = data.years[i];
   const posts = data.posts[i];
+  const series = data[kind];
   const box = document.createElement('div');
   box.className = 'di-taste-detail';
 
@@ -531,24 +570,24 @@ function drawDetail(
   count.href = searchUrl(`user:${options.userName} ${yearTerm(year)}`);
   count.target = '_blank';
   count.textContent = posts.toLocaleString();
-  head.append(k, count, ' uploads');
+  // Tags, not characters: a costume has a tag of its own.
+  const different = series.tags[i].toLocaleString();
+  head.append(k, count, ` uploads · ${different} ${kind} tags`);
   box.append(
     head,
     detailTags(
-      'copyright',
-      data.copyright.top[i],
-      posts,
-      options.userName,
-      year,
-    ),
-    detailTags(
-      'character',
-      data.character.top[i],
+      `Top ${kind}s`,
+      kind,
+      series.top[i],
       posts,
       options.userName,
       year,
     ),
   );
+  // Left out of a year nothing rose clearly in, and of the first.
+  if (series.rising[i].length > 0) {
+    box.append(detailRises(kind, data, i, options.userName));
+  }
 
   const best = data.best[i];
   const part = document.createElement('div');
@@ -655,7 +694,7 @@ export function renderTasteTimeline(
     const pick = (i: number) => {
       if (i !== selected) {
         hidePostHoverCard();
-        const detail = drawDetail(data, i, options);
+        const detail = drawDetail(data, kind, i, options);
         moveSelection(host, column, selected, i, detail);
         selected = i;
       }
@@ -680,7 +719,12 @@ export function renderTasteTimeline(
     const legend = drawLegend(series, kind, options.userName);
     legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));
-    frame.append(sub, scroll, legend, drawDetail(data, selected, options));
+    frame.append(
+      sub,
+      scroll,
+      legend,
+      drawDetail(data, kind, selected, options),
+    );
     host.replaceChildren(header, frame);
     // The latest years in view on a narrow screen, then where the viewer
     // left them.

@@ -30,7 +30,7 @@ function data(over: Partial<ProfileCardData> = {}): ProfileCardData {
       ],
     },
     ratings: {g: 50, s: 30, q: 15, e: 5},
-    deleted: 4,
+    copyrightUploads: {count: 31, estimated: false},
     base: 100,
     source: 'local',
     partial: false,
@@ -97,7 +97,7 @@ describe('createProfileCard', () => {
     expect(text).toContain('Loading…');
   });
 
-  it('fills the tags, ratings, deleted share, credit and trend', () => {
+  it('fills the tags, ratings, credit and trend', () => {
     const card = createProfileCard(HEADER);
     card.fill(data());
     expect(card.el.dataset.state).toBe('ready');
@@ -113,7 +113,7 @@ describe('createProfileCard', () => {
       'General 50%, Sensitive 30%, Questionable 15%, Explicit 5.0%',
     );
     expect(bar.querySelectorAll('.di-pcard-seg')).toHaveLength(4);
-    expect(card.el.textContent).toContain('Deleted 4.0% (4)');
+    expect(card.el.textContent).not.toContain('Deleted');
     expect(
       card.el.querySelector<HTMLAnchorElement>('.di-pcard-credit')!.href,
     ).toContain('/posts/42');
@@ -126,6 +126,45 @@ describe('createProfileCard', () => {
         .querySelector('.di-pcard-art')!
         .classList.contains('di-pcard-art--logo'),
     ).toBe(true);
+  });
+
+  it('says which tag is the most uploaded and which the signature', () => {
+    const line = (over: Partial<ProfileCardData>) => {
+      const card = createProfileCard(HEADER);
+      card.fill(data(over));
+      return card.el.querySelector('.di-pcard-line--tags')?.textContent;
+    };
+    expect(line({})).toBe('Most uploaded: Hatsune Miku · vocaloid');
+    expect(line({signature: {uploads: 5, posts: 9}})).toBe(
+      'Signature: Hatsune Miku · Most uploaded: vocaloid',
+    );
+    expect(line({signature: {uploads: 5, posts: 9}, copyright: null})).toBe(
+      'Signature: Hatsune Miku',
+    );
+    expect(line({character: null})).toBe('Most uploaded: vocaloid');
+  });
+
+  it('says how much of the signature character is theirs', () => {
+    const standout = (over: Partial<ProfileCardData>) => {
+      const card = createProfileCard(HEADER);
+      card.fill(data(over));
+      const box = card.el.querySelector('.di-pcard-standout');
+      return box && [...box.children].map(line => line.textContent);
+    };
+    const signature = {uploads: 1234, posts: 5100};
+    // 24.196…%: rounded down, as Signature Characters writes it.
+    expect(standout({signature})).toEqual([
+      'Signature share: 24%',
+      '1,234 of 5,100 on Danbooru',
+    ]);
+    // Without a signature character: the most uploaded copyright.
+    expect(standout({})).toEqual(['Copyright share: 31%', '31 of 100 uploads']);
+    // Estimated from the related tags, never past the uploads.
+    expect(standout({copyrightUploads: {count: 104, estimated: true}})).toEqual(
+      ['Copyright share: ≈100%', '≈100 of 100 uploads'],
+    );
+    expect(standout({copyrightUploads: null})).toBeNull();
+    expect(standout({base: null, ratings: null})).toBeNull();
   });
 
   it('says why the trend is missing', () => {

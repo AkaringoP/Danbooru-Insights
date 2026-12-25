@@ -33,8 +33,9 @@ vi.mock('../src/ui/dashboard-footer', () => ({
 }));
 vi.mock('../src/ui/toast', () => ({showToast: vi.fn()}));
 // isTouchDevice is the only two-step-tap export user-analytics-app reaches
-// (injectButton / buildMiniReportButton); the charts that use the rest are
-// themselves mocked above. Controllable per-test, default desktop (false).
+// (the hover wiring, buildMiniReportButton, the ⚙ popover's Preview group);
+// the charts that use the rest are themselves mocked above. Controllable
+// per-test, default desktop (false).
 vi.mock('../src/ui/two-step-tap', async importOriginal => {
   const actual =
     await importOriginal<typeof import('../src/ui/two-step-tap')>();
@@ -447,6 +448,9 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
 });
 
 describe('UserAnalyticsApp.buildMiniReportButton', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
   afterEach(() => {
     vi.mocked(isTouchDevice).mockReturnValue(false);
   });
@@ -456,31 +460,47 @@ describe('UserAnalyticsApp.buildMiniReportButton', () => {
     buildMiniReportButton(): HTMLSpanElement | null;
   };
 
-  it('returns null on desktop (no touch) even with a preview popover', () => {
-    vi.mocked(isTouchDevice).mockReturnValue(false);
+  function expectMiniReport(btn: HTMLSpanElement | null, show: Mock) {
+    expect(btn).not.toBeNull();
+    expect(btn!.textContent).toBe('📋');
+    expect(btn!.className).toBe('di-status-btn');
+    expect(btn!.getAttribute('role')).toBe('button');
+    expect(btn!.getAttribute('aria-label')).toBe('Open quick mini-report');
+    expect(btn!.tabIndex).toBe(0);
+
+    btn!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(show).toHaveBeenCalledWith({pinned: true});
+    btn!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+    expect(show).toHaveBeenCalledTimes(2);
+  }
+
+  it('a desktop has none by default: a hover opens the preview', () => {
     const {app} = makeApp();
     const priv = app as unknown as PrivateApp;
     priv.previewPopover = {show: vi.fn()};
     expect(priv.buildMiniReportButton()).toBeNull();
   });
 
-  it('builds a 📋 wired to the pinned preview on touch', () => {
-    vi.mocked(isTouchDevice).mockReturnValue(true);
+  it('a desktop set to the button gets a 📋 wired to the pinned preview', () => {
     const {app} = makeApp();
+    app.settings.setPreviewOpen('button');
     const priv = app as unknown as PrivateApp;
     const show = vi.fn();
     priv.previewPopover = {show};
-
-    const btn = priv.buildMiniReportButton();
-    expect(btn).not.toBeNull();
-    expect(btn!.textContent).toBe('📋');
-    expect(btn!.className).toBe('di-status-btn');
-
-    btn!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
-    expect(show).toHaveBeenCalledWith({pinned: true});
+    expectMiniReport(priv.buildMiniReportButton(), show);
   });
 
-  it('returns null on touch when the preview popover is not ready', () => {
+  it('a touch screen has the 📋 whatever the setting says', () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const {app} = makeApp();
+    app.settings.setPreviewOpen('hover');
+    const priv = app as unknown as PrivateApp;
+    const show = vi.fn();
+    priv.previewPopover = {show};
+    expectMiniReport(priv.buildMiniReportButton(), show);
+  });
+
+  it('returns null when the preview popover is not ready', () => {
     vi.mocked(isTouchDevice).mockReturnValue(true);
     const {app} = makeApp();
     const priv = app as unknown as PrivateApp;
@@ -595,23 +615,39 @@ describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
     expect(sync).toHaveBeenCalled();
   });
 
-  // The hover preview opens once the pointer rests on 📊 (desktop).
+  // A desktop's default: the preview opens once the pointer rests on 📊.
   describe('hover preview', () => {
+    beforeEach(() => {
+      localStorage.clear();
+    });
+    afterEach(() => {
+      vi.mocked(isTouchDevice).mockReturnValue(false);
+    });
+
     function mountHover() {
       vi.useFakeTimers();
-      vi.mocked(isTouchDevice).mockReturnValue(false);
       const {app, btn} = mount(new GrassLoadGate());
       const popover = (
-        app as unknown as {previewPopover: {show: (o?: unknown) => void}}
+        app as unknown as {
+          previewPopover: {
+            show: (o?: unknown) => void;
+            scheduleHide: () => void;
+          };
+        }
       ).previewPopover;
       const show = vi.spyOn(popover, 'show').mockImplementation(() => {});
+      const scheduleHide = vi
+        .spyOn(popover, 'scheduleHide')
+        .mockImplementation(() => {});
       const fire = (type: string) =>
         btn.dispatchEvent(new MouseEvent(type, {bubbles: true}));
-      return {show, fire};
+      return {app, btn, show, scheduleHide, fire};
     }
 
     it('opens 400 ms after the pointer stops, not on entering', () => {
-      const {show, fire} = mountHover();
+      const {btn, show, fire} = mountHover();
+      // The popover stands where a tooltip would.
+      expect(btn.title).toBe('');
 
       fire('mouseenter');
       vi.advanceTimersByTime(300);
@@ -623,10 +659,12 @@ describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
 
       vi.advanceTimersByTime(1);
       expect(show).toHaveBeenCalledTimes(1);
+      // Not pinned: it goes when the pointer leaves.
+      expect(show).toHaveBeenCalledWith();
     });
 
     it('a pointer crossing the icon opens nothing', () => {
-      const {show, fire} = mountHover();
+      const {show, scheduleHide, fire} = mountHover();
 
       fire('mouseenter');
       vi.advanceTimersByTime(150);
@@ -634,6 +672,8 @@ describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
       vi.advanceTimersByTime(1000);
 
       expect(show).not.toHaveBeenCalled();
+      // A popover still loading is given up with it.
+      expect(scheduleHide).toHaveBeenCalledTimes(1);
     });
 
     it('moves after it opened do not open it again', () => {
@@ -645,6 +685,42 @@ describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
       vi.advanceTimersByTime(1000);
 
       expect(show).toHaveBeenCalledTimes(1);
+    });
+
+    it('set to the button, a mouse resting on 📊 opens nothing', () => {
+      const {app, show, scheduleHide, fire} = mountHover();
+      app.settings.setPreviewOpen('button');
+
+      fire('mouseenter');
+      fire('mousemove');
+      vi.advanceTimersByTime(2000);
+      fire('mouseleave');
+
+      expect(show).not.toHaveBeenCalled();
+      // Nor does leaving close the popover its 📋 pinned.
+      expect(scheduleHide).not.toHaveBeenCalled();
+    });
+
+    it('a setting changed while the pointer rests is the one followed', () => {
+      const {app, show, fire} = mountHover();
+
+      fire('mouseenter');
+      vi.advanceTimersByTime(200);
+      app.settings.setPreviewOpen('button');
+      vi.advanceTimersByTime(1000);
+
+      expect(show).not.toHaveBeenCalled();
+    });
+
+    it('a touch screen is not wired to a hover', () => {
+      vi.mocked(isTouchDevice).mockReturnValue(true);
+      const {btn, show, fire} = mountHover();
+
+      fire('mouseenter');
+      vi.advanceTimersByTime(2000);
+
+      expect(show).not.toHaveBeenCalled();
+      expect(btn.title).toBe('Open Analytics Report');
     });
   });
 });
@@ -1128,7 +1204,8 @@ describe('showSyncSettingsPopover — saves through the page settings', () => {
     document.body.appendChild(target);
     app.showSyncSettingsPopover(target);
     const popover = document.getElementById('danbooru-grass-sync-settings')!;
-    const theme = popover.querySelector<HTMLSelectElement>('select')!;
+    const theme =
+      popover.querySelector<HTMLSelectElement>('#dark-mode-select')!;
     theme.value = 'dark';
     theme.dispatchEvent(new Event('change', {bubbles: true}));
     const season = popover.querySelector<HTMLInputElement>(
@@ -1152,6 +1229,73 @@ describe('showSyncSettingsPopover — saves through the page settings', () => {
     expect(reloaded.getSeasonalBackdrop()).toBe(false);
   });
 
+  it('a desktop chooses how the preview opens, and the 📋 follows', () => {
+    const {app} = makeApp();
+    const refresh = vi
+      .spyOn(app, 'updateHeaderStatus')
+      .mockResolvedValue(undefined);
+    const hide = vi.fn();
+    const report = document.createElement('div');
+    const priv = app as unknown as {
+      previewPopover: {hide: Mock; show: Mock} | null;
+      reportBtn: HTMLElement | null;
+      buildMiniReportButton(): HTMLSpanElement | null;
+    };
+    priv.previewPopover = {hide, show: vi.fn()};
+    priv.reportBtn = report;
+    const target = document.createElement('span');
+    document.body.appendChild(target);
+
+    app.showSyncSettingsPopover(target);
+    const popover = document.getElementById('danbooru-grass-sync-settings')!;
+    const select = popover.querySelector<HTMLSelectElement>(
+      '#preview-open-select',
+    )!;
+    expect(select.value).toBe('hover');
+    expect(select.labels![0].textContent).toBe('Open the preview');
+    expect([...select.options].map(o => o.textContent)).toEqual([
+      'By resting the mouse on 📊',
+      'By a 📋 button',
+    ]);
+    const save = [...popover.querySelectorAll('button')].find(
+      b => b.textContent === 'Save',
+    )!;
+    expect(save.disabled).toBe(true);
+    expect(priv.buildMiniReportButton()).toBeNull();
+
+    select.value = 'button';
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    expect(save.disabled).toBe(false);
+    save.click();
+
+    expect(new SettingsManager().getPreviewOpen()).toBe('button');
+    // An open hover popover goes, the line is drawn again with its 📋, and
+    // 📊 says what it opens.
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(priv.buildMiniReportButton()).not.toBeNull();
+    expect(report.title).toBe('Open Analytics Report');
+  });
+
+  it('a touch screen is not asked how the preview opens', () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    try {
+      const {app} = makeApp();
+      const target = document.createElement('span');
+      document.body.appendChild(target);
+      app.showSyncSettingsPopover(target);
+      const popover = document.getElementById('danbooru-grass-sync-settings')!;
+      expect(popover.querySelector('#preview-open-select')).toBeNull();
+      expect(
+        [...popover.querySelectorAll('[role="group"]')].map(g =>
+          g.getAttribute('aria-label'),
+        ),
+      ).toEqual(['Sync', 'Display', 'Version']);
+    } finally {
+      vi.mocked(isTouchDevice).mockReturnValue(false);
+    }
+  });
+
   it('names each setting, its unit and what it does', () => {
     const {app} = makeApp();
     const target = document.createElement('span');
@@ -1161,7 +1305,7 @@ describe('showSyncSettingsPopover — saves through the page settings', () => {
     const groups = [...popover.querySelectorAll('[role="group"]')].map(g =>
       g.getAttribute('aria-label'),
     );
-    expect(groups).toEqual(['Sync', 'Display', 'Version']);
+    expect(groups).toEqual(['Sync', 'Preview', 'Display', 'Version']);
     const inputs = [
       ...popover.querySelectorAll<HTMLInputElement>('input[type="number"]'),
     ];
