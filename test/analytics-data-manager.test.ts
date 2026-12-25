@@ -18,6 +18,8 @@ import {
 import {resetTopLevelSessionCache} from '../src/core/top-level-tags';
 import {POST_FIELDS_VERSION} from '../src/core/post-record';
 import {tagFlagsOf} from '../src/core/post-tag-flags';
+import {createSignatureScan} from '../src/core/signature-tags';
+import type {DistributionItem, PostRecord} from '../src/types';
 import {
   classifySyncFetchError,
   syncRetryDelayMs,
@@ -620,8 +622,21 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
         makeSyncRateLimiter() as never,
       );
       vi.spyOn(adm, 'getStats').mockResolvedValue([
-        {name: 'idolmaster', tagName: 'idolmaster', count: 9, thumb: 'a.jpg'},
-        {name: 'touhou', tagName: 'touhou', count: 8, thumb: 'b.jpg'},
+        {
+          name: 'idolmaster',
+          tagName: 'idolmaster',
+          count: 9,
+          thumb: 'a.jpg',
+          thumbPost: 1,
+        },
+        {
+          name: 'touhou',
+          tagName: 'touhou',
+          count: 8,
+          thumb: 'b.jpg',
+          thumbPost: 2,
+        },
+        {name: 'old', tagName: 'old', count: 3, thumb: 'old.jpg'},
         {name: 'Others', tagName: '', count: 1, thumb: '', isOther: true},
       ] as never);
 
@@ -630,6 +645,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
         {name: 'touhou', tagName: 'touhou', count: 8, thumb: 'kept.jpg'},
         {name: 'newcomer', tagName: 'newcomer', count: 5, thumb: null},
         {name: 'Others', tagName: '', count: 2, thumb: null, isOther: true},
+        {name: 'old', tagName: 'old', count: 3, thumb: null},
       ];
       await (
         adm as unknown as {
@@ -642,23 +658,32 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       ).carryOverThumbs('copyright_dist', 42, fresh);
 
       // Carried over by tag, leaving the refreshed counts alone.
-      expect(fresh[0].thumb).toBe('a.jpg');
+      expect(fresh[0]).toMatchObject({thumb: 'a.jpg', thumbPost: 1});
       // An already-present thumb is never overwritten.
       expect(fresh[1].thumb).toBe('kept.jpg');
       // A tag with no cached entry still needs a real fetch.
       expect(fresh[2].thumb).toBeNull();
       // "Others" is a synthetic bucket and never carries a picture.
       expect(fresh[3].thumb).toBeNull();
+      // One kept without its post (before v10.2) is asked for again.
+      expect(fresh[4].thumb).toBeNull();
     });
 
-    it('picks a character thumb again when it was kept from before v10.2', async () => {
+    it('picks a character thumb again when it came from a remote count', async () => {
       const adm = new AnalyticsDataManager(
         makeSyncDb(makePostsTable()) as never,
         makeSyncRateLimiter() as never,
       );
       vi.spyOn(adm, 'getStats').mockResolvedValue([
-        {name: 'a', tagName: 'a', count: 9, thumb: 'a.jpg'},
-        {name: 'b', tagName: 'b', count: 8, thumb: 'b.jpg', thumbAlone: true},
+        {name: 'a', tagName: 'a', count: 9, thumb: 'a.jpg', thumbPost: 1},
+        {
+          name: 'b',
+          tagName: 'b',
+          count: 8,
+          thumb: 'b.jpg',
+          thumbPost: 2,
+          thumbAlone: true,
+        },
       ] as never);
 
       const fresh = [
@@ -676,7 +701,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
         }
       ).carryOverThumbs('character_dist', 42, fresh, true);
 
-      // The old one may show somebody else; the new one stays marked.
+      // It may show somebody else; one picked alone stays marked.
       expect(fresh[0].thumb).toBeNull();
       expect(fresh[1]).toMatchObject({thumb: 'b.jpg', thumbAlone: true});
     });
@@ -2257,7 +2282,10 @@ describe('getCharacterDistribution — lost counts', () => {
   it('thumbnails for an uncached partial result reach the pie but not the cache', async () => {
     const {adm} = makeDistAdm(buildDistFetch(script, 'user'), 50_000);
     vi.mocked(adm.enrichThumbnails).mockRestore();
-    vi.spyOn(adm, 'fetchThumbnailWithRetry').mockResolvedValue('t.webp');
+    vi.spyOn(adm, 'fetchThumbnailWithRetry').mockResolvedValue({
+      id: 5,
+      url: 't.webp',
+    });
     const save = vi.spyOn(adm, 'saveStats');
     const items = [{name: 'noa', tagName: 'noa_(blue_archive)', count: 1}];
 
@@ -2561,7 +2589,7 @@ describe('enrichThumbnails — viewer tag limit', () => {
     );
     const fetchThumb = vi
       .spyOn(adm, 'fetchThumbnailWithRetry')
-      .mockResolvedValue('t.webp');
+      .mockResolvedValue({id: 5, url: 't.webp'});
     vi.spyOn(adm, 'saveStats').mockResolvedValue();
     const items = [
       {name: 'Long Hair', originalTag: 'long_hair', count: 9},
@@ -6486,6 +6514,69 @@ describe('Signature Characters (getSignatureTags)', () => {
     await adm.getSignatureTags(user);
 
     expect(asked).toEqual([['hero']]);
+  });
+
+  it("pictures a character's slice with an upload of theirs alone, solo first", async () => {
+    const sensei = 'sensei_(ba)';
+    const scan = createSignatureScan();
+    for (const [id, score, chr] of [
+      // No upload has this tag by itself; the best scored is of the mob.
+      [1, 92, `${sensei} mob_(ba)`],
+      [2, 42, `${sensei} the_animation_sensei_(ba)`],
+      [3, 22, `doodle_sensei_(ba) ${sensei}`],
+      [4, 90, 'kazusa_(ba) mob_(ba)'],
+    ] as const) {
+      scan.add({id, score, chr, rating: 'g'} as PostRecord);
+    }
+    const asked: string[] = [];
+    const limiter = makeSyncRateLimiter(async (url: string) => {
+      asked.push(url);
+      const forms = ['the_animation_sensei_(ba)', 'doodle_sensei_(ba)'];
+      const body = url.startsWith('/tag_implications')
+        ? forms.map(f => ({antecedent_name: f, consequent_name: sensei}))
+        : [2, 3].map(id => ({
+            id,
+            tag_count_character: 2,
+            tag_string_general: id === 3 ? '1boy solo' : '1boy',
+            preview_file_url: `https://cdn.donmai.us/180x180/${id}.jpg`,
+          }));
+      return {ok: true, status: 200, json: async () => body};
+    });
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      limiter as never,
+    );
+    const inner = adm as unknown as Record<string, () => Promise<unknown>>;
+    vi.spyOn(inner, 'getLocalDistributions').mockResolvedValue({});
+    vi.spyOn(inner, 'getRowSnapshot').mockResolvedValue({
+      best: {},
+      signature: scan.result(),
+    });
+    vi.spyOn(adm, 'saveStats').mockResolvedValue();
+    vi.stubGlobal('window', {dispatchEvent: vi.fn()});
+    const items = [
+      {name: sensei, tagName: sensei, count: 3, thumb: null},
+      {name: 'kazusa_(ba)', tagName: 'kazusa_(ba)', count: 1, thumb: null},
+    ] as DistributionItem[];
+
+    await adm.enrichThumbnails(
+      'character_dist',
+      42,
+      items,
+      makeSyncUser({name: 'tester'}),
+    );
+
+    expect(asked.at(-1)).toContain(
+      `tags=${encodeURIComponent('id:2,3')}&limit=2&only=id,tag_count_character,tag_string_general,`,
+    );
+    expect(items[0]).toMatchObject({
+      thumb: 'https://cdn.donmai.us/180x180/3.jpg',
+      thumbPost: 3,
+      thumbTerms: 'chartags:2 solo',
+      thumbAlone: true,
+    });
+    // Nobody else in place of one who is never alone.
+    expect(items[1].thumb).toBeNull();
   });
 
   it('shows the first candidate picture Danbooru gives an image for', async () => {

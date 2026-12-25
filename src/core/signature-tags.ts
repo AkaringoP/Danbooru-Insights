@@ -22,6 +22,7 @@
  * and `AnalyticsDataManager.getSignatureTags` brings the tags' post counts.
  */
 import type {PostRecord} from '../types';
+import {sameCharacter} from './character-picture';
 import {tagsOf} from './tag-string';
 
 export const SIGNATURE_MIN_UPLOADS = 100;
@@ -242,9 +243,6 @@ export function leadTag(data: SignatureKindData): SignatureTag | null {
   return data.signature[0] ?? data.nearlyAll[0] ?? null;
 }
 
-/** A character tag without its qualifiers: `x_(swimsuit)_(fate)` → `x`. */
-const baseName = (tag: string) => tag.split('_(')[0];
-
 /** The tags of `kind` on `row`, as numbers into `rows.names`. */
 function tagsOn(rows: SignatureRows, row: number, kind: SignatureKind) {
   const at = 3 * row + KIND_OFFSET[kind];
@@ -254,10 +252,8 @@ function tagsOn(rows: SignatureRows, row: number, kind: SignatureKind) {
 /**
  * The posts of `withTag` that hold no character but `tag`, in two groups:
  * those of its own work (no copyright but the ones on half or more of the
- * character's uploads), then the rest, crossovers. A costume tag shares the
- * character's base name; `forms` are the tags that imply it under a name of
- * their own, as `male_rover_(…)` does `rover_(…)`, and their costumes share
- * theirs.
+ * character's uploads), then the rest, crossovers. Its costumes and `forms`
+ * are the character ({@link sameCharacter}).
  */
 function aloneGroups(
   rows: SignatureRows,
@@ -272,11 +268,11 @@ function aloneGroups(
     }
   }
   const usual = (c: number) => (copyrightUse.get(c) ?? 0) * 2 >= withTag.length;
-  const own = new Set([tag, ...forms].map(baseName));
+  const isOwn = sameCharacter(tag, forms);
   const groups: [number[], number[]] = [[], []];
   for (const row of withTag) {
     const alone = tagsOn(rows, row, 'character').every(c =>
-      own.has(baseName(rows.names[c])),
+      isOwn(rows.names[c]),
     );
     if (!alone) continue;
     groups[tagsOn(rows, row, 'copyright').every(usual) ? 0 : 1].push(row);
@@ -285,7 +281,9 @@ function aloneGroups(
 }
 
 /**
- * The lead tag's picture candidates in groups, the best first. Every one is
+ * A tag's picture candidates in groups, the best first (Signature
+ * Characters' lead tag; for a character, the Character pie and the profile
+ * card too, which take `most` posts and, the card, `live` ones). Every one is
  * rating g and not banned, and one of a character is of that character
  * alone ({@link aloneGroups}): the best scored upload of a character is
  * often a crossover or a group picture, and in one with somebody else, solo
@@ -299,6 +297,7 @@ export function pickSignaturePictures(
   kind: SignatureKind,
   tag: string,
   forms: ReadonlySet<string> = new Set(),
+  {most = CHARACTER_PICTURES, live = false} = {},
 ): number[][] {
   const number = rows.names.indexOf(tag);
   if (number < 0) return [];
@@ -311,22 +310,22 @@ export function pickSignaturePictures(
       }
     }
   });
-  const best = (posts: number[], most: number) =>
+  const best = (posts: number[], count: number) =>
     posts
-      .filter(row => rows.pictured[row])
+      .filter(row => rows.pictured[row] && (!live || rows.live[row]))
       .sort(
         (a, b) =>
           rows.scores[b] - rows.scores[a] || rows.postIds[b] - rows.postIds[a],
       )
-      .slice(0, most)
+      .slice(0, count)
       .map(row => rows.postIds[row]);
 
   if (kind !== 'character') {
     return best(withTag, OTHER_PICTURES).map(id => [id]);
   }
   const [home, crossover] = aloneGroups(rows, withTag, tag, forms);
-  const first = best(home, CHARACTER_PICTURES);
-  const second = best(crossover, CHARACTER_PICTURES - first.length);
+  const first = best(home, most);
+  const second = best(crossover, most - first.length);
   return [first, second].filter(ids => ids.length > 0);
 }
 

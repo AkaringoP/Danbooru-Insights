@@ -3,6 +3,11 @@
  * The profile card's pure core (v10 stage 4): the picture candidates, the
  * monthly line, and which requests each kind of viewer sends.
  */
+import {sameCharacter} from '../src/core/character-picture';
+import {
+  createSignatureScan,
+  pickSignaturePictures,
+} from '../src/core/signature-tags';
 import {afterEach, describe, expect, it} from 'vitest';
 import {
   CANDIDATES_KEPT,
@@ -33,17 +38,30 @@ function row(over: Partial<PostRecord> & {id: number}): PostRecord {
   };
 }
 
+/** The tags that imply the character of these tests. */
+const FORMS = ['doodle_sensei_(ba)'];
+
 function localOf(rows: PostRecord[]): CardLocal {
   const counter = createLocalDistributionCounter();
   const picker = createBackgroundPicker();
+  const signature = createSignatureScan();
   for (const r of rows) {
+    signature.add(r);
     counter.add(r);
     picker.add(r);
   }
   return {
     local: counter.result(),
     days: rows.map(r => r.created_at.slice(0, 10)),
-    candidates: picker.result(),
+    best: picker.result(),
+    picturesOf: async character =>
+      pickSignaturePictures(
+        signature.result(),
+        'character',
+        character,
+        new Set(FORMS),
+        {live: true},
+      ),
   };
 }
 
@@ -57,6 +75,7 @@ function fakeRequests(answer: (url: string) => unknown): ProfileCardRequests & {
   return {
     urls,
     counted,
+    formsOf: async () => new Set(FORMS),
     fetchJson: async url => {
       urls.push(decodeURIComponent(url).replace(/\+/g, ' '));
       const body = answer(decodeURIComponent(url).replace(/\+/g, ' '));
@@ -112,13 +131,10 @@ describe('createBackgroundPicker', () => {
     picker.add(row({id: 5, score: 60, chr: 'a', flag: true}));
     picker.add(row({id: 6, score: 65, chr: 'a', is_banned: true}));
     picker.add(row({id: 7, score: 40, chr: 'a b'}));
-    const {byCharacter, any} = picker.result();
-    expect(byCharacter.get('a')).toEqual([
-      {id: 1, score: 50, characters: 1},
-      {id: 7, score: 40, characters: 2},
+    expect(picker.result()).toEqual([
+      {id: 1, score: 50},
+      {id: 7, score: 40},
     ]);
-    expect(byCharacter.get('b')).toEqual([{id: 7, score: 40, characters: 2}]);
-    expect(any.map(c => c.id)).toEqual([1, 7]);
   });
 
   it(`keeps ${CANDIDATES_KEPT}, the newer first on a tie`, () => {
@@ -132,21 +148,11 @@ describe('createBackgroundPicker', () => {
     ]) {
       picker.add(row({id, score}));
     }
-    expect(picker.result().any.map(c => [c.id, c.score])).toEqual([
+    expect(picker.result().map(c => [c.id, c.score])).toEqual([
       [3, 30],
       [2, 30],
       [5, 20],
     ]);
-  });
-
-  it('puts the posts with the fewest characters first for a character', () => {
-    const picker = createBackgroundPicker();
-    picker.add(row({id: 1, score: 69, chr: 'kotone misuzu'}));
-    picker.add(row({id: 2, score: 30, chr: 'kotone'}));
-    picker.add(row({id: 3, score: 40, chr: 'kotone'}));
-    const {byCharacter, any} = picker.result();
-    expect(byCharacter.get('kotone')?.map(c => c.id)).toEqual([3, 2, 1]);
-    expect(any.map(c => c.id)).toEqual([1, 3, 2]);
   });
 });
 
@@ -188,6 +194,7 @@ describe('walkBestScores', () => {
     );
     const best = await walkBestScores(
       'user:u reimu rating:g status:active',
+      sameCharacter('reimu'),
       req,
     );
     expect(best.map(c => c.id)).toEqual([900, 901, 186]);
@@ -195,35 +202,34 @@ describe('walkBestScores', () => {
     expect(req.urls[1]).toContain('score:>30');
   });
 
-  /** 200 posts of two or three characters, the best of two scored 20. */
-  const crowded = Array.from({length: 200}, (_, i) => ({
-    id: i + 1,
-    score: i === 7 ? 20 : i % 2 ? 90 : 10,
-    tag_count_character: i === 7 || i % 2 === 0 ? 2 : 3,
-  }));
-
-  it('looks on among the posts of the fewest characters', async () => {
-    document.body.setAttribute('data-current-user-level', '20');
-    const req = fakeRequests(url =>
-      url.includes('chartags')
-        ? [{id: 900, score: 25, tag_count_character: 2}]
-        : crowded,
-    );
-    const best = await walkBestScores('user:u rover rating:g', req);
-    expect(best[0].id).toBe(900);
-    expect(best[1].id).toBe(8);
-    expect(new URLSearchParams(req.urls[1].split('?')[1]).get('tags')).toBe(
-      'user:u rover rating:g chartags:2 score:>20',
-    );
+  it('takes only the posts of the character alone', async () => {
+    const req = fakeRequests(() => [
+      {id: 1, score: 92, tag_string_character: 'sensei_(ba) mob_(ba)'},
+      {
+        id: 2,
+        score: 22,
+        tag_string_character: 'doodle_sensei_(ba) sensei_(ba)',
+      },
+      {id: 3, score: 19, tag_string_character: 'sensei_(ba)'},
+    ]);
+    const isOwn = sameCharacter('sensei_(ba)', new Set(FORMS));
+    const best = await walkBestScores('user:u sensei_(ba)', isOwn, req);
+    expect(best.map(c => c.id)).toEqual([2, 3]);
   });
 
-  it('leaves chartags out over the tag limit, and stops without a better post', async () => {
-    document.body.setAttribute('data-current-user-level', '0');
-    const req = fakeRequests(() => crowded);
-    const best = await walkBestScores('user:u rover rating:g', req);
-    expect(best[0].id).toBe(8);
-    expect(req.urls).toHaveLength(2);
-    expect(req.urls[1]).not.toContain('chartags');
+  it('stops at a full page without a better post, or without any', async () => {
+    const page = (chr: string) =>
+      Array.from({length: 200}, (_, i) => ({
+        id: i + 1,
+        score: 5,
+        tag_string_character: chr,
+      }));
+    const same = fakeRequests(() => page('reimu'));
+    await walkBestScores('q', sameCharacter('reimu'), same);
+    expect(same.urls).toHaveLength(2);
+    const none = fakeRequests(() => page('reimu marisa'));
+    expect(await walkBestScores('q', sameCharacter('reimu'), none)).toEqual([]);
+    expect(none.urls).toHaveLength(1);
   });
 });
 
@@ -265,6 +271,51 @@ describe('loadProfileCard', () => {
     const card = await loadProfileCard('u', 3, req, options({local}));
     expect(req.urls[0]).toContain('id:4,2,1');
     expect(card.background?.postId).toBe(4);
+  });
+
+  it('pictures the top character alone, a solo upload first', async () => {
+    const chr = 'sensei_(ba)';
+    const local = localOf([
+      row({id: 1, score: 92, chr: `${chr} mob_(ba)`}),
+      row({id: 2, score: 42, chr}),
+      row({id: 3, score: 22, chr: `${chr} doodle_sensei_(ba)`}),
+      row({id: 4, score: 30, chr, pend: true}),
+    ]);
+    const req = fakeRequests(() => [
+      {...imageOf(2), tag_string_general: '1boy'},
+      {...imageOf(3), tag_string_general: '1boy solo'},
+      {...imageOf(4), tag_string_general: 'solo', is_pending: true},
+    ]);
+    const card = await loadProfileCard('u', 4, req, options({local}));
+    expect(req.urls).toEqual([expect.stringContaining('tags=id:2,4,3&')]);
+    expect(card.background?.postId).toBe(3);
+  });
+
+  it('asks for solo uploads first, then for any of the character', async () => {
+    document.body.setAttribute('data-current-user-level', '20');
+    const answer = (url: string) => {
+      if (url.includes('category]=4')) {
+        return {related_tags: [{tag: {name: 'reimu'}, frequency: 0.5}]};
+      }
+      if (url.includes('related_tag')) return {related_tags: []};
+      if (url.startsWith('/reports/')) return [];
+      if (url.includes(' solo')) return [];
+      if (url.includes('reimu rating:g')) return [{id: 7, score: 12}];
+      return [imageOf(7)];
+    };
+    const member = fakeRequests(answer);
+    const card = await loadProfileCard('u', 100, member, options({}));
+    expect(card.background?.postId).toBe(7);
+    const searches = (urls: string[]) =>
+      urls.filter(u => u.includes('reimu rating:g'));
+    expect(searches(member.urls)).toHaveLength(2);
+    expect(searches(member.urls)[0]).toContain('status:active solo');
+    // A third term: over a logged-out viewer's two.
+    document.body.setAttribute('data-current-user-level', '0');
+    const anonymous = fakeRequests(answer);
+    await loadProfileCard('u', 100, anonymous, options({anonymous: true}));
+    expect(searches(anonymous.urls)).toHaveLength(1);
+    expect(searches(anonymous.urls)[0]).not.toContain('solo');
   });
 
   it('sends a logged-in viewer three reports and walks the scores', async () => {

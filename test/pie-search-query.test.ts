@@ -1,5 +1,8 @@
-import {describe, it, expect} from 'vitest';
-import {buildSearchQuery} from '../src/apps/user-widgets/pie-helpers';
+import {afterEach, describe, it, expect, vi} from 'vitest';
+import {
+  buildSearchQuery,
+  pictureUrl,
+} from '../src/apps/user-widgets/pie-helpers';
 import type {PieDetails} from '../src/apps/user-analytics-data';
 
 const USER = 'akaringo';
@@ -115,5 +118,64 @@ describe('buildSearchQuery — guards', () => {
   it('returns null when targetName is empty', () => {
     const details: PieDetails = {kind: 'rating', rating: 'g', count: 1};
     expect(buildSearchQuery(details, 'General', '', 'rating')).toBeNull();
+  });
+});
+
+describe('pictureUrl', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const viewer = (level: number) =>
+    vi.stubGlobal('document', {
+      body: {dataset: {currentUserLevel: String(level)}},
+    });
+  const sensei: PieDetails = {
+    kind: 'tag',
+    tagName: 'sensei_(blue_archive)',
+    count: 9,
+    thumb: 'https://cdn.donmai.us/180x180/3.jpg',
+    thumbPost: 3,
+    thumbTerms: 'chartags:2 solo',
+  };
+  const read = (details: PieDetails, tab = 'character') => {
+    const url = pictureUrl(details, 'X', USER, tab);
+    const [path, query] = (url ?? '').split('?');
+    return [path, new URLSearchParams(query).get('q')];
+  };
+
+  it('opens the post with the search that finds it', () => {
+    viewer(32);
+    expect(read(sensei)).toEqual([
+      '/posts/3',
+      'user:akaringo sensei_(blue_archive) chartags:2 solo order:score rating:g',
+    ]);
+  });
+
+  it("keeps to the viewer's tag limit", () => {
+    viewer(20);
+    expect(read(sensei)[1]).toBe(
+      'user:akaringo sensei_(blue_archive) order:score rating:g',
+    );
+    viewer(0);
+    expect(read(sensei)[1]).toBe(
+      'user:akaringo sensei_(blue_archive) rating:g',
+    );
+  });
+
+  it('orders favourites by score, as their picture was picked', () => {
+    viewer(32);
+    const touhou = {...sensei, tagName: 'touhou', thumbTerms: undefined};
+    expect(read(touhou, 'fav_copyright')[1]).toBe(
+      'fav:akaringo touhou order:score rating:g',
+    );
+  });
+
+  it('is null without a post or a picture', () => {
+    viewer(32);
+    expect(
+      pictureUrl({...sensei, thumbPost: undefined}, 'X', USER, 'character'),
+    ).toBeNull();
+    expect(
+      pictureUrl({...sensei, thumb: null}, 'X', USER, 'character'),
+    ).toBeNull();
   });
 });

@@ -84,6 +84,9 @@ All notable changes to Danbooru Insights are documented here.
 - **Seasonal backdrop**: the falling pieces (snow, petals, leaves, sparks,
   confetti) come in three sizes, the smaller ones fainter and slower, so the
   fall has depth; there are half as many again.
+- On a touch screen, a tap on the picture in a pie's tooltip opens the post it
+  is of, with the search that finds it in the post page's search box. A tap on
+  the rest of the tooltip opens the slice's search, as before.
 
 ### Fixed
 - The Cancel button of the ⚙ settings is easier to read on the dark theme.
@@ -125,8 +128,8 @@ All notable changes to Danbooru Insights are documented here.
   Taste Timeline and Signature Characters).
 - The pictures of the Character pie and of the preview popover's profile card
   could be mostly of somebody else, with the character beside them: they were
-  the best scored uploads with the tag. They are the best scored among those
-  with the fewest characters now.
+  the best scored uploads with the tag. They are the best scored of that
+  character alone now, a solo one first.
 - A failed lookup of a tag's costumes or sub-series was kept for 180 days as
   "none", which left the pies' breakdown of that tag empty. It is asked again.
 - Tag names are written into the page more strictly.
@@ -160,7 +163,7 @@ All notable changes to Danbooru Insights are documented here.
   to one revision are refused.
 - Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
   override (three advisories). The built script is the same, byte for byte.
-- Tests 2152 → 2345, 73 e2e tests. No change to the schema.
+- Tests 2152 → 2350, 74 e2e tests. No change to the schema.
 
 ---
 

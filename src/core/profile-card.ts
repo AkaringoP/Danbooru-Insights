@@ -11,14 +11,19 @@
  *   the ratings and the deleted share, and no monthly trend.
  *
  * The picture is the user's best-scored rating:g upload of their top
- * character that is not deleted, pending, flagged or banned, among those
- * with the fewest characters ({@link picturesBetter}); failing that,
- * their best-scored such upload of any character; failing that, Danbooru's
+ * character alone, a `solo` one first (`core/character-picture.ts`), that is
+ * not deleted, pending, flagged or banned; failing that, their best-scored
+ * such upload of any character; failing that, Danbooru's
  * logo. Everything here is pure but {@link loadProfileCard}, which sends its
  * requests through what it is given.
  */
-import type {HistoryEntry, PostRecord, PostVariant} from '../types';
+import type {HistoryEntry, PostRecord} from '../types';
 import {getBestThumbnailUrl} from '../utils';
+import {
+  sameCharacter,
+  shownPicture,
+  type PictureReply,
+} from './character-picture';
 import {
   buildMonthlyReportUrl,
   MONTHLY_REPORT_FROM,
@@ -39,14 +44,6 @@ export const CARD_RATINGS: readonly CardRating[] = ['g', 's', 'q', 'e'];
 export interface CardCandidate {
   id: number;
   score: number;
-  /** How many character tags the post has. */
-  characters: number;
-}
-
-/** The best picture candidates, best first, at most {@link CANDIDATES_KEPT}. */
-export interface BackgroundCandidates {
-  byCharacter: Map<string, CardCandidate[]>;
-  any: CardCandidate[];
 }
 
 /**
@@ -73,27 +70,10 @@ export function ranksAbove(a: CardCandidate, b: CardCandidate): boolean {
   return a.score !== b.score ? a.score > b.score : a.id > b.id;
 }
 
-/**
- * Whether `a` pictures a character better than `b`: with fewer character
- * tags, then {@link ranksAbove}. The best scored post of a character is
- * often of somebody else with the character beside them. The fewest are 1 for
- * most (`chartags:1`), and 2 for one whose posts always carry a second tag
- * (`rover_(wuthering_waves)` with `male_rover_…` or `female_rover_…`).
- */
-export function picturesBetter(a: CardCandidate, b: CardCandidate): boolean {
-  return a.characters !== b.characters
-    ? a.characters < b.characters
-    : ranksAbove(a, b);
-}
-
 /** Adds `c` to the best-first `list`, keeping {@link CANDIDATES_KEPT}. */
-function keepBest(
-  list: CardCandidate[],
-  c: CardCandidate,
-  above: (a: CardCandidate, b: CardCandidate) => boolean,
-): void {
+function keepBest(list: CardCandidate[], c: CardCandidate): void {
   if (list.some(x => x.id === c.id)) return;
-  let at = list.findIndex(x => above(c, x));
+  let at = list.findIndex(x => ranksAbove(c, x));
   if (at < 0) at = list.length;
   if (at >= CANDIDATES_KEPT) return;
   list.splice(at, 0, c);
@@ -113,31 +93,19 @@ function picturable(row: PostRecord): boolean {
 
 /**
  * Collects the picture candidates from the user's rows, one row at a time
- * (the open's one scan of them): per character tag and over all rows.
+ * (the open's one scan of them): the best of any character, best first, at
+ * most {@link CANDIDATES_KEPT}.
  */
 export function createBackgroundPicker(): {
   add(row: PostRecord): void;
-  result(): BackgroundCandidates;
+  result(): CardCandidate[];
 } {
-  const byCharacter = new Map<string, CardCandidate[]>();
-  const any: CardCandidate[] = [];
+  const best: CardCandidate[] = [];
   return {
     add(row) {
-      if (!picturable(row)) return;
-      const tags = tagsOf(row.chr);
-      const c = {
-        id: row.id,
-        score: row.score || 0,
-        characters: tags.length,
-      };
-      keepBest(any, c, ranksAbove);
-      for (const tag of tags) {
-        let list = byCharacter.get(tag);
-        if (!list) byCharacter.set(tag, (list = []));
-        keepBest(list, c, picturesBetter);
-      }
+      if (picturable(row)) keepBest(best, {id: row.id, score: row.score || 0});
     },
-    result: () => ({byCharacter, any}),
+    result: () => best,
   };
 }
 
@@ -177,7 +145,10 @@ export interface CardLocal {
   local: LocalDistributions;
   /** Every row's `created_at` day (`YYYY-MM-DD`). */
   days: string[];
-  candidates: BackgroundCandidates;
+  /** The best picturable uploads of any character. */
+  best: CardCandidate[];
+  /** The uploads of a character alone, in groups (`pickSignaturePictures`). */
+  picturesOf(character: string): Promise<number[][]>;
 }
 
 /** What {@link loadProfileCard} sends its requests through. */
@@ -186,6 +157,8 @@ export interface ProfileCardRequests {
   fetchJson(url: string): Promise<unknown>;
   /** One `/counts/posts.json` count; throws when it cannot be had. */
   count(tags: string): Promise<number>;
+  /** The tags that imply a character's (`fetchSubTagsForParents`). */
+  formsOf(character: string): Promise<ReadonlySet<string>>;
 }
 
 export interface ProfileCardOptions {
@@ -260,6 +233,8 @@ function postsUrl(tags: string, limit: number, only: string): string {
 }
 
 const IMAGE_FIELDS = 'id,score,preview_file_url,media_asset[variants]';
+/** Those, and what the choice among a character's uploads reads. */
+const ALONE_FIELDS = `${IMAGE_FIELDS},tag_string_general,is_pending,is_flagged`;
 
 /** A grouped report of the user's uploads, 2005 to `to`. */
 function userGroupReportUrl(
@@ -276,12 +251,11 @@ function userGroupReportUrl(
   return `/reports/posts.json?${params.toString()}`;
 }
 
-interface PostReply {
-  id?: unknown;
+interface PostReply extends PictureReply {
   score?: unknown;
-  tag_count_character?: unknown;
-  preview_file_url?: string;
-  media_asset?: {variants?: PostVariant[]};
+  tag_string_character?: string;
+  is_pending?: boolean;
+  is_flagged?: boolean;
 }
 
 /** The rows of a posts reply; throws on anything but a list. */
@@ -291,13 +265,8 @@ function postRows(body: unknown): PostReply[] {
 }
 
 function asCandidate(p: PostReply): CardCandidate | null {
-  const number = (v: unknown) => (typeof v === 'number' ? v : 0);
   return typeof p.id === 'number'
-    ? {
-        id: p.id,
-        score: number(p.score),
-        characters: number(p.tag_count_character),
-      }
+    ? {id: p.id, score: typeof p.score === 'number' ? p.score : 0}
     : null;
 }
 
@@ -328,37 +297,55 @@ async function pictureOf(
 }
 
 /**
- * The best picturable posts of one character ({@link picturesBetter}),
- * without `order:score` (a counted term, which would put the search over a
- * logged-out viewer's two): the newest 200, which show how few characters a
- * post of this one can have, then those of that few (`chartags:`, where the
- * viewer's tag limit takes it) with `score:>` the best seen, until a page
- * comes back short or without a better one, at most {@link SCORE_ROUNDS}
- * pages.
+ * The best scored posts `query` finds that `isOwn` lets stand for the
+ * character (every character tag of theirs), without `order:score` (a counted
+ * term, which would put the search over a logged-out viewer's two): the
+ * newest 200, then with `score:>` the best seen, until a page comes back short
+ * or without a better one, at most {@link SCORE_ROUNDS} pages.
  */
 export async function walkBestScores(
-  baseQuery: string,
-  requests: ProfileCardRequests,
+  query: string,
+  isOwn: (character: string) => boolean,
+  requests: Pick<ProfileCardRequests, 'fetchJson'>,
 ): Promise<CardCandidate[]> {
   const best: CardCandidate[] = [];
-  let query = baseQuery;
+  let floor: number | null = null;
   for (let round = 0; round < SCORE_ROUNDS; round++) {
+    const tags: string = floor === null ? query : `${query} score:>${floor}`;
     const rows = postRows(
       await requests.fetchJson(
-        postsUrl(query, WALK_PAGE, 'id,score,tag_count_character'),
+        postsUrl(tags, WALK_PAGE, 'id,score,tag_string_character'),
       ),
     );
-    const found = rows.map(asCandidate).filter(c => c !== null);
-    for (const c of found) keepBest(best, c, picturesBetter);
-    if (found.length < WALK_PAGE) break;
-    const {characters, score} = best[0];
-    const few = `${baseQuery} chartags:${characters}`;
-    const base = characters && fitsViewerTagLimit(few) ? few : baseQuery;
-    const next = `${base} score:>${score}`;
-    if (next === query) break;
-    query = next;
+    for (const row of rows) {
+      if (!tagsOf(row.tag_string_character).every(isOwn)) continue;
+      const c = asCandidate(row);
+      if (c) keepBest(best, c);
+    }
+    if (rows.length < WALK_PAGE || !best.length) break;
+    if (floor === best[0].score) break;
+    floor = best[0].score;
   }
   return best;
+}
+
+/**
+ * The best uploads of one character alone: the `solo` ones, when the viewer's
+ * tag limit takes that third term and there are any, else whichever.
+ */
+async function bestOfCharacter(
+  userName: string,
+  character: string,
+  requests: ProfileCardRequests,
+): Promise<CardCandidate[]> {
+  const isOwn = sameCharacter(character, await requests.formsOf(character));
+  const query = `user:${userName} ${character} rating:g status:active`;
+  for (const q of [`${query} solo`, query]) {
+    if (!fitsViewerTagLimit(q)) continue;
+    const best = await walkBestScores(q, isOwn, requests);
+    if (best.length) return best;
+  }
+  return [];
 }
 
 /** The user's best-scored picturable upload of any character, pictured. */
@@ -378,38 +365,42 @@ async function bestOfUser(
   );
 }
 
-/** The picture from the synced rows' candidates (one request). */
+/** The picture from the synced rows' candidates (one request, rarely two). */
 async function localBackground(
   local: CardLocal,
   character: string | null,
   requests: ProfileCardRequests,
 ): Promise<CardBackground | null> {
   const posts = character ? (local.local.characters.get(character) ?? 0) : 0;
-  const ofCharacter =
-    character && posts > SMALL_CHARACTER_MAX
-      ? local.candidates.byCharacter.get(character)
-      : undefined;
-  return pictureOf(
-    ofCharacter?.length ? ofCharacter : local.candidates.any,
-    requests,
-  );
+  if (character && posts > SMALL_CHARACTER_MAX) {
+    const groups = await local.picturesOf(character);
+    const ids = groups.flat();
+    if (ids.length) {
+      const replies = postRows(
+        await requests.fetchJson(
+          postsUrl(`id:${ids.join(',')}`, ids.length, ALONE_FIELDS),
+        ),
+      );
+      const active = replies.filter(p => !p.is_pending && !p.is_flagged);
+      const shown = shownPicture(groups, active);
+      if (shown) return {postId: shown.id, url: shown.url};
+    }
+  }
+  return pictureOf(local.best, requests);
 }
 
-/** The picture without synced rows (two to six requests). */
+/** The picture without synced rows. */
 async function remoteBackground(
   userName: string,
   character: {name: string; posts: number} | null,
   requests: ProfileCardRequests,
 ): Promise<CardBackground | null> {
   if (character && character.posts > SMALL_CHARACTER_MAX) {
-    const query = `user:${userName} ${character.name} rating:g status:active`;
-    if (fitsViewerTagLimit(query)) {
-      const found = await pictureOf(
-        await walkBestScores(query, requests),
-        requests,
-      );
-      if (found) return found;
-    }
+    const found = await pictureOf(
+      await bestOfCharacter(userName, character.name, requests),
+      requests,
+    );
+    if (found) return found;
   }
   return bestOfUser(userName, requests);
 }

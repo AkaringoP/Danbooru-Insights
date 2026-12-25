@@ -257,7 +257,12 @@ function thumbnails(post: SeedPost) {
 /** The post as `/posts.json` gives it, cut down to `only` when present. */
 function serializePost(post: SeedPost, only: string | null): object {
   const {has_commentary: _hasCommentary, ...fields} = post;
-  const full: Record<string, unknown> = {...fields, ...thumbnails(post)};
+  const characters = post.tag_string_character.split(' ').filter(Boolean);
+  const full: Record<string, unknown> = {
+    ...fields,
+    tag_count_character: characters.length,
+    ...thumbnails(post),
+  };
   if (!only) return full;
   const picked: Record<string, unknown> = {};
   for (const field of only.split(',')) {

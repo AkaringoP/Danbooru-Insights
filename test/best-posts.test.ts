@@ -27,27 +27,18 @@ function pick(rows: PostRecord[]) {
 
 describe('createBestPostPicker', () => {
   it('keeps the best scored post of each tag, the newer on a tie', () => {
-    const best = pick([row(1, 5), row(2, 9, {chr: 'reimu'}), row(3, 5)]);
-    expect(bestPostFor(best.characters, 'reimu')).toBe(2);
-    expect(bestPostFor(best.characters, 'marisa')).toBe(3);
+    const best = pick([
+      row(1, 5),
+      row(2, 9),
+      row(4, 9, {cpy: 'x', art: 'y'}),
+      row(3, 5),
+    ]);
     expect(bestPostFor(best.copyrights, 'touhou')).toBe(2);
+    expect(bestPostFor(pick([row(1, 5), row(3, 5)]).copyrights, 'touhou')).toBe(
+      3,
+    );
     expect(bestPostFor(best.artists, 'zun')).toBe(2);
     expect(bestPostFor(best.artists, 'nobody')).toBeNull();
-  });
-
-  it('pictures a character with the fewest others, whatever the score', () => {
-    const best = pick([
-      row(1, 69, {chr: 'kotone misuzu temari'}),
-      row(2, 40, {chr: 'kotone'}),
-      row(3, 50, {chr: 'kotone'}),
-      // Every post of rover carries a second tag of theirs.
-      row(4, 90, {chr: 'rover male_rover zani'}),
-      row(5, 30, {chr: 'rover female_rover'}),
-    ]);
-    expect(bestPostFor(best.characters, 'kotone')).toBe(3);
-    expect(bestPostFor(best.characters, 'rover')).toBe(5);
-    // The best scored for the other kinds.
-    expect(bestPostFor(best.copyrights, 'touhou')).toBe(4);
   });
 
   it("picks among the search's posts: rating:g, whatever the status", () => {
@@ -59,7 +50,7 @@ describe('createBestPostPicker', () => {
       row(4, 50, {is_banned: true}),
       row(5, 30, {pend: true}),
     ]);
-    expect(bestPostFor(best.characters, 'reimu')).toBe(3);
+    expect(bestPostFor(best.copyrights, 'touhou')).toBe(3);
   });
 
   it('answers a slice of several tags with the best of them all', () => {

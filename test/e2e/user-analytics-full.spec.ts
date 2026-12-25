@@ -1251,6 +1251,75 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     expectCleanRun(mock, errors);
   });
 
+  test("a pie slice's picture opens its post, the rest of the tooltip the search", async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page);
+    await page
+      .context()
+      .route(/\/posts(\/\d+\?q=|\?tags=)/, route =>
+        route.fulfill({contentType: 'text/html', body: 'posts'}),
+      );
+    const pie = page.locator(`${CONTENT} [data-widget="pie"]`);
+    await pie.getByRole('button', {name: 'Character', exact: true}).tap();
+    // A pie drawn again (its revalidate) closes the tooltip.
+    await page.waitForLoadState('networkidle');
+    const slice = pie.locator('.danbooru-grass-pie-path').first();
+    await slice.scrollIntoViewIfNeeded();
+    // A point well inside the slice: its box's middle is not on a tilted
+    // wedge, and its edge moves while the chart settles after a tap.
+    const spot = await slice.evaluate(path => {
+      const box = path.getBoundingClientRect();
+      const hits: Array<{x: number; y: number}> = [];
+      for (let y = box.top + 2; y < box.bottom; y += 3) {
+        for (let x = box.left + 2; x < box.right; x += 3) {
+          if (document.elementFromPoint(x, y) === path) hits.push({x, y});
+        }
+      }
+      const mid = (pick: (p: {x: number; y: number}) => number) =>
+        hits.reduce((sum, p) => sum + pick(p), 0) / hits.length;
+      const centre = {x: mid(p => p.x), y: mid(p => p.y)};
+      const far = (p: {x: number; y: number}) =>
+        (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2;
+      return hits.sort((a, b) => far(a) - far(b))[0] ?? null;
+    });
+    expect(spot).not.toBeNull();
+    const {x, y} = spot!;
+    const tapSlice = async () => {
+      await expect
+        .poll(() =>
+          slice.evaluate(
+            (path, at) => document.elementFromPoint(at.x, at.y) === path,
+            {x, y},
+          ),
+        )
+        .toBe(true);
+      await page.touchscreen.tap(x, y);
+    };
+    const tooltip = page.locator('.danbooru-grass-pie-tooltip');
+    for (const [target, address] of [
+      [
+        '.di-pie-tip-thumb',
+        /\/posts\/\d+\?q=user%3A\S+order%3Ascore\+rating%3Ag$/,
+      ],
+      ['.di-pie-tip-label', /\/posts\?tags=/],
+    ] as const) {
+      await tapSlice();
+      await expect(tooltip).toHaveCSS('opacity', '1');
+      await expect(tooltip.locator('.di-tap-hint')).toHaveText(
+        'Tap to search, or the picture for its post',
+      );
+      const opened = page.waitForEvent('popup', {timeout: 5000});
+      await tooltip.locator(target).tap();
+      const tab = await opened;
+      await tab.waitForURL(address);
+      await tab.close();
+      await page.bringToFront();
+      await expect(tooltip).toHaveCSS('opacity', '0');
+    }
+    expectCleanRun(mock, errors);
+  });
+
   test("an At a glance tag's first tap opens its card, a tap elsewhere closes it", async ({
     page,
   }) => {
