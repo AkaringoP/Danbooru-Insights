@@ -3,17 +3,24 @@ import {createSignatureScan} from '../src/core/signature-tags';
 import {
   buildUploaderType,
   drawDots,
+  similarUploaders,
   spreadCircles,
   typeAt,
   typesNear,
   uploaderTypeSample,
+  type TypeDot,
+  type TypePlane,
 } from '../src/core/uploader-type';
 import {hasRareCharacter} from '../src/core/uploader-type-rules';
 import {UPLOADER_TYPE_SAMPLE} from '../src/core/uploader-type-sample';
 import type {PostRecord} from '../src/types';
 
+const {period: YEAR} = UPLOADER_TYPE_SAMPLE;
+/** The first moment outside the sample's year, a UTC day after its last. */
+const AFTER = new Date(Date.parse(YEAR.to) + 86_400_000).toISOString();
+
 let nextId = 1;
-/** `n` rows of `chr`, `cpy` and `art`. */
+/** `n` rows of `chr`, `cpy` and `art`, uploaded in the sample's year. */
 function rowsOf(n: number, chr: string, cpy: string, art = ''): PostRecord[] {
   return Array.from(
     {length: n},
@@ -22,7 +29,7 @@ function rowsOf(n: number, chr: string, cpy: string, art = ''): PostRecord[] {
         id: nextId++,
         uploader_id: 1,
         no: 0,
-        created_at: '2024-05-01T10:00:00.000-04:00',
+        created_at: `${YEAR.to}T10:00:00.000Z`,
         score: 0,
         rating: 'g',
         tag_count_general: 20,
@@ -33,6 +40,9 @@ function rowsOf(n: number, chr: string, cpy: string, art = ''): PostRecord[] {
   );
 }
 
+const at = (rows: PostRecord[], created_at: string) =>
+  rows.map(row => ({...row, created_at}));
+
 function scan(...lists: PostRecord[][]) {
   const s = createSignatureScan();
   lists.flat().forEach(r => s.add(r));
@@ -40,7 +50,7 @@ function scan(...lists: PostRecord[][]) {
 }
 
 const sampleOf = (rows: ReturnType<typeof scan>) =>
-  uploaderTypeSample(rows, true);
+  uploaderTypeSample(rows, true, 0);
 
 const build = (
   rows: ReturnType<typeof scan>,
@@ -222,7 +232,7 @@ describe('the uploads looked at', () => {
     expect(sample.original!.all).toHaveLength(125);
     expect(sample.original!.picked.size).toBe(125);
     // Without the artist tags there is nothing to read the original works by.
-    expect(uploaderTypeSample(rows, false).original).toBeNull();
+    expect(uploaderTypeSample(rows, false, 0).original).toBeNull();
   });
 
   it('ask no count for a tag the account alone makes common', () => {
@@ -239,7 +249,7 @@ describe('the uploads looked at', () => {
       rowsOf(3, '', 'original', 'banned_artist'),
     );
     expect(sampleOf(rows).unsized.sort()).toEqual(['few', 'one', 'small']);
-    expect(uploaderTypeSample(rows, false).unsized.sort()).toEqual([
+    expect(uploaderTypeSample(rows, false, 0).unsized.sort()).toEqual([
       'few',
       'one',
     ]);
@@ -333,7 +343,7 @@ describe('the type', () => {
     const rows = scan(rowsOf(100, 'a', 'w'), rowsOf(300, '', 'original', 'x'));
     const data = buildUploaderType(
       rows,
-      uploaderTypeSample(rows, false),
+      uploaderTypeSample(rows, false, 0),
       new Map(),
     )!;
     expect(data.planes.map(p => p.plane)).toEqual(['works']);
@@ -344,7 +354,11 @@ describe('the type', () => {
 
   it('tells original works that cannot be read yet from too few uploads', () => {
     const type = (rows: ReturnType<typeof scan>, withArtists: boolean) =>
-      buildUploaderType(rows, uploaderTypeSample(rows, withArtists), new Map());
+      buildUploaderType(
+        rows,
+        uploaderTypeSample(rows, withArtists, 0),
+        new Map(),
+      );
     // 60 franchise works and 3,000 original ones, their artists not stored.
     const many = scan(rowsOf(60, 'a', 'w'), rowsOf(3000, '', 'original', 'x'));
     expect(type(many, false)).toMatchObject({planes: [], unread: true});
@@ -354,13 +368,21 @@ describe('the type', () => {
     expect(read.unread).toBeUndefined();
     // Under 100 of them would have no plane either way: too few.
     const few = scan(rowsOf(60, 'a', 'w'), rowsOf(99, '', 'original', 'x'));
-    expect(type(few, false)).toEqual({uploads: 159, planes: []});
+    expect(type(few, false)).toEqual({
+      period: 'all',
+      uploads: 159,
+      planes: [],
+    });
     // Deleted ones do not count towards the 100.
     const gone = scan(
       rowsOf(60, 'a', 'w'),
       rowsOf(150, '', 'original', 'x').map(row => ({...row, is_deleted: true})),
     );
-    expect(type(gone, false)).toEqual({uploads: 60, planes: []});
+    expect(type(gone, false)).toEqual({
+      period: 'all',
+      uploads: 60,
+      planes: [],
+    });
   });
 
   it('does not take a tag that names no artist for one', () => {
@@ -465,6 +487,109 @@ describe('the type', () => {
     );
     expect(sampleOf(rows).unsized).toEqual([]);
     expect(build(rows).planes[0].rare.share).toBe(0);
+  });
+});
+
+describe('the uploads an account is placed by', () => {
+  it("are those of the sample's year, its days being UTC ones", () => {
+    const rows = scan(
+      rowsOf(100, 'known', 'now'),
+      // The year's first and last moments, as a zone writes them.
+      at(rowsOf(10, 'known', 'now'), `${YEAR.from}T09:00:00.000+09:00`),
+      at(rowsOf(10, 'known', 'now'), `${YEAR.to}T18:59:59.999-05:00`),
+      // The moments beside them, and the years before.
+      at(rowsOf(300, 'few', 'before'), `${YEAR.from}T08:59:59.999+09:00`),
+      at(rowsOf(300, 'few', 'before'), AFTER),
+      at(rowsOf(300, '', 'original', 'x'), '2019-05-01T10:00:00.000-04:00'),
+    );
+    const data = build(rows, {known: 9000, few: 3});
+    expect(data).toMatchObject({period: 'year', uploads: 120});
+    expect(data.planes).toHaveLength(1);
+    expect(data.planes[0]).toMatchObject({
+      plane: 'works',
+      uploads: 120,
+      tag: 'now',
+      focus: {share: 1},
+      rare: {share: 0},
+    });
+    // Nothing is asked for the tags of the other years.
+    expect(sampleOf(rows).unsized).toEqual([]);
+  });
+
+  it('are all of them when that year has too few of either kind', () => {
+    const rows = scan(
+      rowsOf(99, 'known', 'now'),
+      rowsOf(99, '', 'original', 'x'),
+      at(rowsOf(301, 'known', 'before'), '2019-05-01T10:00:00.000-04:00'),
+    );
+    const data = build(rows, {known: 9000, x: 9000});
+    expect(data).toMatchObject({period: 'all', uploads: 499});
+    expect(data.planes.map(p => [p.plane, p.uploads, p.tag])).toEqual([
+      ['works', 400, 'before'],
+    ]);
+  });
+
+  it('are never of two periods, one a plane', () => {
+    const rows = scan(
+      rowsOf(100, 'known', 'now'),
+      rowsOf(99, '', 'original', 'x'),
+      at(rowsOf(500, '', 'original', 'x'), '2019-05-01T10:00:00.000-04:00'),
+    );
+    const data = build(rows, {known: 9000});
+    expect(data).toMatchObject({period: 'year', uploads: 199});
+    expect(data.planes.map(p => p.plane)).toEqual(['works']);
+  });
+
+  it('put an account of the sample where its dot is on the other charts', () => {
+    const dot = drawDots('works', 0, () => 0.5)[40];
+    const {id: own, focusShare, rareShare} = dot;
+    const rows = scan(
+      rowsOf(150, 'few', 'work'),
+      ...['l1', 'l2', 'l3'].map(name => rowsOf(40, '', 'original', name)),
+    );
+    const sample = uploaderTypeSample(rows, true, own);
+    const onOriginal = UPLOADER_TYPE_SAMPLE.original.entries.some(
+      ([id]) => id === own,
+    );
+    // Its measures are known: only a plane it is not on asks for counts.
+    expect(sample.unsized).toEqual(onOriginal ? [] : ['l1', 'l2', 'l3']);
+    const works = buildUploaderType(rows, sample, new Map()).planes.find(
+      p => p.plane === 'works',
+    )!;
+    expect(works.focus).toMatchObject({share: focusShare, place: dot.x});
+    expect(works.rare).toMatchObject({share: rareShare, place: dot.y});
+    expect(works).toMatchObject({type: dot.type, tag: 'work', uploads: 150});
+  });
+
+  it('are counted for an account of the sample placed by all of them', () => {
+    const [own] = UPLOADER_TYPE_SAMPLE.works.entries[40];
+    const rows = scan(
+      at(rowsOf(150, 'known', 'work'), '2019-05-01T10:00:00.000-04:00'),
+    );
+    const sample = uploaderTypeSample(rows, true, own);
+    const data = buildUploaderType(rows, sample, new Map());
+    expect(data.planes[0].focus.share).toBe(1);
+  });
+
+  it('make most of the similar uploaders similar to each other', () => {
+    const near = (dot: TypeDot) =>
+      similarUploaders(
+        {
+          plane: 'works',
+          type: dot.type,
+          focus: {place: dot.x},
+          rare: {place: dot.y},
+        } as TypePlane,
+        dot.id,
+      );
+    const pairs = drawDots('works', 0, () => 0.5)
+      .slice(0, 60)
+      .flatMap(dot => near(dot).map(other => [dot, other]));
+    const mutual = pairs.filter(([dot, other]) =>
+      near(other).some(d => d.id === dot.id),
+    );
+    expect(pairs.length).toBeGreaterThan(120);
+    expect(mutual.length / pairs.length).toBeGreaterThan(0.6);
   });
 });
 
