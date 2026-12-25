@@ -47,6 +47,7 @@ import type {
   LocalStats,
   MonthlyHistory,
   PopularPostMode,
+  PopularPostRating,
   RankingResult,
 } from './tag-analytics-data';
 import {mountTopArtists, type ArtistCounts} from './tag-widgets/top-artists';
@@ -57,6 +58,7 @@ import {
 import {TagAnalyticsChartRenderer, rankingFailed} from './tag-analytics-charts';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {showToast} from '../ui/toast';
+import {markUpdateOn, updateNoticeGroup} from '../ui/update-notice';
 import {actAsButton} from '../ui/keyboard-button';
 import type {
   TagAnalyticsMeta,
@@ -144,12 +146,12 @@ export class TagAnalyticsApp {
   private _tagWidgets: Array<{destroy: () => void}> = [];
   private _popularWidget: {onNsfwChange: (enabled: boolean) => void} | null =
     null;
-  /** Popular Posts' menu and SFW / NSFW choice, kept across redraws. */
+  /** Popular Posts' menu and rating, kept across redraws. */
   private readonly _popularState: PopularPostsState = {
     mode: 'month',
-    nsfw: false,
+    rating: 'g',
   };
-  /** Popular Posts' answers for this open, by `mode:nsfw`. */
+  /** Popular Posts' answers for this open, by `mode:rating`. */
   private readonly _popularPosts = new Map<
     string,
     Promise<DanbooruPost | null>
@@ -1496,6 +1498,7 @@ export class TagAnalyticsApp {
     };
 
     wrapper.appendChild(settingsBtn);
+    markUpdateOn(settingsBtn);
 
     // 2. Reset Button (Trash)
     const resetBtn = document.createElement('span');
@@ -1598,6 +1601,7 @@ export class TagAnalyticsApp {
     <button id="popover-save-btn" class="di-popover-btn di-popover-btn-save" disabled>Save</button>
   </div>
 `;
+    popover.querySelector('.di-popover-actions')?.before(updateNoticeGroup());
 
     document.body.appendChild(popover);
     placePopoverBeside(popover, target);
@@ -2300,7 +2304,7 @@ export class TagAnalyticsApp {
       tagName: this.tagName,
       state: this._popularState,
       nsfwEnabled: getNsfwEnabled(),
-      fetch: (mode, nsfw, fresh) => this._popularPost(mode, nsfw, fresh),
+      fetch: (mode, rating, fresh) => this._popularPost(mode, rating, fresh),
     });
     this._popularWidget = popular;
     this._tagWidgets.push(popular);
@@ -2366,13 +2370,13 @@ export class TagAnalyticsApp {
   /** One Popular Posts answer, reused for the open unless `fresh`. */
   private _popularPost(
     mode: PopularPostMode,
-    nsfw: boolean,
+    rating: PopularPostRating,
     fresh: boolean,
   ): Promise<DanbooruPost | null> {
-    const key = `${mode}:${nsfw}`;
+    const key = `${mode}:${rating}`;
     const known = this._popularPosts.get(key);
     if (known && !fresh) return known;
-    const post = this.dataService.fetchPopularPost(this.tagName, mode, nsfw);
+    const post = this.dataService.fetchPopularPost(this.tagName, mode, rating);
     this._popularPosts.set(key, post);
     // A failed or empty answer is asked again next time.
     const forget = () => {

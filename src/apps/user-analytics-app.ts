@@ -77,6 +77,7 @@ import {
 import {createLogger} from '../core/logger';
 import {isTouchDevice} from '../ui/two-step-tap';
 import {showToast} from '../ui/toast';
+import {markUpdateOn, updateNoticeGroup} from '../ui/update-notice';
 import {actAsButton} from '../ui/keyboard-button';
 import type {Database} from '../core/database';
 import type {ProfileContext} from '../core/profile-context';
@@ -1666,6 +1667,7 @@ export class UserAnalyticsApp {
       this.showSyncSettingsPopover(settingBtn, e.detail === 0);
     };
     row1.appendChild(settingBtn);
+    markUpdateOn(settingBtn);
     this.settingBtn = settingBtn;
     // A rebuilt line drops the 🧩 the editor hangs from.
     closeLayoutEditor();
@@ -1929,6 +1931,8 @@ export class UserAnalyticsApp {
         <button id="popover-save-btn" class="di-popover-btn di-popover-btn-save" disabled>Save</button>
       </div>
     `;
+
+    popover.querySelector('.di-popover-actions')?.before(updateNoticeGroup());
 
     document.body.appendChild(popover);
     placePopoverBeside(popover, target);

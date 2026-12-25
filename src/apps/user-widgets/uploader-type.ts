@@ -1,5 +1,5 @@
 /**
- * Uploader Type (a trial): one copyright or many, few rare characters or
+ * Uploader Type: one copyright or many, few rare characters or
  * many, and where that puts the account among other uploaders; its original
  * works apart, by their artists.
  */
@@ -29,7 +29,7 @@ export const uploaderTypeWidget: UserWidgetDef = {
   title: 'Uploader Type',
   icon: '🧭',
   description:
-    'A trial. How this user uploads: one copyright or many, few rare characters or many, as one of four types among uploaders of the last year. Original works apart, by their artists.',
+    'How this user uploads: one copyright or many, few rare characters or many, as one of four types among uploaders of the last year. Original works are placed apart, by their artists.',
   preview: {light: typeLight, dark: typeDark},
   width: 'full',
   lock: {

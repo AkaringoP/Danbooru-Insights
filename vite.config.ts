@@ -1,6 +1,6 @@
 import {defineConfig} from 'vite';
 import monkey from 'vite-plugin-monkey';
-import {APP_VERSION} from './src/version';
+import {APP_VERSION, scriptInstallUrl} from './src/version';
 import {
   detectPerfLoggingEnabled,
   detectDebugLoggingEnabled,
@@ -14,16 +14,15 @@ console.log(
   `[build-flags] __PERF_ENABLED__ = ${perfEnabled}, __DEBUG_ENABLED__ = ${debugEnabled}, variant = ${isDev ? 'dev' : 'prod'}`,
 );
 
-const rawBaseURL = 'https://github.com/AkaringoP/Danbooru-Insights/raw';
-const publishBranch = isDev ? 'testbuild' : 'build';
 const scriptName = isDev ? 'Danbooru Insights (dev)' : 'Danbooru Insights';
-const scriptURL = `${rawBaseURL}/${publishBranch}/danbooruinsights.user.js`;
+const scriptURL = scriptInstallUrl(isDev);
 
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
     __PERF_ENABLED__: JSON.stringify(perfEnabled),
     __DEBUG_ENABLED__: JSON.stringify(debugEnabled),
+    __SCRIPT_URL__: JSON.stringify(scriptURL),
   },
   plugins: [
     monkey({

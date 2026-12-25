@@ -72,7 +72,7 @@ const MEANING: Readonly<
     rare: {
       low: 'few rare characters',
       middle: 'an average number of rare characters',
-      high: 'rare characters more often than most',
+      high: 'more rare characters than most',
     },
   },
   original: {
@@ -84,7 +84,7 @@ const MEANING: Readonly<
     rare: {
       low: 'few little-known ones',
       middle: 'an average number of little-known ones',
-      high: 'little-known ones more often than most',
+      high: 'more little-known ones than most',
     },
   },
 };
@@ -205,7 +205,7 @@ function svgNode<K extends keyof SVGElementTagNameMap>(
 /** "higher than 8 in 10 uploaders", from a place among them. */
 export function placeWords(place: number): string {
   // The band the sentence above calls "about average".
-  if (sideOf(place) === 'middle') return 'about the middle uploader';
+  if (sideOf(place) === 'middle') return 'near the middle of the uploaders';
   const tenths = Math.round(Math.max(place, 1 - place) * 10);
   const than = place > 0.5 ? 'higher than' : 'lower than';
   return tenths >= 10
@@ -347,9 +347,9 @@ function drawWords(
       el(
         'p',
         'di-utype-note',
-        `By the ${WORDS[other.plane].kind} ` +
-          `(${percent(other.uploads / data.uploads)} of the uploads), ` +
-          `${typeWords(other)}.`,
+        `Their ${WORDS[other.plane].kind} ` +
+          `(${percent(other.uploads / data.uploads)} of the uploads) ` +
+          `make them ${typeWords(other)}.`,
       ),
     );
   }
@@ -789,11 +789,11 @@ function dotsNote(
   const {uploaders} = UPLOADER_TYPE_SAMPLE[plane];
   const kind = plane === 'original' ? 'original' : 'franchise';
   return (
-    `All uploads of ${label}, among the ${fmt(uploaders)} uploaders with ` +
+    `${label}'s uploads of all time, placed among the ${fmt(uploaders)} uploaders with ` +
     `${minUploads} or more uploads from ${from} to ${to}, at least ` +
     `${PLANE_MIN_UPLOADS} of them ${kind} works. Each dot is one of ` +
     `${options.dots[plane].length} of these, picked at random each time${listed}; a bigger dot has more ` +
-    'uploads that year. Deleted and banned uploads are counted for nobody.' +
+    'uploads that year. Deleted and banned uploads are not counted for anyone.' +
     leftOut(data)
   );
 }
@@ -846,7 +846,7 @@ function drawAsk(href: string): HTMLElement {
   line.append(
     "Rather not be a dot on other people's charts? ",
     link,
-    ". It shows with the script's next release.",
+    ". It takes effect with the script's next release.",
   );
   return line;
 }
@@ -859,7 +859,7 @@ function drawTabs(
 ): HTMLElement {
   const tabs = el('div', 'di-utype-tabs');
   tabs.setAttribute('role', 'group');
-  tabs.setAttribute('aria-label', 'Uploads placed');
+  tabs.setAttribute('aria-label', 'Kind of uploads');
   for (const plane of data.planes) {
     const on = plane === shown;
     const share = percent(plane.uploads / data.uploads);
@@ -918,7 +918,7 @@ function drawList(
   plane: TypePlaneName,
   options: UploaderTypeOptions,
 ): Node[] {
-  const title = `${dots.length} uploaders here. Tap one to open its profile.`;
+  const title = `${dots.length} uploaders here. Tap one to open their profile.`;
   const rows = dots.map(dot => {
     const row = el('a', 'di-utype-list-row');
     row.href = `/users/${dot.id}`;
@@ -1124,7 +1124,6 @@ export function renderUploaderType(
   options: UploaderTypeOptions,
 ): void {
   const title = el('h3', 'di-utype-title', '🧭 Uploader Type');
-  title.append(el('span', 'di-utype-trial', 'trial'));
   const frame = el('div', 'di-utype-frame');
   host.replaceChildren(title, frame);
   // The listeners of the drawing this one replaces end here, and with the

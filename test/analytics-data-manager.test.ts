@@ -3891,10 +3891,10 @@ describe('failed fetches are not cached', () => {
 
   it('recent popular: a 429 is not cached, an empty week is', async () => {
     const post = {id: 7, score: 50};
-    let nsfwStatus = 429;
+    let explicitStatus = 429;
     const {adm, save} = makeAdm(async (url: string) => {
-      if (url.includes('is%3Ansfw')) {
-        return nsfwStatus === 200
+      if (url.includes('rating%3Ae')) {
+        return explicitStatus === 200
           ? {ok: true, status: 200, json: async () => []}
           : {
               ok: false,
@@ -3910,10 +3910,68 @@ describe('failed fetches are not cached', () => {
     await adm.getRecentPopularPosts(user, true);
     expect(save).not.toHaveBeenCalled();
 
-    nsfwStatus = 200; // no NSFW upload this week: a real "none"
+    explicitStatus = 200; // no Explicit upload this week: a real "none"
     const result = await adm.getRecentPopularPosts(user, true);
-    expect(result).toEqual({sfw: post, nsfw: null});
+    expect(result).toEqual({g: post, s: post, q: post, e: null});
     expect(save).toHaveBeenCalledWith('recent_popular_posts', 42, result);
+  });
+
+  it('recent popular: one request a rating, two counted terms each', async () => {
+    const urls: string[] = [];
+    const {adm} = makeAdm(async (url: string) => {
+      urls.push(decodeURIComponent(url));
+      return {ok: true, status: 200, json: async () => []};
+    });
+    await adm.getRecentPopularPosts(user, true);
+    expect(urls.map(u => /rating:(\w)/.exec(u)?.[1])).toEqual([
+      'g',
+      's',
+      'q',
+      'e',
+    ]);
+    for (const url of urls) {
+      expect(url).toMatch(
+        /tags=user:\S+ order:score rating:\w age:<1w status:active&/,
+      );
+    }
+  });
+
+  it('recent popular: a value saved as SFW / NSFW is asked again', async () => {
+    const {adm, getStats, save} = makeAdm(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    }));
+    getStats.mockResolvedValue({sfw: {id: 1}, nsfw: null});
+    const result = await adm.getRecentPopularPosts(user, false);
+    expect(result).toEqual({g: null, s: null, q: null, e: null});
+    expect(save).toHaveBeenCalledWith('recent_popular_posts', 42, result);
+  });
+
+  it('random posts: all four ratings, or only the one asked', async () => {
+    const urls: string[] = [];
+    const {adm} = makeAdm(async (url: string) => {
+      urls.push(decodeURIComponent(url));
+      return url.includes('rating%3As')
+        ? {ok: false, status: 404, json: async () => ({})}
+        : {ok: true, status: 200, json: async () => ({id: 3})};
+    });
+    // No Sensitive upload is Danbooru's 404: a "none", not a failure.
+    expect(await adm.getRandomPosts(user)).toEqual({
+      g: {id: 3},
+      s: null,
+      q: {id: 3},
+      e: {id: 3},
+    });
+    expect(urls).toHaveLength(4);
+    expect(urls[0]).toMatch(
+      /^\/posts\/random\.json\?tags=user:\S+ rating:g status:active&/,
+    );
+
+    urls.length = 0;
+    expect(await adm.getRandomPosts(user, ['q'])).toEqual({q: {id: 3}});
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain('rating:q');
   });
 
   it('top posts: an HTML error body marks the run failed', async () => {
@@ -5521,6 +5579,30 @@ describe('one row scan per dashboard open (T-501)', () => {
       every.map(() => 'done'),
     );
     expect(scansOf(posts)).toBe(1);
+  });
+
+  it('does not draw a recent popular value saved as SFW / NSFW', async () => {
+    const service = new UserAnalyticsDataService(
+      makeSyncDb(makePostsTable(rows)) as never,
+      makeSyncRateLimiter() as never,
+    );
+    const {resources, dataManager} = service.open(makeSyncUser({id: '42'}), {
+      forceDistRevalidate: false,
+    });
+    // What v10.1 saved, still within its TTL.
+    vi.spyOn(dataManager, 'getStats').mockResolvedValue({
+      sfw: {id: 1},
+      nsfw: null,
+    });
+    const byRating = {g: null, s: null, q: null, e: null};
+    const ask = vi
+      .spyOn(dataManager, 'getRecentPopularPosts')
+      .mockResolvedValue(byRating);
+
+    await resources.load([['test', ['recentPopular']]]);
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(resources.peek('recentPopular')).toEqual({data: byRating});
   });
 
   it('reads them again once they changed', async () => {

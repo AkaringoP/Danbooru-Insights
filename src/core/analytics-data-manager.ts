@@ -205,6 +205,20 @@ interface ActivityDescriptor {
   extra?: string;
 }
 
+/** Danbooru's four ratings, as a post's `rating` writes them. */
+export type PostRating = 'g' | 's' | 'q' | 'e';
+const POST_RATINGS: readonly PostRating[] = ['g', 's', 'q', 'e'];
+
+/** One post for each rating: the Popular Posts card's three choices. */
+export interface PostsByRating {
+  g: DanbooruPost | null;
+  s: DanbooruPost | null;
+  q: DanbooruPost | null;
+  e: DanbooruPost | null;
+  /** Some request failed: a `null` may be a post that was not got. */
+  failed?: boolean;
+}
+
 /** Summary statistics for a user's upload history. */
 export interface SummaryStats {
   maxUploads: number;
@@ -3337,14 +3351,7 @@ export class AnalyticsDataManager extends DataManager {
   async getTopPostsByType(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
-  ): Promise<{
-    g: DanbooruPost | null;
-    s: DanbooruPost | null;
-    q: DanbooruPost | null;
-    e: DanbooruPost | null;
-    /** Some request failed: a `null` may be a post that was not got. */
-    failed?: boolean;
-  }> {
+  ): Promise<PostsByRating> {
     if (!userInfo.name) return {g: null, s: null, q: null, e: null};
 
     const uploaderId = parseInt(userInfo.id || '0');
@@ -3401,41 +3408,38 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * Fetches Recent Popular (age < 1w) posts for SFW and NSFW in parallel.
-   * Cached in piestats; refreshCriticalStats() passes forceRefresh=true so the
-   * cache is populated on every sync and dashboard reads are free.
-   * @param {!Object} userInfo The user's info object.
-   * @param {boolean} forceRefresh Bypass cache and re-fetch.
-   * @return {!Promise<{sfw: ?Object, nsfw: ?Object}>} Recent popular post per SFW/NSFW.
+   * The best scored upload of the last 7 days for each rating (G/S/Q/E), in
+   * parallel: `user:X order:score rating:<r> age:<1w status:active`, two
+   * counted terms, so a logged-out viewer gets it too. Cached in piestats;
+   * refreshCriticalStats() passes forceRefresh=true so the cache is filled
+   * on every sync and dashboard reads are free.
    */
   async getRecentPopularPosts(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
-  ): Promise<{
-    sfw: DanbooruPost | null;
-    nsfw: DanbooruPost | null;
-    failed?: boolean;
-  }> {
-    if (!userInfo.name) return {sfw: null, nsfw: null};
+  ): Promise<PostsByRating> {
+    if (!userInfo.name) return {g: null, s: null, q: null, e: null};
 
     const uploaderId = parseInt(userInfo.id || '0');
     const cacheKey = 'recent_popular_posts';
 
-    const cached = await this.tryGetCachedStats<{
-      sfw: DanbooruPost | null;
-      nsfw: DanbooruPost | null;
-    }>(cacheKey, uploaderId, forceRefresh);
-    if (cached) return cached;
+    const cached = await this.tryGetCachedStats<Partial<PostsByRating>>(
+      cacheKey,
+      uploaderId,
+      forceRefresh,
+    );
+    // One saved before v10.2 holds an SFW and an NSFW post: asked again.
+    if (cached && 'g' in cached) return cached as PostsByRating;
 
     let failed = false; // see cacheUnlessPartial
     const fetchTop = async (
-      ratingTag: string,
+      rating: PostRating,
     ): Promise<DanbooruPost | null> => {
       try {
         const normalizedName = userInfo.name.replace(/ /g, '_');
         // status:active excludes banned/deleted posts that would render as a
         // blank thumbnail cell.
-        const query = `user:${normalizedName} order:score ${ratingTag} age:<1w status:active`;
+        const query = `user:${normalizedName} order:score rating:${rating} age:<1w status:active`;
         const url = `/posts.json?tags=${encodeURIComponent(query)}&limit=1&only=id,preview_file_url,file_url,media_asset[variants],rating,score,fav_count,created_at,tag_string_artist,tag_string_copyright,tag_string_character`;
         const r = await this.rateLimiter.fetch(url);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -3444,21 +3448,18 @@ export class AnalyticsDataManager extends DataManager {
           return resp[0];
         }
       } catch (e: unknown) {
-        log.warn('Failed to fetch recent top post', {ratingTag, error: e});
+        log.warn('Failed to fetch recent top post', {rating, error: e});
         failed = true;
       }
       return null;
     };
 
-    const [sfw, nsfw] = await Promise.all([
-      fetchTop('is:sfw'),
-      fetchTop('is:nsfw'),
-    ]);
+    const [g, s, q, e] = await Promise.all(POST_RATINGS.map(fetchTop));
 
     return this.cacheUnlessPartial(
       cacheKey,
       uploaderId,
-      failed ? {sfw, nsfw, failed} : {sfw, nsfw},
+      failed ? {g, s, q, e, failed} : {g, s, q, e},
       failed,
     );
   }
@@ -3899,26 +3900,24 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * Fetches Random posts for SFW and NSFW in parallel.
-   * @param {!Object} userInfo The user's info object.
-   * @return {!Promise<{sfw: ?Object, nsfw: ?Object}>} Random post per SFW/NSFW.
+   * A random upload for each rating asked (all four unless `ratings` names
+   * some: 🔄 asks for the one being shown), in parallel.
    */
-  async getRandomPosts(userInfo: TargetUser): Promise<{
-    sfw: DanbooruPost | null;
-    nsfw: DanbooruPost | null;
-    failed?: boolean;
-  }> {
-    if (!userInfo.name) return {sfw: null, nsfw: null};
+  async getRandomPosts(
+    userInfo: TargetUser,
+    ratings: readonly PostRating[] = POST_RATINGS,
+  ): Promise<Partial<PostsByRating>> {
+    if (!userInfo.name) return {};
     let failed = false;
 
     const fetchRandom = async (
-      ratingTag: string,
+      rating: PostRating,
     ): Promise<DanbooruPost | null> => {
       try {
         const normalizedName = userInfo.name.replace(/ /g, '_');
         // status:active excludes banned/deleted posts — without it, random
         // could land on a banned post and render an empty card (user report).
-        const query = `user:${normalizedName} ${ratingTag} status:active`;
+        const query = `user:${normalizedName} rating:${rating} status:active`;
         const url = `/posts/random.json?tags=${encodeURIComponent(query)}&only=id,preview_file_url,file_url,media_asset[variants],rating,score,fav_count,created_at,tag_string_artist,tag_string_copyright,tag_string_character`;
         const r = await this.rateLimiter.fetch(url);
         // No post matches: Danbooru's answer for "none", not a failure.
@@ -3929,18 +3928,20 @@ export class AnalyticsDataManager extends DataManager {
           return resp;
         }
       } catch (e: unknown) {
-        log.warn('Failed to fetch random post', {ratingTag, error: e});
+        log.warn('Failed to fetch random post', {rating, error: e});
         failed = true;
       }
       return null;
     };
 
-    const [sfw, nsfw] = await Promise.all([
-      fetchRandom('is:sfw'),
-      fetchRandom('is:nsfw'),
-    ]);
-
-    return failed ? {sfw, nsfw, failed} : {sfw, nsfw};
+    const posts: Partial<PostsByRating> = {};
+    await Promise.all(
+      ratings.map(async rating => {
+        posts[rating] = await fetchRandom(rating);
+      }),
+    );
+    if (failed) posts.failed = true;
+    return posts;
   }
 
   /**
@@ -4068,7 +4069,7 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * Uploader Type (trial): how far the uploads are of one copyright, and how
+   * Uploader Type: how far the uploads are of one copyright, and how
    * many have a rare character (`core/uploader-type.ts`). Counted from the
    * open's one scan of the rows; the post counts of the characters of up to
    * 1,000 uploads are asked as {@link getSignatureTags} asks its own, and

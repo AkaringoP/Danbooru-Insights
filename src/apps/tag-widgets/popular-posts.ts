@@ -2,20 +2,25 @@
  * Popular Posts (tag dashboard, v10): one post of the tag at a time, the
  * best scored of the last month (shown first; a tag without any then gives
  * way to the best of all), of all, or a random one,
- * picked from a menu, SFW or (with NSFW on) NSFW. The dashboard's
+ * picked from a menu, by rating: G / S and, with NSFW on, Q / E, as the
+ * user dashboard's card. The dashboard's
  * Trending(3d) already shows the last three days. One request per choice,
  * kept by the app for the open; 🔄 asks for another random post.
  */
 import {accountDayOf} from '../../core/monthly-report';
 import {characterLabel, getBestThumbnailUrl} from '../../utils';
 import {THUMB_FALLBACK_CLASS} from '../../ui/thumb-fallback';
-import {popularPostsSearch, type PopularPostMode} from '../tag-analytics-data';
+import {
+  popularPostsSearch,
+  type PopularPostMode,
+  type PopularPostRating,
+} from '../tag-analytics-data';
 import type {DanbooruPost} from '../../types';
 
 /** The card's choices, kept by the app across redraws of the dashboard. */
 export interface PopularPostsState {
   mode: PopularPostMode;
-  nsfw: boolean;
+  rating: PopularPostRating;
   /** The viewer picked the mode, so an empty answer stands. */
   picked?: boolean;
 }
@@ -30,7 +35,7 @@ export interface PopularPostsOptions {
    */
   fetch: (
     mode: PopularPostMode,
-    nsfw: boolean,
+    rating: PopularPostRating,
     fresh: boolean,
   ) => Promise<DanbooruPost | null>;
 }
@@ -38,7 +43,7 @@ export interface PopularPostsOptions {
 const MODES: Array<{value: PopularPostMode; label: string}> = [
   {value: 'month', label: '📅 Popular this month'},
   {value: 'all', label: '🏆 Most popular of all'},
-  {value: 'random', label: '🎲 Random'},
+  {value: 'random', label: '🎲 Random post'},
 ];
 
 const RATING_LABELS: Record<string, string> = {
@@ -83,10 +88,27 @@ function detailLine(icon: string, label: string, value: string): HTMLElement {
   return line;
 }
 
-/** `post` null: the tag has none; `'failed'`: it could not be asked. */
+/** The ratings in the tabs' order; the last two show with NSFW on. */
+const RATINGS: readonly PopularPostRating[] = ['g', 's', 'q', 'e'];
+const isNsfwRating = (rating: PopularPostRating) =>
+  rating === 'q' || rating === 'e';
+
+/** Why the card has no post of `rating` in `mode`. */
+function noPostText(mode: PopularPostMode, rating: PopularPostRating): string {
+  const kind = RATING_LABELS[rating];
+  return mode === 'month'
+    ? `No ${kind} posts in the last month.`
+    : `No ${kind} posts.`;
+}
+
+/**
+ * `post` null: the tag has none (`none` says so); `'failed'`: it could not
+ * be asked.
+ */
 function drawPost(
   content: HTMLElement,
   post: DanbooruPost | null | 'failed',
+  none: string,
 ): void {
   content.replaceChildren();
   if (!post || post === 'failed') {
@@ -94,9 +116,7 @@ function drawPost(
       el(
         'div',
         'di-popular-empty',
-        post === 'failed'
-          ? 'Could not load the post. 🔄 tries again.'
-          : 'No posts found.',
+        post === 'failed' ? 'Could not load the post. 🔄 tries again.' : none,
       ),
     );
     return;
@@ -138,16 +158,17 @@ function drawPost(
   content.append(layout);
 }
 
-function ratingButton(label: string, nsfw: boolean): HTMLButtonElement {
-  const b = el('button', 'di-tag-popular-tab', label);
+function ratingButton(rating: PopularPostRating): HTMLButtonElement {
+  const b = el('button', 'di-tag-popular-tab', rating.toUpperCase());
   b.type = 'button';
-  b.dataset.nsfw = String(nsfw);
+  b.title = RATING_LABELS[rating];
+  b.dataset.rating = rating;
   return b;
 }
 
 /**
  * Draws Popular Posts into `host`. `onNsfwChange` follows the dashboard's
- * NSFW switch (the NSFW button shows only while it is on); `destroy`
+ * NSFW switch (Q and E show only while it is on); `destroy`
  * empties the host and drops any answer still on its way.
  */
 export function mountPopularPosts(
@@ -156,7 +177,7 @@ export function mountPopularPosts(
 ): {destroy: () => void; onNsfwChange: (enabled: boolean) => void} {
   const {state} = opts;
   let generation = 0;
-  if (!opts.nsfwEnabled) state.nsfw = false;
+  if (!opts.nsfwEnabled && isNsfwRating(state.rating)) state.rating = 'g';
 
   const card = el('div', 'di-card-sm di-tag-popular');
   const head = el('div', 'di-tag-popular-head');
@@ -182,9 +203,8 @@ export function mountPopularPosts(
   const tabs = el('div', 'di-tag-popular-tabs');
   tabs.setAttribute('role', 'group');
   tabs.setAttribute('aria-label', 'Rating');
-  const sfwBtn = ratingButton('SFW', false);
-  const nsfwBtn = ratingButton('NSFW', true);
-  tabs.append(sfwBtn, nsfwBtn);
+  const ratingBtns = RATINGS.map(ratingButton);
+  tabs.append(...ratingBtns);
   head.append(picker, tabs);
 
   const content = el('div', 'di-tag-popular-content');
@@ -199,11 +219,12 @@ export function mountPopularPosts(
     const label = random ? 'Another random post' : 'Try again';
     refresh.title = label;
     refresh.setAttribute('aria-label', label);
-    nsfwBtn.hidden = !nsfwOn;
-    sfwBtn.setAttribute('aria-pressed', String(!state.nsfw));
-    nsfwBtn.setAttribute('aria-pressed', String(state.nsfw));
+    ratingBtns.forEach((b, i) => {
+      b.hidden = isNsfwRating(RATINGS[i]) && !nsfwOn;
+      b.setAttribute('aria-pressed', String(RATINGS[i] === state.rating));
+    });
     more.href = `/posts?tags=${encodeURIComponent(
-      popularPostsSearch(opts.tagName, state.mode, state.nsfw),
+      popularPostsSearch(opts.tagName, state.mode, state.rating),
     )}`;
   };
 
@@ -214,7 +235,7 @@ export function mountPopularPosts(
       content.append(el('div', 'di-popular-loading', 'Loading…'));
     }
     const post = await opts
-      .fetch(state.mode, state.nsfw, fresh)
+      .fetch(state.mode, state.rating, fresh)
       .catch(() => 'failed' as const);
     if (mine !== generation) return;
     // Only a month that has no post gives way; one that could not be asked
@@ -228,7 +249,7 @@ export function mountPopularPosts(
     content.classList.remove('di-tag-popular-content--loading');
     failed = post === 'failed';
     sync(nsfwOn);
-    drawPost(content, post);
+    drawPost(content, post, noPostText(state.mode, state.rating));
   };
 
   let nsfwOn = opts.nsfwEnabled;
@@ -242,9 +263,9 @@ export function mountPopularPosts(
   tabs.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
-    const nsfw = b.dataset.nsfw === 'true';
-    if (nsfw === state.nsfw) return;
-    state.nsfw = nsfw;
+    const rating = b.dataset.rating as PopularPostRating;
+    if (rating === state.rating) return;
+    state.rating = rating;
     sync(nsfwOn);
     void show(false);
   });
@@ -259,10 +280,10 @@ export function mountPopularPosts(
     },
     onNsfwChange(enabled: boolean) {
       nsfwOn = enabled;
-      const wasNsfw = state.nsfw;
-      if (!enabled) state.nsfw = false;
+      const was = state.rating;
+      if (!enabled && isNsfwRating(was)) state.rating = 'g';
       sync(nsfwOn);
-      if (wasNsfw !== state.nsfw) void show(false);
+      if (was !== state.rating) void show(false);
     },
   };
 }

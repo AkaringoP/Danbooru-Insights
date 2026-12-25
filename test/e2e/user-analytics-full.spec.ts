@@ -1568,6 +1568,56 @@ test.describe('UserAnalyticsApp sync settings on a phone', () => {
   });
 });
 
+test.describe('UserAnalyticsApp update notice', () => {
+  test('the ⚙ offers a newer version the author announced', async ({page}) => {
+    // What the daily check of the forum topic keeps: a version above the
+    // running one, and the post that announced it.
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'di.update.check',
+        JSON.stringify({at: Date.now(), version: '99.1.0', postId: 491226}),
+      );
+    });
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const gear = page.getByRole('button', {
+      name: 'Settings (version 99.1.0 is available)',
+    });
+    await expect(gear.locator('.di-update-dot')).toBeVisible();
+    await gear.click();
+    const version = page
+      .getByRole('dialog', {name: 'Settings'})
+      .getByRole('group', {name: 'Version'});
+    await expect(version).toContainText('Version 99.1.0 is available.');
+    const install = version.getByRole('link', {name: 'Install 99.1.0'});
+    await expect(install).toHaveAttribute(
+      'href',
+      /^https:\/\/github\.com\/.+\/danbooruinsights\.user\.js$/,
+    );
+    await expect(install).toHaveAttribute('target', '_blank');
+    await expect(
+      version.getByRole('link', {name: "What's new"}),
+    ).toHaveAttribute('href', '/forum_posts/491226');
+    // The notice asks nothing by itself: the check is the page's, once a day.
+    expect(mock.requests.filter(r => r.includes('/forum_posts'))).toEqual([]);
+    expectCleanRun(mock, errors);
+  });
+
+  test('without a newer version the ⚙ has no dot, only the version', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    await expect(gear.locator('.di-update-dot')).toHaveCount(0);
+    await gear.click();
+    const version = page
+      .getByRole('dialog', {name: 'Settings'})
+      .getByRole('group', {name: 'Version'});
+    await expect(version).toContainText(/Danbooru Insights \d+\.\d+\.\d+/);
+    await expect(version.getByRole('link')).toHaveCount(0);
+    expectCleanRun(mock, errors);
+  });
+});
+
 test.describe('UserAnalyticsApp preview popover on a phone', () => {
   const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
   test.use({...phone});

@@ -784,7 +784,7 @@ describe('how much the dashboard card says', () => {
   it('detailed adds the artists to the breadth, with the most uploaded', () => {
     const s = build('detailed');
     expect(text(s, 0)).toContain(
-      'across about 400 copyrights, 1,900 characters and 1,200 artists, most often some artist (3%).',
+      'across about 400 copyrights, 1,900 characters and 1,200 artists, most often by some artist (3%).',
     );
     const link = s.lines[0].find(p => p.text === 'some artist');
     expect(link?.href).toBe(userSearchUrl('tester', 'some_artist'));

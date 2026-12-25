@@ -1,28 +1,19 @@
 import {createLogger} from '../../core/logger';
-import {AnalyticsDataManager} from '../../core/analytics-data-manager';
+import {
+  AnalyticsDataManager,
+  type PostRating,
+  type PostsByRating,
+} from '../../core/analytics-data-manager';
 
 const log = createLogger('UserAnalyticsCharts');
 import {characterLabel, escapeHtml, getBestThumbnailUrl} from '../../utils';
-import type {DanbooruPost} from '../../types';
 import type {ChartContext} from './shared/chart-context';
 
-/**
- * Real types returned by getTopPostsByType / getRecentPopularPosts / getRandomPosts.
- * These are indexed by rating key or sfw/nsfw — NOT a single DanbooruPost.
- */
-type TopPostsByRating = {
-  g: DanbooruPost | null;
-  s: DanbooruPost | null;
-  q: DanbooruPost | null;
-  e: DanbooruPost | null;
-  failed?: boolean;
-};
-type TopPostsBySfw = {
-  sfw: DanbooruPost | null;
-  nsfw: DanbooruPost | null;
-  /** Some request failed: a `null` may be a post that was not got. */
-  failed?: boolean;
-};
+/** What the card shows: the week's best, the best of all, or a random one. */
+type PostMode = 'recent' | 'most' | 'random';
+
+/** A mode's post for each rating; a random one comes a rating at a time. */
+type PostGroup = Partial<PostsByRating>;
 
 const RATING_NAMES: Record<string, string> = {
   g: 'General',
@@ -33,21 +24,19 @@ const RATING_NAMES: Record<string, string> = {
 
 /** Why the card has no post to show in `mode`. */
 function noPostText(
-  mode: string,
-  tab: string,
-  group: TopPostsByRating | TopPostsBySfw | null | undefined,
+  mode: PostMode,
+  tab: PostRating,
+  state: 'loading' | 'failed' | 'none',
 ): string {
-  if (group === undefined) return 'Loading…';
-  if (!group || group.failed) {
+  if (state === 'loading') return 'Loading…';
+  if (state === 'failed') {
     return mode === 'random'
       ? 'Could not load a post. 🔄 tries again.'
       : 'Could not load the post. It is asked for again when the report is next opened.';
   }
-  if (mode === 'most') return `No ${RATING_NAMES[tab]} uploads.`;
-  const kind = tab.toUpperCase();
   return mode === 'recent'
-    ? `No ${kind} uploads in the last 7 days.`
-    : `No ${kind} uploads.`;
+    ? `No ${RATING_NAMES[tab]} uploads in the last 7 days.`
+    : `No ${RATING_NAMES[tab]} uploads.`;
 }
 
 // ============================================================
@@ -55,25 +44,27 @@ function noPostText(
 // ============================================================
 
 /**
- * Renders the top posts widget with Most Popular / Recent / Random tabs.
+ * Renders the top posts widget: Popular this week / Most popular of all /
+ * Random post, each by rating. One G / S / Q / E choice for all three, Q
+ * and E shown while NSFW is on.
  * @param container The element to render into.
- * @param topPosts Pre-fetched most popular posts grouped by rating.
- * @param recentPopularPosts Pre-fetched recent popular posts.
- * @param randomPosts Pre-fetched random posts.
+ * @param topPosts Pre-fetched most popular posts by rating.
+ * @param recentPopularPosts Pre-fetched recent popular posts by rating.
+ * @param randomPosts Pre-fetched random posts by rating.
  * @param initialNsfwEnabled Whether NSFW content is currently enabled.
  * @param db The database instance (for refresh).
  * @param context The chart context providing user information.
  * @returns NSFW update callbacks.
  */
-// T-26 baseline: 265 LOC. Recent / most / sfw / nsfw tab matrix + post
+// T-26 baseline: 265 LOC. Mode × rating tab matrix + post
 // fetch + rotation + NSFW gating. Decomposition candidate; parallel to
 // the other large user-analytics widgets but not in Phase 5c scope.
 // eslint-disable-next-line max-lines-per-function
 export function renderTopPostsWidget(
   container: HTMLElement,
-  topPosts: TopPostsByRating | null,
-  recentPopularPosts: TopPostsBySfw | null,
-  randomPosts: TopPostsBySfw | Promise<TopPostsBySfw | null> | null,
+  topPosts: PostsByRating | null,
+  recentPopularPosts: PostsByRating | null,
+  randomPosts: PostGroup | Promise<PostGroup | null> | null,
   initialNsfwEnabled: boolean,
   dataManager: AnalyticsDataManager,
   context: ChartContext,
@@ -86,44 +77,49 @@ export function renderTopPostsWidget(
   // swaps in the real content. This keeps the dashboard's first paint from
   // being dominated by the random-post fetch (~1.3s per measurement).
   // `undefined` is still loading, `null` could not be loaded.
-  const topPostGroups: Record<
-    string,
-    TopPostsByRating | TopPostsBySfw | null | undefined
-  > = {
+  const topPostGroups: Record<PostMode, PostGroup | null | undefined> = {
     most: topPosts,
     recent: recentPopularPosts,
     random: randomPosts instanceof Promise ? undefined : randomPosts,
   };
+  /** The ratings whose random post could not be had (🔄 asks one again). */
+  const randomFailed = new Set<PostRating>();
+  const noteRandom = (group: PostGroup | null) => {
+    randomFailed.clear();
+    if (!group?.failed) return;
+    for (const rating of ['g', 's', 'q', 'e'] as const) {
+      if (!group[rating]) randomFailed.add(rating);
+    }
+  };
+  if (!(randomPosts instanceof Promise)) noteRandom(randomPosts);
 
   if (randomPosts instanceof Promise) {
     void randomPosts.then(resolved => {
       topPostGroups.random = resolved;
+      noteRandom(resolved);
       // Re-render only if the user is currently viewing the Random tab.
       if (currentWidgetMode === 'random') renderTopPostContent();
     });
   }
 
-  let currentWidgetMode = 'recent';
-  let currentMostTab = 'g';
-  let currentSfwTab = 'sfw';
+  let currentWidgetMode: PostMode = 'recent';
+  /** The rating shown, the same for all three modes. */
+  let currentTab: PostRating = 'g';
 
-  // T-26 baseline: arrow complexity 16. Mode × tab × data-state matrix.
-  // eslint-disable-next-line complexity
-  const renderTopPostContent = () => {
+  /** Why the shown mode and rating have no post. */
+  const emptyState = (): 'loading' | 'failed' | 'none' => {
     const group = topPostGroups[currentWidgetMode];
-    const tabKey =
-      currentWidgetMode === 'most' ? currentMostTab : currentSfwTab;
-    const data = group
-      ? ((group as Partial<Record<string, unknown>>)[tabKey] as
-          | DanbooruPost
-          | null
-          | undefined)
-      : null;
-    const contentDiv = container.querySelector(
-      '.top-post-content',
-    ) as HTMLElement | null;
-    if (!contentDiv) return;
+    if (group === undefined) return 'loading';
+    if (!group || group[currentTab] === undefined) return 'failed';
+    const failed =
+      currentWidgetMode === 'random'
+        ? randomFailed.has(currentTab)
+        : group.failed;
+    return failed ? 'failed' : 'none';
+  };
 
+  /** 🔄 shows for a random post, ↗ for the week's when there is one. */
+  const syncButtons = (hasPost: boolean) => {
     const refreshBtn = container.querySelector(
       '#analytics-random-refresh',
     ) as HTMLElement;
@@ -137,21 +133,34 @@ export function renderTopPostsWidget(
     ) as HTMLElement;
     if (searchLinkBtn) {
       searchLinkBtn.style.display =
-        currentWidgetMode === 'recent' && data ? 'inline-block' : 'none';
+        currentWidgetMode === 'recent' && hasPost ? 'inline-block' : 'none';
 
       const normalizedName = context.targetUser.normalizedName;
-      const ratingTag = currentSfwTab === 'sfw' ? 'is:sfw' : 'is:nsfw';
-      const searchQuery = `user:${normalizedName} order:score age:<1w ${ratingTag}`;
+      const searchQuery = `user:${normalizedName} order:score age:<1w rating:${currentTab}`;
 
       searchLinkBtn.onclick = () => {
         window.open(`/posts?tags=${encodeURIComponent(searchQuery)}`, '_blank');
       };
     }
+  };
+
+  const renderTopPostContent = () => {
+    const data = topPostGroups[currentWidgetMode]?.[currentTab] ?? null;
+    const contentDiv = container.querySelector(
+      '.top-post-content',
+    ) as HTMLElement | null;
+    if (!contentDiv) return;
+
+    syncButtons(!!data);
 
     if (!data) {
       const empty = document.createElement('div');
       empty.className = 'di-popular-empty';
-      empty.textContent = noPostText(currentWidgetMode, tabKey, group);
+      empty.textContent = noPostText(
+        currentWidgetMode,
+        currentTab,
+        emptyState(),
+      );
       contentDiv.replaceChildren(empty);
       return;
     }
@@ -235,31 +244,11 @@ export function renderTopPostsWidget(
         : 'var(--di-text, #333)';
     };
 
-    const gsqeGroup = container.querySelector(
-      '#top-post-tabs-gsqe',
-    ) as HTMLElement | null;
-    const sfwnsfwGroup = container.querySelector(
-      '#top-post-tabs-sfwnsfw',
-    ) as HTMLElement | null;
-
-    if (currentWidgetMode === 'most') {
-      if (gsqeGroup) gsqeGroup.style.display = 'flex';
-      if (sfwnsfwGroup) sfwnsfwGroup.style.display = 'none';
-      for (const mode of ['g', 's', 'q', 'e']) {
-        const btn = container.querySelector(
-          `button[data-mode="${mode}"]`,
-        ) as HTMLElement | null;
-        setStyle(btn, currentMostTab === mode);
-      }
-    } else {
-      if (gsqeGroup) gsqeGroup.style.display = 'none';
-      if (sfwnsfwGroup) sfwnsfwGroup.style.display = 'flex';
-      for (const mode of ['sfw', 'nsfw']) {
-        const btn = container.querySelector(
-          `button[data-mode="${mode}"]`,
-        ) as HTMLElement | null;
-        setStyle(btn, currentSfwTab === mode);
-      }
+    for (const mode of ['g', 's', 'q', 'e']) {
+      const btn = container.querySelector(
+        `button[data-mode="${mode}"]`,
+      ) as HTMLElement | null;
+      setStyle(btn, currentTab === mode);
     }
   };
 
@@ -278,12 +267,8 @@ export function renderTopPostsWidget(
                  ↗️
              </button>
          </div>
-        <div id="top-post-tabs-sfwnsfw" class="di-popular-tabs" style="display:flex;">
-           <button class="top-post-tab di-popular-tab" data-mode="sfw" style="background:var(--di-btn-active-bg, #005ac3); color:var(--di-btn-active-text, #fff);">SFW</button>
-           <button class="top-post-tab di-popular-tab di-popular-tab--sep" id="analytics-top-nsfw-btn" data-mode="nsfw" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); display: ${isNsfwEnabled ? 'inline-block' : 'none'};">NSFW</button>
-        </div>
-        <div id="top-post-tabs-gsqe" class="di-popular-tabs" style="display:none;">
-           <button class="top-post-tab di-popular-tab" data-mode="g" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333);">G</button>
+        <div id="top-post-tabs-gsqe" class="di-popular-tabs" role="group" aria-label="Rating">
+           <button class="top-post-tab di-popular-tab" data-mode="g" style="background:var(--di-btn-active-bg, #005ac3); color:var(--di-btn-active-text, #fff);">G</button>
            <button class="top-post-tab di-popular-tab di-popular-tab--sep" data-mode="s" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333);">S</button>
            <button class="top-post-tab di-popular-tab di-popular-tab--sep" id="analytics-top-q-btn" data-mode="q" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); display: ${isNsfwEnabled ? 'inline-block' : 'none'};">Q</button>
            <button class="top-post-tab di-popular-tab di-popular-tab--sep" id="analytics-top-e-btn" data-mode="e" style="background:var(--di-bg-tertiary, #f0f0f0); color:var(--di-text, #333); display: ${isNsfwEnabled ? 'inline-block' : 'none'};">E</button>
@@ -299,7 +284,7 @@ export function renderTopPostsWidget(
   ) as HTMLSelectElement;
   if (modeSelect) {
     modeSelect.addEventListener('change', e => {
-      currentWidgetMode = (e.target as HTMLSelectElement).value;
+      currentWidgetMode = (e.target as HTMLSelectElement).value as PostMode;
       updateTabs();
       renderTopPostContent();
     });
@@ -319,9 +304,18 @@ export function renderTopPostsWidget(
       ) as HTMLElement;
       contentDiv.style.opacity = '0.5';
 
+      // Only the rating shown: the others keep the post they have.
+      const rating = currentTab;
       try {
-        const newRandoms = await dataManager.getRandomPosts(context.targetUser);
-        topPostGroups['random'] = newRandoms;
+        const asked = await dataManager.getRandomPosts(context.targetUser, [
+          rating,
+        ]);
+        topPostGroups.random = {
+          ...topPostGroups.random,
+          [rating]: asked[rating] ?? null,
+        };
+        if (asked.failed) randomFailed.add(rating);
+        else randomFailed.delete(rating);
         renderTopPostContent();
       } catch (err) {
         log.error('Failed to refresh random post', {error: err});
@@ -333,12 +327,8 @@ export function renderTopPostsWidget(
 
   container.addEventListener('click', e => {
     if ((e.target as HTMLElement).classList.contains('top-post-tab')) {
-      const mode = (e.target as HTMLElement).getAttribute('data-mode') ?? '';
-      if (currentWidgetMode === 'most') {
-        currentMostTab = mode || 'g';
-      } else {
-        currentSfwTab = mode || 'sfw';
-      }
+      const mode = (e.target as HTMLElement).getAttribute('data-mode');
+      currentTab = (mode || 'g') as PostRating;
       updateTabs();
       renderTopPostContent();
     }
@@ -351,28 +341,15 @@ export function renderTopPostsWidget(
     onNsfwChange: (enabled: boolean) => {
       isNsfwEnabled = enabled;
 
-      for (const id of [
-        'analytics-top-q-btn',
-        'analytics-top-e-btn',
-        'analytics-top-nsfw-btn',
-      ]) {
+      for (const id of ['analytics-top-q-btn', 'analytics-top-e-btn']) {
         const btn = document.getElementById(id);
         if (btn) btn.style.display = isNsfwEnabled ? 'inline-block' : 'none';
       }
 
-      if (
-        !isNsfwEnabled &&
-        (currentMostTab === 'q' || currentMostTab === 'e')
-      ) {
-        currentMostTab = 'g';
+      if (!isNsfwEnabled && (currentTab === 'q' || currentTab === 'e')) {
+        currentTab = 'g';
         updateTabs();
-        if (currentWidgetMode === 'most') renderTopPostContent();
-      }
-
-      if (!isNsfwEnabled && currentSfwTab === 'nsfw') {
-        currentSfwTab = 'sfw';
-        updateTabs();
-        if (currentWidgetMode !== 'most') renderTopPostContent();
+        renderTopPostContent();
       }
     },
   };

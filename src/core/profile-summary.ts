@@ -901,7 +901,7 @@ const BREADTH_MIN_SERIES = 3;
  * "across about 400 copyrights and 1,900 characters": the tags counted as
  * Danbooru has them, so a copyright and its sub-series each count; the title
  * says so. Detailed, the artists too, and the one with the most uploads:
- * "…, 1,900 characters and 900 artists, most often X (3%)".
+ * "…, 1,900 characters and 900 artists, most often by X (3%)".
  */
 function breadthParts(
   input: ProfileSummaryInput,
@@ -931,7 +931,7 @@ function breadthParts(
   const top = artists > 0 ? b.topArtist : null;
   if (top && input.total > 0) {
     parts.push(
-      {text: ', most often '},
+      {text: ', most often by '},
       {text: displayTag(top.tag), href: userSearchUrl(input.userName, top.tag)},
       {text: ` (${formatPct(top.count / input.total)})`},
     );

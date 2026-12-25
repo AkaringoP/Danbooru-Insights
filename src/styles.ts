@@ -2400,18 +2400,13 @@ const GLOBAL_CSS = `
         }
     }
 
-    /* Uploader Type (apps/user-widgets/uploader-type-render.ts), a trial. */
+    /* Uploader Type (apps/user-widgets/uploader-type-render.ts). */
     .di-utype-title {
         margin: 0 0 15px;
         padding-bottom: 10px;
         border-bottom: 1px solid var(--di-border-light, #eee);
         font-size: var(--text-lg, 16px);
         color: var(--di-chart-axis, #333);
-    }
-    .di-utype-trial {
-        margin-left: 6px;
-        font-size: var(--text-xs, 11px);
-        font-weight: 400;
     }
     .di-utype-frame {
         padding: 14px;
@@ -3235,6 +3230,55 @@ const GLOBAL_CSS = `
         color: var(--di-text-muted, #757575);
         line-height: 1.4;
     }
+    /* The popovers' Version group (ui/update-notice.ts). */
+    .di-update-current {
+        font-weight: bold;
+    }
+    .di-update-state {
+        color: var(--di-text-muted, #757575);
+    }
+    .di-update-new {
+        margin-top: 6px;
+    }
+    .di-update-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 6px;
+    }
+    a.di-update-install,
+    a.di-update-install:visited,
+    a.di-update-install:hover,
+    a.di-update-install:active {
+        padding: 4px 12px;
+        border-radius: 4px;
+        background: var(--di-btn-active-bg, #005ac3);
+        color: var(--di-btn-active-text, #ffffff);
+        font-weight: 600;
+        text-decoration: none;
+    }
+    a.di-update-install:hover {
+        filter: brightness(1.1);
+    }
+    a.di-update-notes,
+    a.di-update-notes:visited,
+    a.di-update-notes:hover,
+    a.di-update-notes:active {
+        color: var(--di-link, #0075f8);
+    }
+    /* The ⚙'s dot while a newer version is announced. */
+    .di-update-host {
+        position: relative;
+    }
+    .di-update-dot {
+        position: absolute;
+        top: -2px;
+        right: -4px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #d73a49;
+    }
     /* Popover Save/Cancel action row (shared: UserAnalyticsApp sync popover
        + TagAnalyticsApp settings popover). Save commits all edits at once;
        Cancel (or outside click) discards them. */
@@ -3266,6 +3310,11 @@ const GLOBAL_CSS = `
         background: none;
         border: 1px solid #dc3545;
         color: #dc3545;
+    }
+    /* On the dark popover that red is 3.8:1; Danbooru's red-4 is 5.6:1. */
+    [data-di-theme="dark"] .di-popover-btn-cancel {
+        border-color: #ff5a5b;
+        color: #ff5a5b;
     }
 
     /* Tag analytics entry button (icon-container in createButton) */
@@ -3742,6 +3791,7 @@ const GLOBAL_CSS = `
         margin-left: 2px;
     }
     .di-popular-tabs {
+        display: flex;
         gap: 0px;
         border: 1px solid var(--di-border-input, #ddd);
         border-radius: 6px;
@@ -4491,11 +4541,14 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
         padding: 20px 8px;
     }
+    /* The four rating tabs go under the menu, at the right, where a
+       narrow card has no room for both in a line. */
     .di-tag-popular-head {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
-        gap: 8px;
+        gap: 6px 8px;
         margin-bottom: 10px;
     }
     .di-tag-popular-picker {
@@ -4528,6 +4581,8 @@ const GLOBAL_CSS = `
     }
     .di-tag-popular-tabs {
         display: flex;
+        flex: none;
+        margin-left: auto;
         border: 1px solid var(--di-border-input, #ddd);
         border-radius: 6px;
         overflow: hidden;
@@ -5096,9 +5151,17 @@ const GLOBAL_CSS = `
         height: 36px;
         margin: -10px 0;
       }
-      .di-status-layout-dot {
+      .di-status-layout-dot,
+      .di-status-btn > .di-update-dot {
         top: 6px;
         right: 2px;
+      }
+      a.di-update-install,
+      a.di-update-notes {
+        display: inline-flex;
+        align-items: center;
+        box-sizing: border-box;
+        min-height: 36px;
       }
       .di-scatter-rating,
       .di-monthly-rating {
@@ -6288,7 +6351,7 @@ const GLOBAL_CSS = `
     @media (forced-colors: active) {
         .di-pie-legend-swatch, .di-scatter-rating-dot, .di-scatter-pop-dot,
         .di-tt-modal-swatch, .di-preview-legend-swatch, .di-activity-swatch,
-        .di-activity-seg, .di-status-layout-dot {
+        .di-activity-seg, .di-status-layout-dot, .di-update-dot {
             forced-color-adjust: none;
         }
         button.di-pie-tab {

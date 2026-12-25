@@ -249,6 +249,27 @@ test.describe('accessibility of the user dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  for (const theme of [undefined, 'dark'] as const) {
+    test(`the sync settings with a newer version announced, ${theme ?? 'light'}`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          'di.update.check',
+          JSON.stringify({at: Date.now(), version: '99.1.0', postId: 491226}),
+        );
+      });
+      const {mock, errors} = await openDashboard(page, {profile: true, theme});
+      await page.locator('span[title^="Settings"]').click();
+      await expect(page.locator('a.di-update-install')).toBeVisible();
+      expectBaseline(
+        `sync-settings-update${theme ? '-dark' : ''}`,
+        await scan(page, '#danbooru-grass-sync-settings'),
+      );
+      expectCleanRun(mock, errors);
+    });
+  }
+
   test('the toasts, one of each kind and one with a button', async ({page}) => {
     await openDashboard(page, {profile: true});
     await page.evaluate(async () => {

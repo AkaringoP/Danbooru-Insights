@@ -4,55 +4,69 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
-## Unreleased
+## v10.2.0 — Uploader Type
 
 ### Added
-- **Uploader Type** (a trial), a widget after Signature Characters: whether a
-  user uploads one copyright or many, and few rare characters or many,
-  as one of four types (Explorer, Archivist, Curator, Devotee); near a line,
-  which type it is similar to and how it differs from it; and where that
-  is among everybody with 200 uploads or more in the last year, 120 of them
-  drawn as dots, others at each open: one says its uploader's name and numbers, and a click opens
-  that profile. On a phone a first tap shows it and a second opens it, and a
-  tap among several dots lists them all, each a link. The user's own quarter is
-  filled with its type's colour and its dots have their user levels' colours
-  (Builder, Contributor and Approver in three purples); the other dots are grey until the mouse is on them.
-  Original works, where a copyright and a character say nothing, are placed
-  apart, by their artists (one artist or many, few little-known artists or
-  many): an account with 100 uploads of both kinds changes the plane with tabs
-  over the chart, the kind with more uploads shown first; with fewer of one
-  kind, a line under the chart says how many are left out. "Color all" colours
-  the other three quarters and their dots too. A level in the key under the
-  chart marks its dots (a mouse on it, or a click or a tap to keep it) and
-  says how many of that level's uploaders are drawn. Under the measures,
-  **Similar uploaders** lists up to three of the same type nearest on the
-  chart, each with its user level, a link to its profile, its uploads of the
-  year and its two measures; a mouse on a name shows its dot. On a phone a tap anywhere but on the key lets go of a
-  level kept there; Escape closes an open tip or list. The words and the
-  chart stand in one column up to a 1000px window, the tabs then over the
-  words they change. A line under the chart says that a dot and a level can
-  be pressed. Deleted and banned uploads are not counted, as they are not for
-  the uploaders the account is compared with.
-  An account that would rather not be a dot on other people's charts can ask
-  the author by DMail: on its own dashboard a line under the chart opens
-  Danbooru's message form, filled in, to send. It is left out with the
-  script's next release, still counted in
-  the middles. Whoever opens that account's profile still sees its type
-  there, counted from its uploads like the rest of the dashboard.
-
+- **Uploader Type**, a new dashboard widget after Signature Characters. The
+  other widgets show what a user uploads; this one shows how, as one of four
+  types.
+  - Two measures make the type: how far the uploads are of one copyright,
+    and how many have a rare character (one with under 100 posts). An
+    **Explorer** uploads many copyrights and rare characters, an
+    **Archivist** one copyright and rare characters, a **Curator** many
+    copyrights and few rare characters, a **Devotee** one copyright and few
+    rare characters. Near the line between two types, a note says which type
+    the user is similar to and how they differ from it.
+  - The user is placed among everybody with 200 or more uploads in the last
+    year. A chart draws 120 of them as dots, others at each open, a bigger
+    dot for more uploads that year. A dot says its uploader's name, level,
+    type and numbers, and a click opens that profile. On a phone a first tap
+    shows it and a second opens it, and a tap among several dots lists them
+    all.
+  - The user's own quarter is filled with its type's colour and its dots
+    have their user levels' colours; the others are grey until the mouse is
+    on them. **Color all** colours all four quarters, and a level in the key
+    under the chart marks that level's dots.
+  - **Similar uploaders** lists up to three uploaders of the same type
+    nearest on the chart, each with its level, its uploads of the year and
+    its two measures, and a link to the profile.
+  - Original works, where a copyright and a character say nothing, are
+    placed apart, by their artists: one artist or many, few little-known
+    artists (under 50 posts) or many. An account with 100 uploads of both
+    kinds changes between them with tabs over the chart.
+  - Needs 200 synced uploads, 100 of them of one kind. Deleted and banned
+    uploads are not counted, for the user or for the uploaders they are
+    compared with.
+  - An account that would rather not be a dot on other people's charts can
+    ask the author by DMail: on its own dashboard a link under the chart
+    opens Danbooru's message form, filled in, to send. It is left out from
+    the script's next release on. Its type is still shown on its own
+    profile's dashboard, counted from its uploads like the rest.
 - **At a glance in three lengths**: an arrow at the card's top right opens a
-  short list that sets how
-  much the dashboard's summary says, for every profile, and it is kept.
-  **Brief** is one line (since when, the main copyrights, the counts by
-  status, and a pace only when it has slowed or stopped). **Standard** is the
-  card as it was. **Detailed** adds how many artists the uploads are by and
-  the one with the most, how often the user uploads ("active on 62% of days
-  (about 4.3 uploads on an active day)"), and the weekend's share, the busiest
-  weekday and the busiest season even when none stands out, with an empty
-  line between its two paragraphs. The preview
-  popover's summary is unchanged.
+  short list that sets how much the dashboard's summary says. The choice is
+  kept, for every profile.
+  - **Brief** is one line: since when, the main copyrights, the counts by
+    status, and the pace only when it has slowed or stopped.
+  - **Standard** is the card as it was.
+  - **Detailed** adds how many artists the uploads are by and the one with
+    the most, how often the user uploads ("active on 62% of days (about 4.3
+    uploads on an active day)"), and the weekend's share, the busiest
+    weekday and the busiest season even when none stands out.
+  - The preview popover's summary is unchanged.
+
+- **Update notice**: the ⚙ settings of both dashboards end with a Version
+  section. When a newer version has been announced in the script's forum
+  topic, the ⚙ gets a red dot and the section offers "Install" (your
+  userscript manager asks in a new tab) and "What's new" (the announcement).
+  Checked once a day, with one request to Danbooru.
 
 ### Changed
+- Popular Posts picks by rating on both dashboards: "Popular this week" and
+  "Random post" on the user dashboard, and all three choices on a tag page,
+  have G / S tabs, and Q / E while NSFW is on, as "Most popular of all"
+  already had. They were SFW / NSFW. A rating without a post says so ("No
+  Sensitive uploads in the last 7 days."), and the tag page's menu says
+  "Random post" too.
 - On a phone, the back button or gesture closes the quick mini-report (📋)
   and no longer leaves the page. Closed by it, by a tap outside or by Escape,
   the report fades out.
@@ -70,6 +84,7 @@ All notable changes to Danbooru Insights are documented here.
   fall has depth; there are half as many again.
 
 ### Fixed
+- The Cancel button of the ⚙ settings is easier to read on the dark theme.
 - **Signature Characters**:
   - A tag renamed after the uploads were synced has no posts left on
     Danbooru, and stood in the lists at 100%, at worst as the lead tag. It is
@@ -94,13 +109,10 @@ All notable changes to Danbooru Insights are documented here.
     hardly brighter than the frame. They are a lighter blue there with dark
     numbers, and the grey dots and the dashed edge are stronger on both
     themes.
-- A user's name in its level colour (Signature Characters, Uploader Type, the
-  ranking cards) took Danbooru's lighter colours on our light theme, under
+- A user's name in its level colour (Signature Characters, the ranking
+  cards) took Danbooru's lighter colours on our light theme, under
   AA contrast for Gold and Platinum. It takes the darker ones the other
   level names have.
-- **Uploader Type**: when the stored posts' update ended, the widget went
-  back to its first plane with Color all off and the marked level let go.
-  It stays as it was left.
 - A failed lookup of which tags are costumes or sub-series is asked once
   more before every tag of it is taken for a tag of its own (the pies,
   Taste Timeline and Signature Characters).
@@ -133,6 +145,9 @@ All notable changes to Danbooru Insights are documented here.
   and does not run without one. No message of the script repeats that
   address, however it was mistyped; an empty list and a Gist address fixed
   to one revision are refused.
+- Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
+  override (three advisories). The built script is the same, byte for byte.
+- Tests 2152 → 2333, 73 e2e tests. No change to the schema.
 
 ---
 

@@ -86,10 +86,10 @@ describe('the words for a place', () => {
   it('count in tenths, from the side the account is on', () => {
     expect(placeWords(0.8)).toBe('higher than 8 in 10 uploaders');
     expect(placeWords(0.2)).toBe('lower than 8 in 10 uploaders');
-    expect(placeWords(0.52)).toBe('about the middle uploader');
+    expect(placeWords(0.52)).toBe('near the middle of the uploaders');
     // The band the sentence calls "about average": one verdict, not two.
-    expect(placeWords(0.57)).toBe('about the middle uploader');
-    expect(placeWords(0.43)).toBe('about the middle uploader');
+    expect(placeWords(0.57)).toBe('near the middle of the uploaders');
+    expect(placeWords(0.43)).toBe('near the middle of the uploaders');
     expect(placeWords(0.59)).toBe('higher than 6 in 10 uploaders');
     expect(placeWords(1)).toBe('higher than almost every uploader');
     expect(placeWords(0)).toBe('lower than almost every uploader');
@@ -105,7 +105,7 @@ describe('Uploader Type', () => {
     const host = draw({kind: 'data', data: DATA});
     expect(host.querySelector('.di-utype-big')!.textContent).toBe('Archivist');
     expect(text(host)).toContain(
-      'some one: about average focus on one copyright, and rare characters more often than most.',
+      'some one: about average focus on one copyright, and more rare characters than most.',
     );
     expect(text(host)).toContain(
       'Similar to an Explorer, but slightly more focused on one copyright.',
@@ -178,7 +178,7 @@ describe('Uploader Type', () => {
         data: {uploads: 14500, planes: [other, plane]},
       });
       expect(text(both)).toContain(
-        `By the franchise works (48% of the uploads), ${type}`,
+        `Their franchise works (48% of the uploads) make them ${type}`,
       );
     },
   );
@@ -248,7 +248,7 @@ describe('Uploader Type', () => {
       "some one's franchise works: about average focus on one",
     );
     expect(text(host)).toContain(
-      'By the original works (13% of the uploads), a Curator.',
+      'Their original works (13% of the uploads) make them a Curator.',
     );
     expect(host.querySelectorAll('.di-utype-dot')).toHaveLength(
       dotCount(WORKS),
@@ -267,7 +267,7 @@ describe('Uploader Type', () => {
       "some one's original works: many artists, and few little-known ones.",
     );
     expect(text(host)).toContain(
-      'By the franchise works (88% of the uploads), an Archivist, close to an Explorer.',
+      'Their franchise works (88% of the uploads) make them an Archivist, close to an Explorer.',
     );
     expect(text(host)).toContain(
       '7% of the original uploads are by some artist',
@@ -282,7 +282,7 @@ describe('Uploader Type', () => {
     );
     expect(text(host)).toContain('Many artists ↔ One artist');
     expect(text(host)).toMatch(
-      /All uploads of some one, among the \d+ uploaders with 200 or more uploads from \S+ to \S+, at least 100 of them original works\./,
+      /some one's uploads of all time, placed among the \d+ uploaders with 200 or more uploads from \S+ to \S+, at least 100 of them original works\./,
     );
 
     // Its dots speak of artists.
@@ -943,7 +943,7 @@ describe('Uploader Type', () => {
     );
     // Whose uploads are counted is in the note under the key.
     expect(text(draw({kind: 'data', data: DATA}))).toContain(
-      'Deleted and banned uploads are counted for nobody.',
+      'Deleted and banned uploads are not counted for anyone.',
     );
   });
 
@@ -1020,7 +1020,7 @@ describe('Uploader Type', () => {
     const line = drawWith('/dmails/new?a');
     expect(text(line)).toContain(
       "Rather not be a dot on other people's charts? Ask by DMail. " +
-        "It shows with the script's next release.",
+        "It takes effect with the script's next release.",
     );
     const links = [
       ...line.querySelectorAll<HTMLAnchorElement>('.di-utype-ask a'),

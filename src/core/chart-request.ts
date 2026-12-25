@@ -18,7 +18,7 @@ const BODY =
   "Please do not draw my account on other people's Uploader Type charts, " +
   'or list it among their similar uploaders.\n\n' +
   '(Written by the DanbooruInsights userscript. Sending this DMail is the ' +
-  'request: it shows with the next release.)';
+  'request: it takes effect with the next release.)';
 
 /** Danbooru's new-DMail form, filled in for the request. */
 export function chartRequestUrl(): string {

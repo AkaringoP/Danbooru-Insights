@@ -768,10 +768,18 @@ function userDashboardResources(
     },
     recentPopular: {
       label: 'recent popular posts',
-      load: () =>
-        swrResource(o, 'recent_popular_posts', 'recentPopular', () =>
-          dm.getRecentPopularPosts(user, true),
-        ),
+      load: async () => {
+        const got = await swrResource(
+          o,
+          'recent_popular_posts',
+          'recentPopular',
+          () => dm.getRecentPopularPosts(user, true),
+        );
+        // A value saved before v10.2 holds an SFW and an NSFW post, not
+        // one a rating: it is not drawn, the posts are asked for now.
+        if (got.data && 'g' in got.data) return got;
+        return {data: await dm.getRecentPopularPosts(user, true)};
+      },
     },
     // Random is uncached on purpose (every open picks anew), so waiting for
     // it would dominate the load's tail (~1.3 s): the resource holds the

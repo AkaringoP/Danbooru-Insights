@@ -1,5 +1,5 @@
 /**
- * Uploader Type (a trial): how an account uploads, not what. Its uploads are
+ * Uploader Type: how an account uploads, not what. Its uploads are
  * two kinds, each with a plane of its own:
  *
  * - **franchise works** (uploads without the `original` copyright): *focus* is
