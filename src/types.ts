@@ -274,6 +274,11 @@ export interface DistributionItem {
    */
   thumbRule?: number;
   /**
+   * When a thumbnail picked from the synced rows was picked (ms). A day
+   * later, or without it, the pie's next lookup picks it again.
+   */
+  thumbAt?: number;
+  /**
    * The post the thumbnail is of (v10.2), opened by a tap on it. A thumbnail
    * kept from before has none and is asked for again.
    */

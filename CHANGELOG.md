@@ -135,6 +135,9 @@ All notable changes to Danbooru Insights are documented here.
   now: the uploads with the fewest character tags first (the tag by itself,
   then with a costume or a form of the character), a solo one among them, the
   best scored of those.
+- A pie's pictures follow new uploads and votes: one picked from the synced
+  uploads is picked again a day later (one request a pie). It used to stay
+  for as long as its tag was in the top ten.
 - A failed lookup of a tag's costumes or sub-series was kept for 180 days as
   "none", which left the pies' breakdown of that tag empty. It is asked again.
 - Tag names are written into the page more strictly.
@@ -169,7 +172,7 @@ All notable changes to Danbooru Insights are documented here.
   to one revision are refused.
 - Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
   override (three advisories). The built script is the same, byte for byte.
-- Tests 2152 → 2357, 74 e2e tests. No change to the schema.
+- Tests 2152 → 2363, 74 e2e tests. No change to the schema.
 
 ---
 

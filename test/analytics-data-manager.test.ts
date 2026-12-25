@@ -6582,6 +6582,137 @@ describe('Signature Characters (getSignatureTags)', () => {
     expect(items[1].thumb).toBeNull();
   });
 
+  describe('a kept thumbnail, a day on', () => {
+    const DAY = 86_400_000;
+    const NOW = Date.UTC(2026, 11, 25);
+    /** A copyright pie the rows can picture: `work`'s best is post 7. */
+    const setUp = (reply: () => unknown[]) => {
+      const asked: string[] = [];
+      const limiter = makeSyncRateLimiter(async (url: string) => {
+        asked.push(url);
+        return {ok: true, status: 200, json: async () => reply()};
+      });
+      const adm = new AnalyticsDataManager(
+        makeSyncDb(makePostsTable([])) as never,
+        limiter as never,
+      );
+      const inner = adm as unknown as Record<string, () => Promise<unknown>>;
+      vi.spyOn(inner, 'getLocalDistributions').mockResolvedValue({});
+      vi.spyOn(inner, 'getRowSnapshot').mockResolvedValue({
+        best: {copyrights: new Map([['work', {id: 7, score: 50}]])},
+        signature: createSignatureScan().result(),
+      });
+      const saved = vi.spyOn(adm, 'saveStats').mockResolvedValue();
+      vi.stubGlobal('window', {dispatchEvent: vi.fn()});
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      const enrich = (items: DistributionItem[]) =>
+        adm.enrichThumbnails(
+          'copyright_dist',
+          42,
+          items,
+          makeSyncUser({name: 'tester'}),
+        );
+      return {asked, saved, enrich, adm};
+    };
+    const kept = (thumbAt?: number) =>
+      [
+        {
+          name: 'work',
+          tagName: 'work',
+          count: 9,
+          thumb: 'old.jpg',
+          thumbPost: 5,
+          thumbAt,
+        },
+      ] as DistributionItem[];
+    const post7 = () => [{id: 7, preview_file_url: 'new.jpg'}];
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is picked again from the rows, with one lookup', async () => {
+      const {asked, saved, enrich} = setUp(post7);
+      const items = kept(NOW - DAY - 1);
+
+      await enrich(items);
+
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain(encodeURIComponent('id:7'));
+      expect(items[0]).toMatchObject({
+        thumb: 'new.jpg',
+        thumbPost: 7,
+        thumbAt: NOW,
+      });
+      expect(saved).toHaveBeenCalled();
+    });
+
+    it('is picked again when it does not say when it was picked', async () => {
+      const {enrich} = setUp(post7);
+      const items = kept();
+
+      await enrich(items);
+
+      expect(items[0]).toMatchObject({thumbPost: 7, thumbAt: NOW});
+    });
+
+    it('is left alone within the day, sending nothing', async () => {
+      const {asked, enrich} = setUp(post7);
+      const items = kept(NOW - DAY + 1000);
+
+      await enrich(items);
+
+      expect(asked).toEqual([]);
+      expect(items[0]).toMatchObject({thumb: 'old.jpg', thumbPost: 5});
+    });
+
+    it('stays, and stays due, when the lookup brings nothing', async () => {
+      const {saved, enrich} = setUp(() => []);
+      const items = kept(NOW - 2 * DAY);
+
+      await enrich(items);
+
+      expect(items[0]).toMatchObject({
+        thumb: 'old.jpg',
+        thumbPost: 5,
+        thumbAt: NOW - 2 * DAY,
+      });
+      expect(saved).not.toHaveBeenCalled();
+    });
+
+    it('goes when the rows have no upload to show for the slice', async () => {
+      const {asked, saved, enrich} = setUp(post7);
+      const items = kept(NOW - 2 * DAY);
+      items[0].tagName = 'gone';
+
+      await enrich(items);
+
+      expect(asked).toEqual([]);
+      expect(items[0].thumb).toBe('');
+      expect(items[0].thumbPost).toBeUndefined();
+      expect(saved).toHaveBeenCalled();
+    });
+
+    it('is not searched for again in a pie the rows cannot count', async () => {
+      // Fav_Copy is never pictured from the rows: ten searches a day for a
+      // tooltip's picture are not worth it.
+      const {asked, saved, adm} = setUp(post7);
+      const items = kept(NOW - 2 * DAY);
+
+      await adm.enrichThumbnails(
+        'fav_copyright_dist',
+        42,
+        items,
+        makeSyncUser({name: 'tester'}),
+      );
+
+      expect(asked).toEqual([]);
+      expect(items[0]).toMatchObject({thumb: 'old.jpg', thumbPost: 5});
+      expect(saved).not.toHaveBeenCalled();
+    });
+  });
+
   it('shows the first candidate picture Danbooru gives an image for', async () => {
     const limiter = makeSyncRateLimiter(async () => ({
       ok: true,

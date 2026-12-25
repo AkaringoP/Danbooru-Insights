@@ -97,7 +97,7 @@ import {
   buildRecentWindowUrl,
   danbooruPostToWindowPoint,
 } from './profile-summary';
-import {CONFIG} from '../config';
+import {CONFIG, DAY_MS} from '../config';
 
 const log = createLogger('Analytics');
 const workerLog = createLogger('Analytics:Worker');
@@ -542,6 +542,28 @@ function copyThumb(item: DistributionItem, prev: DistributionItem): void {
   item.thumbPost = prev.thumbPost;
   if (prev.thumbTerms) item.thumbTerms = prev.thumbTerms;
   if (prev.thumbRule) item.thumbRule = prev.thumbRule;
+  if (prev.thumbAt) item.thumbAt = prev.thumbAt;
+}
+
+function dropThumb(item: DistributionItem): void {
+  item.thumb = '';
+  delete item.thumbPost;
+  delete item.thumbTerms;
+  delete item.thumbRule;
+  delete item.thumbAt;
+}
+
+/**
+ * A thumbnail picked from the synced rows is picked again after this long:
+ * a better scored upload since, or a vote, changes which post it should be,
+ * and the whole pie's lookup is one request. One found by a search per
+ * slice (a pie the rows cannot count, Fav_Copy) is kept as it is.
+ */
+const THUMB_REPICK_MS = DAY_MS;
+
+/** Whether a kept thumbnail is due to be picked again, at `now`. */
+function thumbIsOld(item: DistributionItem, now: number): boolean {
+  return !!item.thumb && now - (item.thumbAt ?? 0) > THUMB_REPICK_MS;
 }
 
 /**
@@ -6043,7 +6065,9 @@ export class AnalyticsDataManager extends DataManager {
   /**
    * Fills in the pictures a pie's slices lack: from the synced rows with one
    * lookup when they can count the pie ({@link localPictures}), otherwise
-   * with one search by score per slice.
+   * with one search by score per slice. The rows' lookup also picks again
+   * the pictures kept for a day ({@link THUMB_REPICK_MS}); such a slice
+   * shows its old one until the answer.
    */
   async enrichThumbnails(
     cacheKey: string,
@@ -6053,15 +6077,32 @@ export class AnalyticsDataManager extends DataManager {
     _statusCallback: ((msg: string) => void) | null = null,
     persist = true,
   ): Promise<void> {
-    const toFetch = items.filter(
-      i => !i.isOther && !i.thumb && !i.unknown && (i.tagName || i.originalTag),
+    const now = Date.now();
+    const pictured = items.filter(
+      i => !i.isOther && !i.unknown && (i.tagName || i.originalTag),
     );
-    if (toFetch.length === 0) return;
+    const lacking = pictured.filter(i => !i.thumb);
+    const old = pictured.filter(i => thumbIsOld(i, now));
+    if (lacking.length + old.length === 0) return;
 
-    const pictures = await this.localPictures(cacheKey, uploaderId, toFetch);
-    const found = pictures
-      ? await this.lookUpPictures(pictures, cacheKey === CHARACTER_KEY)
-      : await this.searchPictures(cacheKey, toFetch, userInfo);
+    const pictures = await this.localPictures(cacheKey, uploaderId, [
+      ...lacking,
+      ...old,
+    ]);
+    let found: boolean;
+    if (pictures) {
+      // The rows have nobody to show for the slice any more.
+      for (const item of old) if (!pictures.has(item)) dropThumb(item);
+      found = await this.lookUpPictures(pictures, cacheKey === CHARACTER_KEY);
+      // Asked and answered: an old one without a new picture keeps its own
+      // for another day. An answer lost leaves them due.
+      if (found) for (const item of old) if (item.thumb) item.thumbAt = now;
+      found ||= old.some(i => !i.thumb);
+    } else {
+      found = lacking.length
+        ? await this.searchPictures(cacheKey, lacking, userInfo)
+        : false;
+    }
     if (!found || !uploaderId) return;
 
     // Save updated stats — unless `items` is a partial result its caller
@@ -6138,6 +6179,7 @@ export class AnalyticsDataManager extends DataManager {
       if (!picture) continue;
       item.thumb = picture.url;
       item.thumbPost = picture.id;
+      item.thumbAt = Date.now();
       if (alone) {
         const post = posts.find(p => p.id === picture.id);
         const count = post?.tag_count_character;
