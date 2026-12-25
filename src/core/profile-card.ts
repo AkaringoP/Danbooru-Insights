@@ -35,6 +35,7 @@ import {
 } from './monthly-report';
 import type {LocalDistributions} from './local-distributions';
 import {findMainCharacter} from './main-character';
+import type {BadgeSignature} from './signature-badges';
 import {
   RELATED_SAMPLE,
   remoteCharacters,
@@ -116,17 +117,17 @@ export type CardTrend =
 
 /**
  * The number of the rule the card is made by. A card kept under another
- * number (5: before the main character; none: before v10.2.1, which gave
- * the deleted share) is made again, so an update shows at
- * once and not a cache's time later.
+ * number (7: before the badges; 5: before the main character; none: before
+ * v10.2.1, which gave the deleted share) is made again, so an update shows
+ * at once and not a cache's time later.
  */
-export const PROFILE_CARD_RULE = 7;
+export const PROFILE_CARD_RULE = 8;
 
-/** A signature character's uploads by the user and posts on Danbooru. */
-interface CardSignature {
-  uploads: number;
-  posts: number;
-}
+/**
+ * A signature character's uploads by the user and posts on Danbooru, and how
+ * many signature characters the user has: what the card's badges are for.
+ */
+type CardSignature = BadgeSignature;
 
 /** How many uploads a tag has, a count or an estimate. */
 interface CardUploads {
@@ -618,7 +619,15 @@ export async function loadProfileCard(
     rule: PROFILE_CARD_RULE,
     character: tags.character,
     ...(signature
-      ? {signature: {uploads: signature.uploads, posts: signature.posts}}
+      ? {
+          signature: {
+            uploads: signature.uploads,
+            posts: signature.posts,
+            ...(signature.characters === undefined
+              ? {}
+              : {characters: signature.characters}),
+          },
+        }
       : {}),
     ...(main
       ? {mainUploads: {count: main.uploads, estimated: main.estimated}}

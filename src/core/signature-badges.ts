@@ -1,0 +1,83 @@
+/**
+ * The profile card's badges, from the user's signature character
+ * (`core/signature-tags.ts`): whether that character is a major one, how many
+ * uploads of it the user has, and how many signature characters they have.
+ * The last two climb the same seven tiers, a character for every hundred
+ * uploads. Pure: `ui/card-badges.ts` draws them.
+ */
+
+/** A character of this many posts on Danbooru is a major one. */
+const MAJOR_MIN_POSTS = 10_000;
+
+export type BadgeTier =
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'platinum'
+  | 'emerald'
+  | 'diamond'
+  | 'master';
+
+/** The tiers from the lowest, each with the signature characters it takes. */
+const TIERS: ReadonlyArray<readonly [tier: BadgeTier, characters: number]> = [
+  ['bronze', 5],
+  ['silver', 10],
+  ['gold', 20],
+  ['platinum', 30],
+  ['emerald', 50],
+  ['diamond', 70],
+  ['master', 100],
+];
+/** Uploads of one character a tier takes for each character it takes. */
+const UPLOADS_PER_CHARACTER = 100;
+
+/** What the badges are given for. */
+export interface BadgeSignature {
+  /** The user's uploads of the signature character. */
+  uploads: number;
+  /** The character's posts on Danbooru. */
+  posts: number;
+  /** The user's signature characters; undefined when not known. */
+  characters?: number;
+}
+
+export type SignatureBadge =
+  | {kind: 'major'}
+  | {
+      kind: 'uploads' | 'characters';
+      tier: BadgeTier;
+      count: number;
+      /** What the tier takes. */
+      from: number;
+      /** The tier above and what it takes, null at the top. */
+      next: {tier: BadgeTier; from: number} | null;
+    };
+
+function tiered(
+  kind: 'uploads' | 'characters',
+  count: number,
+  unit: number,
+): SignatureBadge[] {
+  const at = TIERS.findLastIndex(([, from]) => count >= from * unit);
+  if (at < 0) return [];
+  const above = TIERS[at + 1];
+  return [
+    {
+      kind,
+      tier: TIERS[at][0],
+      count,
+      from: TIERS[at][1] * unit,
+      next: above ? {tier: above[0], from: above[1] * unit} : null,
+    },
+  ];
+}
+
+/** The badges of `signature`, in the order they are shown. */
+export function signatureBadges(signature: BadgeSignature): SignatureBadge[] {
+  const {uploads, posts, characters = 0} = signature;
+  return [
+    ...(posts >= MAJOR_MIN_POSTS ? [{kind: 'major'} as const] : []),
+    ...tiered('uploads', uploads, UPLOADS_PER_CHARACTER),
+    ...tiered('characters', characters, 1),
+  ];
+}

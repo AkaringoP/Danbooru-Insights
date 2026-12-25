@@ -1951,4 +1951,93 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
       expectCleanRun(mock, errors);
     });
   }
+
+  for (const [name, width] of [
+    ['desktop', 416],
+    ['phone', 320],
+  ] as const) {
+    test(`the badges of every tier, and their notes: ${name}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({
+        width: name === 'phone' ? 390 : 800,
+        height: 1300,
+      });
+      // Still: a chip on a layer of its own rounds its corners by a hair
+      // otherwise, depending on when the picture is taken.
+      await page.emulateMedia({reducedMotion: 'reduce'});
+      const {errors} = await openDashboard(page, {profile: true});
+      // The seeded user has none: the card is drawn for users who do.
+      await page.evaluate(async cardWidth => {
+        const {createProfileCard} = await import(
+          '/src/ui/profile-card-view.ts' as string
+        );
+        const PICTURE =
+          'data:image/svg+xml,' +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#c88"/></svg>',
+          );
+        const box = document.createElement('div');
+        box.id = 'badges';
+        box.style.cssText =
+          'position:fixed;inset:0;z-index:99999;padding:10px;background:#1b1c2e;';
+        document.body.append(box);
+        for (const n of [5, 10, 20, 30, 50, 70, 100]) {
+          const card = createProfileCard({
+            name: 'fixture_user',
+            searchName: 'fixture_user',
+            total: 20_000,
+            nextMilestone: 25_000,
+          });
+          card.el.style.width = `${cardWidth}px`;
+          card.fill({
+            character: 'example_character',
+            // Major from emerald on.
+            signature: {uploads: n * 100, posts: n * 250, characters: n},
+            copyright: 'series',
+            copyrightUploads: null,
+            background: {postId: 1, url: PICTURE},
+            trend: {
+              state: 'ready',
+              months: [3, 8, 5, 12].map((count, i) => ({
+                date: `2026-0${i + 1}-01`,
+                count,
+                cumulative: 0,
+              })),
+            },
+            ratings: {g: 50, s: 30, q: 15, e: 5},
+            base: 100,
+            source: 'local',
+            partial: false,
+          });
+          box.append(card.el);
+        }
+      }, width);
+      const box = page.locator('#badges');
+      await expect(box.locator('.di-badge')).toHaveCount(17);
+      await expect(box.locator('.di-pcard-art--shown')).toHaveCount(7);
+      await expect.soft(box).toHaveScreenshot(`profile-badges-${name}.png`, {
+        ...EXACT,
+        animations: 'disabled',
+      });
+
+      // A keyboard reaches each; its note stays inside the card.
+      const card = box.locator('.di-pcard').last();
+      await card.locator('.di-pcard-tag').last().focus();
+      await page.keyboard.press('Tab');
+      const note = card.locator('.di-badge-note').first();
+      await expect(note).toBeVisible();
+      const [inner, outer] = [
+        (await note.boundingBox())!,
+        (await card.boundingBox())!,
+      ];
+      expect(inner.x).toBeGreaterThan(outer.x);
+      expect(inner.x + inner.width).toBeLessThan(outer.x + outer.width);
+      expect(inner.y + inner.height).toBeLessThan(outer.y + outer.height);
+      // And clear of the badges it is about.
+      const row = (await card.locator('.di-badges').boundingBox())!;
+      expect(inner.y).toBeGreaterThanOrEqual(row.y + row.height - 1);
+      expect(errors).toEqual([]);
+    });
+  }
 });

@@ -4139,7 +4139,7 @@ export class AnalyticsDataManager extends DataManager {
   private async signatureCharacter(
     uploaderId: number,
     rows: SignatureRows,
-  ): Promise<SignatureTag | null | undefined> {
+  ): Promise<(SignatureTag & {characters: number}) | null | undefined> {
     try {
       const names = signatureCandidates(signatureCounts(rows, 'character'));
       if (names.length === 0) return null;
@@ -4151,7 +4151,8 @@ export class AnalyticsDataManager extends DataManager {
         sizes,
         tag => flags.get(tag) !== false,
       );
-      return leadTag(built);
+      const lead = leadTag(built);
+      return lead && {...lead, characters: built.signature.length};
     } catch (error: unknown) {
       log.warn('Signature character not found for the card', {error});
       return undefined;

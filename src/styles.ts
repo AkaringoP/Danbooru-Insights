@@ -5893,7 +5893,14 @@ const GLOBAL_CSS = `
        user's best rating:g upload, whatever the theme. */
     .di-pcard {
       position: relative;
-      height: 150px;
+      isolation: isolate;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      box-sizing: border-box;
+      min-height: 150px; /* more when the badges need a row of their own */
+      padding: 12px 14px 8px;
       margin-bottom: 12px;
       border-radius: 6px;
       overflow: hidden;
@@ -5906,6 +5913,7 @@ const GLOBAL_CSS = `
     .di-pcard-art {
       position: absolute;
       inset: 0;
+      z-index: -1;
       background-position: center 25%;
       background-size: cover;
       opacity: 0;
@@ -5921,15 +5929,16 @@ const GLOBAL_CSS = `
     .di-pcard-veil {
       position: absolute;
       inset: 0;
+      z-index: -1;
       background: linear-gradient(90deg, rgba(12, 14, 28, 0.86) 0%, rgba(12, 14, 28, 0.66) 100%);
     }
+    /* Not positioned, nor is anything down to a badge: a badge's note is
+       placed from the card. */
     .di-pcard-top {
-      position: absolute;
-      inset: 12px 14px auto 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
+      display: grid;
+      grid-template: auto 1fr / minmax(0, 1fr) auto;
+      column-gap: 12px;
+      align-items: start;
     }
     .di-pcard-who {
       display: flex;
@@ -5965,6 +5974,7 @@ const GLOBAL_CSS = `
       text-decoration: underline;
     }
     .di-pcard-mix {
+      grid-area: 1 / 2 / span 2;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -5999,11 +6009,208 @@ const GLOBAL_CSS = `
       font-size: var(--text-xxs, 9px);
       opacity: 0.85;
     }
-    .di-pcard-trend {
+    /* The signature character's badges: a chip in its tier's colours, the
+       higher tiers with an effect (below). Its note lies over the card's monthly line. */
+    .di-badges {
+      grid-area: 2 / 1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px 6px;
+      margin-top: 4px;
+    }
+    /* A phone's card: the left column holds one badge, the row all three. */
+    @media (max-width: 480px) {
+      .di-pcard-mix { grid-area: 1 / 2; }
+      .di-badges { grid-area: 2 / 1 / auto / span 2; }
+    }
+    .di-badge {
+      cursor: help;
+      border-radius: 9px;
+    }
+    .di-badge:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+    .di-badge-body {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .di-badge-chip {
+      --di-badge-rim: transparent;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 8px 0 6px;
+      height: 18px;
+      border-radius: 9px;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 1px var(--di-badge-rim);
+      font-size: var(--text-xs, 11px);
+      font-weight: 700;
+      line-height: 18px;
+      text-shadow: none;
+      white-space: nowrap;
+      forced-color-adjust: none;
+    }
+    .di-badge-icon {
+      display: block;
+      width: 12px;
+      height: 12px;
+      fill: currentColor;
+    }
+    .di-badge--bronze .di-badge-chip {
+      background: linear-gradient(180deg, #f7cfa8, #d08d55 55%, #b87440);
+      color: #2e1400;
+    }
+    .di-badge--silver .di-badge-chip {
+      background: linear-gradient(180deg, #ffffff, #cdd6e0 55%, #9fabb9);
+      color: #1d2733;
+    }
+    .di-badge--gold .di-badge-chip {
+      background: linear-gradient(180deg, #ffe9a3, #f0b63a 55%, #d8921c);
+      color: #3a2400;
+    }
+    .di-badge--platinum .di-badge-chip {
+      --di-badge-rim: #6fe3e6;
+      background: linear-gradient(180deg, #1b7f89, #136a75 55%, #0d505a);
+      color: #ffffff;
+    }
+    .di-badge--emerald .di-badge-chip {
+      --di-badge-rim: #5fe39a;
+      background: linear-gradient(180deg, #198049, #116a3a 55%, #0b4f2a);
+      color: #ffffff;
+    }
+    .di-badge--diamond .di-badge-chip {
+      --di-badge-rim: #a5c3ff;
+      --di-badge-flow: #2b52bd, #14708f, #5a48c8, #2b52bd, #2b52bd;
+      color: #ffffff;
+    }
+    .di-badge--master .di-badge-chip {
+      --di-badge-rim: #ecc2ff;
+      --di-badge-flow: #6f30c6, #a92fae, #4747d6, #6f30c6, #6f30c6;
+      color: #ffffff;
+    }
+    .di-badge--major .di-badge-chip {
+      --di-badge-rim: #e3a92f;
+      background: linear-gradient(180deg, #3a3342, #1b1722 55%, #0d0b12);
+      color: #ffd257;
+    }
+    /* The effects. Each badge, spark and ember is on a clock of its own:
+       card-badges.ts draws the length of its round and where in it it
+       starts. At rest (reduced motion) the chips and their glow stay. */
+    /* Diamond and master: the colour flows through the chip, the gradient
+       ending as it begins so that a round has no seam. */
+    .di-badge--diamond .di-badge-chip,
+    .di-badge--master .di-badge-chip {
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 45%, rgba(0, 0, 0, 0.16)) 0 0 / 100% 100%,
+        linear-gradient(90deg, var(--di-badge-flow)) 0 0 / 200% 100%;
+      animation: di-badge-flow var(--di-badge-round, 7s) linear var(--di-badge-start, 0s) infinite;
+    }
+    @keyframes di-badge-flow {
+      from { background-position: 0 0, 200% 0; }
+      to { background-position: 0 0, 0 0; }
+    }
+    /* Emerald and diamond: a soft glow. Master: a stronger one that
+       breathes. */
+    .di-badge--emerald .di-badge-body::before,
+    .di-badge--diamond .di-badge-body::before,
+    .di-badge--master .di-badge-body::before {
+      content: "";
       position: absolute;
+      inset: 0;
+      border-radius: 9px;
+      box-shadow: 0 0 7px 1px rgba(120, 165, 255, 0.75);
+    }
+    .di-badge--emerald .di-badge-body::before {
+      box-shadow: 0 0 7px 1px rgba(70, 220, 135, 0.6);
+    }
+    .di-badge--master .di-badge-body::before {
+      box-shadow: 0 0 9px 2px rgba(196, 120, 255, 0.9);
+      opacity: 0.7;
+      animation: di-badge-glow 3s ease-in-out infinite alternate;
+    }
+    @keyframes di-badge-glow {
+      from { opacity: 0.35; }
+      to { opacity: 1; }
+    }
+    /* Master: embers rise from behind the chip. */
+    .di-badge-ember {
+      position: absolute;
+      bottom: 14px;
+      width: 2.5px;
+      height: 2.5px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 4px 1px rgba(196, 120, 255, 0.9);
+      opacity: 0;
+      pointer-events: none;
+      animation: di-badge-ember var(--di-badge-round, 3s) linear var(--di-badge-start, 0s) infinite;
+    }
+    @keyframes di-badge-ember {
+      0% { opacity: 0; transform: none; }
+      15% { opacity: 1; }
+      100% { opacity: 0; transform: translate(var(--di-badge-drift, 0), -16px) scale(0.4); }
+    }
+    /* Major: sparks twinkle along its edge, and the crown flashes. */
+    .di-badge-spark {
+      position: absolute;
+      z-index: 1;
+      width: 9px;
+      height: 9px;
+      background:
+        radial-gradient(closest-side, #ffffff 0 18%, transparent 19%),
+        linear-gradient(#ffffff, #ffffff) 50% / 1px 100% no-repeat,
+        linear-gradient(#ffffff, #ffffff) 50% / 100% 1px no-repeat;
+      opacity: 0;
+      pointer-events: none;
+      animation: di-badge-spark var(--di-badge-round, 4s) ease-in-out var(--di-badge-start, 0s) infinite;
+    }
+    @keyframes di-badge-spark {
+      0%, 16%, 100% { opacity: 0; transform: scale(0.2) rotate(45deg); }
+      7% { opacity: 1; transform: scale(1.15) rotate(20deg); }
+    }
+    .di-badge--major .di-badge-icon {
+      animation: di-badge-flash var(--di-badge-round, 6s) ease-in-out var(--di-badge-start, 0s) infinite;
+    }
+    @keyframes di-badge-flash {
+      0%, 20%, 100% { transform: none; filter: none; }
+      6% {
+        transform: scale(1.35) rotate(-10deg);
+        filter: drop-shadow(0 0 4px #fff0b8) brightness(1.6);
+      }
+      12% {
+        transform: scale(1.1) rotate(7deg);
+        filter: drop-shadow(0 0 3px #fff0b8) brightness(1.2);
+      }
+    }
+    .di-badge-note {
+      display: none;
+      pointer-events: none; /* a mouse on a badge it reaches stays on it */
+      position: absolute;
+      z-index: 2;
       left: 14px;
       right: 14px;
-      bottom: 8px;
+      bottom: 6px;
+      padding: 6px 9px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 6px;
+      background: #15172a;
+      color: #ffffff;
+      font-size: var(--text-xs, 11px);
+      line-height: 1.4;
+      text-shadow: none;
+    }
+    @media (hover: hover) {
+      .di-badge:hover .di-badge-note,
+      .di-badge:focus-visible .di-badge-note {
+        display: block;
+      }
+    }
+    .di-badge--open .di-badge-note {
+      display: block;
     }
     .di-pcard-trend--note {
       padding-top: 8px;
