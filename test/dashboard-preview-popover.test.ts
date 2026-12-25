@@ -3,7 +3,10 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import {
   createDashboardPreviewPopover,
+  PICTURES_CAP_MS,
+  READY_CAP_MS,
   RECENT_POSTS_LIMIT,
+  type PreviewLoading,
 } from '../src/ui/dashboard-preview-popover';
 import {calcPopoverPositionBelow} from '../src/ui/popover-utils';
 import {SUSPICIOUS_SCORE_MAX} from '../src/core/dashboard-preview';
@@ -1329,74 +1332,165 @@ describe('createDashboardPreviewPopover — section B (activity)', () => {
     }
   });
 
-  it('touch + pinned: both stale → each section spins, then renders A+B together', async () => {
-    vi.mocked(twoStepTap.isTouchDevice).mockReturnValue(true);
-    let resolvePosts!: (p: PostPreview[]) => void;
-    let resolveAct!: (d: ActivityDistribution) => void;
-    const pop = createDashboardPreviewPopover({
-      anchor: anchorWithRect({}),
-      fetchPosts: () => new Promise<PostPreview[]>(r => (resolvePosts = r)),
-      fetchActivity: () =>
-        new Promise<ActivityDistribution>(r => (resolveAct = r)),
-    });
-    pop.show({pinned: true});
-    await flush();
-    // No skeleton churn: section A shows its spinner, section B (also stale)
-    // pulses its strip — each stale section indicates loading independently
-    // (R-10), but both still render in one shot when their fetches settle.
-    expect(document.querySelectorAll('.di-preview-loading')).toHaveLength(1);
-    expect(document.querySelectorAll('.di-preview-skeleton')).toHaveLength(0);
-    expect(
-      document
-        .querySelector('.di-activity-strip')
-        ?.classList.contains('di-activity-loading'),
-    ).toBe(true);
-    // Both settle → spinner gone, both sections rendered in one shot.
-    resolvePosts(samplePosts);
-    resolveAct(activityWith([{type: 'upload', ts: Date.now()}], {upload: 1}));
-    await flush();
-    expect(document.querySelectorAll('.di-preview-loading')).toHaveLength(0);
-    expect(document.querySelectorAll('a.di-preview-cell')).toHaveLength(3);
-    expect(
-      document.querySelectorAll('.di-activity-legend-item').length,
-    ).toBeGreaterThan(0);
-    pop.destroy();
-  });
+  describe('a pinned open with a place to say it is loading', () => {
+    const popoverEl = () =>
+      document.querySelector<HTMLElement>('.di-preview-popover');
+    const shown = () => popoverEl()?.style.display === 'block';
+    const activity = () =>
+      activityWith([{type: 'upload', ts: Date.now()}], {upload: 1});
 
-  it('touch + pinned: a fresh section renders at once while a stale one reloads (R-10)', async () => {
-    vi.mocked(twoStepTap.isTouchDevice).mockReturnValue(true);
-    let actCalls = 0;
-    let resolveAct2!: (d: ActivityDistribution) => void;
-    const pop = createDashboardPreviewPopover({
-      anchor: anchorWithRect({}),
-      fetchPosts: async () => samplePosts, // non-empty → cached after 1st open
-      fetchActivity: () => {
-        actCalls++;
-        // 1st call: empty → NOT cached (R-05), so it stays stale on reopen.
-        // 2nd call: hangs, so we can observe the per-section loading state.
-        return actCalls === 1
-          ? Promise.resolve(activityWith([], {}))
-          : new Promise<ActivityDistribution>(r => (resolveAct2 = r));
-      },
+    beforeEach(() => {
+      vi.useFakeTimers();
     });
-    pop.show({pinned: true});
-    await flush();
-    expect(document.querySelectorAll('a.di-preview-cell')).toHaveLength(3);
-    pop.hide();
-    // Reopen: posts are cached (fresh) so the grid renders immediately — it
-    // must NOT blank behind a unified spinner just because activity is stale.
-    pop.show({pinned: true});
-    await flush();
-    expect(document.querySelectorAll('.di-preview-loading')).toHaveLength(0);
-    expect(document.querySelectorAll('a.di-preview-cell')).toHaveLength(3);
-    expect(
-      document
-        .querySelector('.di-activity-strip')
-        ?.classList.contains('di-activity-loading'),
-    ).toBe(true);
-    resolveAct2(activityWith([{type: 'upload', ts: Date.now()}], {upload: 1}));
-    await flush();
-    pop.destroy();
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('opens whole once every section has come, telling of each', async () => {
+      let resolvePosts!: (p: PostPreview[]) => void;
+      let resolveAct!: (d: ActivityDistribution) => void;
+      const told: Array<PreviewLoading | null> = [];
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts: () => new Promise<PostPreview[]>(r => (resolvePosts = r)),
+        fetchActivity: () =>
+          new Promise<ActivityDistribution>(r => (resolveAct = r)),
+        onLoading: p => told.push(p),
+      });
+      pop.show({pinned: true});
+      expect(shown()).toBe(false);
+      expect(told).toEqual([
+        {done: 0, total: 2, waiting: 'the recent uploads'},
+      ]);
+
+      resolvePosts(samplePosts);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told.at(-1)).toEqual({done: 1, total: 2, waiting: 'the activity'});
+      expect(shown()).toBe(false);
+
+      resolveAct(activity());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told.at(-1)).toEqual({done: 2, total: 2, waiting: null});
+      // The thumbnails are fetched first (jsdom loads none: their cap runs).
+      expect(shown()).toBe(false);
+      await vi.advanceTimersByTimeAsync(PICTURES_CAP_MS);
+
+      expect(told.at(-1)).toBeNull();
+      expect(shown()).toBe(true);
+      // Drawn already: no skeleton, no pulsing strip.
+      expect(document.querySelectorAll('a.di-preview-cell')).toHaveLength(3);
+      expect(document.querySelectorAll('.di-preview-skeleton')).toHaveLength(0);
+      expect(
+        document
+          .querySelector('.di-activity-strip')
+          ?.classList.contains('di-activity-loading'),
+      ).toBe(false);
+      pop.destroy();
+    });
+
+    it('opens at once when every section is fresh', async () => {
+      const told: Array<PreviewLoading | null> = [];
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts: async () => samplePosts,
+        onLoading: p => told.push(p),
+      });
+      pop.show({pinned: true});
+      await vi.advanceTimersByTimeAsync(PICTURES_CAP_MS);
+      expect(shown()).toBe(true);
+      pop.hide();
+      told.length = 0;
+
+      pop.show({pinned: true});
+      expect(shown()).toBe(true);
+      expect(told).toEqual([]);
+      pop.destroy();
+    });
+
+    it('draws a section that failed as failed, without asking again', async () => {
+      const fetchPosts = vi.fn(async (): Promise<PostPreview[]> => {
+        throw new Error('HTTP 500');
+      });
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts,
+        onLoading: () => {},
+      });
+      pop.show({pinned: true});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(shown()).toBe(true);
+      expect(document.querySelector('.di-preview-msg')?.textContent).toBe(
+        'Could not load the recent uploads.',
+      );
+      expect(fetchPosts).toHaveBeenCalledTimes(1);
+      pop.destroy();
+    });
+
+    it('is given up by a hide, and by nothing else meanwhile', async () => {
+      let resolvePosts!: (p: PostPreview[]) => void;
+      const told: Array<PreviewLoading | null> = [];
+      const visible: boolean[] = [];
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts: () => new Promise<PostPreview[]>(r => (resolvePosts = r)),
+        onLoading: p => told.push(p),
+        onVisibleChange: v => visible.push(v),
+      });
+      pop.show({pinned: true});
+      // A hover, or a second press, while it loads.
+      pop.show();
+      pop.show({pinned: true});
+      pop.scheduleHide();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(shown()).toBe(false);
+      expect(told).toHaveLength(1);
+
+      pop.hide();
+      expect(told.at(-1)).toBeNull();
+      expect(visible).toEqual([true, false]);
+      resolvePosts(samplePosts);
+      await vi.advanceTimersByTimeAsync(READY_CAP_MS);
+      expect(shown()).toBe(false);
+      expect(told).toHaveLength(2);
+      pop.destroy();
+    });
+
+    it('opens with what it has when a section takes too long', async () => {
+      const told: Array<PreviewLoading | null> = [];
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts: NEVER,
+        fetchActivity: async () => activity(),
+        onLoading: p => told.push(p),
+      });
+      pop.show({pinned: true});
+      await vi.advanceTimersByTimeAsync(READY_CAP_MS - 1);
+      expect(shown()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(shown()).toBe(true);
+      expect(told.at(-1)).toBeNull();
+      // The late section loads in the open popover, as on a hover.
+      expect(
+        document.querySelectorAll('.di-preview-skeleton').length,
+      ).toBeGreaterThan(0);
+      expect(
+        document.querySelectorAll('.di-activity-legend-item').length,
+      ).toBeGreaterThan(0);
+      pop.destroy();
+    });
+
+    it('without one, opens at once and loads inside', () => {
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts: NEVER,
+      });
+      pop.show({pinned: true});
+      expect(shown()).toBe(true);
+      expect(
+        document.querySelectorAll('.di-preview-skeleton').length,
+      ).toBeGreaterThan(0);
+      pop.destroy();
+    });
   });
 
   it('fills section A immediately while activity is still loading (background)', async () => {

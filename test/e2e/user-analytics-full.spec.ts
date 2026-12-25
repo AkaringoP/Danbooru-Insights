@@ -1722,6 +1722,59 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     return {mock, errors, url, length, before, popover, open};
   }
 
+  test('a tap says on the status line that it loads, then opens whole', async ({
+    page,
+  }) => {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    // What the status line and the popover held at each change.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as {seen: string[]}).seen = seen;
+      const look = () => {
+        const note = document.querySelector('.di-status-note');
+        const popover = document.querySelector<HTMLElement>(
+          '.di-preview-popover',
+        );
+        const open = !!popover && popover.style.display === 'block';
+        const waiting = popover?.querySelector(
+          '.di-preview-skeleton, .di-activity-loading, ' +
+            '.di-pcard[data-state="loading"]',
+        );
+        const state = `${note ? 'note' : 'line'}:${
+          open ? (waiting ? 'loading' : 'whole') : 'closed'
+        }`;
+        if (seen.at(-1) !== state) seen.push(state);
+      };
+      new MutationObserver(look).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+    });
+    const line = page.locator('[id$="-header-status"]');
+    const before = await line.textContent();
+    await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
+    const popover = page.locator('.di-preview-popover');
+    await expect(popover).toBeVisible();
+    await expect(popover.locator('.di-pcard')).toHaveAttribute(
+      'data-state',
+      'ready',
+    );
+    await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
+    // The note while it loaded, never an open popover still loading.
+    const seen = await page.evaluate(
+      () => (window as unknown as {seen: string[]}).seen,
+    );
+    expect(seen).toEqual(['note:closed', 'line:whole']);
+    // The line is back, its buttons with it.
+    expect(await line.textContent()).toBe(before);
+    await expect(
+      page.getByRole('button', {name: 'Open quick mini-report'}),
+    ).toBeVisible();
+    expectCleanRun(mock, errors);
+  });
+
   test('back closes the card, fading, and leaves the page where it is', async ({
     page,
   }) => {

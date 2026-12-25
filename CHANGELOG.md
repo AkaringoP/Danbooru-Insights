@@ -33,6 +33,14 @@ All notable changes to Danbooru Insights are documented here.
   card has its picture, drawn clearer than the faint one a card without a
   picture had. It was their best upload of the character they
   uploaded most, or of any.
+- **A press opens the preview popover whole.** Opened by a press (📋 on a
+  touch screen, or 📊 on an account of 30 uploads or fewer), the popover
+  came up at once and its card, summary, uploads and activity filled in
+  one after another. It now loads first, the status line beside 📊 saying
+  how far it is ("Loading preview · 2/4", "Waiting for the profile
+  card…"), and opens once everything, the pictures too, is there. After
+  15 seconds it opens with what it has. A mouse resting on 📊 opens it at
+  once, as before.
 - **Taste Timeline's year detail follows the tab.** With Character chosen
   it listed the year's top copyrights too, and the other way round. It now
   describes the year by the kind shown alone, and adds two things of that
@@ -51,7 +59,10 @@ All notable changes to Danbooru Insights are documented here.
   `TasteKind.rising` and `tags` (`core/taste-timeline.ts`).
 - `core/remote-signature.ts`: the signature character and its picture for a
   user whose uploads are not synced.
-- Tests 2363 → 2383.
+- `DashboardPreviewPopoverOptions.onLoading` (`PreviewLoading`,
+  `READY_CAP_MS`, `PICTURES_CAP_MS`), `ui/status-note.ts`; the touch
+  screen's one-spinner load (`loadUnified`) is gone.
+- Tests 2363 → 2390, 75 e2e tests.
 
 ---
 

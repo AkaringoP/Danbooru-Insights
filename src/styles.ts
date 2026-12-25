@@ -303,6 +303,13 @@ const GLOBAL_CSS = `
         color: #d73a49;
         transition: all 0.2s;
     }
+    /* The status line while a pinned preview loads (ui/status-note.ts). */
+    .di-status-note-head {
+        font-weight: bold;
+    }
+    .di-status-note-sub {
+        font-weight: normal;
+    }
     /* The status line's ⚙, 🧩 and 📋. */
     .di-status-btn {
         margin-left: 6px;
@@ -6179,27 +6186,6 @@ const GLOBAL_CSS = `
       0%, 100% { opacity: 1; }
       50% { opacity: 0.5; }
     }
-    /* Unified-loading spinner (touch + pinned): spans the grid, one spinner
-       for both sections instead of per-section skeletons. */
-    .di-preview-loading {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 120px;
-    }
-    .di-preview-loading::after {
-      content: '';
-      width: 24px;
-      height: 24px;
-      border: 3px solid var(--di-border, #e1e4e8);
-      border-top-color: var(--di-text-secondary, #888);
-      border-radius: 50%;
-      animation: di-preview-spin 0.7s linear infinite;
-    }
-    @keyframes di-preview-spin {
-      to { transform: rotate(360deg); }
-    }
     .di-preview-msg {
       grid-column: 1 / -1;
       text-align: center;
@@ -6609,10 +6595,6 @@ const GLOBAL_CSS = `
         }
         .di-pie-updating-badge .di-pie-updating-spin {
             animation-duration: 0.9s !important;
-            animation-iteration-count: infinite !important;
-        }
-        .di-preview-loading::after {
-            animation-duration: 0.7s !important;
             animation-iteration-count: infinite !important;
         }
         /* The upload card still turns its panes (and pauses), without the

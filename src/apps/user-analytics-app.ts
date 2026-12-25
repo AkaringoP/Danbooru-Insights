@@ -69,7 +69,9 @@ import {
   createDashboardPreviewPopover,
   RECENT_POSTS_LIMIT,
   ACTIVITY_SEGMENT_LIMIT,
+  type PreviewLoading,
 } from '../ui/dashboard-preview-popover';
+import {showStatusNote, type StatusNote} from '../ui/status-note';
 import {
   activityTypeIndexUrl,
   suspiciousPostsUrl,
@@ -1285,6 +1287,9 @@ export class UserAnalyticsApp {
         // The profile card on top (v10 stage 4): the page's facts at once,
         // the rest from the rows, two reports or four counts.
         onVisibleChange: preview.onVisibleChange,
+        // A press (📋, or 📊 on a small account) opens it whole: the status
+        // line says how far its sections are meanwhile.
+        onLoading: progress => this.notePreviewLoading(progress),
         profileCard: {
           header: () => this.profileCardHeader(),
           load: async () => {
@@ -1705,7 +1710,25 @@ export class UserAnalyticsApp {
     return !(await this.dataManager.needsRepairSync(user, total));
   }
 
-  /** The popover's newest-200 summary (see {@link buildRecentSummaryInput}). */
+  /** The preview's loading note on the status line, while one is shown. */
+  private previewNote: StatusNote | null = null;
+
+  /** Writes a pinned preview's loading on the status line; null ends it. */
+  private notePreviewLoading(progress: PreviewLoading | null): void {
+    if (!progress) {
+      this.previewNote?.end();
+      this.previewNote = null;
+      return;
+    }
+    const line = document.getElementById(`${this.modalId}-header-status`);
+    if (!line) return;
+    this.previewNote ??= showStatusNote(line, STATUS_BUSY);
+    this.previewNote.set(
+      `Loading preview · ${progress.done}/${progress.total}`,
+      progress.waiting ? `Waiting for ${progress.waiting}…` : '',
+    );
+  }
+
   /** What the profile card draws before it loads: the page's facts. */
   private profileCardHeader(): ProfileCardHeader {
     const user = this.context.targetUser;
