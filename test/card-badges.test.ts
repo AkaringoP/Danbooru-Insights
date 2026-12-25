@@ -41,6 +41,21 @@ describe('createBadges', () => {
     );
   });
 
+  it('passes the glint over each badge at times of its own', () => {
+    const rounds = [...draw()!.children].map(b => {
+      const {style} = b as HTMLElement;
+      const at = (name: string) => parseFloat(style.getPropertyValue(name));
+      const [round, start] = [at('--di-badge-round'), at('--di-badge-start')];
+      expect(round).toBeGreaterThanOrEqual(7);
+      expect(round).toBeLessThanOrEqual(11);
+      // Under way already, so the first one is not a whole round off.
+      expect(start).toBeLessThanOrEqual(0);
+      expect(start).toBeGreaterThanOrEqual(-round);
+      return `${round} ${start}`;
+    });
+    expect(new Set(rounds).size).toBe(3);
+  });
+
   it('is left out when no badge is earned', () => {
     expect(draw({uploads: 240, posts: 900, characters: 2})).toBeNull();
   });

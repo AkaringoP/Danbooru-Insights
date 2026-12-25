@@ -69,6 +69,20 @@ function noteText(
   return `${capital(tier)}: ${what}${above}`;
 }
 
+/** The shortest and the longest round of a badge's glint, in seconds. */
+const GLINT_ROUND_S = [7, 11] as const;
+
+/** Gives a badge a glint round of its own, entered somewhere in its middle. */
+function scatterGlint(el: HTMLElement): void {
+  const [min, max] = GLINT_ROUND_S;
+  const round = min + Math.random() * (max - min);
+  el.style.setProperty('--di-badge-round', `${round.toFixed(2)}s`);
+  el.style.setProperty(
+    '--di-badge-start',
+    `${(-Math.random() * round).toFixed(2)}s`,
+  );
+}
+
 function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
   const look = badge.kind === 'major' ? 'major' : badge.tier;
   const el = document.createElement('span');
@@ -77,6 +91,7 @@ function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
   el.setAttribute('role', 'button');
   el.setAttribute('aria-label', `${chipText(badge)}. ${note}`);
   el.tabIndex = 0;
+  scatterGlint(el);
   const body = document.createElement('span');
   body.className = 'di-badge-body';
   const chip = document.createElement('span');

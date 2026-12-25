@@ -6098,7 +6098,9 @@ const GLOBAL_CSS = `
       color: #ffd257;
     }
     /* From emerald, and on a major character's: a glint passes now and
-       then, one badge after another. At rest it lies outside the chip. */
+       then, twice a round at uneven gaps, each badge on a round of its own
+       (card-badges.ts draws its length and where in it the badge starts).
+       At rest it lies outside the chip. */
     .di-badge--emerald .di-badge-chip::after,
     .di-badge--diamond .di-badge-chip::after,
     .di-badge--master .di-badge-chip::after,
@@ -6111,13 +6113,15 @@ const GLOBAL_CSS = `
       width: 45%;
       transform: translateX(-130%) skewX(-20deg);
       background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-      animation: di-badge-glint 5s ease-in-out infinite;
+      animation: di-badge-glint var(--di-badge-round, 8s) ease-in-out var(--di-badge-start, 0s) infinite;
     }
-    .di-badge:nth-child(2) .di-badge-chip::after { animation-delay: 0.35s; }
-    .di-badge:nth-child(3) .di-badge-chip::after { animation-delay: 0.7s; }
     @keyframes di-badge-glint {
-      0%, 8% { transform: translateX(-130%) skewX(-20deg); }
-      28%, 100% { transform: translateX(260%) skewX(-20deg); }
+      0%, 34% { transform: translateX(-130%) skewX(-20deg); }
+      12% {
+        transform: translateX(260%) skewX(-20deg);
+        animation-timing-function: step-end; /* back unseen */
+      }
+      46%, 100% { transform: translateX(260%) skewX(-20deg); }
     }
     /* Diamond: a soft glow. Master: a stronger one that breathes. */
     .di-badge--diamond .di-badge-body::before,

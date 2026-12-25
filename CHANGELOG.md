@@ -36,7 +36,7 @@ All notable changes to Danbooru Insights are documented here.
 
 - `core/signature-badges.ts`, `ui/card-badges.ts`; `ui/tap-tooltip.ts` moved
   out of the preview popover; `PROFILE_CARD_RULE` 8.
-- Tests 2420 → 2428, 79 e2e tests, 42 screenshot baselines.
+- Tests 2420 → 2429, 79 e2e tests, 42 screenshot baselines.
 
 ---
 
