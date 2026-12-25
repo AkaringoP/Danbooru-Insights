@@ -5,6 +5,7 @@
  * detail.
  */
 import {
+  TASTE_CANDIDATES_PER_YEAR,
   TASTE_TOP_PER_YEAR,
   type TasteKind,
   type TasteTagCount,
@@ -473,20 +474,22 @@ function wireLegend(
 
 /** One line of the detail: a heading over its tags, each a search. */
 function detailTags(
+  heading: string,
   kind: Kind,
   tags: TasteTagCount[],
   posts: number,
   userName: string,
   year: string,
+  none = '—',
 ): HTMLElement {
   const box = document.createElement('div');
   box.className = 'di-taste-detail-part';
   const k = document.createElement('div');
   k.className = 'di-taste-detail-key';
-  k.textContent = `Top ${kind}s`;
+  k.textContent = heading;
   box.append(k);
   if (tags.length === 0) {
-    box.append('—');
+    box.append(none);
     return box;
   }
   tags.forEach(({tag, count}, i) => {
@@ -511,13 +514,19 @@ function yearTerm(year: string): string {
   return `date:${year}-01-01...${Number(year) + 1}-01-01`;
 }
 
+/**
+ * The chosen year in words, of the kind the columns show: a Character
+ * timeline's detail says nothing of copyrights.
+ */
 function drawDetail(
   data: TasteTimeline,
+  kind: Kind,
   i: number,
   options: TasteTimelineOptions,
 ): HTMLElement {
   const year = data.years[i];
   const posts = data.posts[i];
+  const series = data[kind];
   const box = document.createElement('div');
   box.className = 'di-taste-detail';
 
@@ -531,24 +540,34 @@ function drawDetail(
   count.href = searchUrl(`user:${options.userName} ${yearTerm(year)}`);
   count.target = '_blank';
   count.textContent = posts.toLocaleString();
-  head.append(k, count, ' uploads');
+  // Tags, not characters: a costume has a tag of its own.
+  const different = series.tags[i].toLocaleString();
+  head.append(k, count, ` uploads · ${different} ${kind} tags`);
   box.append(
     head,
     detailTags(
-      'copyright',
-      data.copyright.top[i],
-      posts,
-      options.userName,
-      year,
-    ),
-    detailTags(
-      'character',
-      data.character.top[i],
+      `Top ${kind}s`,
+      kind,
+      series.top[i],
       posts,
       options.userName,
       year,
     ),
   );
+  // In the first year every tag is new.
+  if (i > 0) {
+    box.append(
+      detailTags(
+        `New ${kind}s`,
+        kind,
+        series.fresh[i],
+        posts,
+        options.userName,
+        year,
+        `None among the year's top ${TASTE_CANDIDATES_PER_YEAR}`,
+      ),
+    );
+  }
 
   const best = data.best[i];
   const part = document.createElement('div');
@@ -655,7 +674,7 @@ export function renderTasteTimeline(
     const pick = (i: number) => {
       if (i !== selected) {
         hidePostHoverCard();
-        const detail = drawDetail(data, i, options);
+        const detail = drawDetail(data, kind, i, options);
         moveSelection(host, column, selected, i, detail);
         selected = i;
       }
@@ -680,7 +699,12 @@ export function renderTasteTimeline(
     const legend = drawLegend(series, kind, options.userName);
     legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));
-    frame.append(sub, scroll, legend, drawDetail(data, selected, options));
+    frame.append(
+      sub,
+      scroll,
+      legend,
+      drawDetail(data, kind, selected, options),
+    );
     host.replaceChildren(header, frame);
     // The latest years in view on a narrow screen, then where the viewer
     // left them.

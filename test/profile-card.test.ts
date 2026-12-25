@@ -289,6 +289,50 @@ describe('loadProfileCard', () => {
     expect(card.trend).toMatchObject({state: 'ready'});
   });
 
+  it('names and pictures the signature character before the most uploaded', async () => {
+    const local = localOf([
+      row({id: 1, score: 90, chr: 'producer', cpy: 'idolmaster'}),
+      row({id: 2, score: 80, chr: 'producer', cpy: 'idolmaster'}),
+      row({id: 3, score: 70, chr: 'producer', cpy: 'idolmaster'}),
+      row({id: 4, score: 60, chr: 'producer', cpy: 'idolmaster'}),
+      row({id: 5, score: 10, chr: 'kotone', cpy: 'idolmaster'}),
+      row({id: 6, score: 20, chr: 'kotone', cpy: 'idolmaster'}),
+      row({id: 7, score: 30, chr: 'kotone', cpy: 'idolmaster'}),
+    ]);
+    const req = fakeRequests(() => [imageOf(7), imageOf(6), imageOf(5)]);
+    const card = await loadProfileCard(
+      'u',
+      7,
+      req,
+      options({
+        local,
+        known: {character: 'producer', copyright: 'idolmaster'},
+        signature: 'kotone',
+      }),
+    );
+    expect(card).toMatchObject({
+      character: 'kotone',
+      signature: true,
+      // The work stays the most uploaded one.
+      copyright: 'idolmaster',
+      background: {postId: 7},
+    });
+    expect(req.urls[0]).toContain('tags=id:7,6,5&');
+  });
+
+  it('does not call the most uploaded character a signature', async () => {
+    const local = localOf([row({id: 1, score: 9, chr: 'reimu'})]);
+    const req = fakeRequests(() => [imageOf(1)]);
+    const card = await loadProfileCard(
+      'u',
+      1,
+      req,
+      options({local, signature: null}),
+    );
+    expect(card.character).toBe('reimu');
+    expect(card.signature).toBeUndefined();
+  });
+
   it('pictures the best of any character past a top one of two posts', async () => {
     const local = localOf([
       row({id: 1, score: 9, chr: 'reimu'}),

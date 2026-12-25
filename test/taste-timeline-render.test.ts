@@ -29,10 +29,14 @@ const timeline = (): TasteTimeline => ({
         {tag: 'touhou', count: 4},
       ],
     ],
+    fresh: [[], [{tag: 'blue_archive', count: 12}]],
+    tags: [3, 7],
   },
   character: {
     series: [{tag: 'cirno', counts: [3, 1]}],
     top: [[{tag: 'cirno', count: 3}], [{tag: 'cirno', count: 1}]],
+    fresh: [[], []],
+    tags: [5, 2],
   },
 });
 
@@ -67,6 +71,8 @@ describe('yearSegments', () => {
         {tag: 'b', counts: [5]},
       ],
       top: [[]],
+      fresh: [[]],
+      tags: [0],
     };
     expect(yearSegments(kind, 10, 0).at(-1)?.count).toBe(0);
   });
@@ -256,6 +262,63 @@ describe('renderTasteTimeline', () => {
       'button.di-pie-tab[aria-pressed="true"]',
     );
     expect(pressed?.textContent).toBe('Character');
+  });
+
+  it('describes the year by the kind shown, and by nothing of the other', () => {
+    const host = draw(timeline());
+    const keys = () =>
+      [...host.querySelectorAll('.di-taste-detail-key')].map(
+        k => k.textContent,
+      );
+    const head = () => host.querySelector('.di-taste-detail-part')?.textContent;
+    expect(keys()).toEqual([
+      '2025',
+      'Top copyrights',
+      'New copyrights',
+      'Best score',
+    ]);
+    expect(head()).toBe('202520 uploads · 7 copyright tags');
+    expect(host.querySelector('.di-taste-detail')?.textContent).not.toContain(
+      'Cirno',
+    );
+
+    const tab = [...host.querySelectorAll('button.di-pie-tab')].find(
+      b => b.textContent === 'Character',
+    ) as HTMLButtonElement;
+    tab.click();
+
+    expect(keys()).toEqual([
+      '2025',
+      'Top characters',
+      'New characters',
+      'Best score',
+    ]);
+    expect(head()).toBe('202520 uploads · 2 character tags');
+    const detail = host.querySelector('.di-taste-detail')?.textContent;
+    expect(detail).toContain('Cirno 1\u00a0(5%)');
+    expect(detail).not.toContain('blue archive');
+    // Nobody new among 2025's characters.
+    expect(host.querySelectorAll('.di-taste-detail-part')[2].textContent).toBe(
+      "New charactersNone among the year's top 10",
+    );
+  });
+
+  it('names the tags first uploaded that year, and none in the first', () => {
+    const host = draw(timeline());
+    const parts = () =>
+      [...host.querySelectorAll('.di-taste-detail-part')].map(
+        part => part.textContent,
+      );
+    expect(parts()[2]).toBe('New copyrightsblue archive 12\u00a0(60%)');
+
+    host.querySelector<HTMLButtonElement>('button.di-taste-year')!.click();
+
+    // In the first year every tag is new: the part is left out.
+    expect(parts().map(text => text?.slice(0, 3))).toEqual([
+      '202',
+      'Top',
+      'Bes',
+    ]);
   });
 
   it("moves the columns from the works' shares to the characters'", async () => {

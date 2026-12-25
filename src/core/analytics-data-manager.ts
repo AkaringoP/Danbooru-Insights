@@ -3091,6 +3091,9 @@ export class AnalyticsDataManager extends DataManager {
       topOf('character_dist'),
       topOf('copyright_dist'),
     ]);
+    const signature = local
+      ? await this.signatureCharacter(uploaderId, local.signature)
+      : null;
     const counts = this.countBatch();
     const card = await loadProfileCard(
       userInfo.name.replace(/ /g, '_'),
@@ -3123,6 +3126,7 @@ export class AnalyticsDataManager extends DataManager {
             }
           : null,
         known: {character, copyright},
+        signature,
         anonymous: isAnonymousViewer(),
         to: defaultReportTo(),
         now: new Date(),
@@ -4092,6 +4096,35 @@ export class AnalyticsDataManager extends DataManager {
       copyright: buildTasteKind(years, posts, counts.copyrights, isTopLevel),
       character: buildTasteKind(years, posts, counts.characters, isTopLevel),
     };
+  }
+
+  /**
+   * Signature Characters' lead character for the profile card, as
+   * {@link getSignatureTags} finds it (the same saved post counts, so a
+   * dashboard opened that day has asked them already; else up to four
+   * `/tags.json` requests). Null without one, and when the counts could not
+   * be had: the card then names the most uploaded character.
+   */
+  private async signatureCharacter(
+    uploaderId: number,
+    rows: SignatureRows,
+  ): Promise<string | null> {
+    try {
+      const names = signatureCandidates(signatureCounts(rows, 'character'));
+      if (names.length === 0) return null;
+      const sizes = await this.tagSizes(SIGNATURE_SIZES_KEY, uploaderId, names);
+      const flags = await getTopLevelFlags(this.rateLimiter, this.db, names);
+      const built = buildSignatureKind(
+        'character',
+        rows,
+        sizes,
+        tag => flags.get(tag) !== false,
+      );
+      return leadTag(built)?.name ?? null;
+    } catch (error: unknown) {
+      log.warn('Signature character not found for the card', {error});
+      return null;
+    }
   }
 
   /**

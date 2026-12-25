@@ -4,6 +4,37 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.2.1"></a>
+
+## v10.2.1 — The profile card names the signature character
+
+### Changed
+
+- **The profile card** (the top of the preview popover) names the user's
+  signature character, the first of Signature Characters, where it named
+  the character uploaded most, and its picture is of that character:
+  "Signature: Fujita Kotone · Most uploaded: gakuen idolmaster". The
+  character everybody uploads most of says little of one user. The
+  copyright stays the most uploaded one, and a user without a signature
+  character keeps "Most uploaded" for both. Only for a user whose uploads
+  are synced in the browser; the tags' post counts are the ones Signature
+  Characters keeps for a day, so the card asks for them (up to four
+  requests) only when the dashboard has not been opened that day.
+- **Taste Timeline's year detail follows the tab.** With Character chosen
+  it listed the year's top copyrights too, and the other way round. It now
+  describes the year by the kind shown alone, and adds two things of that
+  kind: how many different tags of it the year's uploads have, and the
+  characters (or copyrights) uploaded for the first time that year, among
+  the year's most uploaded.
+
+### Internal
+
+- `ProfileCardData.signature`, `AnalyticsDataManager.signatureCharacter`;
+  `TasteKind.fresh` and `tags` (`core/taste-timeline.ts`).
+- Tests 2363 → 2373.
+
+---
+
 <a id="v10.2.0"></a>
 
 ## v10.2.0 — Uploader Type

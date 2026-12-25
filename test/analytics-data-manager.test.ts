@@ -19,6 +19,7 @@ import {resetTopLevelSessionCache} from '../src/core/top-level-tags';
 import {POST_FIELDS_VERSION} from '../src/core/post-record';
 import {tagFlagsOf} from '../src/core/post-tag-flags';
 import {createSignatureScan} from '../src/core/signature-tags';
+import {createLocalDistributionCounter} from '../src/core/local-distributions';
 import type {DistributionItem, PostRecord} from '../src/types';
 import {
   classifySyncFetchError,
@@ -5993,6 +5994,109 @@ describe('getProfileCard — a card cached while logged out', () => {
       'making a new card',
     );
     expect(made).toHaveBeenCalled();
+  });
+});
+
+describe('getProfileCard — the character named', () => {
+  const user = makeSyncUser({name: 'tester'});
+
+  /** 120 uploads of the producer, 60 of Kotone, whose tag has 100 posts. */
+  function setUp(tagsReply: () => unknown) {
+    const scan = createSignatureScan();
+    const counter = createLocalDistributionCounter();
+    for (let id = 1; id <= 180; id++) {
+      const row = {
+        id,
+        score: id,
+        rating: 'g',
+        created_at: '2026-01-05T10:00:00.000-05:00',
+        chr: id <= 120 ? 'producer' : 'kotone',
+        cpy: 'idolmaster',
+      } as PostRecord;
+      scan.add(row);
+      counter.add(row);
+    }
+    const asked: string[] = [];
+    const limiter = makeSyncRateLimiter(async (url: string) => {
+      asked.push(decodeURIComponent(url));
+      if (url.startsWith('/tags.json')) {
+        const body = tagsReply();
+        if (body instanceof Error) throw body;
+        return {ok: true, status: 200, json: async () => body};
+      }
+      return {ok: true, status: 200, json: async () => []};
+    });
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      limiter as never,
+    );
+    const inner = adm as unknown as Record<string, () => Promise<unknown>>;
+    vi.spyOn(adm, 'getStats').mockResolvedValue(null);
+    vi.spyOn(adm, 'saveStats').mockResolvedValue();
+    vi.spyOn(inner, 'getLocalDistributions').mockResolvedValue({});
+    vi.spyOn(inner, 'getRowSnapshot').mockResolvedValue({
+      local: counter.result(),
+      days: [],
+      candidates: [],
+      signature: scan.result(),
+    });
+    vi.spyOn(inner, 'formsOf').mockResolvedValue(new Map());
+    return {adm, asked};
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('document', {body: {dataset: {currentUserLevel: '20'}}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+    resetTopLevelSessionCache();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('is the signature character, not the one uploaded most', async () => {
+    const {adm, asked} = setUp(() => [
+      {name: 'producer', post_count: 90_000},
+      {name: 'kotone', post_count: 100},
+    ]);
+
+    const card = await adm.getProfileCard(user, 180);
+
+    expect(card).toMatchObject({
+      character: 'kotone',
+      signature: true,
+      copyright: 'idolmaster',
+    });
+    expect(asked.filter(url => url.startsWith('/tags.json'))).toHaveLength(1);
+    // The picture is of that character too: Kotone's are ids 121 to 180.
+    expect(asked.at(-1)).toMatch(/tags=id:180,179,/);
+  });
+
+  it('is the most uploaded one when nobody is a signature', async () => {
+    const {adm} = setUp(() => [
+      {name: 'producer', post_count: 90_000},
+      {name: 'kotone', post_count: 50_000},
+    ]);
+
+    const card = await adm.getProfileCard(user, 180);
+
+    expect(card.character).toBe('producer');
+    expect(card.signature).toBeUndefined();
+  });
+
+  it('is the most uploaded one when the post counts cannot be had', async () => {
+    const {adm} = setUp(() => new Error('HTTP 500'));
+
+    const card = await adm.getProfileCard(user, 180);
+
+    expect(card.character).toBe('producer');
+    expect(card.signature).toBeUndefined();
+    expect(card.partial).toBe(false);
   });
 });
 

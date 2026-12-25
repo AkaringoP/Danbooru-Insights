@@ -128,6 +128,22 @@ describe('createProfileCard', () => {
     ).toBe(true);
   });
 
+  it('says which tag is the most uploaded and which the signature', () => {
+    const line = (over: Partial<ProfileCardData>) => {
+      const card = createProfileCard(HEADER);
+      card.fill(data(over));
+      return card.el.querySelector('.di-pcard-line--tags')?.textContent;
+    };
+    expect(line({})).toBe('Most uploaded: Hatsune Miku · vocaloid');
+    expect(line({signature: true})).toBe(
+      'Signature: Hatsune Miku · Most uploaded: vocaloid',
+    );
+    expect(line({signature: true, copyright: null})).toBe(
+      'Signature: Hatsune Miku',
+    );
+    expect(line({character: null})).toBe('Most uploaded: vocaloid');
+  });
+
   it('says why the trend is missing', () => {
     const locked = createProfileCard(HEADER);
     locked.fill(data({trend: {state: 'locked'}, ratings: null, base: null}));

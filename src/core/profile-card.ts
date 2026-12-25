@@ -126,8 +126,17 @@ export type CardTrend =
   | {state: 'failed'};
 
 export interface ProfileCardData {
-  /** The character the user uploads most (a tag name), if any. */
+  /**
+   * The user's character (a tag name), if any: their signature character
+   * ({@link signature}), else the one they upload most.
+   */
   character: string | null;
+  /**
+   * `character` is Signature Characters' lead: the one whose posts on
+   * Danbooru are in large part this user's, which says more of the user
+   * than the character everybody uploads most of.
+   */
+  signature?: boolean;
   /** The copyright the user uploads most (a tag name), if any. */
   copyright: string | null;
   background: CardBackground | null;
@@ -170,6 +179,8 @@ export interface ProfileCardOptions {
   local: CardLocal | null;
   /** The pies' top character and copyright, when they are cached. */
   known: {character: string | null; copyright: string | null};
+  /** Signature Characters' lead character, when the rows give one. */
+  signature?: string | null;
   /** A logged-out viewer: no reports. */
   anonymous: boolean;
   /** The reports' `to` (a day past today in the account's zone). */
@@ -547,7 +558,9 @@ async function topTags(
       });
   const local = opts.local?.local;
   const characterName =
-    opts.known.character ?? (local ? mostCounted(local.characters) : null);
+    opts.signature ??
+    opts.known.character ??
+    (local ? mostCounted(local.characters) : null);
   const copyright =
     opts.known.copyright ??
     (local
@@ -601,6 +614,7 @@ export async function loadProfileCard(
   const [counts, trend] = await Promise.all([countsPromise, trendPromise]);
   return {
     character: tags.character?.name ?? null,
+    ...(opts.signature ? {signature: true} : {}),
     copyright: tags.copyright,
     background,
     trend,

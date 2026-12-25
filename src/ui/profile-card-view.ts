@@ -82,16 +82,25 @@ function milestoneLine(header: ProfileCardHeader): HTMLElement | null {
 }
 
 function tagsLine(data: ProfileCardData, user: string): HTMLElement | null {
-  const tags: Array<[tag: string, text: string]> = [];
+  const MOST = 'Most uploaded: ';
+  // A signature character is not the most uploaded one: each says which.
+  const tags: Array<[tag: string, text: string, label: string]> = [];
   if (data.character) {
-    tags.push([data.character, characterLabel(data.character)]);
+    tags.push([
+      data.character,
+      characterLabel(data.character),
+      data.signature ? 'Signature: ' : MOST,
+    ]);
   }
-  if (data.copyright) tags.push([data.copyright, tagText(data.copyright)]);
+  if (data.copyright) {
+    tags.push([data.copyright, tagText(data.copyright), MOST]);
+  }
   if (!tags.length) return null;
   // Two lines at most: a series' name with its qualifier runs long.
-  const line = div('di-pcard-line di-pcard-line--tags', 'Most uploaded: ');
-  tags.forEach(([tag, text], i) => {
+  const line = div('di-pcard-line di-pcard-line--tags', '');
+  tags.forEach(([tag, text, label], i) => {
     if (i) line.append(' · ');
+    if (label !== tags[i - 1]?.[2]) line.append(label);
     const link = searchLink(`user:${user} ${tag}`, text);
     link.classList.add('di-pcard-tag');
     line.append(link);

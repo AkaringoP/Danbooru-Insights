@@ -98,6 +98,14 @@ export interface TasteKind {
   series: TasteSeries[];
   /** Per year, its top tags, most uploaded first (the year's detail). */
   top: TasteTagCount[][];
+  /**
+   * Per year, the tags first uploaded that year, among its most uploaded
+   * ({@link TASTE_CANDIDATES_PER_YEAR}), most uploaded first, at most
+   * {@link TASTE_TOP_PER_YEAR}. None for the first year, where every tag is.
+   */
+  fresh: TasteTagCount[][];
+  /** Per year, how many different tags of the kind its uploads have. */
+  tags: number[];
 }
 
 /** Each year's most uploaded tags, ranked, then by name. */
@@ -139,12 +147,25 @@ export function buildTasteKind(
   byYear: Map<string, Map<string, number>>,
   isTopLevel: (tag: string) => boolean,
 ): TasteKind {
-  const top = years.map(year =>
+  const candidates = years.map(year =>
     rankedTags(byYear.get(year))
       .slice(0, TASTE_CANDIDATES_PER_YEAR)
-      .filter(({tag}) => isTopLevel(tag))
-      .slice(0, TASTE_TOP_PER_YEAR),
+      .filter(({tag}) => isTopLevel(tag)),
   );
+  const top = candidates.map(list => list.slice(0, TASTE_TOP_PER_YEAR));
+  // Uploaded in an earlier year, top-level or not, among its top or not.
+  const seen = new Set<string>();
+  const fresh = years.map((year, i) => {
+    const list =
+      i === 0
+        ? []
+        : candidates[i]
+            .filter(({tag}) => !seen.has(tag))
+            .slice(0, TASTE_TOP_PER_YEAR);
+    for (const tag of byYear.get(year)?.keys() ?? []) seen.add(tag);
+    return list;
+  });
+  const tags = years.map(year => byYear.get(year)?.size ?? 0);
   const peak = new Map<string, number>();
   top.forEach((list, i) => {
     for (const {tag, count} of list) {
@@ -165,7 +186,7 @@ export function buildTasteKind(
       const total = (s: TasteSeries) => s.counts.reduce((x, y) => x + y, 0);
       return total(b) - total(a) || a.tag.localeCompare(b.tag);
     });
-  return {series, top};
+  return {series, top, fresh, tags};
 }
 
 /** A year's highest-scored upload. */

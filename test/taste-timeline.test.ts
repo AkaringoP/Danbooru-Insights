@@ -189,6 +189,43 @@ describe('buildTasteKind', () => {
     expect(kind.series.map(s => s.tag)).not.toContain('lead9');
   });
 
+  it('lists the tags first uploaded in a year, none for the first', () => {
+    const byYear = new Map([
+      ['2020', tags({kancolle: 8, touhou: 1})],
+      ['2021', tags({blue_archive: 5, touhou: 3, 'blue_archive_(sub)': 2})],
+      ['2022', tags({touhou: 4, blue_archive: 1})],
+    ]);
+    const kind = buildTasteKind(
+      ['2020', '2021', '2022'],
+      [9, 8, 5],
+      byYear,
+      tag => tag !== 'blue_archive_(sub)',
+    );
+    expect(kind.fresh).toEqual([
+      [],
+      // A tag that implies another is left out here too.
+      [{tag: 'blue_archive', count: 5}],
+      [],
+    ]);
+    expect(kind.tags).toEqual([2, 3, 2]);
+  });
+
+  it('does not call a tag new that an earlier year had outside its top', () => {
+    const many = Object.fromEntries(
+      Array.from({length: 12}, (_, i) => [
+        `t${String(i).padStart(2, '0')}`,
+        20 - i,
+      ]),
+    );
+    const byYear = new Map([
+      // t11 is the twelfth of 2020: past the ten looked at, but uploaded.
+      ['2020', tags(many)],
+      ['2021', tags({t11: 9, newcomer: 4})],
+    ]);
+    const kind = buildTasteKind(['2020', '2021'], [50, 13], byYear, all);
+    expect(kind.fresh[1]).toEqual([{tag: 'newcomer', count: 4}]);
+  });
+
   it('gives an empty year an empty top', () => {
     const kind = buildTasteKind(
       ['2020'],
@@ -196,7 +233,7 @@ describe('buildTasteKind', () => {
       new Map([['2020', tags({})]]),
       all,
     );
-    expect(kind).toEqual({series: [], top: [[]]});
+    expect(kind).toEqual({series: [], top: [[]], fresh: [[]], tags: [0]});
   });
 });
 
