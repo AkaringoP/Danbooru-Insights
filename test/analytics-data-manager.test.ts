@@ -651,6 +651,36 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       expect(fresh[3].thumb).toBeNull();
     });
 
+    it('picks a character thumb again when it was kept from before v10.2', async () => {
+      const adm = new AnalyticsDataManager(
+        makeSyncDb(makePostsTable()) as never,
+        makeSyncRateLimiter() as never,
+      );
+      vi.spyOn(adm, 'getStats').mockResolvedValue([
+        {name: 'a', tagName: 'a', count: 9, thumb: 'a.jpg'},
+        {name: 'b', tagName: 'b', count: 8, thumb: 'b.jpg', thumbAlone: true},
+      ] as never);
+
+      const fresh = [
+        {name: 'a', tagName: 'a', count: 9, thumb: null},
+        {name: 'b', tagName: 'b', count: 8, thumb: null},
+      ];
+      await (
+        adm as unknown as {
+          carryOverThumbs: (
+            k: string,
+            u: number,
+            i: unknown[],
+            aloneOnly: boolean,
+          ) => Promise<void>;
+        }
+      ).carryOverThumbs('character_dist', 42, fresh, true);
+
+      // The old one may show somebody else; the new one stays marked.
+      expect(fresh[0].thumb).toBeNull();
+      expect(fresh[1]).toMatchObject({thumb: 'b.jpg', thumbAlone: true});
+    });
+
     it('is a no-op when there is no cached distribution yet', async () => {
       const adm = new AnalyticsDataManager(
         makeSyncDb(makePostsTable()) as never,

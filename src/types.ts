@@ -267,6 +267,11 @@ export interface DistributionItem {
    */
   frequency: number;
   thumb: string | null;
+  /**
+   * The thumbnail is of an upload with the fewest characters (v10.2,
+   * `core/best-posts.ts`). One kept without this mark is picked again.
+   */
+  thumbAlone?: boolean;
   isOther: boolean;
   color?: string;
   /**

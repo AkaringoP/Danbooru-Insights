@@ -2679,7 +2679,12 @@ export class AnalyticsDataManager extends DataManager {
       });
     }
 
-    await this.carryOverThumbs(cacheKey, uploaderId, top10);
+    await this.carryOverThumbs(
+      cacheKey,
+      uploaderId,
+      top10,
+      kind === 'character',
+    );
     const shown = await this.cacheUnlessPartial(
       cacheKey,
       uploaderId,
@@ -5894,11 +5899,15 @@ export class AnalyticsDataManager extends DataManager {
    * @param {string} cacheKey The piestats key for this distribution.
    * @param {number} uploaderId The user the distribution belongs to.
    * @param {DistributionItem[]} items Freshly computed items, mutated in place.
+   * @param {boolean} aloneOnly Only thumbs picked among the uploads with the
+   *   fewest characters (`thumbAlone`): the character pie of the synced rows,
+   *   whose older thumbs may show somebody else.
    */
   private async carryOverThumbs(
     cacheKey: string,
     uploaderId: number,
     items: DistributionItem[],
+    aloneOnly = false,
   ): Promise<void> {
     if (!uploaderId) return;
     const cached = (await this.getStats(cacheKey, uploaderId)) as
@@ -5906,10 +5915,12 @@ export class AnalyticsDataManager extends DataManager {
       | null;
     if (!cached) return;
 
-    const thumbByTag = new Map<string, string>();
+    const thumbByTag = new Map<string, DistributionItem>();
     for (const prev of cached) {
       const key = distributionItemKey(prev);
-      if (key && prev.thumb) thumbByTag.set(key, prev.thumb);
+      if (key && prev.thumb && (prev.thumbAlone || !aloneOnly)) {
+        thumbByTag.set(key, prev);
+      }
     }
     if (thumbByTag.size === 0) return;
 
@@ -5917,7 +5928,9 @@ export class AnalyticsDataManager extends DataManager {
       if (item.isOther || item.thumb) continue;
       // '' is never a stored key, so a keyless row simply misses.
       const prev = thumbByTag.get(distributionItemKey(item));
-      if (prev) item.thumb = prev;
+      if (!prev) continue;
+      item.thumb = prev.thumb;
+      if (prev.thumbAlone) item.thumbAlone = true;
     }
   }
 
@@ -6020,7 +6033,7 @@ export class AnalyticsDataManager extends DataManager {
 
     const pictures = await this.localPictures(cacheKey, uploaderId);
     const found = pictures
-      ? await this.lookUpPictures(toFetch, pictures)
+      ? await this.lookUpPictures(toFetch, pictures, cacheKey)
       : await this.searchPictures(cacheKey, toFetch, userInfo);
     if (!found || !uploaderId) return;
 
@@ -6060,6 +6073,7 @@ export class AnalyticsDataManager extends DataManager {
   private async lookUpPictures(
     items: DistributionItem[],
     pictures: BestPosts[keyof BestPosts],
+    cacheKey: string,
   ): Promise<boolean> {
     const idOf = new Map<DistributionItem, number>();
     for (const item of items) {
@@ -6078,6 +6092,7 @@ export class AnalyticsDataManager extends DataManager {
       const thumb = thumbs.get(id);
       if (!thumb) continue;
       item.thumb = thumb;
+      if (PICTURE_KINDS[cacheKey] === 'characters') item.thumbAlone = true;
       found = true;
     }
     return found;

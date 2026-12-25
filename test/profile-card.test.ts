@@ -114,10 +114,10 @@ describe('createBackgroundPicker', () => {
     picker.add(row({id: 7, score: 40, chr: 'a b'}));
     const {byCharacter, any} = picker.result();
     expect(byCharacter.get('a')).toEqual([
-      {id: 1, score: 50},
-      {id: 7, score: 40},
+      {id: 1, score: 50, characters: 1},
+      {id: 7, score: 40, characters: 2},
     ]);
-    expect(byCharacter.get('b')).toEqual([{id: 7, score: 40}]);
+    expect(byCharacter.get('b')).toEqual([{id: 7, score: 40, characters: 2}]);
     expect(any.map(c => c.id)).toEqual([1, 7]);
   });
 
@@ -132,11 +132,21 @@ describe('createBackgroundPicker', () => {
     ]) {
       picker.add(row({id, score}));
     }
-    expect(picker.result().any).toEqual([
-      {id: 3, score: 30},
-      {id: 2, score: 30},
-      {id: 5, score: 20},
+    expect(picker.result().any.map(c => [c.id, c.score])).toEqual([
+      [3, 30],
+      [2, 30],
+      [5, 20],
     ]);
+  });
+
+  it('puts the posts with the fewest characters first for a character', () => {
+    const picker = createBackgroundPicker();
+    picker.add(row({id: 1, score: 69, chr: 'kotone misuzu'}));
+    picker.add(row({id: 2, score: 30, chr: 'kotone'}));
+    picker.add(row({id: 3, score: 40, chr: 'kotone'}));
+    const {byCharacter, any} = picker.result();
+    expect(byCharacter.get('kotone')?.map(c => c.id)).toEqual([3, 2, 1]);
+    expect(any.map(c => c.id)).toEqual([1, 3, 2]);
   });
 });
 
@@ -183,6 +193,37 @@ describe('walkBestScores', () => {
     expect(best.map(c => c.id)).toEqual([900, 901, 186]);
     expect(req.urls).toHaveLength(2);
     expect(req.urls[1]).toContain('score:>30');
+  });
+
+  /** 200 posts of two or three characters, the best of two scored 20. */
+  const crowded = Array.from({length: 200}, (_, i) => ({
+    id: i + 1,
+    score: i === 7 ? 20 : i % 2 ? 90 : 10,
+    tag_count_character: i === 7 || i % 2 === 0 ? 2 : 3,
+  }));
+
+  it('looks on among the posts of the fewest characters', async () => {
+    document.body.setAttribute('data-current-user-level', '20');
+    const req = fakeRequests(url =>
+      url.includes('chartags')
+        ? [{id: 900, score: 25, tag_count_character: 2}]
+        : crowded,
+    );
+    const best = await walkBestScores('user:u rover rating:g', req);
+    expect(best[0].id).toBe(900);
+    expect(best[1].id).toBe(8);
+    expect(new URLSearchParams(req.urls[1].split('?')[1]).get('tags')).toBe(
+      'user:u rover rating:g chartags:2 score:>20',
+    );
+  });
+
+  it('leaves chartags out over the tag limit, and stops without a better post', async () => {
+    document.body.setAttribute('data-current-user-level', '0');
+    const req = fakeRequests(() => crowded);
+    const best = await walkBestScores('user:u rover rating:g', req);
+    expect(best[0].id).toBe(8);
+    expect(req.urls).toHaveLength(2);
+    expect(req.urls[1]).not.toContain('chartags');
   });
 });
 

@@ -35,6 +35,21 @@ describe('createBestPostPicker', () => {
     expect(bestPostFor(best.artists, 'nobody')).toBeNull();
   });
 
+  it('pictures a character with the fewest others, whatever the score', () => {
+    const best = pick([
+      row(1, 69, {chr: 'kotone misuzu temari'}),
+      row(2, 40, {chr: 'kotone'}),
+      row(3, 50, {chr: 'kotone'}),
+      // Every post of rover carries a second tag of theirs.
+      row(4, 90, {chr: 'rover male_rover zani'}),
+      row(5, 30, {chr: 'rover female_rover'}),
+    ]);
+    expect(bestPostFor(best.characters, 'kotone')).toBe(3);
+    expect(bestPostFor(best.characters, 'rover')).toBe(5);
+    // The best scored for the other kinds.
+    expect(bestPostFor(best.copyrights, 'touhou')).toBe(4);
+  });
+
   it("picks among the search's posts: rating:g, whatever the status", () => {
     const best = pick([
       row(1, 1),

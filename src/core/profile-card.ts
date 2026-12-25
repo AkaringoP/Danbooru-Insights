@@ -11,7 +11,8 @@
  *   the ratings and the deleted share, and no monthly trend.
  *
  * The picture is the user's best-scored rating:g upload of their top
- * character that is not deleted, pending, flagged or banned; failing that,
+ * character that is not deleted, pending, flagged or banned, among those
+ * with the fewest characters ({@link picturesBetter}); failing that,
  * their best-scored such upload of any character; failing that, Danbooru's
  * logo. Everything here is pure but {@link loadProfileCard}, which sends its
  * requests through what it is given.
@@ -38,6 +39,8 @@ export const CARD_RATINGS: readonly CardRating[] = ['g', 's', 'q', 'e'];
 export interface CardCandidate {
   id: number;
   score: number;
+  /** How many character tags the post has. */
+  characters: number;
 }
 
 /** The best picture candidates, best first, at most {@link CANDIDATES_KEPT}. */
@@ -70,10 +73,27 @@ export function ranksAbove(a: CardCandidate, b: CardCandidate): boolean {
   return a.score !== b.score ? a.score > b.score : a.id > b.id;
 }
 
+/**
+ * Whether `a` pictures a character better than `b`: with fewer character
+ * tags, then {@link ranksAbove}. The best scored post of a character is
+ * often of somebody else with the character beside them. The fewest are 1 for
+ * most (`chartags:1`), and 2 for one whose posts always carry a second tag
+ * (`rover_(wuthering_waves)` with `male_rover_…` or `female_rover_…`).
+ */
+export function picturesBetter(a: CardCandidate, b: CardCandidate): boolean {
+  return a.characters !== b.characters
+    ? a.characters < b.characters
+    : ranksAbove(a, b);
+}
+
 /** Adds `c` to the best-first `list`, keeping {@link CANDIDATES_KEPT}. */
-function keepBest(list: CardCandidate[], c: CardCandidate): void {
+function keepBest(
+  list: CardCandidate[],
+  c: CardCandidate,
+  above: (a: CardCandidate, b: CardCandidate) => boolean,
+): void {
   if (list.some(x => x.id === c.id)) return;
-  let at = list.findIndex(x => ranksAbove(c, x));
+  let at = list.findIndex(x => above(c, x));
   if (at < 0) at = list.length;
   if (at >= CANDIDATES_KEPT) return;
   list.splice(at, 0, c);
@@ -104,12 +124,17 @@ export function createBackgroundPicker(): {
   return {
     add(row) {
       if (!picturable(row)) return;
-      const c = {id: row.id, score: row.score || 0};
-      keepBest(any, c);
-      for (const tag of tagsOf(row.chr)) {
+      const tags = tagsOf(row.chr);
+      const c = {
+        id: row.id,
+        score: row.score || 0,
+        characters: tags.length,
+      };
+      keepBest(any, c, ranksAbove);
+      for (const tag of tags) {
         let list = byCharacter.get(tag);
         if (!list) byCharacter.set(tag, (list = []));
-        keepBest(list, c);
+        keepBest(list, c, picturesBetter);
       }
     },
     result: () => ({byCharacter, any}),
@@ -254,6 +279,7 @@ function userGroupReportUrl(
 interface PostReply {
   id?: unknown;
   score?: unknown;
+  tag_count_character?: unknown;
   preview_file_url?: string;
   media_asset?: {variants?: PostVariant[]};
 }
@@ -265,8 +291,13 @@ function postRows(body: unknown): PostReply[] {
 }
 
 function asCandidate(p: PostReply): CardCandidate | null {
+  const number = (v: unknown) => (typeof v === 'number' ? v : 0);
   return typeof p.id === 'number'
-    ? {id: p.id, score: typeof p.score === 'number' ? p.score : 0}
+    ? {
+        id: p.id,
+        score: number(p.score),
+        characters: number(p.tag_count_character),
+      }
     : null;
 }
 
@@ -297,26 +328,35 @@ async function pictureOf(
 }
 
 /**
- * The best-scored picturable posts of one character, without `order:score`
- * (a counted term, which would put the search over a logged-out viewer's
- * two): the newest 200, then `score:>` the best seen until a page comes
- * back short, at most {@link SCORE_ROUNDS} pages.
+ * The best picturable posts of one character ({@link picturesBetter}),
+ * without `order:score` (a counted term, which would put the search over a
+ * logged-out viewer's two): the newest 200, which show how few characters a
+ * post of this one can have, then those of that few (`chartags:`, where the
+ * viewer's tag limit takes it) with `score:>` the best seen, until a page
+ * comes back short or without a better one, at most {@link SCORE_ROUNDS}
+ * pages.
  */
 export async function walkBestScores(
   baseQuery: string,
   requests: ProfileCardRequests,
 ): Promise<CardCandidate[]> {
   const best: CardCandidate[] = [];
-  let floor: number | null = null;
+  let query = baseQuery;
   for (let round = 0; round < SCORE_ROUNDS; round++) {
-    const query = floor === null ? baseQuery : `${baseQuery} score:>${floor}`;
     const rows = postRows(
-      await requests.fetchJson(postsUrl(query, WALK_PAGE, 'id,score')),
+      await requests.fetchJson(
+        postsUrl(query, WALK_PAGE, 'id,score,tag_count_character'),
+      ),
     );
     const found = rows.map(asCandidate).filter(c => c !== null);
-    for (const c of found) keepBest(best, c);
+    for (const c of found) keepBest(best, c, picturesBetter);
     if (found.length < WALK_PAGE) break;
-    floor = Math.max(...found.map(c => c.score));
+    const {characters, score} = best[0];
+    const few = `${baseQuery} chartags:${characters}`;
+    const base = characters && fitsViewerTagLimit(few) ? few : baseQuery;
+    const next = `${base} score:>${score}`;
+    if (next === query) break;
+    query = next;
   }
   return best;
 }
