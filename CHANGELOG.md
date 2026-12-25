@@ -104,6 +104,11 @@ All notable changes to Danbooru Insights are documented here.
     tapped, the axis labels ran into each other on a narrow chart, and an
     account with more than 250 tags of a kind was told the map held all of
     them.
+  - The lead picture could show somebody else: a character whose posts always
+    carry a second tag of theirs (Rover in Wuthering Waves, with Male Rover or
+    Female Rover) had no picture counted as theirs alone. Such tags count as
+    the character now, a solo picture goes first, and a picture with another
+    character is not used.
   - The lead picture was asked for again at every change of tab.
   - "Show all": selecting text in the list and letting go outside it closed
     the window.
@@ -118,6 +123,8 @@ All notable changes to Danbooru Insights are documented here.
 - A failed lookup of which tags are costumes or sub-series is asked once
   more before every tag of it is taken for a tag of its own (the pies,
   Taste Timeline and Signature Characters).
+- A failed lookup of a tag's costumes or sub-series was kept for 180 days as
+  "none", which left the pies' breakdown of that tag empty. It is asked again.
 - Tag names are written into the page more strictly.
 - The uploader ranking card rounded a share up, so 1,991 of 1,992 posts read
   100% there and 99% in Signature Characters. Both round down now.
@@ -149,7 +156,7 @@ All notable changes to Danbooru Insights are documented here.
   to one revision are refused.
 - Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
   override (three advisories). The built script is the same, byte for byte.
-- Tests 2152 → 2338, 73 e2e tests. No change to the schema.
+- Tests 2152 → 2340, 73 e2e tests. No change to the schema.
 
 ---
 

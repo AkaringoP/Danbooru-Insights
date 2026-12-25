@@ -130,9 +130,11 @@ export async function fetchSubTagsForParents(
     result.set(parent, fetchedByParent.get(parent) ?? new Set());
   }
 
-  // 3. Write through cache
-  if (table) {
-    const records: TagImplicationCacheRecord[] = missing.map(parent => ({
+  // 3. Write through cache: only what was answered. A lookup that failed is
+  // asked again, not kept as "no sub-tags" for the TTL.
+  const answered = missing.filter(p => fetchedByParent.has(p));
+  if (table && answered.length > 0) {
+    const records: TagImplicationCacheRecord[] = answered.map(parent => ({
       tagName: KEY_PREFIX + parent,
       // Placeholder — consequent-keyed records carry `subs`; readers of
       // this shape never inspect `isTopLevel`. Required-field constraint
@@ -161,17 +163,17 @@ function isCacheRecordFresh(
   return age >= 0 && age < CACHE_TTL_MS;
 }
 
+/** Parents of a chunk whose request failed are absent from the result. */
 async function fetchInChunks(
   rateLimiter: RateLimitedFetch,
   parents: string[],
 ): Promise<SubTagsByParent> {
   const out: SubTagsByParent = new Map();
-  parents.forEach(p => out.set(p, new Set()));
-
   for (let i = 0; i < parents.length; i += CHUNK_SIZE) {
     const chunk = parents.slice(i, i + CHUNK_SIZE);
     try {
       const imps = await fetchChunk(rateLimiter, chunk);
+      chunk.forEach(p => out.set(p, new Set()));
       for (const imp of imps) {
         const parent = imp?.consequent_name;
         const sub = imp?.antecedent_name;
@@ -181,7 +183,7 @@ async function fetchInChunks(
         }
       }
     } catch (e) {
-      log.warn('Sub-tag chunk fetch failed (leaving empty)', {
+      log.warn('Sub-tag chunk fetch failed (asked again next time)', {
         chunkSize: chunk.length,
         error: e,
       });

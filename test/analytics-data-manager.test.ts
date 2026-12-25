@@ -6010,6 +6010,8 @@ describe('Signature Characters (getSignatureTags)', () => {
       tagsStatuses?: number[];
       /** What Danbooru answers now, where it differs from `SIZES`. */
       now?: Record<string, number>;
+      /** The tags that imply `hero`. */
+      heroForms?: string[];
     } = {},
   ) {
     const asked: string[][] = [];
@@ -6038,6 +6040,17 @@ describe('Signature Characters (getSignatureTags)', () => {
         const names = (
           u.searchParams.get('search[antecedent_name_comma]') ?? ''
         ).split(',');
+        if (u.searchParams.get('search[consequent_name_comma]') === 'hero') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () =>
+              (options.heroForms ?? []).map(name => ({
+                antecedent_name: name,
+                consequent_name: 'hero',
+              })),
+          };
+        }
         return {
           ok: true,
           status: 200,
@@ -6146,7 +6159,16 @@ describe('Signature Characters (getSignatureTags)', () => {
     // hero or side: every row but the 25 of `extra` and the 10 of `rare`.
     expect(character.covered).toBe(150);
     // The best scored upload of the hero alone, in its own work.
-    expect(character.pictureIds[0]).toBe(90);
+    expect(character.pictureIds[0][0]).toBe(90);
+  });
+
+  it('takes a tag that implies the lead character for the character', async () => {
+    const {adm, user} = setUp({heroForms: ['side']});
+
+    const data = await adm.getSignatureTags(user);
+
+    // `hero side side_(swimsuit)` is then the hero alone, and better scored.
+    expect(data!.kinds.character!.pictureIds[0][0]).toBe(120);
   });
 
   it('never gives a share above the whole when Danbooru counts fewer posts', async () => {
@@ -6452,7 +6474,7 @@ describe('Signature Characters (getSignatureTags)', () => {
       limiter as never,
     );
 
-    expect(await adm.getSignaturePicture([7, 8, 9])).toEqual({
+    expect(await adm.getSignaturePicture([[7, 8, 9]])).toEqual({
       id: 8,
       url: 'https://cdn.donmai.us/180x180/8.jpg',
     });
@@ -6460,5 +6482,29 @@ describe('Signature Characters (getSignatureTags)', () => {
       `tags=${encodeURIComponent('id:7,8,9')}`,
     );
     expect(await adm.getSignaturePicture([])).toBeNull();
+  });
+
+  it('prefers a solo picture within a group, not one of a later group', async () => {
+    const posts = [
+      {id: 1, tag_string_general: '1girl 1boy'},
+      {id: 2, tag_string_general: '1girl solo_focus'},
+      {id: 3, tag_string_general: '1girl solo'},
+      {id: 4, tag_string_general: 'solo'},
+    ].map(p => ({
+      ...p,
+      preview_file_url: `https://cdn.donmai.us/180x180/${p.id}.jpg`,
+    }));
+    const limiter = makeSyncRateLimiter(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => posts,
+    }));
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      limiter as never,
+    );
+
+    expect((await adm.getSignaturePicture([[1, 2, 3], [4]]))?.id).toBe(3);
+    expect((await adm.getSignaturePicture([[1, 2], [4]]))?.id).toBe(1);
   });
 });

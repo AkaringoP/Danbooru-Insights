@@ -153,6 +153,8 @@ import {
 } from './taste-timeline';
 import {
   buildSignatureKind,
+  leadTag,
+  pickSignaturePictures,
   createSignatureScan,
   signatureCandidates,
   signatureCounts,
@@ -4063,7 +4065,24 @@ export class AnalyticsDataManager extends DataManager {
     const isTopLevel = (tag: string) => flags.get(tag) !== false;
     const data: SignatureData = {uploads: local.rows, kinds: {}};
     for (const kind of kinds) {
-      data.kinds[kind] = buildSignatureKind(kind, rows, sizes, isTopLevel);
+      const built = buildSignatureKind(kind, rows, sizes, isTopLevel);
+      const lead = leadTag(built);
+      if (lead) {
+        // The character pie has usually asked (and kept) these already.
+        const forms =
+          kind === 'character'
+            ? await fetchSubTagsForParents(this.rateLimiter, this.db, [
+                lead.name,
+              ])
+            : null;
+        built.pictureIds = pickSignaturePictures(
+          rows,
+          kind,
+          lead.name,
+          forms?.get(lead.name),
+        );
+      }
+      data.kinds[kind] = built;
     }
     return data;
   }
@@ -4210,21 +4229,29 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /**
-   * The lead tag's picture: the first of `postIds` Danbooru gives an image
-   * for (a post the viewer may not see has none), in one `id:` lookup.
+   * The lead tag's picture, in one `id:` lookup: from the first group of
+   * posts with an image Danbooru gives (a post the viewer may not see has
+   * none), its first `solo` one, else its first.
    */
   async getSignaturePicture(
-    postIds: number[],
+    groups: number[][],
   ): Promise<{id: number; url: string} | null> {
-    if (postIds.length === 0) return null;
+    const ids = groups.flat();
+    if (ids.length === 0) return null;
     const posts = await this.fetchThumbnailPosts(
-      `/posts.json?tags=${encodeURIComponent(`id:${postIds.join(',')}`)}` +
-        `&limit=${postIds.length}&only=id,preview_file_url,media_asset[variants]`,
+      `/posts.json?tags=${encodeURIComponent(`id:${ids.join(',')}`)}` +
+        `&limit=${ids.length}&only=id,tag_string_general,preview_file_url,media_asset[variants]`,
     );
-    for (const id of postIds) {
-      const post = posts.find(p => p.id === id);
-      const url = post ? getBestThumbnailUrl(post) : '';
-      if (url) return {id, url};
+    const byId = new Map(posts.map(p => [p.id, p]));
+    for (const group of groups) {
+      const shown = group.flatMap(id => {
+        const post = byId.get(id);
+        const url = post ? getBestThumbnailUrl(post) : '';
+        const tags = post?.tag_string_general ?? '';
+        return url ? [{id, url, solo: tags.split(' ').includes('solo')}] : [];
+      });
+      const best = shown.find(p => p.solo) ?? shown[0];
+      if (best) return {id: best.id, url: best.url};
     }
     return null;
   }
