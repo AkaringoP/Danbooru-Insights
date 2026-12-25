@@ -4,6 +4,8 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.2.0"></a>
+
 ## v10.2.0 — Uploader Type
 
 ### Added
@@ -57,8 +59,8 @@ All notable changes to Danbooru Insights are documented here.
 - **Update notice**: the ⚙ settings of both dashboards end with a Version
   section. When the first post of the script's forum topic lists a newer
   version, the ⚙ gets a red dot and the section offers "Install" (your
-  userscript manager asks in a new tab) and "What's new" (that post).
-  Checked once a day, with one request to Danbooru.
+  userscript manager asks in a new tab) and "What's new" (its section of
+  this file). Checked once a day, with one request to Danbooru.
 
 ### Changed
 - Popular Posts picks by rating on both dashboards: "Popular this week" and
@@ -147,7 +149,7 @@ All notable changes to Danbooru Insights are documented here.
   to one revision are refused.
 - Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
   override (three advisories). The built script is the same, byte for byte.
-- Tests 2152 → 2337, 73 e2e tests. No change to the schema.
+- Tests 2152 → 2338, 73 e2e tests. No change to the schema.
 
 ---
 

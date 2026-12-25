@@ -17,7 +17,12 @@
  */
 import {createLogger} from './logger';
 import type {RateLimitedFetch} from './rate-limiter';
-import {APP_AUTHOR_ID, APP_FORUM_POST_ID, APP_VERSION} from '../version';
+import {
+  APP_AUTHOR_ID,
+  APP_FORUM_POST_ID,
+  APP_REPO_URL,
+  APP_VERSION,
+} from '../version';
 
 const log = createLogger('UpdateCheck');
 
@@ -42,8 +47,15 @@ export interface AvailableUpdate {
   version: string;
 }
 
-/** The forum post that lists the releases, to read about one. */
-export const RELEASE_NOTES_URL = `/forum_posts/${APP_FORUM_POST_ID}`;
+/**
+ * The release's section of the CHANGELOG on GitHub. The section carries an
+ * anchor of the version alone (`<a id="v10.2.0">`), since its heading ends
+ * with a title this older copy cannot know; without one the page opens at
+ * its top, where the newest release is.
+ */
+export function releaseNotesUrl(version: string): string {
+  return `${APP_REPO_URL}/blob/main/CHANGELOG.md#v${version}`;
+}
 
 interface StoredCheck {
   /** When the last check was claimed. */

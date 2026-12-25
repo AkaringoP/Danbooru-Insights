@@ -1,13 +1,13 @@
 /**
  * The update notice of both dashboards' settings popovers: the running
  * version, and, when the author's forum post lists a newer one
- * (`core/update-check.ts`), a link that installs it and a link to that
- * post. The ⚙ that opens the popover carries a dot meanwhile.
+ * (`core/update-check.ts`), a link that installs it and a link to its
+ * CHANGELOG section. The ⚙ that opens the popover carries a dot meanwhile.
  */
 import {
   availableUpdate,
   onUpdateChecked,
-  RELEASE_NOTES_URL,
+  releaseNotesUrl,
   SCRIPT_INSTALL_URL,
   updateCheckKnown,
 } from '../core/update-check';
@@ -68,7 +68,11 @@ export function updateNoticeGroup(): HTMLElement {
     ),
   );
   actions.append(
-    newTabLink('di-update-notes', RELEASE_NOTES_URL, "What's new"),
+    newTabLink(
+      'di-update-notes',
+      releaseNotesUrl(update.version),
+      "What's new",
+    ),
   );
   group.append(
     actions,

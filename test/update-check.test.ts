@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import {readFileSync} from 'node:fs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   availableUpdate,
@@ -8,7 +9,7 @@ import {
   compareVersions,
   latestListed,
   onUpdateChecked,
-  RELEASE_NOTES_URL,
+  releaseNotesUrl,
   scheduleUpdateCheck,
   sectionOf,
   SCRIPT_INSTALL_URL,
@@ -21,6 +22,7 @@ import type {RateLimitedFetch} from '../src/core/rate-limiter';
 import {markUpdateOn, updateNoticeGroup} from '../src/ui/update-notice';
 import {APP_AUTHOR_ID, APP_FORUM_POST_ID, APP_VERSION} from '../src/version';
 
+const changelog = readFileSync('CHANGELOG.md', 'utf8').replace(/\r\n/g, '\n');
 const KEY = 'di.update.check';
 const DAY = 24 * 60 * 60 * 1000;
 const NEWER = '99.1.0';
@@ -242,6 +244,18 @@ describe('checkForUpdate', () => {
   });
 });
 
+describe('releaseNotesUrl', () => {
+  it("finds this release's section in the CHANGELOG by its version", () => {
+    const anchor = releaseNotesUrl(APP_VERSION).split('#')[1];
+    // The newest section, its anchor right above its heading: a copy of the
+    // script released before it links there.
+    const first = /^<a id="([^"]+)"><\/a>\n\n## (\S+)/m.exec(changelog);
+    expect(first?.[1]).toBe(anchor);
+    expect(first?.[2]).toBe(anchor);
+    expect(/^## (\S+)/m.exec(changelog)?.[1]).toBe(anchor);
+  });
+});
+
 describe('the update notice', () => {
   const announce = (version: string) =>
     localStorage.setItem(KEY, JSON.stringify({at: 1, version}));
@@ -272,8 +286,9 @@ describe('the update notice', () => {
     expect(SCRIPT_INSTALL_URL).toMatch(/\/danbooruinsights\.user\.js$/);
     expect(install.target).toBe('_blank');
     const notes = group.querySelector<HTMLAnchorElement>('a.di-update-notes')!;
-    expect(notes.getAttribute('href')).toBe('/forum_posts/417969');
-    expect(RELEASE_NOTES_URL).toBe('/forum_posts/417969');
+    expect(notes.getAttribute('href')).toBe(
+      `https://github.com/AkaringoP/Danbooru-Insights/blob/main/CHANGELOG.md#v${NEWER}`,
+    );
     expect(notes.rel).toBe('noopener');
   });
 

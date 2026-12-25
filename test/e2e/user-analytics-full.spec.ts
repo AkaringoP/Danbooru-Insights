@@ -1596,7 +1596,7 @@ test.describe('UserAnalyticsApp update notice', () => {
     await expect(install).toHaveAttribute('target', '_blank');
     await expect(
       version.getByRole('link', {name: "What's new"}),
-    ).toHaveAttribute('href', '/forum_posts/417969');
+    ).toHaveAttribute('href', /\/blob\/main\/CHANGELOG\.md#v99\.1\.0$/);
     // The notice asks nothing by itself: the check is the page's, once a day.
     expect(mock.requests.filter(r => r.includes('/forum_posts'))).toEqual([]);
     expectCleanRun(mock, errors);
