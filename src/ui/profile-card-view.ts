@@ -82,31 +82,34 @@ function milestoneLine(header: ProfileCardHeader): HTMLElement | null {
   );
 }
 
+/**
+ * The user's own character and the work they are from or, without one, the
+ * character and the copyright uploaded most.
+ */
 function tagsLine(data: ProfileCardData, user: string): HTMLElement | null {
-  const MOST = 'Most uploaded: ';
-  // A signature character is not the most uploaded one, and a main one is
-  // more than that: each says which.
-  const tags: Array<[tag: string, text: string, label: string]> = [];
-  if (data.character) {
-    tags.push([
-      data.character,
-      characterLabel(data.character),
-      data.signature
-        ? 'Signature: '
-        : data.mainUploads
-          ? 'Main character: '
-          : MOST,
-    ]);
+  const {character, copyright, signature, mainUploads} = data;
+  const tags: Array<[tag: string, text: string]> = [];
+  if (character) {
+    // Followed by the work, the name need not say it: "Columbina · genshin
+    // impact".
+    const inWork = signature || mainUploads ? `_(${copyright})` : '';
+    const name =
+      inWork && character.endsWith(inWork)
+        ? character.slice(0, -inWork.length)
+        : character;
+    tags.push([character, characterLabel(name)]);
   }
-  if (data.copyright) {
-    tags.push([data.copyright, tagText(data.copyright), MOST]);
-  }
+  if (copyright) tags.push([copyright, tagText(copyright)]);
   if (!tags.length) return null;
+  const label = signature
+    ? 'Signature: '
+    : mainUploads
+      ? 'Main character: '
+      : 'Most uploaded: ';
   // Two lines at most: a series' name with its qualifier runs long.
-  const line = div('di-pcard-line di-pcard-line--tags', '');
-  tags.forEach(([tag, text, label], i) => {
+  const line = div('di-pcard-line di-pcard-line--tags', label);
+  tags.forEach(([tag, text], i) => {
     if (i) line.append(' · ');
-    if (label !== tags[i - 1]?.[2]) line.append(label);
     const link = searchLink(`user:${user} ${tag}`, text);
     link.classList.add('di-pcard-tag');
     line.append(link);

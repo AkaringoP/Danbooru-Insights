@@ -19,14 +19,18 @@ All notable changes to Danbooru Insights are documented here.
   ("Main character: Hatsune Miku"), shows an upload of that character alone,
   and gives its share of the uploads ("Character share: 30%", "435 of 1,458
   uploads") in place of the copyright's.
+  - **The work beside the character is the one they are from**, for a
+    signature character too, where it was the copyright the user uploads most
+    ("Signature: Firefly · honkai: star rail").
   - A user with neither keeps the logo and the copyright's share.
   - The **Signature Characters** widget and its conditions are unchanged.
 
 ### Internal
 
-- `core/main-character.ts` (`findMainCharacter`), `ProfileCardData.mainUploads`,
-  `PROFILE_CARD_RULE` 6.
-- Tests 2406 → 2413, 77 e2e tests.
+- `core/main-character.ts` (`findMainCharacter`), `core/character-work.ts`
+  (`findWork`), `ProfileCardData.mainUploads`,
+  `PROFILE_CARD_RULE` 7.
+- Tests 2406 → 2418, 77 e2e tests.
 
 ---
 

@@ -23,6 +23,7 @@
 import type {HistoryEntry, PostRecord} from '../types';
 import {getBestThumbnailUrl} from '../utils';
 import {shownPicture, type PictureReply} from './character-picture';
+import {findWork, type CopyrightShare} from './character-work';
 import {
   buildMonthlyReportUrl,
   MONTHLY_REPORT_FROM,
@@ -119,7 +120,7 @@ export type CardTrend =
  * the deleted share) is made again, so an update shows at
  * once and not a cache's time later.
  */
-export const PROFILE_CARD_RULE = 6;
+export const PROFILE_CARD_RULE = 7;
 
 /** A signature character's uploads by the user and posts on Danbooru. */
 interface CardSignature {
@@ -154,10 +155,14 @@ export interface ProfileCardData {
    * many are of it. Only without a signature character.
    */
   mainUploads?: CardUploads;
-  /** The copyright the user uploads most (a tag name), if any. */
+  /**
+   * The work the signature or main character is from (`findWork`), null when
+   * their uploads name none; without either character, the copyright the user
+   * uploads most (a tag name), if any.
+   */
   copyright: string | null;
   /**
-   * The uploads of {@link copyright}, which the card gives for a user
+   * The uploads of the most uploaded copyright, which the card gives for a user
    * without a signature or a main character; null when they are not known.
    */
   copyrightUploads: CardUploads | null;
@@ -180,6 +185,8 @@ export interface CardLocal {
   days: string[];
   /** The best picturable uploads of any character. */
   best: CardCandidate[];
+  /** The copyrights on the uploads of a character. */
+  copyrightsOf(character: string): CopyrightShare[];
   /** The uploads of a character alone, in groups (`pickSignaturePictures`). */
   picturesOf(character: string): Promise<number[][]>;
 }
@@ -232,33 +239,27 @@ export function monthsFromDays(
   return trimMonthlyCounts(counts, now, zone);
 }
 
-/** The tag a `/related_tag.json` reply puts first, or null. */
-function topRelatedTag(body: unknown): {
-  name: string;
-  frequency: number;
-} | null {
+/** The tags of a `/related_tag.json` reply, in its order. */
+function relatedShares(body: unknown): CopyrightShare[] {
   const rows = (body as {related_tags?: unknown} | null)?.related_tags;
-  if (!Array.isArray(rows)) return null;
-  for (const row of rows as Array<{
-    tag?: {name?: unknown};
-    frequency?: unknown;
-  }>) {
-    const name = row?.tag?.name;
-    if (typeof name === 'string' && name) {
-      const frequency = typeof row.frequency === 'number' ? row.frequency : 0;
-      return {name, frequency};
-    }
-  }
-  return null;
+  if (!Array.isArray(rows)) return [];
+  return (rows as Array<{tag?: {name?: unknown}; frequency?: unknown}>).flatMap(
+    row => {
+      const name = row?.tag?.name;
+      if (typeof name !== 'string' || !name) return [];
+      const share = typeof row.frequency === 'number' ? row.frequency : 0;
+      return [{name, share}];
+    },
+  );
 }
 
-/** The `/related_tag.json` URL of a user's top copyrights. */
-function topCopyrightUrl(userName: string): string {
+/** The `/related_tag.json` URL of a search's top copyrights. */
+function topCopyrightUrl(query: string): string {
   const params = new URLSearchParams({
     commit: 'Search',
     'search[category]': '3',
     'search[order]': 'Frequency',
-    'search[query]': `user:${userName}`,
+    'search[query]': query,
     limit: '10',
   });
   return `/related_tag.json?${params.toString()}`;
@@ -451,12 +452,10 @@ function mostCounted(map: Map<string, number>): string | null {
   return best;
 }
 
-type RelatedTag = ReturnType<typeof topRelatedTag>;
-
 /** The user's most uploaded copyright and its uploads, where known. */
 async function topCopyright(
   opts: ProfileCardOptions,
-  related: () => Promise<RelatedTag>,
+  related: () => Promise<CopyrightShare[]>,
   total: number,
 ): Promise<Pick<ProfileCardData, 'copyright' | 'copyrightUploads'>> {
   const counted = (copyright: string | null, count: number | undefined) => ({
@@ -470,8 +469,8 @@ async function topCopyright(
     return counted(name, name ? copyrights.get(name) : undefined);
   }
   if (known.copyright) return counted(known.copyright, known.copyrightCount);
-  const top = await related();
-  const count = Math.round((top?.frequency ?? 0) * total);
+  const top = (await related())[0];
+  const count = Math.round((top?.share ?? 0) * total);
   return {
     copyright: top?.name ?? null,
     copyrightUploads: count ? {count, estimated: total > RELATED_SAMPLE} : null,
@@ -526,7 +525,10 @@ async function topCharacters(
   }
 }
 
-/** The user's top character and copyright: cached pies, rows, or related tags. */
+/**
+ * The user's character and its work or, without a character of their own,
+ * the tags they upload most: cached pies, rows, or related tags.
+ */
 async function topTags(
   userName: string,
   opts: ProfileCardOptions,
@@ -534,20 +536,40 @@ async function topTags(
   total: number,
 ) {
   let lost = false;
-  const related = () =>
+  const fail = <T>(instead: T) => {
+    lost = true;
+    return instead;
+  };
+  const related = (query: string) =>
     requests
-      .fetchJson(topCopyrightUrl(userName))
-      .then(topRelatedTag)
-      .catch(() => {
-        lost = true;
-        return null;
-      });
-  const [copyright, {most, signature, main, partial}] = await Promise.all([
-    topCopyright(opts, related, total),
-    topCharacters(userName, opts, requests, total),
-  ]);
+      .fetchJson(topCopyrightUrl(query))
+      .then(relatedShares)
+      .catch(() => fail<CopyrightShare[]>([]));
+  const {most, signature, main, partial} = await topCharacters(
+    userName,
+    opts,
+    requests,
+    total,
+  );
+  const own = signature?.name ?? main?.name;
+  let copyright: Awaited<ReturnType<typeof topCopyright>>;
+  if (own) {
+    const shares =
+      opts.local?.copyrightsOf(own) ??
+      (await related(`user:${userName} ${own}`));
+    const work = await findWork(shares, requests.topLevel).catch(() =>
+      fail(null),
+    );
+    copyright = {copyright: work, copyrightUploads: null};
+  } else {
+    copyright = await topCopyright(
+      opts,
+      () => related(`user:${userName}`),
+      total,
+    );
+  }
   return {
-    character: signature?.name ?? main?.name ?? most,
+    character: own ?? most,
     signature,
     main,
     ...copyright,

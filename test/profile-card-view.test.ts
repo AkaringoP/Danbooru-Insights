@@ -136,13 +136,25 @@ describe('createProfileCard', () => {
     };
     expect(line({})).toBe('Most uploaded: Hatsune Miku · vocaloid');
     expect(line({signature: {uploads: 5, posts: 9}})).toBe(
-      'Signature: Hatsune Miku · Most uploaded: vocaloid',
+      'Signature: Hatsune Miku · vocaloid',
     );
     expect(line({signature: {uploads: 5, posts: 9}, copyright: null})).toBe(
       'Signature: Hatsune Miku',
     );
     expect(line({mainUploads: {count: 30, estimated: false}})).toBe(
-      'Main character: Hatsune Miku · Most uploaded: vocaloid',
+      'Main character: Hatsune Miku · vocaloid',
+    );
+    // The work follows, so the name does not say it too.
+    const columbina = {
+      character: 'columbina_(genshin_impact)',
+      copyright: 'genshin_impact',
+    };
+    const signature = {uploads: 5, posts: 9};
+    expect(line({...columbina, signature})).toBe(
+      'Signature: Columbina · genshin impact',
+    );
+    expect(line(columbina)).toBe(
+      'Most uploaded: Columbina (genshin impact) · genshin impact',
     );
     expect(line({character: null})).toBe('Most uploaded: vocaloid');
   });

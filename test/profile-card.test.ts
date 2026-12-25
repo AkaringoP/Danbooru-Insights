@@ -4,6 +4,7 @@
  * monthly line, and which requests each kind of viewer sends.
  */
 import {
+  copyrightsOfCharacter,
   createSignatureScan,
   pickSignaturePictures,
 } from '../src/core/signature-tags';
@@ -52,6 +53,8 @@ function localOf(rows: PostRecord[]): CardLocal {
     local: counter.result(),
     days: rows.map(r => r.created_at.slice(0, 10)),
     best: picker.result(),
+    copyrightsOf: character =>
+      copyrightsOfCharacter(signature.result(), character),
     picturesOf: async character =>
       pickSignaturePictures(
         signature.result(),
@@ -197,7 +200,8 @@ describe('loadProfileCard', () => {
       copyright: 'touhou',
       background: {postId: 1, url: 'https://cdn.donmai.us/720x720/1.webp'},
       ratings: {g: 4, s: 0, q: 0, e: 1},
-      copyrightUploads: {count: 5, estimated: false},
+      // The character's work: the copyright's own share is not given.
+      copyrightUploads: null,
       base: 5,
       source: 'local',
       partial: false,
@@ -212,8 +216,8 @@ describe('loadProfileCard', () => {
       row({id: 3, score: 70, chr: 'producer', cpy: 'idolmaster'}),
       row({id: 4, score: 60, chr: 'producer', cpy: 'idolmaster'}),
       row({id: 5, score: 10, chr: 'kotone', cpy: 'idolmaster'}),
-      row({id: 6, score: 20, chr: 'kotone', cpy: 'idolmaster'}),
-      row({id: 7, score: 30, chr: 'kotone', cpy: 'idolmaster'}),
+      row({id: 6, score: 20, chr: 'kotone', cpy: 'gakuen'}),
+      row({id: 7, score: 30, chr: 'kotone', cpy: 'gakuen'}),
     ]);
     const req = fakeRequests(() => [imageOf(7), imageOf(6), imageOf(5)]);
     const card = await loadProfileCard(
@@ -229,8 +233,8 @@ describe('loadProfileCard', () => {
     expect(card).toMatchObject({
       character: 'kotone',
       signature: {uploads: 3, posts: 9},
-      // The work stays the most uploaded one.
-      copyright: 'idolmaster',
+      // The work she is from, not the one uploaded most.
+      copyright: 'gakuen',
       background: {postId: 7},
     });
     expect(req.urls[0]).toContain('tags=id:7,6,5&');
@@ -464,6 +468,10 @@ describe('loadProfileCard', () => {
           {id: 8, score: 5, tag_string_character: 'sara'},
         ];
       }
+      if (url.includes('category]=3')) {
+        const work = {tag: {name: 'honkai'}, frequency: 1};
+        return {related_tags: [work]};
+      }
       if (url.includes('tags=id:8&')) return [imageOf(8)];
       return [];
     });
@@ -471,8 +479,28 @@ describe('loadProfileCard', () => {
     expect(card).toMatchObject({
       character: 'sara',
       signature: {uploads: 101, posts: 168},
+      copyright: 'honkai',
+      copyrightUploads: null,
       background: {postId: 8},
       source: 'reports',
+    });
+    // One copyright search, of her uploads and not of all of them.
+    const works = req.urls.filter(u => u.includes('category]=3'));
+    expect(works).toEqual([expect.stringContaining('query]=user:u sara&')]);
+  });
+
+  it('is partial when the work could not be asked', async () => {
+    const req = fakeRequests(url => {
+      if (url.includes('category]=3')) return new Error('HTTP 500');
+      if (!url.includes('category]=4')) return [];
+      const sara = {name: 'sara', post_count: 168};
+      return {post_count: 200, related_tags: [{tag: sara, frequency: 0.6}]};
+    });
+    const card = await loadProfileCard('u', 200, req, options({}));
+    expect(card).toMatchObject({
+      character: 'sara',
+      copyright: null,
+      partial: true,
     });
   });
 
