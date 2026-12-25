@@ -22,8 +22,8 @@ All notable changes to Danbooru Insights are documented here.
   requests) only when the dashboard has not been opened that day. A card
   an earlier version kept is made again, so the change shows at once.
 - **The profile card says how much of that character is the user's** in
-  place of the deleted share: "24% of all Fujita Kotone", and under it
-  "1,234 of 5,100 posts". Almost everybody's deleted share is near 0, and
+  place of the deleted share: "Signature share: 24%", and under it
+  "1,234 of 5,100 on Danbooru". Almost everybody's deleted share is near 0, and
   At a glance gives it right below. A user without a signature character
   gets their most uploaded copyright's share of their uploads. A user
   whose uploads are not synced costs one request less.

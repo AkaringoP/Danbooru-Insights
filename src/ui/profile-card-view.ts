@@ -145,33 +145,33 @@ function ratingsBlock(
 /**
  * What is this user's own: how much of their signature character's posts on
  * Danbooru they uploaded or, without one, how much of their uploads their
- * most uploaded copyright is.
+ * most uploaded copyright is. No names: the line on the left has them.
  */
 function standoutBlock(data: ProfileCardData): HTMLElement | null {
   const {signature, copyrightUploads, base} = data;
+  let label: string;
   let share: string;
-  let words: string;
   let counts: string;
   if (signature && data.character) {
     const {uploads, posts} = signature;
+    label = 'Signature share: ';
     share = sharePercent(uploads / posts);
-    words = ` of all ${characterLabel(data.character)}`;
-    counts = `${uploads.toLocaleString('en-US')} of ${posts.toLocaleString('en-US')} posts`;
+    counts = `${uploads.toLocaleString('en-US')} of ${posts.toLocaleString('en-US')} on Danbooru`;
   } else if (data.copyright && copyrightUploads && base) {
     // An estimate, or a pie older than the ratings, can pass the uploads.
     const count = Math.min(copyrightUploads.count, base);
     const about = copyrightUploads.estimated ? '≈' : '';
+    label = 'Copyright share: ';
     share = about + percentText(count, base);
-    words = ` of uploads are ${tagText(data.copyright)}`;
     counts = `${about}${count.toLocaleString('en-US')} of ${base.toLocaleString('en-US')} uploads`;
   } else {
     return null;
   }
   const box = div('di-pcard-standout');
-  const line = div('di-pcard-line');
+  const line = div('di-pcard-line', label);
   const strong = document.createElement('strong');
   strong.textContent = share;
-  line.append(strong, words);
+  line.append(strong);
   box.append(line, div('di-pcard-standout-counts', counts));
   return box;
 }

@@ -154,17 +154,14 @@ describe('createProfileCard', () => {
     const signature = {uploads: 1234, posts: 5100};
     // 24.196…%: rounded down, as Signature Characters writes it.
     expect(standout({signature})).toEqual([
-      '24% of all Hatsune Miku',
-      '1,234 of 5,100 posts',
+      'Signature share: 24%',
+      '1,234 of 5,100 on Danbooru',
     ]);
     // Without a signature character: the most uploaded copyright.
-    expect(standout({})).toEqual([
-      '31% of uploads are vocaloid',
-      '31 of 100 uploads',
-    ]);
+    expect(standout({})).toEqual(['Copyright share: 31%', '31 of 100 uploads']);
     // Estimated from the related tags, never past the uploads.
     expect(standout({copyrightUploads: {count: 104, estimated: true}})).toEqual(
-      ['≈100% of uploads are vocaloid', '≈100 of 100 uploads'],
+      ['Copyright share: ≈100%', '≈100 of 100 uploads'],
     );
     expect(standout({copyrightUploads: null})).toBeNull();
     expect(standout({base: null, ratings: null})).toBeNull();
