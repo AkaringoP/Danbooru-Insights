@@ -107,6 +107,10 @@ All notable changes to Danbooru Insights are documented here.
   archive's workflow opens an issue when the archive is that far ahead of
   them (`scripts/check-sample-age.ts`). The tests draw a sample of their own,
   so a renewal changes no picture.
+- The list of the uploaders who asked not to be drawn on other people's
+  charts is kept outside the repository, which is public and would name
+  them: the sample's script reads it from a file or an address given to it
+  and does not run without one.
 
 ---
 

@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   compareUploaders,
   countPosts,
+  parseNotDrawn,
   percentiles,
   type Tally,
   twoFigures,
@@ -98,5 +99,29 @@ describe('the archive counted for Uploader Type', () => {
     expect([204, 12_892, 58_400].map(twoFigures)).toEqual([
       200, 13_000, 58_000,
     ]);
+  });
+});
+
+describe('the list of uploaders not drawn', () => {
+  it('reads a user id a line, with notes and empty lines', () => {
+    expect([
+      ...parseNotDrawn('# asked by DMail\n123\n\n  456  # 2026-12-25\r\n123\n'),
+    ]).toEqual([123, 456]);
+    expect(parseNotDrawn('').size).toBe(0);
+  });
+
+  it('refuses anything that is not the list', () => {
+    // An error page or a login form must not pass for a list of nobody.
+    for (const text of [
+      '<!DOCTYPE html>',
+      '404: Not Found',
+      '12a',
+      '0',
+      '-5',
+      '1,2',
+    ]) {
+      expect(() => parseNotDrawn(text)).toThrow(/line 1 is no user id/);
+    }
+    expect(() => parseNotDrawn('7\nsomebody\n')).toThrow(/line 2/);
   });
 });

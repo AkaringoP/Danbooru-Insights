@@ -135,7 +135,7 @@ jobs:
           is renewed at $SAMPLE_MAX_DAYS days at the latest.
 
           1. Check out the \`$ARCHIVE_BRANCH\` branch into a folder.
-          2. \`node scripts/build-uploader-type-sample.ts --archive <folder>\`, then \`npm run fix\`.
+          2. \`node scripts/build-uploader-type-sample.ts --archive <folder> --not-drawn <the list>\`, then \`npm run fix\`. The list of the uploaders who asked not to be drawn is kept outside this repository: the script does not run without it.
           3. Release it (a patch release when nothing else is waiting).
 
           The tests and the pictures use a sample of their own, so they do not change."

@@ -121,3 +121,22 @@ export function twoFigures(n: number): number {
   const unit = 10 ** Math.max(0, String(n).length - 2);
   return Math.round(n / unit) * unit;
 }
+
+/**
+ * The uploaders who asked not to be drawn, from the list kept outside the
+ * repository: a user id a line, `#` and what follows it a note, empty lines
+ * allowed. Anything else throws: a page that is not the list (an error
+ * page, a login form) must not pass for a list of nobody.
+ */
+export function parseNotDrawn(text: string): Set<number> {
+  const ids = new Set<number>();
+  text.split(/\r?\n/).forEach((raw, index) => {
+    const line = raw.replace(/#.*$/, '').trim();
+    if (!line) return;
+    if (!/^[1-9]\d*$/.test(line)) {
+      throw new Error(`The not-drawn list's line ${index + 1} is no user id`);
+    }
+    ids.add(Number(line));
+  });
+  return ids;
+}

@@ -3,7 +3,15 @@
 //
 // Usage:
 //   node scripts/build-uploader-type-sample.ts --archive <dir>
+//     --not-drawn <file | https URL | none>
 //     [--out src/core/uploader-type-sample.ts]
+//
+// `--not-drawn` (or the environment's `DI_NOT_DRAWN`) is the list of the
+// uploaders who asked not to be drawn on other people's charts: a user id a
+// line. It is kept outside the repository, which is public and would name
+// them (a secret Gist's raw URL, or a file), and the script does not run
+// without it: a sample written without the list would draw them again.
+// `none` says there is no list.
 //
 // `<dir>` is a checkout of the `upload-archive` branch
 // (scripts/collect-uploads.ts). It counts the archive's latest 365 days, and
@@ -13,9 +21,10 @@
 // widget draws some of them at each open and asks for their names. Run
 // `npm run fix` after it.
 
+import {execFile} from 'node:child_process';
 import {readdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {parseArgs} from 'node:util';
+import {parseArgs, promisify} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 
 import {
@@ -28,6 +37,7 @@ import {
   compareUploaders,
   countPosts,
   type Measured,
+  parseNotDrawn,
   percentiles,
   type Tally,
   twoFigures,
@@ -36,11 +46,6 @@ import {
 const DAYS = 365;
 /** As the widget's own lock: `UPLOADER_TYPE_MIN_UPLOADS`. */
 const MIN_UPLOADS = 200;
-/**
- * Uploaders (user ids) who asked not to be shown: counted among the others,
- * never drawn.
- */
-const NOT_DRAWN: ReadonlySet<number> = new Set<number>([]);
 const PAGE_SIZE = 1000;
 const CHARACTER = 4;
 const ARTIST = 1;
@@ -99,14 +104,52 @@ async function levelsOf(session: Session, users: Measured[]) {
 
 const three = (n: number) => Math.round(n * 1000) / 1000;
 
+/**
+ * The uploaders (user ids) who asked not to be shown: counted among the
+ * others, never drawn. Read before anything else, so that a list that cannot
+ * be had ends the run at once. Where it is kept is not printed: a secret
+ * Gist's address is all that keeps it.
+ */
+async function notDrawn(source: string | undefined): Promise<Set<number>> {
+  if (!source) {
+    throw new Error(
+      '--not-drawn <file | https URL | none> is required (or DI_NOT_DRAWN)',
+    );
+  }
+  if (source === 'none') return new Set();
+  if (!/^https:\/\//.test(source)) {
+    return parseNotDrawn(await readFile(source, 'utf8'));
+  }
+  try {
+    const {stdout} = await promisify(execFile)('curl', [
+      '--silent',
+      '--show-error',
+      '--fail',
+      '--location',
+      '--max-time',
+      '30',
+      source,
+    ]);
+    return parseNotDrawn(stdout);
+  } catch (error) {
+    // curl's own message would name the address.
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      'The not-drawn list could not be read: ' + reason.split(source).join('…'),
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const {values} = parseArgs({
     options: {
       archive: {type: 'string'},
+      'not-drawn': {type: 'string', default: process.env.DI_NOT_DRAWN},
       out: {type: 'string', default: 'src/core/uploader-type-sample.ts'},
     },
   });
   if (!values.archive) throw new Error('--archive <dir> is required');
+  const hidden = await notDrawn(values['not-drawn']);
   const files = (await dayFiles(values.archive)).slice(-DAYS);
   const session = newSession();
   const known = {
@@ -155,7 +198,7 @@ async function main(): Promise<void> {
     focus: percentiles(compared[name].map(user => three(user.focus))),
     rare: percentiles(compared[name].map(user => three(user.rare))),
     entries: compared[name]
-      .filter(user => !NOT_DRAWN.has(user.id))
+      .filter(user => !hidden.has(user.id))
       .map(user => [
         user.id,
         twoFigures(user.uploads),
@@ -185,6 +228,15 @@ async function main(): Promise<void> {
       `${compared.uploads.length} with ${MIN_UPLOADS} uploads or more ` +
       `(${compared.works.length} and ${compared.original.length} on the ` +
       `planes), ${session.requests} requests`,
+  );
+  const left = new Set(
+    [...compared.works, ...compared.original]
+      .filter(user => hidden.has(user.id))
+      .map(user => user.id),
+  );
+  console.log(
+    `${hidden.size} uploaders asked not to be drawn, ${left.size} of them ` +
+      'among those compared',
   );
 }
 
