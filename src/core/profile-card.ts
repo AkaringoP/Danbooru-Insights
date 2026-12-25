@@ -1,6 +1,6 @@
 /**
  * The profile card at the top of the preview popover (v10 stage 4): who the
- * user is at a glance, over a picture of the character they upload most.
+ * user is at a glance, over a picture of their character.
  *
  * Three sources, by what the viewer can get:
  * - the synced rows (no request but the picture's), when they qualify for
@@ -13,9 +13,10 @@
  * The picture is the user's best-scored rating:g upload of their signature
  * character alone, a `solo` one first (`core/character-picture.ts`), that is
  * not deleted, pending, flagged or banned; failing that, their best-scored
- * such upload of any character (synced rows only). A user without a
- * signature character gets Danbooru's logo: the character most uploaded says
- * little of one user. Without synced rows both come from Danbooru
+ * such upload of any character (synced rows only). Without a signature
+ * character their main one stands in (`core/main-character.ts`), the logo
+ * where no upload is of it alone. A user without either gets Danbooru's logo:
+ * the character most uploaded says little of one user. Without synced rows both come from Danbooru
  * (`core/remote-signature.ts`). Everything here is pure but
  * {@link loadProfileCard}, which sends its requests through what it is given.
  */
@@ -32,10 +33,12 @@ import {
   type MonthlyCounts,
 } from './monthly-report';
 import type {LocalDistributions} from './local-distributions';
+import {findMainCharacter} from './main-character';
 import {
   RELATED_SAMPLE,
   remoteCharacters,
   remotePictures,
+  type RemoteCharacters,
   type RemoteSignatureRequests,
 } from './remote-signature';
 
@@ -112,11 +115,11 @@ export type CardTrend =
 
 /**
  * The number of the rule the card is made by. A card kept under another
- * number (or none: before v10.2.1, which named the most uploaded
- * character and gave the deleted share) is made again, so an update shows at
+ * number (5: before the main character; none: before v10.2.1, which gave
+ * the deleted share) is made again, so an update shows at
  * once and not a cache's time later.
  */
-export const PROFILE_CARD_RULE = 5;
+export const PROFILE_CARD_RULE = 6;
 
 /** A signature character's uploads by the user and posts on Danbooru. */
 interface CardSignature {
@@ -124,12 +127,19 @@ interface CardSignature {
   posts: number;
 }
 
+/** How many uploads a tag has, a count or an estimate. */
+interface CardUploads {
+  count: number;
+  estimated: boolean;
+}
+
 export interface ProfileCardData {
   /** {@link PROFILE_CARD_RULE} as it was when the card was made. */
   rule?: number;
   /**
    * The user's character (a tag name), if any: their signature character
-   * ({@link signature}), else the one they upload most.
+   * ({@link signature}), else their main one ({@link mainUploads}), else the
+   * one they upload most.
    */
   character: string | null;
   /**
@@ -139,13 +149,18 @@ export interface ProfileCardData {
    * on Danbooru.
    */
   signature?: CardSignature;
+  /**
+   * `character` is the user's main one, a large part of their uploads: how
+   * many are of it. Only without a signature character.
+   */
+  mainUploads?: CardUploads;
   /** The copyright the user uploads most (a tag name), if any. */
   copyright: string | null;
   /**
    * The uploads of {@link copyright}, which the card gives for a user
-   * without a signature character; null when they are not known.
+   * without a signature or a main character; null when they are not known.
    */
-  copyrightUploads: {count: number; estimated: boolean} | null;
+  copyrightUploads: CardUploads | null;
   background: CardBackground | null;
   trend: CardTrend;
   /** Uploads per rating; null when they could not be had. */
@@ -307,10 +322,15 @@ async function pictureOf(
   return firstPictured(ids, postRows(body));
 }
 
-/** The signature character's picture (from synced rows, usually one request). */
-async function signatureBackground(
+/**
+ * The character's picture (from synced rows, usually one request). A
+ * signature character without one gives way to the best upload of any (synced
+ * rows only), a main one to the logo.
+ */
+async function characterBackground(
   userName: string,
   character: string,
+  isSignature: boolean,
   local: CardLocal | null,
   requests: ProfileCardRequests,
 ): Promise<CardBackground | null> {
@@ -328,7 +348,7 @@ async function signatureBackground(
     const shown = shownPicture(groups, active);
     if (shown) return {postId: shown.id, url: shown.url};
   }
-  return local ? pictureOf(local.best, requests) : null;
+  return local && isSignature ? pictureOf(local.best, requests) : null;
 }
 
 /** The numbers of a card: the ratings, and what they are shares of. */
@@ -458,7 +478,9 @@ async function topCopyright(
   };
 }
 
-/** The user's signature character and most uploaded one, where known. */
+type MainCharacter = RemoteCharacters['main'];
+
+/** The user's signature, main and most uploaded characters, where known. */
 async function topCharacters(
   userName: string,
   opts: ProfileCardOptions,
@@ -467,18 +489,40 @@ async function topCharacters(
 ): Promise<{
   most: string | null;
   signature: CharacterSignature | null;
+  main: MainCharacter;
   partial: boolean;
 }> {
   const {local, known, signature = null} = opts;
   if (local) {
     const most = known.character ?? mostCounted(local.local.characters);
-    return {most, signature, partial: false};
+    if (signature) return {most, signature, main: null, partial: false};
+    const {characters, rows} = local.local;
+    try {
+      const main = await findMainCharacter(
+        [...characters].map(([name, uploads]) => ({name, uploads})),
+        rows,
+        requests.topLevel,
+      );
+      return {
+        most,
+        signature,
+        main: main && {...main, estimated: false},
+        partial: false,
+      };
+    } catch {
+      return {most, signature, main: null, partial: true};
+    }
   }
   try {
     const found = await remoteCharacters(userName, total, requests);
     return {...found, most: known.character ?? found.most};
   } catch {
-    return {most: known.character, signature: null, partial: true};
+    return {
+      most: known.character,
+      signature: null,
+      main: null,
+      partial: true,
+    };
   }
 }
 
@@ -498,13 +542,14 @@ async function topTags(
         lost = true;
         return null;
       });
-  const [copyright, {most, signature, partial}] = await Promise.all([
+  const [copyright, {most, signature, main, partial}] = await Promise.all([
     topCopyright(opts, related, total),
     topCharacters(userName, opts, requests, total),
   ]);
   return {
-    character: signature?.name ?? most,
+    character: signature?.name ?? main?.name ?? most,
     signature,
+    main,
     ...copyright,
     lost: lost || partial,
   };
@@ -513,7 +558,7 @@ async function topTags(
 /**
  * Loads a user's card. A part that fails is left out (and marks the card
  * `partial`, so it is not kept); only a failed picture lookup leaves the
- * logo, as does a user without a signature character.
+ * logo, as does a user without a signature or a main character.
  *
  * @param total The user's uploads (the profile's count), for estimating the
  *     top copyright's from its related-tag frequency.
@@ -532,11 +577,13 @@ export async function loadProfileCard(
   const trendPromise = cardTrend(userName, opts, requests);
   const tags = await topTags(userName, opts, requests, total);
   let pictureLost = false;
-  const {signature} = tags;
-  const background = signature
-    ? await signatureBackground(
+  const {signature, main} = tags;
+  const pictured = signature ?? main;
+  const background = pictured
+    ? await characterBackground(
         userName,
-        signature.name,
+        pictured.name,
+        !!signature,
         opts.local,
         requests,
       ).catch(() => {
@@ -550,6 +597,9 @@ export async function loadProfileCard(
     character: tags.character,
     ...(signature
       ? {signature: {uploads: signature.uploads, posts: signature.posts}}
+      : {}),
+    ...(main
+      ? {mainUploads: {count: main.uploads, estimated: main.estimated}}
       : {}),
     copyright: tags.copyright,
     copyrightUploads: tags.copyrightUploads,

@@ -4,7 +4,7 @@
  * uploads are left to the profile page beside it), then
  * filled when {@link ProfileCardData} arrives — the picture, the top
  * character and copyright, the ratings, how much of the signature character's
- * posts are the user's, the monthly line.
+ * posts are the user's (or of their uploads the main one is), the monthly line.
  * DOM nodes only, no HTML strings. White text over a dark veil on the
  * picture, so it reads whatever the picture and the theme.
  */
@@ -84,13 +84,18 @@ function milestoneLine(header: ProfileCardHeader): HTMLElement | null {
 
 function tagsLine(data: ProfileCardData, user: string): HTMLElement | null {
   const MOST = 'Most uploaded: ';
-  // A signature character is not the most uploaded one: each says which.
+  // A signature character is not the most uploaded one, and a main one is
+  // more than that: each says which.
   const tags: Array<[tag: string, text: string, label: string]> = [];
   if (data.character) {
     tags.push([
       data.character,
       characterLabel(data.character),
-      data.signature ? 'Signature: ' : MOST,
+      data.signature
+        ? 'Signature: '
+        : data.mainUploads
+          ? 'Main character: '
+          : MOST,
     ]);
   }
   if (data.copyright) {
@@ -144,11 +149,14 @@ function ratingsBlock(
 
 /**
  * What is this user's own: how much of their signature character's posts on
- * Danbooru they uploaded or, without one, how much of their uploads their
- * most uploaded copyright is. No names: the line on the left has them.
+ * Danbooru they uploaded or, without one, how much of their uploads their main
+ * character is, else their most uploaded copyright. No names: the line on the
+ * left has them.
  */
 function standoutBlock(data: ProfileCardData): HTMLElement | null {
-  const {signature, copyrightUploads, base} = data;
+  const {signature, mainUploads, copyrightUploads, base} = data;
+  const main = data.character ? mainUploads : undefined;
+  const own = main ?? (data.copyright ? copyrightUploads : null);
   let label: string;
   let share: string;
   let counts: string;
@@ -157,11 +165,11 @@ function standoutBlock(data: ProfileCardData): HTMLElement | null {
     label = 'Signature share: ';
     share = sharePercent(uploads / posts);
     counts = `${uploads.toLocaleString('en-US')} of ${posts.toLocaleString('en-US')} on Danbooru`;
-  } else if (data.copyright && copyrightUploads && base) {
+  } else if (own && base) {
     // An estimate, or a pie older than the ratings, can pass the uploads.
-    const count = Math.min(copyrightUploads.count, base);
-    const about = copyrightUploads.estimated ? '≈' : '';
-    label = 'Copyright share: ';
+    const count = Math.min(own.count, base);
+    const about = own.estimated ? '≈' : '';
+    label = main ? 'Character share: ' : 'Copyright share: ';
     share = about + percentText(count, base);
     counts = `${about}${count.toLocaleString('en-US')} of ${base.toLocaleString('en-US')} uploads`;
   } else {

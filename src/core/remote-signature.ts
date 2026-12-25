@@ -1,6 +1,6 @@
 /**
- * The signature character of a user whose uploads are not synced, for the
- * profile card: one `/related_tag.json` gives the characters of their uploads
+ * The signature character of a user whose uploads are not synced, or their
+ * main one (`core/main-character.ts`), for the profile card: one `/related_tag.json` gives the characters of their uploads
  * with the share of the uploads each is on and, in each tag's record, its
  * posts on Danbooru, which is all that Signature Characters' rule asks
  * (`core/signature-tags.ts`). Danbooru reads {@link RELATED_SAMPLE} posts of a
@@ -14,6 +14,7 @@ import {
   pickSignaturePictures,
   type SignatureTag,
 } from './signature-tags';
+import {findMainCharacter} from './main-character';
 import {fitsViewerTagLimit} from './search-terms';
 import type {PostRecord} from '../types';
 
@@ -44,6 +45,8 @@ export interface RemoteCharacters {
   /** The character the user uploads most (a tag name), if any. */
   most: string | null;
   signature: SignatureTag | null;
+  /** Without a signature character: their main one, if any. */
+  main: {name: string; uploads: number; estimated: boolean} | null;
   /** A count was lost: the signature character may be another. */
   partial: boolean;
 }
@@ -78,9 +81,37 @@ function relatedCharacters(
   });
 }
 
+/** The signature character among `all`, the uncertain ones counted. */
+async function remoteSignature(
+  userName: string,
+  all: SignatureTag[],
+  exact: boolean,
+  requests: RemoteSignatureRequests,
+): Promise<Pick<RemoteCharacters, 'signature' | 'partial'>> {
+  const near = all.filter(t => mayLead(t, exact ? 1 : ESTIMATE_SLACK));
+  if (!near.length) return {signature: null, partial: false};
+  const topLevel = await requests.topLevel(near.map(t => t.name));
+  const own = near.filter(t => topLevel.get(t.name) !== false);
+  if (exact) return {signature: leadOf(own), partial: false};
+
+  const counted = await Promise.all(
+    own
+      .sort((a, b) => b.uploads * b.share - a.uploads * a.share)
+      .slice(0, LEADS_COUNTED)
+      .map(t =>
+        requests
+          .count(`user:${userName} ${t.name}`)
+          .then(n => signatureTag(t.name, n, t.posts))
+          .catch(() => null),
+      ),
+  );
+  const known = counted.filter(t => t !== null);
+  return {signature: leadOf(known), partial: known.length < counted.length};
+}
+
 /**
- * The user's characters from Danbooru: the most uploaded and the signature
- * one. Throws when the list itself could not be had.
+ * The user's characters from Danbooru: the most uploaded, the signature one
+ * and, without one, the main one. Throws when the list itself could not be had.
  *
  * @param total The user's uploads, for a reply without its own count.
  */
@@ -105,29 +136,11 @@ export async function remoteCharacters(
   const most = all[0]?.name ?? null;
 
   const exact = uploads <= RELATED_SAMPLE;
-  const near = all.filter(t => mayLead(t, exact ? 1 : ESTIMATE_SLACK));
-  if (!near.length) return {most, signature: null, partial: false};
-  const topLevel = await requests.topLevel(near.map(t => t.name));
-  const own = near.filter(t => topLevel.get(t.name) !== false);
-  if (exact) return {most, signature: leadOf(own), partial: false};
-
-  const counted = await Promise.all(
-    own
-      .sort((a, b) => b.uploads * b.share - a.uploads * a.share)
-      .slice(0, LEADS_COUNTED)
-      .map(t =>
-        requests
-          .count(`user:${userName} ${t.name}`)
-          .then(n => signatureTag(t.name, n, t.posts))
-          .catch(() => null),
-      ),
-  );
-  const known = counted.filter(t => t !== null);
-  return {
-    most,
-    signature: leadOf(known),
-    partial: known.length < counted.length,
-  };
+  const found = await remoteSignature(userName, all, exact, requests);
+  const main = found.signature
+    ? null
+    : await findMainCharacter(all, uploads, requests.topLevel);
+  return {most, ...found, main: main && {...main, estimated: !exact}};
 }
 
 /**

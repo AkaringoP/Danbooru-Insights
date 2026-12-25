@@ -257,6 +257,67 @@ describe('loadProfileCard', () => {
     expect(card.partial).toBe(false);
   });
 
+  it('names and pictures the main character without a signature one', async () => {
+    const local = localOf([
+      // Of two characters, and scored best: not a picture of the main one.
+      row({id: 1, chr: 'miku rin', cpy: 'vocaloid', score: 99}),
+      ...Array.from({length: 119}, (_, i) =>
+        row({id: 2 + i, chr: 'miku', cpy: 'vocaloid', score: i}),
+      ),
+      ...Array.from({length: 180}, (_, i) => row({id: 500 + i})),
+    ]);
+    const requests = fakeRequests(url =>
+      /id:/.test(url) ? [imageOf(120)] : [],
+    );
+    const opts = options({local, signature: null});
+    const card = await loadProfileCard('u', 300, requests, opts);
+    expect(card).toMatchObject({
+      character: 'miku',
+      mainUploads: {count: 120, estimated: false},
+      copyright: 'vocaloid',
+      background: {postId: 120},
+      partial: false,
+    });
+    expect(card.signature).toBeUndefined();
+    expect(requests.urls).toHaveLength(1);
+
+    // A signature character goes before the main one.
+    const signature = {name: 'rin', uploads: 1, posts: 2};
+    const signed = options({local, signature});
+    const other = await loadProfileCard('u', 300, requests, signed);
+    expect(other.character).toBe('rin');
+    expect(other.mainUploads).toBeUndefined();
+  });
+
+  it('keeps the logo when no upload is of the main character alone', async () => {
+    const rows = Array.from({length: 120}, (_, i) =>
+      row({id: 1 + i, chr: 'trainer horse', cpy: 'umamusume'}),
+    );
+    // The best upload of any character is not the main one's picture.
+    const local = localOf([...rows, row({id: 900, chr: 'other', score: 99})]);
+    const requests = fakeRequests(() => []);
+    const opts = options({local, signature: null});
+    const card = await loadProfileCard('u', 121, requests, opts);
+    expect(card.mainUploads?.count).toBe(120);
+    expect(card.background).toBeNull();
+    expect(card.partial).toBe(false);
+    expect(requests.urls).toEqual([]);
+  });
+
+  it('is partial when it could not tell which tag is a form', async () => {
+    const rows = Array.from({length: 120}, (_, i) =>
+      row({id: 1 + i, chr: 'a'}),
+    );
+    const requests = fakeRequests(() => []);
+    requests.topLevel = async () => {
+      throw new Error('HTTP 500');
+    };
+    const opts = options({local: localOf(rows), signature: null});
+    const card = await loadProfileCard('u', 120, requests, opts);
+    expect(card).toMatchObject({character: 'a', partial: true});
+    expect(card.mainUploads).toBeUndefined();
+  });
+
   it('pictures the best upload when none is of the signature alone', async () => {
     const local = localOf([
       row({id: 1, score: 9, chr: 'reimu marisa'}),

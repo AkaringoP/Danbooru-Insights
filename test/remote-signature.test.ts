@@ -71,7 +71,32 @@ describe('remoteCharacters', () => {
       ['near', 99, 300],
     ]);
     const found = await remoteCharacters('u', 2000, requests);
-    expect(found).toEqual({most: 'many', signature: null, partial: false});
+    expect(found).toEqual({
+      most: 'many',
+      signature: null,
+      // 15% of the uploads: their main character all the same.
+      main: {name: 'many', uploads: 300, estimated: false},
+      partial: false,
+    });
+  });
+
+  it('has a main character only without a signature one', async () => {
+    const both = setUp(2000, [
+      ['miku', 600, 150_000],
+      ['sara', 101, 168],
+    ]);
+    const found = await remoteCharacters('u', 2000, both.requests);
+    expect(found.signature?.name).toBe('sara');
+    expect(found.main).toBeNull();
+
+    // Over the sample size it is an estimate, and no count is sent for it.
+    const large = setUp(20_000, [['miku', 6000, 150_000]]);
+    expect((await remoteCharacters('u', 20_000, large.requests)).main).toEqual({
+      name: 'miku',
+      uploads: 6000,
+      estimated: true,
+    });
+    expect(large.counted).toEqual([]);
   });
 
   it('leaves out a costume, whose posts its character has too', async () => {
@@ -134,7 +159,12 @@ describe('remoteCharacters', () => {
       fetchJson: async () => ({post_count: null, related_tags: []}),
     });
     const found = await remoteCharacters('u', 90_000, requests);
-    expect(found).toEqual({most: null, signature: null, partial: false});
+    expect(found).toEqual({
+      most: null,
+      signature: null,
+      main: null,
+      partial: false,
+    });
   });
 });
 
