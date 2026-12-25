@@ -136,10 +136,25 @@ describe('createProfileCard', () => {
     };
     expect(line({})).toBe('Most uploaded: Hatsune Miku · vocaloid');
     expect(line({signature: {uploads: 5, posts: 9}})).toBe(
-      'Signature: Hatsune Miku · Most uploaded: vocaloid',
+      'Signature: Hatsune Miku · vocaloid',
     );
     expect(line({signature: {uploads: 5, posts: 9}, copyright: null})).toBe(
       'Signature: Hatsune Miku',
+    );
+    expect(line({mainUploads: {count: 30, estimated: false}})).toBe(
+      'Main character: Hatsune Miku · vocaloid',
+    );
+    // The work follows, so the name does not say it too.
+    const columbina = {
+      character: 'columbina_(genshin_impact)',
+      copyright: 'genshin_impact',
+    };
+    const signature = {uploads: 5, posts: 9};
+    expect(line({...columbina, signature})).toBe(
+      'Signature: Columbina · genshin impact',
+    );
+    expect(line(columbina)).toBe(
+      'Most uploaded: Columbina (genshin impact) · genshin impact',
     );
     expect(line({character: null})).toBe('Most uploaded: vocaloid');
   });
@@ -157,7 +172,16 @@ describe('createProfileCard', () => {
       'Signature share: 24%',
       '1,234 of 5,100 on Danbooru',
     ]);
-    // Without a signature character: the most uploaded copyright.
+    // Without a signature character: the main one, of the user's uploads.
+    expect(standout({mainUploads: {count: 30, estimated: false}})).toEqual([
+      'Character share: 30%',
+      '30 of 100 uploads',
+    ]);
+    expect(standout({mainUploads: {count: 30, estimated: true}})).toEqual([
+      'Character share: ≈30%',
+      '≈30 of 100 uploads',
+    ]);
+    // Without either: the most uploaded copyright.
     expect(standout({})).toEqual(['Copyright share: 31%', '31 of 100 uploads']);
     // Estimated from the related tags, never past the uploads.
     expect(standout({copyrightUploads: {count: 104, estimated: true}})).toEqual(

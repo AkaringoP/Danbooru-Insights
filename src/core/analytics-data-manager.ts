@@ -156,6 +156,7 @@ import {
 } from './taste-timeline';
 import {
   buildSignatureKind,
+  copyrightsOfCharacter,
   leadTag,
   pickSignaturePictures,
   createSignatureScan,
@@ -3101,6 +3102,7 @@ export class AnalyticsDataManager extends DataManager {
               local: local.local,
               days: local.days,
               best: local.candidates,
+              copyrightsOf: tag => copyrightsOfCharacter(local.signature, tag),
               picturesOf: async tag =>
                 pickSignaturePictures(
                   local.signature,
