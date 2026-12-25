@@ -19,6 +19,7 @@
  * closing puts the focus back where it was when the modal opened.
  */
 import {lockBodyScroll, unlockBodyScroll} from '../core/scroll-lock';
+import {isPopoverEntry} from './back-entry';
 
 export interface ModalOptions {
   /**
@@ -163,7 +164,11 @@ export function createModal(options: ModalOptions): ModalHandle {
     if (show) {
       open = true;
       if (history.state?.diModalOpen !== options.id) {
-        history.pushState({diModalOpen: options.id}, '', location.href);
+        const entry = {diModalOpen: options.id};
+        // Opened from a popover with an entry of its own: that one is taken
+        // over, so that one back press leads to the page.
+        if (isPopoverEntry()) history.replaceState(entry, '', location.href);
+        else history.pushState(entry, '', location.href);
       }
       overlay.style.display = 'flex';
       if (options.useFadeTransition) {

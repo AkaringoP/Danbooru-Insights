@@ -1568,6 +1568,100 @@ test.describe('UserAnalyticsApp sync settings on a phone', () => {
   });
 });
 
+test.describe('UserAnalyticsApp preview popover on a phone', () => {
+  const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
+  test.use({...phone});
+
+  const entry = (page: Page) =>
+    page.evaluate(() => JSON.stringify(history.state));
+
+  /** The profile, made long and with a link at the bottom, the card open. */
+  async function openCard(page: Page) {
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await page.evaluate(() => {
+      document.body.style.minHeight = '4000px';
+      const link = document.createElement('a');
+      link.id = 'elsewhere';
+      link.href = '/elsewhere';
+      link.textContent = 'elsewhere';
+      link.style.cssText = 'position:fixed;left:0;bottom:0;z-index:99999';
+      document.body.append(link);
+    });
+    const url = page.url();
+    const length = await page.evaluate(() => history.length);
+    const before = await entry(page);
+    const popover = page.locator('.di-preview-popover');
+    const open = async () => {
+      await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
+      await expect(popover).toBeVisible();
+      await expect(popover.locator('.di-pcard')).toHaveAttribute(
+        'data-state',
+        'ready',
+      );
+    };
+    await open();
+    return {mock, errors, url, length, before, popover, open};
+  }
+
+  test('back closes the card, fading, and leaves the page where it is', async ({
+    page,
+  }) => {
+    const {mock, errors, url, before, popover, open} = await openCard(page);
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.evaluate(() => history.back());
+    await expect(popover).toHaveClass(/di-preview-popover--fading/);
+    await expect(popover).toBeHidden();
+    expect(page.url()).toBe(url);
+    expect(await page.evaluate(() => window.scrollY)).toBe(500);
+    // The page restores its scroll again once it is left and come back to.
+    await expect
+      .poll(() => page.evaluate(() => history.scrollRestoration))
+      .toBe('auto');
+
+    // Opened again, a tap outside closes it and takes its entry along.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await open();
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await page.evaluate(() => document.body.click());
+    await expect(popover).toHaveClass(/di-preview-popover--fading/);
+    await expect(popover).toBeHidden();
+    await expect.poll(() => entry(page)).toBe(before);
+    expect(await page.evaluate(() => window.scrollY)).toBe(400);
+    expectCleanRun(mock, errors);
+  });
+
+  test('📊 from the open card: one back press leads to the page', async ({
+    page,
+  }) => {
+    const {mock, errors, url, length, before, popover} = await openCard(page);
+    await page.locator('.di-analytics-entry-btn').tap();
+    const dashboard = page.locator('#danbooru-grass-modal-overlay');
+    await expect(dashboard).toHaveClass(/visible/);
+    await expect(popover).toBeHidden();
+    // One entry, the card's taken over; the dashboard is not closed by it.
+    expect(await page.evaluate(() => history.length)).toBe(length + 1);
+    await page.waitForTimeout(500);
+    await expect(dashboard).toHaveClass(/visible/);
+    await page.evaluate(() => history.back());
+    await expect(dashboard).toBeHidden();
+    expect(page.url()).toBe(url);
+    expect(await entry(page)).toBe(before);
+    expectCleanRun(mock, errors);
+  });
+
+  test('a link tapped outside the card is followed', async ({page}) => {
+    await openCard(page);
+    await page.route('**/elsewhere', async route => {
+      await new Promise(resolve => setTimeout(resolve, 200));
+      await route.fulfill({contentType: 'text/html', body: 'elsewhere'});
+    });
+    await page.locator('#elsewhere').tap();
+    await page.waitForURL(/\/elsewhere$/);
+    await page.waitForTimeout(300);
+    expect(page.url()).toMatch(/\/elsewhere$/);
+  });
+});
+
 test.describe('UserAnalyticsApp preview popover profile card', () => {
   for (const theme of ['light', 'dark'] as const) {
     test(`${theme}: the card of a synced user, from its rows`, async ({

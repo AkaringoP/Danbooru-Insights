@@ -53,6 +53,9 @@ All notable changes to Danbooru Insights are documented here.
   popover's summary is unchanged.
 
 ### Changed
+- On a phone, the back button or gesture closes the quick mini-report (📋)
+  and no longer leaves the page. Closed by it, by a tap outside or by Escape,
+  the report fades out.
 - The account's own name in Signature Characters' sentence is no longer a
   link (it led to the profile the dashboard is opened on), only written in
   its level's colour.

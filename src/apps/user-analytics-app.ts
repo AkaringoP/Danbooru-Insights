@@ -1368,7 +1368,7 @@ export class UserAnalyticsApp {
         if (this.refuseWhileGrassLoads()) return;
 
         // Normal path: dismiss any hover popover, sync if needed, open modal.
-        previewPopover.hide();
+        previewPopover.hide({keepEntry: true});
         if (this.isFullySynced === false) {
           try {
             await this.performPartialSync(btn, false);
