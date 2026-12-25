@@ -29,10 +29,6 @@ const ICONS: Record<SignatureBadge['kind'], string> = {
   characters:
     'M8.5 3.3a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4zM1 21c0-5 3.2-7.6 7.5-7.6S16 16 16 21zM14.5 3.7a4.2 4.2 0 1 1 .8 7.5 7 7 0 0 0-.8-7.5zM18 21c0-3-.9-5.5-2.6-7.2 4.3-.6 7.6 2 7.6 7.2z',
 };
-/** A master badge's left wing, three feathers. */
-const WING =
-  'M13.5 17.5C8.5 17 4 13 1 1.5c3 3.8 6 5.5 9.5 6.3M13.5 17.5c-4.5.5-8-1.5-10.3-5.5M13.5 17.5c-3 2-6 1.5-8-1L13.5 8z';
-
 function svg(cls: string, viewBox: string, path: string): SVGSVGElement {
   const el = document.createElementNS(SVG_NS, 'svg');
   el.setAttribute('class', cls);
@@ -83,12 +79,6 @@ function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
   el.tabIndex = 0;
   const body = document.createElement('span');
   body.className = 'di-badge-body';
-  if (look === 'master') {
-    body.append(
-      svg('di-badge-wing', '0 0 14 20', WING),
-      svg('di-badge-wing di-badge-wing--right', '0 0 14 20', WING),
-    );
-  }
   const chip = document.createElement('span');
   chip.className = 'di-badge-chip';
   chip.append(

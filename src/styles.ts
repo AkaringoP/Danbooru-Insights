@@ -6010,8 +6010,7 @@ const GLOBAL_CSS = `
       opacity: 0.85;
     }
     /* The signature character's badges: a chip in its tier's colours, the
-       higher tiers with more on it (rim, gems, a passing glint, wings and a
-       glow). Its note lies over the card's monthly line. */
+       higher tiers with an effect (a rim, a passing glint, a glow). Its note lies over the card's monthly line. */
     .di-badges {
       grid-area: 2 / 1;
       display: flex;
@@ -6098,33 +6097,9 @@ const GLOBAL_CSS = `
       background: linear-gradient(180deg, #3a3342, #1b1722 55%, #0d0b12);
       color: #ffd257;
     }
-    /* From emerald: a gem on each end. */
-    .di-badge--emerald .di-badge-body, .di-badge--diamond .di-badge-body {
-      margin: 0 3px;
-    }
-    .di-badge--emerald .di-badge-body::before,
-    .di-badge--emerald .di-badge-body::after,
-    .di-badge--diamond .di-badge-body::before,
-    .di-badge--diamond .di-badge-body::after {
-      content: "";
-      position: absolute;
-      z-index: 1;
-      top: 6px;
-      width: 6px;
-      height: 6px;
-      transform: rotate(45deg);
-      background: linear-gradient(135deg, #ffffff, #5fe39a 45%, #0f8a49);
-      box-shadow: 0 0 0 1px rgba(8, 40, 22, 0.75);
-    }
-    .di-badge--diamond .di-badge-body::before,
-    .di-badge--diamond .di-badge-body::after {
-      background: linear-gradient(135deg, #ffffff, #a5c3ff 45%, #3a68d8);
-      box-shadow: 0 0 0 1px rgba(10, 22, 66, 0.75), 0 0 5px rgba(150, 190, 255, 0.9);
-    }
-    .di-badge-body::before { left: -3px; }
-    .di-badge-body::after { right: -3px; }
-    /* From diamond, and on a major character's: a glint passes now and
+    /* From emerald, and on a major character's: a glint passes now and
        then, one badge after another. At rest it lies outside the chip. */
+    .di-badge--emerald .di-badge-chip::after,
     .di-badge--diamond .di-badge-chip::after,
     .di-badge--master .di-badge-chip::after,
     .di-badge--major .di-badge-chip::after {
@@ -6144,15 +6119,16 @@ const GLOBAL_CSS = `
       0%, 8% { transform: translateX(-130%) skewX(-20deg); }
       28%, 100% { transform: translateX(260%) skewX(-20deg); }
     }
-    /* Master: wings and a glow that breathes. */
-    .di-badge--master .di-badge-body {
-      margin: 0 8px;
-    }
+    /* Diamond: a soft glow. Master: a stronger one that breathes. */
+    .di-badge--diamond .di-badge-body::before,
     .di-badge--master .di-badge-body::before {
       content: "";
       position: absolute;
       inset: 0;
       border-radius: 9px;
+      box-shadow: 0 0 7px 1px rgba(120, 165, 255, 0.75);
+    }
+    .di-badge--master .di-badge-body::before {
       box-shadow: 0 0 9px 2px rgba(196, 120, 255, 0.9);
       opacity: 0.7;
       animation: di-badge-glow 3s ease-in-out infinite alternate;
@@ -6160,22 +6136,6 @@ const GLOBAL_CSS = `
     @keyframes di-badge-glow {
       from { opacity: 0.35; }
       to { opacity: 1; }
-    }
-    .di-badge-wing {
-      position: absolute;
-      top: -3px;
-      right: calc(100% - 5px);
-      width: 14px;
-      height: 20px;
-      fill: #b98bff;
-      stroke: #f3dcff;
-      stroke-width: 1;
-      stroke-linejoin: round;
-    }
-    .di-badge-wing--right {
-      right: auto;
-      left: calc(100% - 5px);
-      transform: scaleX(-1);
     }
     .di-badge-note {
       display: none;

@@ -23,10 +23,6 @@ describe('createBadges', () => {
       'di-badge di-badge--master',
       'di-badge di-badge--silver',
     ]);
-    // Wings on the top tier alone.
-    expect(
-      badges.map(b => b.querySelectorAll('.di-badge-wing').length),
-    ).toEqual([0, 2, 0]);
   });
 
   it('gives the exact numbers and the next tier in the note', () => {

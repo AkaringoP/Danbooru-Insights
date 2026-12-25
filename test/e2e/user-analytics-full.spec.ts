@@ -1963,6 +1963,9 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
         width: name === 'phone' ? 390 : 800,
         height: 1300,
       });
+      // Still: a chip on a layer of its own rounds its corners by a hair
+      // otherwise, depending on when the picture is taken.
+      await page.emulateMedia({reducedMotion: 'reduce'});
       const {errors} = await openDashboard(page, {profile: true});
       // The seeded user has none: the card is drawn for users who do.
       await page.evaluate(async cardWidth => {
