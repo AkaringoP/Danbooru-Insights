@@ -27,6 +27,9 @@ export function sameCharacter(
 /** What a picture lookup's reply is read for. */
 export interface PictureReply {
   id?: unknown;
+  /** As Danbooru has them now: the synced rows' can be older. */
+  score?: unknown;
+  tag_count_character?: unknown;
   tag_string_general?: string;
   preview_file_url?: string;
   media_asset?: {variants?: PostVariant[]};
@@ -38,9 +41,28 @@ export function isSolo(post: PictureReply | undefined): boolean {
 }
 
 /**
+ * The candidates of a group in the order a search would give them now: the
+ * synced rows offered them by their scores as of the sync (a vote does not
+ * touch `updated_at`, so the catch-up never brings it), and one vote turns
+ * two neighbours round. Fewer character tags first, then the better score;
+ * what the reply does not say keeps the order offered.
+ */
+function byReply<T extends {post: PictureReply}>(shown: T[]): T[] {
+  // 0 where either side does not say: the order offered stands.
+  const gap = (a: unknown, b: unknown) =>
+    typeof a === 'number' && typeof b === 'number' ? a - b : 0;
+  return [...shown].sort(
+    ({post: a}, {post: b}) =>
+      gap(a.tag_count_character, b.tag_count_character) ||
+      gap(b.score, a.score),
+  );
+}
+
+/**
  * The picture among `groups` of candidate posts, best first: from the first
  * group with an image Danbooru gives (a post the viewer may not see has
- * none), its first `solo` post, else its first.
+ * none), its first `solo` post, else its first, in the reply's own order
+ * ({@link byReply}).
  */
 export function shownPicture(
   groups: readonly (readonly number[])[],
@@ -48,11 +70,13 @@ export function shownPicture(
 ): {id: number; url: string} | null {
   const byId = new Map(posts.map(p => [p.id, p]));
   for (const group of groups) {
-    const shown = group.flatMap(id => {
-      const post = byId.get(id);
-      const url = post ? getBestThumbnailUrl(post) : '';
-      return url ? [{id, url, solo: isSolo(post)}] : [];
-    });
+    const shown = byReply(
+      group.flatMap(id => {
+        const post = byId.get(id);
+        const url = post ? getBestThumbnailUrl(post) : '';
+        return post && url ? [{id, url, post, solo: isSolo(post)}] : [];
+      }),
+    );
     const best = shown.find(p => p.solo) ?? shown[0];
     if (best) return {id: best.id, url: best.url};
   }

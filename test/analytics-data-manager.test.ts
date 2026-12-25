@@ -682,7 +682,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
           count: 8,
           thumb: 'b.jpg',
           thumbPost: 2,
-          thumbByTags: true,
+          thumbRule: 1,
         },
       ] as never);
 
@@ -703,7 +703,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
 
       // It may show somebody else; one picked alone stays marked.
       expect(fresh[0].thumb).toBeNull();
-      expect(fresh[1]).toMatchObject({thumb: 'b.jpg', thumbByTags: true});
+      expect(fresh[1]).toMatchObject({thumb: 'b.jpg', thumbRule: 1});
     });
 
     it('is a no-op when there is no cached distribution yet', async () => {
@@ -6570,13 +6570,13 @@ describe('Signature Characters (getSignatureTags)', () => {
     );
 
     expect(asked.at(-1)).toContain(
-      `tags=${encodeURIComponent('id:2,3')}&limit=2&only=id,tag_count_character,tag_string_general,`,
+      `tags=${encodeURIComponent('id:2,3')}&limit=2&only=id,score,tag_count_character,tag_string_general,`,
     );
     expect(items[0]).toMatchObject({
       thumb: 'https://cdn.donmai.us/180x180/3.jpg',
       thumbPost: 3,
       thumbTerms: 'chartags:2 solo',
-      thumbByTags: true,
+      thumbRule: 1,
     });
     // Nobody else in place of one who is never alone.
     expect(items[1].thumb).toBeNull();

@@ -268,11 +268,11 @@ export interface DistributionItem {
   frequency: number;
   thumb: string | null;
   /**
-   * The thumbnail is of an upload of the character alone, of those with the
-   * fewest character tags (v10.2, `pickSignaturePictures`). One kept without
-   * this mark is picked again.
+   * The rule that picked a character's thumbnail among the uploads of the
+   * character alone (v10.2, `CHARACTER_PICTURE_RULE`). One kept without the
+   * current number is picked again.
    */
-  thumbByTags?: boolean;
+  thumbRule?: number;
   /**
    * The post the thumbnail is of (v10.2), opened by a tap on it. A thumbnail
    * kept from before has none and is asked for again.

@@ -533,18 +533,26 @@ const CHARACTER_KEY = 'character_dist';
 
 /** Whether a saved slice's thumbnail is kept for the pie counted anew. */
 function keepsThumb(prev: DistributionItem, aloneOnly: boolean): boolean {
-  return !!prev.thumb && !!prev.thumbPost && (!!prev.thumbByTags || !aloneOnly);
+  const byRule = prev.thumbRule === CHARACTER_PICTURE_RULE;
+  return !!prev.thumb && !!prev.thumbPost && (byRule || !aloneOnly);
 }
 
 function copyThumb(item: DistributionItem, prev: DistributionItem): void {
   item.thumb = prev.thumb;
   item.thumbPost = prev.thumbPost;
   if (prev.thumbTerms) item.thumbTerms = prev.thumbTerms;
-  if (prev.thumbByTags) item.thumbByTags = true;
+  if (prev.thumbRule) item.thumbRule = prev.thumbRule;
 }
 
 /** Uploads offered per character slice, enough to find a `solo` one. */
 const PIE_CHARACTER_PICTURES = 10;
+/**
+ * Which rule picked a character slice's thumbnail, kept with it
+ * (`DistributionItem.thumbRule`): one kept under another number is picked
+ * again. Raise it when the rule changes. 1: the character alone, the fewest
+ * character tags first, by the scores Danbooru answers with.
+ */
+const CHARACTER_PICTURE_RULE = 1;
 
 /** Rows per read of a scan ({@link AnalyticsDataManager} `eachRowBatch`). */
 const ROW_BATCH = 1000;
@@ -4275,7 +4283,7 @@ export class AnalyticsDataManager extends DataManager {
     if (ids.length === 0) return null;
     const posts = await this.fetchThumbnailPosts(
       `/posts.json?tags=${encodeURIComponent(`id:${ids.join(',')}`)}` +
-        `&limit=${ids.length}&only=id,tag_string_general,preview_file_url,media_asset[variants]`,
+        `&limit=${ids.length}&only=id,score,tag_count_character,tag_string_general,preview_file_url,media_asset[variants]`,
     );
     return shownPicture(groups, posts);
   }
@@ -5925,7 +5933,7 @@ export class AnalyticsDataManager extends DataManager {
    * @param {number} uploaderId The user the distribution belongs to.
    * @param {DistributionItem[]} items Freshly computed items, mutated in place.
    * @param {boolean} aloneOnly Only thumbs picked among the uploads of the
-   *   character alone (`thumbByTags`): the character pie of the synced rows,
+   *   character alone by the current rule (`thumbRule`): the character pie of the synced rows,
    *   whose thumbs from a remote count may show somebody else.
    */
   private async carryOverThumbs(
@@ -6125,7 +6133,7 @@ export class AnalyticsDataManager extends DataManager {
     if (ids.length === 0) return false;
     const posts = await this.fetchThumbnailPosts(
       `/posts.json?tags=${encodeURIComponent(`id:${ids.join(',')}`)}` +
-        `&limit=${ids.length}&only=id,${alone ? 'tag_count_character,tag_string_general,' : ''}preview_file_url`,
+        `&limit=${ids.length}&only=id,${alone ? 'score,tag_count_character,tag_string_general,' : ''}preview_file_url`,
     );
     let found = false;
     for (const [item, groups] of groupsOf) {
@@ -6136,7 +6144,7 @@ export class AnalyticsDataManager extends DataManager {
       if (alone) {
         const post = posts.find(p => p.id === picture.id);
         const count = post?.tag_count_character;
-        item.thumbByTags = true;
+        item.thumbRule = CHARACTER_PICTURE_RULE;
         item.thumbTerms = [
           ...(count ? [`chartags:${count}`] : []),
           ...(isSolo(post) ? ['solo'] : []),

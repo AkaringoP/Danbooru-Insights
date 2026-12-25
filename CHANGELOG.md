@@ -169,7 +169,7 @@ All notable changes to Danbooru Insights are documented here.
   to one revision are refused.
 - Development dependencies: `domutils` 4.1.2 through an `htmlparser2`
   override (three advisories). The built script is the same, byte for byte.
-- Tests 2152 → 2352, 74 e2e tests. No change to the schema.
+- Tests 2152 → 2357, 74 e2e tests. No change to the schema.
 
 ---
 

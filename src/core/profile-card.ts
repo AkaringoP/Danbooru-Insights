@@ -238,7 +238,7 @@ function postsUrl(tags: string, limit: number, only: string): string {
 
 const IMAGE_FIELDS = 'id,score,preview_file_url,media_asset[variants]';
 /** Those, and what the choice among a character's uploads reads. */
-const ALONE_FIELDS = `${IMAGE_FIELDS},tag_string_general,is_pending,is_flagged`;
+const ALONE_FIELDS = `${IMAGE_FIELDS},tag_count_character,tag_string_general,is_pending,is_flagged`;
 
 /** A grouped report of the user's uploads, 2005 to `to`. */
 function userGroupReportUrl(
