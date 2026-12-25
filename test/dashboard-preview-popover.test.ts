@@ -1332,7 +1332,7 @@ describe('createDashboardPreviewPopover — section B (activity)', () => {
     }
   });
 
-  describe('a pinned open with a place to say it is loading', () => {
+  describe('an open with a place to say it is loading', () => {
     const popoverEl = () =>
       document.querySelector<HTMLElement>('.di-preview-popover');
     const shown = () => popoverEl()?.style.display === 'block';
@@ -1452,6 +1452,57 @@ describe('createDashboardPreviewPopover — section B (activity)', () => {
       await vi.advanceTimersByTimeAsync(READY_CAP_MS);
       expect(shown()).toBe(false);
       expect(told).toHaveLength(2);
+      pop.destroy();
+    });
+
+    it('a hover loads first too, and is given up when the pointer leaves', async () => {
+      let resolvePosts!: (p: PostPreview[]) => void;
+      const fetchPosts = vi.fn(
+        () => new Promise<PostPreview[]>(r => (resolvePosts = r)),
+      );
+      const told: Array<PreviewLoading | null> = [];
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts,
+        onLoading: p => told.push(p),
+      });
+      pop.show();
+      expect(shown()).toBe(false);
+      expect(told).toHaveLength(1);
+      // The pointer leaves: no popover later, the note gone.
+      pop.scheduleHide();
+      expect(told.at(-1)).toBeNull();
+
+      // Back on the icon: the request under way is the one waited for.
+      pop.show();
+      expect(fetchPosts).toHaveBeenCalledTimes(1);
+      resolvePosts(samplePosts);
+      await vi.advanceTimersByTimeAsync(PICTURES_CAP_MS);
+      expect(shown()).toBe(true);
+      // A hover's popover: it closes when the pointer leaves.
+      pop.scheduleHide();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(shown()).toBe(false);
+      pop.destroy();
+    });
+
+    it('a press while a hover loads pins what opens', async () => {
+      let resolvePosts!: (p: PostPreview[]) => void;
+      const pop = createDashboardPreviewPopover({
+        anchor: anchorWithRect({}),
+        fetchPosts: () => new Promise<PostPreview[]>(r => (resolvePosts = r)),
+        onLoading: () => {},
+      });
+      pop.show();
+      pop.show({pinned: true});
+      // Pinned by then: the pointer leaving gives nothing up.
+      pop.scheduleHide();
+      resolvePosts(samplePosts);
+      await vi.advanceTimersByTimeAsync(PICTURES_CAP_MS);
+      expect(shown()).toBe(true);
+      pop.scheduleHide();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(shown()).toBe(true);
       pop.destroy();
     });
 

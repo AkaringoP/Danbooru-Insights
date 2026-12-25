@@ -917,15 +917,15 @@ export interface DashboardPreviewPopoverOptions {
     load: () => Promise<ProfileCardData>;
   };
   /**
-   * Optional: where a pinned open says that it is loading. With it, a
-   * pinned popover opens once every section is ready, whole (or after
-   * {@link READY_CAP_MS}, with what it has), and is told here of each section
-   * that arrives; null when it opens or the open is given up.
+   * Optional: where an open says that it is loading. With it, the popover
+   * opens once every section is ready, whole (or after {@link READY_CAP_MS},
+   * with what it has), and is told here of each section that arrives; null
+   * when it opens or the open is given up.
    */
   onLoading?: (progress: PreviewLoading | null) => void;
 }
 
-/** How far a pinned open has come. */
+/** How far an open that loads first has come. */
 export interface PreviewLoading {
   done: number;
   total: number;
@@ -1053,12 +1053,12 @@ function knownResult<T>(
   return fresh === null ? null : {status: 'fulfilled', value: fresh};
 }
 
-/** How long a pinned open waits for its sections before it opens anyway. */
+/** How long an open waits for its sections before it opens anyway. */
 export const READY_CAP_MS = 15_000;
 /** How long it then waits for the pictures it is about to draw. */
 export const PICTURES_CAP_MS = 2500;
 
-/** The sections loaded before a pinned open, each as it settled. */
+/** The sections loaded before an open, each as it settled. */
 interface ReadySections {
   card?: PromiseSettledResult<ProfileCardData>;
   summary?: PromiseSettledResult<ProfileSummary>;
@@ -1110,7 +1110,7 @@ function allFresh(fetchers: PopoverFetchers): boolean {
 }
 
 /**
- * Loads every section for a pinned open, telling `onProgress` of each that
+ * Loads every section before an open, telling `onProgress` of each that
  * settles. `ready` fills as they do; `all` resolves once they all have and
  * their pictures are in the browser's cache.
  */
@@ -1347,7 +1347,7 @@ export function createDashboardPreviewPopover(
   let dismissed = false;
   let generation = 0;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
-  /** A pinned open is loading its sections and has not opened yet. */
+  /** An open is loading its sections and has not shown the popover yet. */
   let preparing = false;
   const fetchers = createPopoverFetchers(options);
   const {postsFetcher, activityFetcher, summaryFetcher, cardFetcher} = fetchers;
@@ -1414,6 +1414,11 @@ export function createDashboardPreviewPopover(
 
   function scheduleHide(): void {
     if (pinned || dismissed) return;
+    // The pointer left before a hover's open was ready: nothing to fade.
+    if (preparing) {
+      hide();
+      return;
+    }
     cancelHideTimer();
     hideTimer = setTimeout(startFadeOut, HIDE_GRACE_MS);
   }
@@ -1474,13 +1479,15 @@ export function createDashboardPreviewPopover(
   }
 
   /**
-   * A pinned open with somewhere to say it is loading: the sections are
-   * loaded first and the popover opens whole. A section still out at
-   * {@link READY_CAP_MS} loads in the open popover, as on a hover.
+   * An open with somewhere to say it is loading: the sections are loaded
+   * first and the popover opens whole. A section still out at
+   * {@link READY_CAP_MS} loads in the open popover. A hover's open is given
+   * up when the pointer leaves (`scheduleHide`); what it asked for stays
+   * asked, so the next one is the quicker.
    */
-  async function openWhenReady(): Promise<void> {
+  async function openWhenReady(toPin: boolean): Promise<void> {
     preparing = true;
-    pinned = true;
+    pinned = toPin;
     cancelHideTimer();
     const gen = ++generation;
     options.onVisibleChange?.(true);
@@ -1491,15 +1498,18 @@ export function createDashboardPreviewPopover(
     if (!preparing || gen !== generation) return;
     preparing = false;
     options.onLoading?.(null);
-    open(true, ready);
+    open(pinned, ready);
   }
 
   function show(opts?: {pinned?: boolean}): void {
-    // A pinned open is on its way: a hover or a second press changes nothing.
-    if (preparing) return;
     const toPin = opts?.pinned ?? false;
-    if (toPin && !visible && options.onLoading && !allFresh(fetchers)) {
-      void openWhenReady();
+    // An open is on its way: a press pins the one a hover began.
+    if (preparing) {
+      pinned ||= toPin;
+      return;
+    }
+    if (!visible && options.onLoading && !allFresh(fetchers)) {
+      void openWhenReady(toPin);
       return;
     }
     open(toPin);

@@ -1687,6 +1687,43 @@ test.describe('UserAnalyticsApp update notice', () => {
   });
 });
 
+/**
+ * Records what the status line and the preview popover hold at each change
+ * of the page, as `window.seen`: a loading note or the line, and the popover
+ * closed, open and still loading, or open and whole.
+ */
+async function watchOpening(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as {seen: string[]}).seen = seen;
+    const look = () => {
+      const note = document.querySelector('.di-status-note');
+      const popover = document.querySelector<HTMLElement>(
+        '.di-preview-popover',
+      );
+      const open = !!popover && popover.style.display === 'block';
+      const waiting = popover?.querySelector(
+        '.di-preview-skeleton, .di-activity-loading, ' +
+          '.di-pcard[data-state="loading"]',
+      );
+      const state = `${note ? 'note' : 'line'}:${
+        open ? (waiting ? 'loading' : 'whole') : 'closed'
+      }`;
+      if (seen.at(-1) !== state) seen.push(state);
+    };
+    new MutationObserver(look).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  });
+}
+
+/** What {@link watchOpening} saw. */
+const seenOpening = (page: Page) =>
+  page.evaluate(() => (window as unknown as {seen: string[]}).seen);
+
 test.describe('UserAnalyticsApp preview popover on a phone', () => {
   const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
   test.use({...phone});
@@ -1726,32 +1763,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     page,
   }) => {
     const {mock, errors} = await openDashboard(page, {profile: true});
-    // What the status line and the popover held at each change.
-    await page.evaluate(() => {
-      const seen: string[] = [];
-      (window as unknown as {seen: string[]}).seen = seen;
-      const look = () => {
-        const note = document.querySelector('.di-status-note');
-        const popover = document.querySelector<HTMLElement>(
-          '.di-preview-popover',
-        );
-        const open = !!popover && popover.style.display === 'block';
-        const waiting = popover?.querySelector(
-          '.di-preview-skeleton, .di-activity-loading, ' +
-            '.di-pcard[data-state="loading"]',
-        );
-        const state = `${note ? 'note' : 'line'}:${
-          open ? (waiting ? 'loading' : 'whole') : 'closed'
-        }`;
-        if (seen.at(-1) !== state) seen.push(state);
-      };
-      new MutationObserver(look).observe(document.body, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        characterData: true,
-      });
-    });
+    await watchOpening(page);
     const line = page.locator('[id$="-header-status"]');
     const before = await line.textContent();
     await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
@@ -1763,10 +1775,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     );
     await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
     // The note while it loaded, never an open popover still loading.
-    const seen = await page.evaluate(
-      () => (window as unknown as {seen: string[]}).seen,
-    );
-    expect(seen).toEqual(['note:closed', 'line:whole']);
+    expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
     // The line is back, its buttons with it.
     expect(await line.textContent()).toBe(before);
     await expect(
@@ -1835,6 +1844,26 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
 });
 
 test.describe('UserAnalyticsApp preview popover profile card', () => {
+  test('a mouse resting on 📊: the status line says it loads, then it opens whole', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 1200});
+    const {mock, errors} = await openDashboard(page, {profile: true});
+    await watchOpening(page);
+    const line = page.locator('[id$="-header-status"]');
+    const before = await line.textContent();
+    await page.hover('.di-analytics-entry-btn');
+    const popover = page.locator('.di-preview-popover');
+    await expect(popover).toBeVisible();
+    await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
+    expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
+    expect(await line.textContent()).toBe(before);
+    await expect(
+      page.getByRole('button', {name: 'Settings', exact: true}),
+    ).toBeVisible();
+    expectCleanRun(mock, errors);
+  });
+
   for (const theme of ['light', 'dark'] as const) {
     test(`${theme}: the card of a synced user, from its rows`, async ({
       page,

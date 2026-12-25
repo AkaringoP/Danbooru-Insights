@@ -1287,8 +1287,8 @@ export class UserAnalyticsApp {
         // The profile card on top (v10 stage 4): the page's facts at once,
         // the rest from the rows, two reports or four counts.
         onVisibleChange: preview.onVisibleChange,
-        // A press (📋, or 📊 on a small account) opens it whole: the status
-        // line says how far its sections are meanwhile.
+        // It opens whole, by a hover as by a press: the status line says
+        // how far its sections are meanwhile.
         onLoading: progress => this.notePreviewLoading(progress),
         profileCard: {
           header: () => this.profileCardHeader(),
@@ -1713,7 +1713,7 @@ export class UserAnalyticsApp {
   /** The preview's loading note on the status line, while one is shown. */
   private previewNote: StatusNote | null = null;
 
-  /** Writes a pinned preview's loading on the status line; null ends it. */
+  /** Writes the preview's loading on the status line; null ends it. */
   private notePreviewLoading(progress: PreviewLoading | null): void {
     if (!progress) {
       this.previewNote?.end();
