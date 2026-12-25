@@ -22,6 +22,7 @@
  * and `AnalyticsDataManager.getSignatureTags` brings the tags' post counts.
  */
 import type {CopyrightShare} from './character-work';
+import {isMain} from './main-character';
 import type {PostRecord} from '../types';
 import {sameCharacter} from './character-picture';
 import {tagsOf} from './tag-string';
@@ -215,7 +216,13 @@ export interface SignatureKindData {
   /** Without a tag in either list: the one nearest to the conditions. */
   closest: SignatureTag | null;
   /**
-   * The lead tag's picture: post ids in groups, the best first
+   * Characters without a tag in either list: the user's main one, a large
+   * part of their own uploads (`core/main-character.ts`), shown in the lead's
+   * place. One of `others`.
+   */
+  main: SignatureTag | null;
+  /**
+   * The lead tag's (or the main character's) picture: post ids in groups, the best first
    * ({@link pickSignaturePictures}, which the caller of
    * {@link buildSignatureKind} asks once it knows the tag's forms).
    */
@@ -449,6 +456,7 @@ export function buildSignatureKind(
     covered,
     capped: enough > SIGNATURE_MAX_TAGS,
     closest: null,
+    main: null,
     pictureIds: [],
   };
   if (!leadTag(data)) {
@@ -456,6 +464,14 @@ export function buildSignatureKind(
       (best, t) => (!best || weight(t) > weight(best) ? t : best),
       null,
     );
+    if (kind === 'character') {
+      data.main = others
+        .filter(t => isMain(t.uploads, rows.postIds.length))
+        .reduce<SignatureTag | null>(
+          (most, t) => (!most || t.uploads > most.uploads ? t : most),
+          null,
+        );
+    }
   }
   return data;
 }
