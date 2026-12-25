@@ -56,7 +56,7 @@ describe('remoteCharacters', () => {
     const found = await remoteCharacters('u', 2989, requests);
     expect(found).toMatchObject({
       most: 'elysia',
-      signature: {name: 'sara', uploads: 101, posts: 168},
+      signature: {name: 'sara', uploads: 101, posts: 168, characters: 1},
       partial: false,
     });
     expect(urls).toEqual([expect.stringContaining('query]=user:u&')]);

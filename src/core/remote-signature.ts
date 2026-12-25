@@ -9,6 +9,7 @@
  */
 import {
   createSignatureScan,
+  isSignature,
   leadOf,
   mayLead,
   pickSignaturePictures,
@@ -44,7 +45,8 @@ export interface RemoteSignatureRequests {
 export interface RemoteCharacters {
   /** The character the user uploads most (a tag name), if any. */
   most: string | null;
-  signature: SignatureTag | null;
+  /** With how many signature characters the user has, when that is known. */
+  signature: (SignatureTag & {characters?: number}) | null;
   /** Without a signature character: their main one, if any. */
   main: {name: string; uploads: number; estimated: boolean} | null;
   /** A count was lost: the signature character may be another. */
@@ -92,7 +94,11 @@ async function remoteSignature(
   if (!near.length) return {signature: null, partial: false};
   const topLevel = await requests.topLevel(near.map(t => t.name));
   const own = near.filter(t => topLevel.get(t.name) !== false);
-  if (exact) return {signature: leadOf(own), partial: false};
+  if (exact) {
+    const lead = leadOf(own);
+    const characters = own.filter(isSignature).length;
+    return {signature: lead && {...lead, characters}, partial: false};
+  }
 
   const counted = await Promise.all(
     own
