@@ -77,7 +77,6 @@ import {
   suspiciousPostsUrl,
 } from '../core/dashboard-preview';
 import {createLogger} from '../core/logger';
-import {isTouchDevice} from '../ui/two-step-tap';
 import {showToast} from '../ui/toast';
 import {markUpdateOn, updateNoticeGroup} from '../ui/update-notice';
 import {actAsButton} from '../ui/keyboard-button';
@@ -100,14 +99,6 @@ const GRASS_LOCK_DELAY_MS = 400;
 const GRASS_LOCK_CLASS = 'di-grass-locked';
 const GRASS_LOCK_MESSAGE =
   'The contribution graph is still loading. Try again in a moment';
-
-/**
- * How long the pointer must rest on 📊 before the preview popover opens
- * (desktop). Every move over the icon restarts the wait, so a pointer
- * crossing it on the way elsewhere opens nothing and fetches nothing. Was a
- * fixed 200 ms from entering, which opened it on a mere graze.
- */
-const PREVIEW_HOVER_REST_MS = 400;
 
 /** ProfileContext with a guaranteed non-null targetUser (post-validation). */
 type ValidatedProfileContext = ProfileContext & {
@@ -1035,7 +1026,7 @@ export class UserAnalyticsApp {
 
   /** The dashboard hover/pinned preview popover, created once in
    *  injectButton(). Hoisted to an instance field so updateHeaderStatus()
-   *  can wire the touch-only 📋 mini-report button next to the ⚙️ gear. */
+   *  can put the 📋 mini-report button next to the ⚙️ gear. */
   private previewPopover: ReturnType<
     typeof createDashboardPreviewPopover
   > | null = null;
@@ -1287,8 +1278,8 @@ export class UserAnalyticsApp {
         // The profile card on top (v10 stage 4): the page's facts at once,
         // the rest from the rows, two reports or four counts.
         onVisibleChange: preview.onVisibleChange,
-        // It opens whole, by a hover as by a press: the status line says
-        // how far its sections are meanwhile.
+        // It opens whole: the status line says how far its sections are
+        // meanwhile.
         onLoading: progress => this.notePreviewLoading(progress),
         profileCard: {
           header: () => this.profileCardHeader(),
@@ -1301,55 +1292,17 @@ export class UserAnalyticsApp {
           },
         },
       });
-      // Hoist so updateHeaderStatus() can attach the touch 📋 next to the gear.
+      // Hoist so updateHeaderStatus() can attach the 📋 next to the gear.
       this.previewPopover = previewPopover;
 
-      // Hover opens a transient popover (skipped on touch — unreachable
-      // there; the click path still works) once the pointer rests on the
-      // icon (PREVIEW_HOVER_REST_MS, debounced on movement). Gate unified to
-      // isTouchDevice() so the hover wiring and the touch-only paths (📋
-      // button, legend two-step) agree on what counts as "touch" (R-08).
-      let hoverTimer: ReturnType<typeof setTimeout> | null = null;
-      if (!isTouchDevice()) {
-        const waitForRest = () => {
-          if (hoverTimer !== null) clearTimeout(hoverTimer);
-          hoverTimer = setTimeout(() => {
-            hoverTimer = null;
-            previewPopover.show();
-          }, PREVIEW_HOVER_REST_MS);
-        };
-        btn.addEventListener('mouseenter', () => {
-          // Cursor back on the icon during the grace/fade window: keep the
-          // open popover alive instead of letting it close and re-load (R-04).
-          previewPopover.keepOpen();
-          waitForRest();
-        });
-        // Moving restarts the wait, until it opens: moves after that leave
-        // the open popover alone.
-        btn.addEventListener('mousemove', () => {
-          if (hoverTimer !== null) waitForRest();
-        });
-        btn.addEventListener('mouseleave', () => {
-          if (hoverTimer !== null) {
-            clearTimeout(hoverTimer);
-            hoverTimer = null;
-          }
-          previewPopover.scheduleHide();
-        });
-      } else {
-        // Touch-capable (incl. a touch laptop driven by a mouse): hover isn't
-        // wired, so restore the tooltip the bare 📊 otherwise lacks (R-08). On
-        // a true desktop the popover replaces it, so no title there.
-        btn.title = 'Open Analytics Report';
-      }
+      // The popover opens by its own button on the status line (📋), on a
+      // desktop as on a touch screen (v10.2.1; a mouse resting on 📊 opened
+      // it until then), so 📊 says what it opens itself.
+      btn.title = 'Open Analytics Report';
 
       btn.onclick = async e => {
         e.preventDefault();
         e.stopPropagation();
-        if (hoverTimer !== null) {
-          clearTimeout(hoverTimer);
-          hoverTimer = null;
-        }
 
         // Wait for the initial sync-status check before reading
         // isFullySynced / totalPostCount (avoids racing the first check after
@@ -1373,7 +1326,7 @@ export class UserAnalyticsApp {
         // Grass first (G-7): no sync or dashboard while the graph loads.
         if (this.refuseWhileGrassLoads()) return;
 
-        // Normal path: dismiss any hover popover, sync if needed, open modal.
+        // Normal path: close an open popover, sync if needed, open modal.
         previewPopover.hide({keepEntry: true});
         if (this.isFullySynced === false) {
           try {
@@ -1387,7 +1340,7 @@ export class UserAnalyticsApp {
       this.wireGrassLock(btn);
       container.appendChild(btn);
 
-      // The touch-only 📋 mini-report button now lives in updateHeaderStatus(),
+      // The 📋 mini-report button lives in updateHeaderStatus(),
       // sized to match and sitting right after the ⚙️ sync-settings gear.
 
       // Status Text (Mobile/Compact friendly)
@@ -1753,18 +1706,17 @@ export class UserAnalyticsApp {
   }
 
   /**
-   * The touch-only 📋 mini-report button, sized to the ⚙️ sync-settings gear
-   * and placed right after it in the header status row. On touch the 📊 tap
-   * opens the full modal, leaving the hover-only preview unreachable — this
-   * opens the pinned preview directly. Returns null on desktop or before the
+   * The 📋 mini-report button, sized to the ⚙️ sync-settings gear and placed
+   * after it in the header status row: the preview popover's way in, pinned,
+   * on every device (v10.2.1; until then a touch screen's only, a desktop
+   * opening the popover by a mouse resting on 📊). Returns null before the
    * preview popover has been created.
    */
   private buildMiniReportButton(): HTMLSpanElement | null {
-    if (!isTouchDevice() || !this.previewPopover) return null;
+    if (!this.previewPopover) return null;
     const reportBtn = document.createElement('span');
     reportBtn.className = 'di-status-btn';
-    reportBtn.setAttribute('role', 'button');
-    reportBtn.setAttribute('aria-label', 'Open quick mini-report');
+    actAsButton(reportBtn, 'Open quick mini-report');
     reportBtn.title = 'Quick mini-report';
     reportBtn.textContent = '📋';
     reportBtn.onclick = e => {

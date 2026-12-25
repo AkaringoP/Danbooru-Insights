@@ -344,7 +344,7 @@ test.describe('accessibility of the user dashboard', () => {
   test('the preview popover and its profile card', async ({page}) => {
     await page.setViewportSize({width: 1280, height: 1200});
     const {mock, errors} = await openDashboard(page, {profile: true});
-    await page.hover('.di-analytics-entry-btn');
+    await page.getByRole('button', {name: 'Open quick mini-report'}).click();
     await expect(page.locator('.di-pcard')).toHaveAttribute(
       'data-state',
       'ready',

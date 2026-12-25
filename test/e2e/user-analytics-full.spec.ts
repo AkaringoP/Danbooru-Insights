@@ -1844,7 +1844,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
 });
 
 test.describe('UserAnalyticsApp preview popover profile card', () => {
-  test('a mouse resting on 📊: the status line says it loads, then it opens whole', async ({
+  test('a desktop opens it by 📋 too, and a mouse on 📊 opens nothing', async ({
     page,
   }) => {
     await page.setViewportSize({width: 1280, height: 1200});
@@ -1852,11 +1852,23 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     await watchOpening(page);
     const line = page.locator('[id$="-header-status"]');
     const before = await line.textContent();
+    // It opened by a mouse resting on 📊 until v10.2.1.
     await page.hover('.di-analytics-entry-btn');
+    await page.waitForTimeout(800);
     const popover = page.locator('.di-preview-popover');
+    await expect(popover).toHaveCount(0);
+    expect(await seenOpening(page)).toEqual([]);
+
+    await page.getByRole('button', {name: 'Open quick mini-report'}).click();
     await expect(popover).toBeVisible();
     await expect(popover.locator('a.di-preview-cell').first()).toBeVisible();
     expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
+    // Pinned: it stays when the mouse goes elsewhere, and Escape closes it.
+    await page.mouse.move(5, 900);
+    await page.waitForTimeout(800);
+    await expect(popover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(popover).toBeHidden();
     expect(await line.textContent()).toBe(before);
     await expect(
       page.getByRole('button', {name: 'Settings', exact: true}),
@@ -1874,7 +1886,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
         ...(theme === 'dark' ? {theme} : {}),
       });
       const before = mock.requests.length;
-      await page.hover('.di-analytics-entry-btn');
+      await page.getByRole('button', {name: 'Open quick mini-report'}).click();
       const card = page.locator('.di-pcard');
       await expect(card).toHaveAttribute('data-state', 'ready');
       await expect(card.locator('.di-pcard-art--shown')).toHaveCount(1);

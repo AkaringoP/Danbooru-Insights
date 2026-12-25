@@ -36,6 +36,18 @@ describe('showStatusNote', () => {
     expect(clicks()).toBe(1);
   });
 
+  it('gives the focus back to the button that had it', () => {
+    const {line, button} = statusLine();
+    document.body.append(line);
+    button.tabIndex = 0;
+    button.focus();
+    const note = showStatusNote(line, 'blue');
+    expect(document.activeElement).toBe(document.body);
+    note.end();
+    expect(document.activeElement).toBe(button);
+    line.remove();
+  });
+
   it('keeps its second row when there is nothing to say there', () => {
     const {line} = statusLine();
     const note = showStatusNote(line, 'blue');

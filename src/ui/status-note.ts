@@ -15,6 +15,10 @@ export interface StatusNote {
 export function showStatusNote(line: HTMLElement, color: string): StatusNote {
   const held = [...line.childNodes];
   const before = {color: line.style.color, title: line.title};
+  // The button pressed is in the line: it gets the focus back with it.
+  const focused = line.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement)
+    : null;
   const note = document.createElement('div');
   note.className = 'di-status-note';
   note.setAttribute('role', 'status');
@@ -37,6 +41,9 @@ export function showStatusNote(line: HTMLElement, color: string): StatusNote {
       line.replaceChildren(...held);
       line.style.color = before.color;
       if (before.title) line.title = before.title;
+      const lost =
+        !document.activeElement || document.activeElement === document.body;
+      if (focused && lost) focused.focus({preventScroll: true});
     },
   };
 }

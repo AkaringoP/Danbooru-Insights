@@ -32,9 +32,8 @@ vi.mock('../src/ui/dashboard-footer', () => ({
   dashboardFooterHtml: vi.fn(() => '<div class="di-dashboard-footer"></div>'),
 }));
 vi.mock('../src/ui/toast', () => ({showToast: vi.fn()}));
-// isTouchDevice is the only two-step-tap export user-analytics-app reaches
-// (injectButton / buildMiniReportButton); the charts that use the rest are
-// themselves mocked above. Controllable per-test, default desktop (false).
+// A desktop for whatever asks (the app itself no longer does, v10.2.1: its
+// 📋 is on every device); the charts that use the rest are mocked above.
 vi.mock('../src/ui/two-step-tap', async importOriginal => {
   const actual =
     await importOriginal<typeof import('../src/ui/two-step-tap')>();
@@ -52,7 +51,6 @@ import {renderMilestonesWidget} from '../src/apps/user-widgets/milestones-render
 import {renderHistoryChart} from '../src/apps/user-widgets/monthly-render';
 import {renderCreatedTagsWidget} from '../src/apps/user-widgets/created-tags-render';
 import {renderTagCloudWidget} from '../src/ui/tag-cloud-widget';
-import {isTouchDevice} from '../src/ui/two-step-tap';
 import {showToast} from '../src/ui/toast';
 import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
 import {SettingsManager} from '../src/core/settings';
@@ -447,25 +445,13 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
 });
 
 describe('UserAnalyticsApp.buildMiniReportButton', () => {
-  afterEach(() => {
-    vi.mocked(isTouchDevice).mockReturnValue(false);
-  });
-
   type PrivateApp = {
     previewPopover: {show: Mock} | null;
     buildMiniReportButton(): HTMLSpanElement | null;
   };
 
-  it('returns null on desktop (no touch) even with a preview popover', () => {
-    vi.mocked(isTouchDevice).mockReturnValue(false);
-    const {app} = makeApp();
-    const priv = app as unknown as PrivateApp;
-    priv.previewPopover = {show: vi.fn()};
-    expect(priv.buildMiniReportButton()).toBeNull();
-  });
-
-  it('builds a 📋 wired to the pinned preview on touch', () => {
-    vi.mocked(isTouchDevice).mockReturnValue(true);
+  // On every device since v10.2.1 (the harness is a desktop: no touch).
+  it('builds a 📋 wired to the pinned preview, a keyboard reaching it', () => {
     const {app} = makeApp();
     const priv = app as unknown as PrivateApp;
     const show = vi.fn();
@@ -475,13 +461,17 @@ describe('UserAnalyticsApp.buildMiniReportButton', () => {
     expect(btn).not.toBeNull();
     expect(btn!.textContent).toBe('📋');
     expect(btn!.className).toBe('di-status-btn');
+    expect(btn!.getAttribute('role')).toBe('button');
+    expect(btn!.getAttribute('aria-label')).toBe('Open quick mini-report');
+    expect(btn!.tabIndex).toBe(0);
 
     btn!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     expect(show).toHaveBeenCalledWith({pinned: true});
+    btn!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+    expect(show).toHaveBeenCalledTimes(2);
   });
 
-  it('returns null on touch when the preview popover is not ready', () => {
-    vi.mocked(isTouchDevice).mockReturnValue(true);
+  it('returns null when the preview popover is not ready', () => {
     const {app} = makeApp();
     const priv = app as unknown as PrivateApp;
     priv.previewPopover = null;
@@ -595,57 +585,21 @@ describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
     expect(sync).toHaveBeenCalled();
   });
 
-  // The hover preview opens once the pointer rests on 📊 (desktop).
-  describe('hover preview', () => {
-    function mountHover() {
-      vi.useFakeTimers();
-      vi.mocked(isTouchDevice).mockReturnValue(false);
-      const {app, btn} = mount(new GrassLoadGate());
-      const popover = (
-        app as unknown as {previewPopover: {show: (o?: unknown) => void}}
-      ).previewPopover;
-      const show = vi.spyOn(popover, 'show').mockImplementation(() => {});
-      const fire = (type: string) =>
-        btn.dispatchEvent(new MouseEvent(type, {bubbles: true}));
-      return {show, fire};
-    }
+  // Until v10.2.1 the preview opened once the pointer rested on 📊.
+  it('a mouse resting on 📊 opens no preview', () => {
+    vi.useFakeTimers();
+    const {app, btn} = mount(new GrassLoadGate());
+    const popover = (
+      app as unknown as {previewPopover: {show: (o?: unknown) => void}}
+    ).previewPopover;
+    const show = vi.spyOn(popover, 'show').mockImplementation(() => {});
 
-    it('opens 400 ms after the pointer stops, not on entering', () => {
-      const {show, fire} = mountHover();
+    btn.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
+    btn.dispatchEvent(new MouseEvent('mousemove', {bubbles: true}));
+    vi.advanceTimersByTime(2000);
 
-      fire('mouseenter');
-      vi.advanceTimersByTime(300);
-      fire('mousemove');
-      vi.advanceTimersByTime(300);
-      fire('mousemove');
-      vi.advanceTimersByTime(399);
-      expect(show).not.toHaveBeenCalled();
-
-      vi.advanceTimersByTime(1);
-      expect(show).toHaveBeenCalledTimes(1);
-    });
-
-    it('a pointer crossing the icon opens nothing', () => {
-      const {show, fire} = mountHover();
-
-      fire('mouseenter');
-      vi.advanceTimersByTime(150);
-      fire('mouseleave');
-      vi.advanceTimersByTime(1000);
-
-      expect(show).not.toHaveBeenCalled();
-    });
-
-    it('moves after it opened do not open it again', () => {
-      const {show, fire} = mountHover();
-
-      fire('mouseenter');
-      vi.advanceTimersByTime(400);
-      fire('mousemove');
-      vi.advanceTimersByTime(1000);
-
-      expect(show).toHaveBeenCalledTimes(1);
-    });
+    expect(show).not.toHaveBeenCalled();
+    expect(btn.title).toBe('Open Analytics Report');
   });
 });
 
