@@ -2374,6 +2374,9 @@ const GLOBAL_CSS = `
         margin: 0;
         color: var(--di-text-muted, #666);
     }
+    .di-sig-main {
+        margin-top: 14px;
+    }
     .di-sig-none-closest {
         margin: 8px 0 0;
     }

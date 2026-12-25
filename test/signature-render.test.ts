@@ -34,6 +34,7 @@ const kind = (over: Partial<SignatureKindData> = {}): SignatureKindData => ({
   others: [],
   covered: 0,
   closest: null,
+  main: null,
   pictureIds: [],
   capped: false,
   ...over,
@@ -448,6 +449,41 @@ describe('without a tag in either list', () => {
       'The closest is Near: 41 of 68 posts (60%).',
     );
     expect(host.querySelector('.di-sig-hero')).toBeNull();
+    expect(host.querySelector('.di-sig-totals')).toBeNull();
+  });
+
+  it('shows the main character in its place, as a share of the uploads', async () => {
+    const miku = tag('hatsune_miku', 435, 152_000);
+    const loadPicture = vi.fn(async () => ({id: 9, url: 'https://x/9.webp'}));
+    const host = draw(
+      data(
+        {
+          character: kind({
+            others: [miku],
+            closest: miku,
+            main: miku,
+            pictureIds: [[9]],
+          }),
+          artist: kind({kind: 'artist', nearlyAll: [tag('ryono', 95, 124)]}),
+        },
+        1458,
+      ),
+      {loadPicture, loadRank: async () => 12},
+    );
+    await settle();
+    // Its tab is there, and the first one shown.
+    expect(texts(host, '.di-sig-tabs button')).toEqual(['Character', 'Artist']);
+    expect(text(host, '.di-sig-big')).toBe('29%');
+    expect(text(host, '.di-sig-lead')).toBe(
+      'of the uploads by Mochi Dango are of Hatsune Miku.',
+    );
+    expect(text(host, '.di-sig-facts')).toBe(
+      '435 of 1,458 uploads · first one 2022-09-22 · #12 uploader of the character',
+    );
+    expect(text(host, '.di-sig-none-rule')).toBe(
+      '100+ uploads, 15%+ of all their uploads. A signature character takes 10% of its posts on Danbooru; here it is 0.2% of 152,000.',
+    );
+    expect(loadPicture).toHaveBeenCalledWith([[9]]);
     expect(host.querySelector('.di-sig-totals')).toBeNull();
   });
 

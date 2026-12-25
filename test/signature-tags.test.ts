@@ -257,6 +257,30 @@ describe('without a tag in either list', () => {
     expect(data.pictureIds).toEqual([]);
   });
 
+  it('has a main character: a large part of the uploads, the most uploaded', () => {
+    const rows = scan([
+      ...rowsOf(150, {chr: 'miku', cpy: 'vocaloid'}),
+      ...rowsOf(120, {chr: 'teto', cpy: 'vocaloid'}),
+      ...rowsOf(230, {chr: 'other', cpy: 'x'}),
+      ...rowsOf(500, {chr: ''}),
+    ]);
+    const sizes = new Map([
+      ['miku', 150_000],
+      ['teto', 40_000],
+      ['other', 90_000],
+      ['vocaloid', 200_000],
+    ]);
+    const main = (denied: string) =>
+      buildSignatureKind('character', rows, sizes, t => t !== denied).main;
+    expect(main('')).toMatchObject({name: 'other', uploads: 230});
+    // A form is left out; 12% of the uploads is not enough.
+    expect(main('other')?.name).toBe('miku');
+    // Characters alone have one, and none beside a signature character.
+    expect(buildSignatureKind('copyright', rows, sizes, all).main).toBeNull();
+    sizes.set('teto', 900);
+    expect(main('')).toBeNull();
+  });
+
   it('has none to name when no tag has a post count', () => {
     const rows = scan(rowsOf(30, {chr: 'a'}));
     expect(

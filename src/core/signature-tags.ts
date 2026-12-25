@@ -21,6 +21,8 @@
  * count the same posts. Pure: the row scan feeds {@link createSignatureScan},
  * and `AnalyticsDataManager.getSignatureTags` brings the tags' post counts.
  */
+import type {CopyrightShare} from './character-work';
+import {isMain} from './main-character';
 import type {PostRecord} from '../types';
 import {sameCharacter} from './character-picture';
 import {tagsOf} from './tag-string';
@@ -214,7 +216,13 @@ export interface SignatureKindData {
   /** Without a tag in either list: the one nearest to the conditions. */
   closest: SignatureTag | null;
   /**
-   * The lead tag's picture: post ids in groups, the best first
+   * Characters without a tag in either list: the user's main one, a large
+   * part of their own uploads (`core/main-character.ts`), shown in the lead's
+   * place. One of `others`.
+   */
+  main: SignatureTag | null;
+  /**
+   * The lead tag's (or the main character's) picture: post ids in groups, the best first
    * ({@link pickSignaturePictures}, which the caller of
    * {@link buildSignatureKind} asks once it knows the tag's forms).
    */
@@ -266,6 +274,49 @@ function tagsOn(rows: SignatureRows, row: number, kind: SignatureKind) {
   return rows.tagIds.slice(at === 0 ? 0 : rows.ends[at - 1], rows.ends[at]);
 }
 
+/** The rows with a tag of `kind`. */
+function rowsWith(
+  rows: SignatureRows,
+  kind: SignatureKind,
+  tag: string,
+): number[] {
+  const number = rows.names.indexOf(tag);
+  if (number < 0) return [];
+  const withTag: number[] = [];
+  eachRow(rows, kind, (row, from, to) => {
+    for (let k = from; k < to; k++) {
+      if (rows.tagIds[k] === number) {
+        withTag.push(row);
+        return;
+      }
+    }
+  });
+  return withTag;
+}
+
+/** On how many of the rows `of` each copyright is, by its number. */
+function copyrightsOn(rows: SignatureRows, of: number[]): Map<number, number> {
+  const uses = new Map<number, number>();
+  for (const row of of) {
+    for (const c of tagsOn(rows, row, 'copyright')) {
+      uses.set(c, (uses.get(c) ?? 0) + 1);
+    }
+  }
+  return uses;
+}
+
+/** The copyrights on the user's uploads of a character, as shares of them. */
+export function copyrightsOfCharacter(
+  rows: SignatureRows,
+  character: string,
+): CopyrightShare[] {
+  const of = rowsWith(rows, 'character', character);
+  return [...copyrightsOn(rows, of)].map(([c, uploads]) => ({
+    name: rows.names[c],
+    share: uploads / of.length,
+  }));
+}
+
 /**
  * The posts of `withTag` that hold no character but `tag`, in two groups:
  * those of its own work (no copyright but the ones on half or more of the
@@ -278,12 +329,7 @@ function aloneGroups(
   tag: string,
   forms: ReadonlySet<string>,
 ): [number[], number[]] {
-  const copyrightUse = new Map<number, number>();
-  for (const row of withTag) {
-    for (const c of tagsOn(rows, row, 'copyright')) {
-      copyrightUse.set(c, (copyrightUse.get(c) ?? 0) + 1);
-    }
-  }
+  const copyrightUse = copyrightsOn(rows, withTag);
   const usual = (c: number) => (copyrightUse.get(c) ?? 0) * 2 >= withTag.length;
   const isOwn = sameCharacter(tag, forms);
   const groups: [number[], number[]] = [[], []];
@@ -317,17 +363,7 @@ export function pickSignaturePictures(
   forms: ReadonlySet<string> = new Set(),
   {live = false} = {},
 ): number[][] {
-  const number = rows.names.indexOf(tag);
-  if (number < 0) return [];
-  const withTag: number[] = [];
-  eachRow(rows, kind, (row, from, to) => {
-    for (let k = from; k < to; k++) {
-      if (rows.tagIds[k] === number) {
-        withTag.push(row);
-        return;
-      }
-    }
-  });
+  const withTag = rowsWith(rows, kind, tag);
   // A character's go by how few character tags they carry first: the tag
   // alone, then with one of its forms, as `chartags:1`, `chartags:2` would.
   const tagCount = (row: number) =>
@@ -420,6 +456,7 @@ export function buildSignatureKind(
     covered,
     capped: enough > SIGNATURE_MAX_TAGS,
     closest: null,
+    main: null,
     pictureIds: [],
   };
   if (!leadTag(data)) {
@@ -427,6 +464,14 @@ export function buildSignatureKind(
       (best, t) => (!best || weight(t) > weight(best) ? t : best),
       null,
     );
+    if (kind === 'character') {
+      data.main = others
+        .filter(t => isMain(t.uploads, rows.postIds.length))
+        .reduce<SignatureTag | null>(
+          (most, t) => (!most || t.uploads > most.uploads ? t : most),
+          null,
+        );
+    }
   }
   return data;
 }

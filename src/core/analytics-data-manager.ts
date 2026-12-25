@@ -156,6 +156,7 @@ import {
 } from './taste-timeline';
 import {
   buildSignatureKind,
+  copyrightsOfCharacter,
   leadTag,
   pickSignaturePictures,
   createSignatureScan,
@@ -3101,6 +3102,7 @@ export class AnalyticsDataManager extends DataManager {
               local: local.local,
               days: local.days,
               best: local.candidates,
+              copyrightsOf: tag => copyrightsOfCharacter(local.signature, tag),
               picturesOf: async tag =>
                 pickSignaturePictures(
                   local.signature,
@@ -4195,7 +4197,7 @@ export class AnalyticsDataManager extends DataManager {
     const data: SignatureData = {uploads: local.rows, kinds: {}};
     for (const kind of kinds) {
       const built = buildSignatureKind(kind, rows, sizes, isTopLevel);
-      const lead = leadTag(built);
+      const lead = leadTag(built) ?? built.main;
       if (lead) {
         // The character pie has usually asked (and kept) these already.
         const forms =

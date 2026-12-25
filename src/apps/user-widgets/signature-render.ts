@@ -1,6 +1,6 @@
 /**
- * Signature Characters' drawing: the lead tag in a sentence with its
- * picture, three totals, the two lists (three rows each, the whole list in
+ * Signature Characters' drawing: the lead tag (or, without one, the user's
+ * main character) in a sentence with its picture, three totals, the two lists (three rows each, the whole list in
  * a window of its own) and the map of every tag with a known post count.
  */
 import {
@@ -16,6 +16,7 @@ import {
   type SignatureKindData,
   type SignatureTag,
 } from '../../core/signature-tags';
+import {MAIN_MIN_SHARE, MAIN_MIN_UPLOADS} from '../../core/main-character';
 import {loadFailedView} from '../../ui/load-failed';
 import {openListDialog} from '../../ui/list-dialog';
 import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
@@ -155,12 +156,17 @@ function pictureOf(
   return picture;
 }
 
-/** The lead tag: its picture, the share in a sentence, and its facts. */
+/**
+ * The lead tag: its picture, the share in a sentence, and its facts. For a
+ * main character (`mainOf`: the user's uploads) the share is of those.
+ */
 function drawHero(
   data: SignatureKindData,
   lead: SignatureTag,
   options: SignatureViewOptions,
+  mainOf?: number,
 ): HTMLElement {
+  const share = mainOf ? lead.uploads / mainOf : lead.share;
   const hero = el('div', 'di-sig-hero');
   const picture = el('a', 'di-sig-picture');
   picture.target = '_blank';
@@ -189,17 +195,22 @@ function drawHero(
     `di-sig-user ${options.levelClass}`,
     options.userLabel,
   );
-  sentence.append(
-    `of everything Danbooru has ${WORDS[data.kind].of} `,
-    tagLink(lead.name, data.kind, options.userName),
-    ' was uploaded by ',
-    user,
-    '.',
-  );
+  const link = tagLink(lead.name, data.kind, options.userName);
+  if (mainOf) {
+    sentence.append('of the uploads by ', user, ' are of ', link, '.');
+  } else {
+    sentence.append(
+      `of everything Danbooru has ${WORDS[data.kind].of} `,
+      link,
+      ' was uploaded by ',
+      user,
+      '.',
+    );
+  }
   const facts = el('p', 'di-sig-facts');
   facts.append(
     el('b', 'di-sig-strong', fmt(lead.uploads)),
-    ` of ${fmt(lead.posts)} posts`,
+    mainOf ? ` of ${fmt(mainOf)} uploads` : ` of ${fmt(lead.posts)} posts`,
   );
   if (lead.first) facts.append(` · first one ${lead.first}`);
   void options
@@ -210,9 +221,9 @@ function drawHero(
       facts.append(` · #${fmt(rank)} uploader of the ${WORDS[data.kind].one}`);
     });
   text.append(
-    el('div', 'di-sig-big', sharePercent(lead.share)),
+    el('div', 'di-sig-big', sharePercent(share)),
     sentence,
-    bar(lead.share, 'di-sig-bar'),
+    bar(share, 'di-sig-bar'),
     facts,
   );
   hero.append(text);
@@ -417,7 +428,7 @@ function drawMap(
     'p',
     'di-sig-map-key',
     `The ${fmt(total)} ${data.capped ? 'most uploaded ' : ''}${total === 1 ? words.one : words.many} with ${SIGNATURE_MAP_MIN_UPLOADS}+ uploads, by their posts on Danbooru ` +
-      'and the share uploaded here · numbers are the rows above · ',
+      `and the share uploaded here · ${numberedTags(data).length > 0 ? 'numbers are the rows above · ' : ''}`,
   );
   const swatch = (className: string, text: string) => {
     const item = el('span', 'di-sig-key');
@@ -531,6 +542,22 @@ function drawNone(
   return box;
 }
 
+/** What makes a main character, and why it is not a signature one. */
+function drawMainNote(main: SignatureTag): HTMLElement {
+  const box = el('div', 'di-sig-none di-sig-main');
+  box.append(
+    el('p', 'di-sig-none-title', 'Their main character'),
+    el(
+      'p',
+      'di-sig-none-rule',
+      `${MAIN_MIN_UPLOADS}+ uploads, ${percentOf(MAIN_MIN_SHARE)}+ of all their uploads. ` +
+        `A signature character takes ${percentOf(SIGNATURE_MIN_SHARE)} of its posts on Danbooru; ` +
+        `here it is ${sharePercent(main.share)} of ${fmt(main.posts)}.`,
+    ),
+  );
+  return box;
+}
+
 /** One kind's content, inside the frame. */
 function drawKind(
   data: SignatureKindData,
@@ -567,6 +594,11 @@ function drawKind(
     for (const list of lists) {
       if (list.tags.length > 0) parts.push(drawList(list, host, options));
     }
+  } else if (data.main) {
+    parts.push(
+      drawHero(data, data.main, options, uploads),
+      drawMainNote(data.main),
+    );
   } else {
     parts.push(drawNone(data, options));
   }
@@ -677,7 +709,9 @@ export function renderSignature(
 
   const {data} = state;
   const kinds = SIGNATURE_KINDS.filter(k => data.kinds[k]);
-  const tabs = kinds.filter(k => leadTag(data.kinds[k]!));
+  const tabs = kinds.filter(
+    k => leadTag(data.kinds[k]!) ?? data.kinds[k]!.main,
+  );
   let kind: SignatureKind =
     view.kind && tabs.includes(view.kind)
       ? view.kind
