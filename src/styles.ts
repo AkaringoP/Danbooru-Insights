@@ -5893,7 +5893,14 @@ const GLOBAL_CSS = `
        user's best rating:g upload, whatever the theme. */
     .di-pcard {
       position: relative;
-      height: 150px;
+      isolation: isolate;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      box-sizing: border-box;
+      min-height: 150px; /* more when the badges need a row of their own */
+      padding: 12px 14px 8px;
       margin-bottom: 12px;
       border-radius: 6px;
       overflow: hidden;
@@ -5906,6 +5913,7 @@ const GLOBAL_CSS = `
     .di-pcard-art {
       position: absolute;
       inset: 0;
+      z-index: -1;
       background-position: center 25%;
       background-size: cover;
       opacity: 0;
@@ -5921,15 +5929,16 @@ const GLOBAL_CSS = `
     .di-pcard-veil {
       position: absolute;
       inset: 0;
+      z-index: -1;
       background: linear-gradient(90deg, rgba(12, 14, 28, 0.86) 0%, rgba(12, 14, 28, 0.66) 100%);
     }
+    /* Not positioned, nor is anything down to a badge: a badge's note is
+       placed from the card. */
     .di-pcard-top {
-      position: absolute;
-      inset: 12px 14px auto 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
+      display: grid;
+      grid-template: auto 1fr / minmax(0, 1fr) auto;
+      column-gap: 12px;
+      align-items: start;
     }
     .di-pcard-who {
       display: flex;
@@ -5965,6 +5974,7 @@ const GLOBAL_CSS = `
       text-decoration: underline;
     }
     .di-pcard-mix {
+      grid-area: 1 / 2 / span 2;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -5999,11 +6009,199 @@ const GLOBAL_CSS = `
       font-size: var(--text-xxs, 9px);
       opacity: 0.85;
     }
-    .di-pcard-trend {
+    /* The signature character's badges: a chip in its tier's colours, the
+       higher tiers with more on it (rim, gems, a passing glint, wings and a
+       glow). Its note lies over the card's monthly line. */
+    .di-badges {
+      grid-area: 2 / 1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px 6px;
+      margin-top: 4px;
+    }
+    /* A phone's card: the left column holds one badge, the row all three. */
+    @media (max-width: 480px) {
+      .di-pcard-mix { grid-area: 1 / 2; }
+      .di-badges { grid-area: 2 / 1 / auto / span 2; }
+    }
+    .di-badge {
+      cursor: help;
+      border-radius: 9px;
+    }
+    .di-badge:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+    .di-badge-body {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .di-badge-chip {
+      --di-badge-rim: transparent;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 8px 0 6px;
+      height: 18px;
+      border-radius: 9px;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 1px var(--di-badge-rim);
+      font-size: var(--text-xs, 11px);
+      font-weight: 700;
+      line-height: 18px;
+      text-shadow: none;
+      white-space: nowrap;
+      forced-color-adjust: none;
+    }
+    .di-badge-icon {
+      display: block;
+      width: 12px;
+      height: 12px;
+      fill: currentColor;
+    }
+    .di-badge--bronze .di-badge-chip {
+      background: linear-gradient(180deg, #f7cfa8, #d08d55 55%, #b87440);
+      color: #2e1400;
+    }
+    .di-badge--silver .di-badge-chip {
+      background: linear-gradient(180deg, #ffffff, #cdd6e0 55%, #9fabb9);
+      color: #1d2733;
+    }
+    .di-badge--gold .di-badge-chip {
+      background: linear-gradient(180deg, #ffe9a3, #f0b63a 55%, #d8921c);
+      color: #3a2400;
+    }
+    .di-badge--platinum .di-badge-chip {
+      --di-badge-rim: #6fe3e6;
+      background: linear-gradient(180deg, #1b7f89, #136a75 55%, #0d505a);
+      color: #ffffff;
+    }
+    .di-badge--emerald .di-badge-chip {
+      --di-badge-rim: #5fe39a;
+      background: linear-gradient(180deg, #198049, #116a3a 55%, #0b4f2a);
+      color: #ffffff;
+    }
+    .di-badge--diamond .di-badge-chip {
+      --di-badge-rim: #a5c3ff;
+      background: linear-gradient(180deg, #3a68d8, #2b52bd 55%, #1f3d96);
+      color: #ffffff;
+    }
+    .di-badge--master .di-badge-chip {
+      --di-badge-rim: #ecc2ff;
+      background: linear-gradient(180deg, #8a4be0, #6f30c6 55%, #5320a0);
+      color: #ffffff;
+    }
+    .di-badge--major .di-badge-chip {
+      --di-badge-rim: #e3a92f;
+      background: linear-gradient(180deg, #3a3342, #1b1722 55%, #0d0b12);
+      color: #ffd257;
+    }
+    /* From emerald: a gem on each end. */
+    .di-badge--emerald .di-badge-body, .di-badge--diamond .di-badge-body {
+      margin: 0 3px;
+    }
+    .di-badge--emerald .di-badge-body::before,
+    .di-badge--emerald .di-badge-body::after,
+    .di-badge--diamond .di-badge-body::before,
+    .di-badge--diamond .di-badge-body::after {
+      content: "";
       position: absolute;
+      z-index: 1;
+      top: 6px;
+      width: 6px;
+      height: 6px;
+      transform: rotate(45deg);
+      background: linear-gradient(135deg, #ffffff, #5fe39a 45%, #0f8a49);
+      box-shadow: 0 0 0 1px rgba(8, 40, 22, 0.75);
+    }
+    .di-badge--diamond .di-badge-body::before,
+    .di-badge--diamond .di-badge-body::after {
+      background: linear-gradient(135deg, #ffffff, #a5c3ff 45%, #3a68d8);
+      box-shadow: 0 0 0 1px rgba(10, 22, 66, 0.75), 0 0 5px rgba(150, 190, 255, 0.9);
+    }
+    .di-badge-body::before { left: -3px; }
+    .di-badge-body::after { right: -3px; }
+    /* From diamond, and on a major character's: a glint passes now and
+       then, one badge after another. At rest it lies outside the chip. */
+    .di-badge--diamond .di-badge-chip::after,
+    .di-badge--master .di-badge-chip::after,
+    .di-badge--major .di-badge-chip::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 45%;
+      transform: translateX(-130%) skewX(-20deg);
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+      animation: di-badge-glint 5s ease-in-out infinite;
+    }
+    .di-badge:nth-child(2) .di-badge-chip::after { animation-delay: 0.35s; }
+    .di-badge:nth-child(3) .di-badge-chip::after { animation-delay: 0.7s; }
+    @keyframes di-badge-glint {
+      0%, 8% { transform: translateX(-130%) skewX(-20deg); }
+      28%, 100% { transform: translateX(260%) skewX(-20deg); }
+    }
+    /* Master: wings and a glow that breathes. */
+    .di-badge--master .di-badge-body {
+      margin: 0 8px;
+    }
+    .di-badge--master .di-badge-body::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 9px;
+      box-shadow: 0 0 9px 2px rgba(196, 120, 255, 0.9);
+      opacity: 0.7;
+      animation: di-badge-glow 3s ease-in-out infinite alternate;
+    }
+    @keyframes di-badge-glow {
+      from { opacity: 0.35; }
+      to { opacity: 1; }
+    }
+    .di-badge-wing {
+      position: absolute;
+      top: -3px;
+      right: calc(100% - 5px);
+      width: 14px;
+      height: 20px;
+      fill: #b98bff;
+      stroke: #f3dcff;
+      stroke-width: 1;
+      stroke-linejoin: round;
+    }
+    .di-badge-wing--right {
+      right: auto;
+      left: calc(100% - 5px);
+      transform: scaleX(-1);
+    }
+    .di-badge-note {
+      display: none;
+      pointer-events: none; /* a mouse on a badge it reaches stays on it */
+      position: absolute;
+      z-index: 2;
       left: 14px;
       right: 14px;
-      bottom: 8px;
+      bottom: 6px;
+      padding: 6px 9px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 6px;
+      background: #15172a;
+      color: #ffffff;
+      font-size: var(--text-xs, 11px);
+      line-height: 1.4;
+      text-shadow: none;
+    }
+    @media (hover: hover) {
+      .di-badge:hover .di-badge-note,
+      .di-badge:focus-visible .di-badge-note {
+        display: block;
+      }
+    }
+    .di-badge--open .di-badge-note {
+      display: block;
     }
     .di-pcard-trend--note {
       padding-top: 8px;

@@ -4,6 +4,42 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.3.0"></a>
+
+## v10.3.0 — Badges on the profile card
+
+### Added
+
+- **Badges for a signature character** on the profile card of the preview
+  popover, up to three:
+  - **Major** (a crown): the signature character has 10,000 posts or more on
+    Danbooru.
+  - **A star**: how many uploads of the signature character the user has.
+  - **A pair of heads**: how many signature characters the user has.
+- The star and the heads have seven tiers, each with its own colours, and
+  from platinum on a rim, gems, a passing glint, or wings and a glow:
+
+  | Tier | Uploads | Characters |
+  |---|---|---|
+  | Bronze | 500 | 5 |
+  | Silver | 1,000 | 10 |
+  | Gold | 2,000 | 20 |
+  | Platinum | 3,000 | 30 |
+  | Emerald | 5,000 | 50 |
+  | Diamond | 7,000 | 70 |
+  | Master | 10,000 | 100 |
+
+- Hover a badge (tap it on a phone) for the exact numbers and what the next
+  tier takes. With the system's "reduce motion" on, nothing on them moves.
+
+### Internal
+
+- `core/signature-badges.ts`, `ui/card-badges.ts`; `ui/tap-tooltip.ts` moved
+  out of the preview popover; `PROFILE_CARD_RULE` 8.
+- Tests 2420 → 2428, 79 e2e tests, 42 screenshot baselines.
+
+---
+
 <a id="v10.2.3"></a>
 
 ## v10.2.3 — A main character on the profile card

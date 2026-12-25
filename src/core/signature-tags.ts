@@ -236,7 +236,8 @@ export interface SignatureData {
   kinds: Partial<Record<SignatureKind, SignatureKindData>>;
 }
 
-function isSignature(t: SignatureTag): boolean {
+/** Whether a tag is a signature one. */
+export function isSignature(t: SignatureTag): boolean {
   return t.uploads >= SIGNATURE_MIN_UPLOADS && t.share >= SIGNATURE_MIN_SHARE;
 }
 

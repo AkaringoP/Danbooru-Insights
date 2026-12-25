@@ -5,7 +5,8 @@
  * filled when {@link ProfileCardData} arrives — the picture, the top
  * character and copyright, the ratings, how much of the signature character's
  * posts are the user's (or of their uploads the main one is), the monthly line.
- * DOM nodes only, no HTML strings. White text over a dark veil on the
+ * The signature character's badges are
+ * `card-badges.ts`'. DOM nodes only, no HTML strings. White text over a dark veil on the
  * picture, so it reads whatever the picture and the theme.
  */
 import {
@@ -14,6 +15,7 @@ import {
   type CardTrend,
   type ProfileCardData,
 } from '../core/profile-card';
+import {createBadges} from './card-badges';
 import {characterLabel, ordinal, sharePercent} from '../utils';
 import {createSparkline} from './sparkline';
 
@@ -287,6 +289,11 @@ export function createProfileCard(header: ProfileCardHeader): ProfileCardView {
       el.dataset.state = 'ready';
       const tags = tagsLine(data, header.searchName);
       if (tags) who.insertBefore(tags, milestone);
+      if (data.signature && data.character) {
+        const {signature, character} = data;
+        const badges = createBadges(signature, character, header.name);
+        if (badges) top.appendChild(badges);
+      }
       top.appendChild(mixBlock(data));
       trend.replaceWith(trendBlock(data.trend));
       showPicture(art, data.background?.url ?? null);
