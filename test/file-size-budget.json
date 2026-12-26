@@ -4,7 +4,7 @@
   "apps/user-analytics-app.ts": 2550,
   "apps/user-widgets/pie-render.ts": 2500,
   "apps/user-widgets/scatter-render.ts": 2250,
-  "core/analytics-data-manager.ts": 6150,
+  "core/analytics-data-manager.ts": 6000,
   "core/data-manager.ts": 1750,
   "ui/dashboard-preview-popover.ts": 1550,
   "ui/graph-renderer.ts": 3350
