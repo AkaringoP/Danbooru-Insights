@@ -428,7 +428,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // The other kinds, from the same counts; a dot of the map says its tag.
     await widget.getByRole('button', {name: 'Copyright'}).click();
     await expect(widget.locator('.di-sig-list-title').first()).toHaveText(
-      'Signature copyrights · 8',
+      'Signature copyrights · 9',
     );
     // A part of a series is left to the series it implies.
     await expect(widget.locator('.di-sig-map-key')).toContainText(
