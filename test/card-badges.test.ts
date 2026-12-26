@@ -4,7 +4,8 @@ import {createBadges} from '../src/ui/card-badges';
 import {closeTapTooltips} from '../src/ui/tap-tooltip';
 
 const reimu = {uploads: 17_964, posts: 104_993, characters: 17};
-const draw = (signature = reimu) => createBadges(signature, 'hakurei_reimu');
+const draw = (signature = reimu) =>
+  createBadges({signature: {...signature, character: 'hakurei_reimu'}});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -87,6 +88,27 @@ describe('createBadges', () => {
       'di-badge di-badge--diamond',
       'di-badge di-badge--master',
     ]);
+  });
+
+  it('draws the original badge, with a signature character or without', () => {
+    const original = {uploads: 94_660, total: 293_026};
+    const alone = createBadges({original})!;
+    expect([...alone.children].map(b => b.className)).toEqual([
+      'di-badge di-badge--original',
+    ]);
+    const badge = alone.children[0] as HTMLElement;
+    expect(badge.querySelector('.di-badge-chip')!.textContent).toBe('Original');
+    expect(badge.querySelector('.di-badge-note')!.textContent).toBe(
+      'Original: 1,000+ uploads of original works, 25%+ of all uploads. 94,660 of 293,026 (32%).',
+    );
+    // Still: no effect and no clock.
+    expect(badge.style.cssText).toBe('');
+    expect(
+      createBadges({
+        signature: {...reimu, character: 'hakurei_reimu'},
+        original,
+      })!.children,
+    ).toHaveLength(4);
   });
 
   it('is left out when no badge is earned', () => {
