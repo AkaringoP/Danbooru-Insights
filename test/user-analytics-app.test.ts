@@ -66,6 +66,7 @@ import type {UserResources} from '../src/apps/user-analytics-data';
 import type {ProfileContext} from '../src/core/profile-context';
 import type {ProfileSummaryInput, TargetUser, WindowPoint} from '../src/types';
 import type {Database} from '../src/core/database';
+import {deferred} from './helpers/deferred';
 
 const TARGET_USER: TargetUser = {
   name: 'fixture_user',
@@ -1285,7 +1286,7 @@ describe('renderDashboard — one data manager per open', () => {
 
     it('shows in the header when no widget starts it', async () => {
       showOnly('monthly');
-      const update = Promise.withResolvers<void>();
+      const update = deferred<void>();
       const backfillPostMetadata = vi.fn(
         (_user: unknown, onProgress: (c: number, t: number) => void) => {
           onProgress(1, 4);

@@ -18,6 +18,7 @@ import type {ChartContext} from '../src/apps/user-widgets/shared/chart-context';
 import {RATING_COLORS} from '../src/apps/user-widgets/shared/ratings';
 import type {LevelChangeEvent} from '../src/core/analytics/types';
 import type {ScatterDataPoint} from '../src/types';
+import {deferred} from './helpers/deferred';
 
 interface Drawn {
   op: string;
@@ -531,7 +532,7 @@ describe('the scatter plot', () => {
     const old = () => FOUR().map(p => ({...p, dn: undefined}));
 
     it('the downvotes wait for it, then count the new rows', async () => {
-      const update = Promise.withResolvers<void>();
+      const update = deferred<void>();
       let progress = (_: number, __: number) => {};
       const {host, button, count} = plot(old(), {
         needsBackfill: true,

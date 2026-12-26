@@ -8,6 +8,7 @@ import {
   type UserWidgetContext,
 } from '../src/apps/user-widgets/shared/context';
 import type {SignatureData, SignatureTag} from '../src/core/signature-tags';
+import {deferred} from './helpers/deferred';
 
 const tag = (name: string, uploads: number, posts: number): SignatureTag => ({
   name,
@@ -53,14 +54,14 @@ function setUp({withBackfill = false, level = 32} = {}) {
   const answers: PromiseWithResolvers<SignatureData | null>[] = [];
   const dataManager = {
     getSignatureTags: vi.fn(() => {
-      const answer = Promise.withResolvers<SignatureData | null>();
+      const answer = deferred<SignatureData | null>();
       answers.push(answer);
       return answer.promise;
     }),
     getSignaturePicture: vi.fn(async () => null),
     getTagRankCard: vi.fn(async (): Promise<unknown> => ranking(4)),
   };
-  const update = Promise.withResolvers<void>();
+  const update = deferred<void>();
   const backfill = withBackfill
     ? createDashboardBackfill(() => update.promise)
     : null;

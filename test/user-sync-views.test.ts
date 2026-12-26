@@ -17,6 +17,7 @@ import type {UserAnalyticsApp} from '../src/apps/user-analytics-app';
 import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
 import {showToast} from '../src/ui/toast';
 import type {SyncOutcome, TargetUser} from '../src/types';
+import {deferred} from './helpers/deferred';
 
 type OnProgress = (current: number, total: number, msg?: string) => void;
 
@@ -26,7 +27,7 @@ function setUp({total = 5000} = {}) {
   /** What the running sync reports and how it ends. */
   const sync = {
     progress: (() => {}) as OnProgress,
-    ...Promise.withResolvers<SyncOutcome>(),
+    ...deferred<SyncOutcome>(),
   };
   const start = (_user: TargetUser, onProgress: OnProgress) => {
     sync.progress = onProgress;
