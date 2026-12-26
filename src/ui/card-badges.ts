@@ -1,7 +1,7 @@
 /**
  * Draws the profile card's badges (`core/signature-badges.ts`): a crown for a
  * major character ("Self-made" in its place when half of the character's
- * posts or more are the user's), a pen nib on old paper for a user of original
+ * posts or more are the user's), a pen nib on yellowed paper for a user of original
  * works, a star for the signature character's uploads and a pair of heads for
  * how many characters could be the signature one (the note calls them
  * candidates: the card names one), the last two in their tier's colours. The

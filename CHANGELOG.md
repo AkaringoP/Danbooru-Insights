@@ -10,8 +10,8 @@ All notable changes to Danbooru Insights are documented here.
 
 ### Added
 
-- **The Original badge** on the profile card: a slip of old paper with a pen
-  nib, for users with 1,000 uploads or more of original works that make up 25%
+- **The Original badge** on the profile card: a slip of yellowed paper with a
+  pen nib, for users with 1,000 uploads or more of original works that make up 25%
   or more of all their uploads. It has no tiers and no effects, and it needs no
   signature character. Its note gives the two counts: "94,660 of 293,026
   (32%)."

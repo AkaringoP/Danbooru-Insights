@@ -6105,8 +6105,8 @@ const GLOBAL_CSS = `
       --di-badge-flow: #15111c, #6b4a12, #7a2f5e, #3b2a7a, #15111c, #15111c;
       color: #ffffff;
     }
-    /* Original: a still slip of old paper, its edges browned, a soft stain at
-       two corners and a few foxing spots; the words set as in a book. */
+    /* Original: a still slip of yellowed paper, browned towards its edges; the
+       words set as in a book. */
     .di-badge--original {
       border-radius: 3px;
     }
@@ -6114,15 +6114,8 @@ const GLOBAL_CSS = `
       gap: 3px;
       padding: 0 6px 0 4px;
       border-radius: 3px;
-      background:
-        radial-gradient(circle at 78% 12%, rgba(138, 90, 36, 0.55) 0.6px, transparent 1.1px),
-        radial-gradient(circle at 72% 7%, rgba(138, 90, 36, 0.45) 0.4px, transparent 0.9px),
-        radial-gradient(circle at 34% 93%, rgba(138, 90, 36, 0.5) 0.5px, transparent 1px),
-        radial-gradient(circle at 5% 30%, rgba(138, 90, 36, 0.45) 0.4px, transparent 0.9px),
-        radial-gradient(38% 80% at 100% 0, rgba(166, 116, 52, 0.38), transparent),
-        radial-gradient(30% 70% at 12% 100%, rgba(166, 116, 52, 0.3), transparent),
-        radial-gradient(120% 160% at 50% 45%, #f6ebd1 40%, #e4cd9d 82%, #cfae74);
-      box-shadow: inset 0 0 4px 0 rgba(110, 66, 18, 0.6);
+      background: radial-gradient(120% 160% at 50% 45%, #f8efd9 45%, #e6d2a6 85%, #d3b67e);
+      box-shadow: inset 0 0 4px 0 rgba(120, 76, 24, 0.5);
       color: #33241a;
       font-family: Georgia, "Noto Serif", serif;
     }
