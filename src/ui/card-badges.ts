@@ -1,7 +1,8 @@
 /**
  * Draws the profile card's badges (`core/signature-badges.ts`): a crown for a
  * major character, a star for its uploads and a pair of heads for how many
- * signature characters there are, the last two in their tier's colours. The
+ * characters could be the signature one (the note calls them candidates: the
+ * card names one), the last two in their tier's colours. The
  * exact numbers and what the next tier takes are in a badge's note: a mouse
  * or a keyboard focus shows it, a tap on a touch screen.
  */
@@ -65,7 +66,7 @@ function noteText(
   const what =
     kind === 'uploads'
       ? `${fmt(count)} uploads of ${name}.`
-      : `${fmt(count)} signature characters (${SIGNATURE_MIN_UPLOADS}+ uploads, ${SIGNATURE_MIN_SHARE * 100}%+ of the posts).`;
+      : `${fmt(count)} candidates for signature character (${SIGNATURE_MIN_UPLOADS}+ uploads, ${SIGNATURE_MIN_SHARE * 100}%+ of the posts).`;
   const above = next ? ` ${capital(next.tier)} from ${fmt(next.from)}.` : '';
   return `${capital(tier)}: ${what}${above}`;
 }

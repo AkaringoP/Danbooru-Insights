@@ -4,6 +4,25 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.3.1"></a>
+
+## v10.3.1 — A quicker profile card
+
+### Changed
+
+- **The profile card loads sooner**: the work a character is from and its
+  picture are asked for together, not one after the other, and so are, for a
+  user you have synced, the post counts and the tag checks that find the
+  signature character. The number of requests is the same.
+- The note of the badge with the two heads says "56 candidates for signature
+  character": the signature character is the one the card names.
+
+### Internal
+
+- Tests 2429 → 2430.
+
+---
+
 <a id="v10.3.0"></a>
 
 ## v10.3.0 — Badges on the profile card
