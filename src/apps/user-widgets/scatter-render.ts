@@ -1,6 +1,6 @@
 import type {ScatterDataPoint, DanbooruPost} from '../../types';
 import type {ChartContext} from './shared/chart-context';
-import type {LevelChangeEvent} from '../../core/analytics-data-manager';
+import type {LevelChangeEvent} from '../../core/analytics/types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {TwoStepTapController} from '../../ui/two-step-tap';

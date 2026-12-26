@@ -1,14 +1,11 @@
-import {CountUnavailableError, DataManager} from './data-manager';
+import {DataManager} from './data-manager';
 import {
   afterCatchUpPage,
   startCatchUp,
   type CatchUpCursor,
   type CatchUpStep,
 } from './change-catch-up';
-import {
-  createLocalDistributionCounter,
-  type LocalDistributions,
-} from './local-distributions';
+import type {LocalDistributions} from './local-distributions';
 import {
   LOCAL_PIES_FIELDS_VERSION,
   POST_FIELDS_VERSION,
@@ -18,21 +15,18 @@ import {
   toPostRecord,
 } from './post-record';
 import {
-  UNKNOWN_SOURCE,
   siteSearchTerms,
   tallySources,
   withUnknownSources,
 } from './source-sites';
 import {isSolo, shownPicture} from './character-picture';
-import {bestPostFor, createBestPostPicker, type BestPosts} from './best-posts';
+import {bestPostFor, type BestPosts} from './best-posts';
 import {fitsViewerTagLimit, isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
 import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
 import {
-  createBackgroundPicker,
   loadProfileCard,
   PROFILE_CARD_RULE,
-  type CardCandidate,
   type ProfileCardData,
   type ProfileCardOptions,
 } from './profile-card';
@@ -100,66 +94,20 @@ import {
   danbooruPostToWindowPoint,
 } from './profile-summary';
 import {CONFIG, DAY_MS} from '../config';
-
-const log = createLogger('Analytics');
-const workerLog = createLogger('Analytics:Worker');
-
-/**
- * How long `getTotalPostCount` reuses an in-flight/just-resolved lookup.
- * Sized to span one report click's fan-out (pre-check → sync → header →
- * distributions), not to act as a cache — see getTotalPostCount.
- */
-const TOTAL_COUNT_MEMO_MS = 30_000;
-
-/** The Artist pie's smallest candidate pool (`getArtistDistribution`). */
-const ARTIST_MIN_POOL = 15;
-/** Sites the Source pie names; the rest join Others. */
-const SOURCE_PIE_SITES = 10;
-/** Hears a pie's counts: how many are done, of how many. */
-type CountProgress = (done: number, total: number) => void;
-
-/**
- * A tick per count done, reported to `onProgress` (0 of `total` at once,
- * so a wait shows 0% before the first count returns).
- */
-function countTicker(
-  total: number,
-  onProgress: CountProgress | undefined,
-): () => void {
-  let done = 0;
-  onProgress?.(0, total);
-  return () => onProgress?.(++done, total);
-}
-
-/** piestats keys of the Fav_Copy pie and the pool it was built from. */
-const FAV_COPY_KEY = 'fav_copyright_dist';
-const FAV_COPY_POOL_KEY = 'fav_copyright_pool';
-
-/**
- * Identity used to match a distribution row across refreshes. Which field
- * carries the tag depends on the distribution: character/copyright/breasts
- * fill `tagName`, the hair ones fill `originalTag`, and the rest only have a
- * display `name`. Empty string means "no usable identity".
- */
-function distributionItemKey(item: DistributionItem): string {
-  return item.tagName || item.originalTag || item.name || '';
-}
+import {syncState} from './analytics/sync-state';
 import {getBestThumbnailUrl, ordinal} from '../utils';
 import {getTopLevelFlags, pruneImplicationCache} from './top-level-tags';
 import {
   bestPostByYear,
   buildTasteKind,
-  createYearTagCounter,
   tasteCandidates,
   type TasteTimeline,
-  type YearTagCounts,
 } from './taste-timeline';
 import {
   buildSignatureKind,
   copyrightsOfCharacter,
   leadTag,
   pickSignaturePictures,
-  createSignatureScan,
   signatureCandidates,
   signatureCounts,
   SIGNATURE_KINDS,
@@ -199,6 +147,58 @@ import type {
   SyncOutcome,
   WindowPoint,
 } from '../types';
+import {
+  type PostRating,
+  POST_RATINGS,
+  type PostsByRating,
+  type SummaryStats,
+  type MilestoneEntry,
+  type MonthlyStatEntry,
+  type PromotionEvent,
+  type LevelChangeEvent,
+  type TimelineMilestone,
+} from './analytics/types';
+import {
+  type CountProgress,
+  countTicker,
+  type CountBatch,
+} from './analytics/stats-cache';
+import {
+  type RowSnapshot,
+  type RowMemos,
+  rowMemosOf,
+} from './analytics/row-scan';
+import * as statsCache from './analytics/stats-cache';
+import * as rowScan from './analytics/row-scan';
+
+const log = createLogger('Analytics');
+const workerLog = createLogger('Analytics:Worker');
+
+/**
+ * How long `getTotalPostCount` reuses an in-flight/just-resolved lookup.
+ * Sized to span one report click's fan-out (pre-check → sync → header →
+ * distributions), not to act as a cache — see getTotalPostCount.
+ */
+const TOTAL_COUNT_MEMO_MS = 30_000;
+
+/** The Artist pie's smallest candidate pool (`getArtistDistribution`). */
+const ARTIST_MIN_POOL = 15;
+/** Sites the Source pie names; the rest join Others. */
+const SOURCE_PIE_SITES = 10;
+
+/** piestats keys of the Fav_Copy pie and the pool it was built from. */
+const FAV_COPY_KEY = 'fav_copyright_dist';
+const FAV_COPY_POOL_KEY = 'fav_copyright_pool';
+
+/**
+ * Identity used to match a distribution row across refreshes. Which field
+ * carries the tag depends on the distribution: character/copyright/breasts
+ * fill `tagName`, the hair ones fill `originalTag`, and the rest only have a
+ * display `name`. Empty string means "no usable identity".
+ */
+function distributionItemKey(item: DistributionItem): string {
+  return item.tagName || item.originalTag || item.name || '';
+}
 
 /**
  * One activity-feed descriptor for
@@ -210,72 +210,6 @@ interface ActivityDescriptor {
   endpoint: string;
   param: string;
   extra?: string;
-}
-
-/** Danbooru's four ratings, as a post's `rating` writes them. */
-export type PostRating = 'g' | 's' | 'q' | 'e';
-const POST_RATINGS: readonly PostRating[] = ['g', 's', 'q', 'e'];
-
-/** One post for each rating: the Popular Posts card's three choices. */
-export interface PostsByRating {
-  g: DanbooruPost | null;
-  s: DanbooruPost | null;
-  q: DanbooruPost | null;
-  e: DanbooruPost | null;
-  /** Some request failed: a `null` may be a post that was not got. */
-  failed?: boolean;
-}
-
-/** Summary statistics for a user's upload history. */
-export interface SummaryStats {
-  maxUploads: number;
-  maxDate: string;
-  firstUploadDate: Date | null;
-  lastUploadDate: Date | null;
-  count1Year: number;
-  maxUploads1Year: number;
-  maxDate1Year: string;
-  maxStreak: number;
-  maxStreakStart: string | null;
-  maxStreakEnd: string | null;
-  activeDays: number;
-}
-
-/** A milestone post entry. */
-export interface MilestoneEntry {
-  type: string;
-  post: PostRecord;
-  milestone: number;
-}
-
-/** Monthly upload count entry. */
-export interface MonthlyStatEntry {
-  date: string;
-  count: number;
-  label: string;
-  /** The month's uploads by rating (a row of another rating is in none). */
-  ratings: {g: number; s: number; q: number; e: number};
-}
-
-/** A user promotion event parsed from feedbacks. */
-export interface PromotionEvent {
-  date: Date;
-  role: string;
-  rawBody: string;
-}
-
-/** A user level change event parsed from mod_actions. */
-export interface LevelChangeEvent {
-  date: Date;
-  fromLevel: string;
-  toLevel: string;
-  isPromotion: boolean;
-}
-
-/** A lightweight milestone entry for the timeline (date only, no thumbnail). */
-export interface TimelineMilestone {
-  index: number;
-  date: Date;
 }
 
 /**
@@ -478,14 +412,6 @@ export function isStaleUser(
  */
 const LOCAL_DISTRIBUTIONS_MEMO_MS = 10_000;
 
-/**
- * How long one scan of a user's rows serves the dashboard (T-501). An open
- * reads it for the summary, the scatter, the monthly chart and the local
- * pies within seconds; the limit bounds how long a write from elsewhere
- * (another tab's sync) could go unseen, and how long the memory is held.
- */
-const ROW_SNAPSHOT_MEMO_MS = 60_000;
-
 /** Piestats key of the post counts Signature Characters asked for. */
 const SIGNATURE_SIZES_KEY = 'signature_sizes';
 /** The same for Uploader Type, a key of its own: the two load together. */
@@ -494,32 +420,6 @@ const UPLOADER_TYPE_SIZES_KEY = 'uploader_type_sizes';
 const SIGNATURE_SIZES_TTL_MS = 24 * 60 * 60 * 1000;
 /** Tag names per `/tags.json` request (a URL of about 2 kB). */
 const SIGNATURE_SIZE_BATCH = 80;
-
-/** What the dashboard needs from one pass over a user's rows (T-501). */
-interface RowSnapshot {
-  /** One scatter point per row with a `created_at`, in the index's order. */
-  points: ScatterDataPoint[];
-  /**
-   * Each point's `created_at` date part as stored (`YYYY-MM-DD`, in the
-   * viewer's time zone at the sync), the summary's and monthly chart's key.
-   */
-  days: string[];
-  /** Every row counted for the local pies; used only when they qualify. */
-  local: LocalDistributions;
-  /** The taste timeline's counts; used only when the local pies qualify. */
-  years: YearTagCounts;
-  /** The profile card's picture candidates; used only when they qualify. */
-  candidates: CardCandidate[];
-  /** The pies' pictures; used only when the rows can count the pie. */
-  best: BestPosts;
-  /** Each row's tags for Signature Characters; used only when the pies qualify. */
-  signature: SignatureRows;
-  /**
-   * Posts per stored source host among those of the last 365 days (at the
-   * scan), At a glance's "lately"; used only when the sources qualify.
-   */
-  recentSourceHosts: Map<string, number>;
-}
 
 /**
  * Which of the rows' best posts picture a pie's slices, by piestats key; the
@@ -577,94 +477,6 @@ function thumbIsOld(item: DistributionItem, now: number): boolean {
  * character tags first, by the scores Danbooru answers with.
  */
 const CHARACTER_PICTURE_RULE = 1;
-
-/** Rows per read of a scan ({@link AnalyticsDataManager} `eachRowBatch`). */
-const ROW_BATCH = 1000;
-
-/** Gathers a {@link RowSnapshot} from a user's rows, given one at a time. */
-function createRowScan(): {
-  add: (row: PostRecord) => void;
-  size: () => number;
-  result: () => RowSnapshot;
-} {
-  let size = 0;
-  const points: ScatterDataPoint[] = [];
-  const days: string[] = [];
-  const counter = createLocalDistributionCounter();
-  const years = createYearTagCounter();
-  const picker = createBackgroundPicker();
-  const best = createBestPostPicker();
-  const signature = createSignatureScan();
-  const recentSourceHosts = new Map<string, number>();
-  const yearAgo = Date.now() - 365 * 86_400_000;
-  const add = (row: PostRecord): void => {
-    size++;
-    counter.add(row);
-    years.add(row);
-    picker.add(row);
-    best.add(row);
-    signature.add(row);
-    if (!row.created_at) return;
-    // Timestamps plot faster than date strings.
-    const at = new Date(row.created_at).getTime();
-    points.push({
-      id: row.id,
-      d: at,
-      s: row.score || 0,
-      t: row.tag_count_general || 0,
-      r: row.rating,
-      dn: row.down_score,
-      del: row.is_deleted,
-      ban: row.is_banned,
-    });
-    days.push(row.created_at.split('T')[0]);
-    if (at >= yearAgo) {
-      // A row without a stored source is a source not known, as the
-      // lifetime tally counts it (`withUnknownSources`).
-      const host = typeof row.src === 'string' ? row.src : UNKNOWN_SOURCE;
-      recentSourceHosts.set(host, (recentSourceHosts.get(host) ?? 0) + 1);
-    }
-  };
-  return {
-    add,
-    size: () => size,
-    result: () => ({
-      points,
-      days,
-      local: counter.result(),
-      years: years.result(),
-      candidates: picker.result(),
-      best: best.result(),
-      signature: signature.result(),
-      recentSourceHosts,
-    }),
-  };
-}
-
-/** What was read from the users' rows lately, by user. */
-interface RowMemos {
-  snapshots: Map<number, {at: number; value: Promise<RowSnapshot>}>;
-  distributions: Map<
-    number,
-    {at: number; value: Promise<LocalDistributions | null>}
-  >;
-}
-
-const rowMemos = new WeakMap<object, RowMemos>();
-
-/**
- * The page's one set of {@link RowMemos} for a database, shared by its
- * managers (the app's and one per dashboard open): a dashboard closed and
- * opened again reads the rows it already has, and whoever changes the rows
- * drops them for all.
- */
-function rowMemosOf(db: object | null | undefined): RowMemos {
-  const known = db && rowMemos.get(db);
-  if (known) return known;
-  const memos: RowMemos = {snapshots: new Map(), distributions: new Map()};
-  if (db) rowMemos.set(db, memos);
-  return memos;
-}
 
 /**
  * Uploads per day key, all time and since `oneYearAgo`, with the first and
@@ -971,13 +783,6 @@ async function waitForBufferRoom(
   return running();
 }
 
-/** Count lookups for one stats run; remembers whether any were lost. */
-interface CountBatch {
-  lookup(query: string): Promise<number>;
-  /** True once a count failed transiently even after its retry. */
-  readonly failed: boolean;
-}
-
 /** A `/tags.json` row as Created Tags reads it. */
 interface TagStatusRow {
   name: string;
@@ -997,36 +802,47 @@ export class AnalyticsDataManager extends DataManager {
    */
   declare db: Database;
 
-  static isGlobalSyncing: boolean = false;
-  static syncProgress: SyncProgress = {current: 0, total: 0, message: ''};
-  static onProgressCallback:
-    | ((current: number, total: number, message?: string) => void)
-    | null = null;
+  /** The tab's one sync ({@link syncState}), as its readers know it. */
+  static get isGlobalSyncing(): boolean {
+    return syncState.running;
+  }
+  static set isGlobalSyncing(on: boolean) {
+    syncState.running = on;
+  }
+  static get syncProgress(): SyncProgress {
+    return syncState.progress;
+  }
+  static set syncProgress(progress: SyncProgress) {
+    syncState.progress = progress;
+  }
+  static get onProgressCallback(): typeof syncState.onProgress {
+    return syncState.onProgress;
+  }
+  static set onProgressCallback(callback: typeof syncState.onProgress) {
+    syncState.onProgress = callback;
+  }
 
   /**
    * Short-lived per-user memo for {@link getTotalPostCount}. Instance-scoped:
    * the callers that pile up within one interaction share a manager, and
    * keeping it off the class avoids leaking a count between page contexts.
    */
-  private totalCountMemo = new Map<
-    string,
-    {at: number; promise: Promise<number>}
-  >();
+  totalCountMemo = new Map<string, {at: number; promise: Promise<number>}>();
 
   /** One scan's local distributions per user ({@link getLocalDistributions}). */
-  private localDistributionsMemo: RowMemos['distributions'];
+  localDistributionsMemo: RowMemos['distributions'];
 
   /**
    * Thumbnails a counts-only call left for later ({@link attachThumbs}), and
    * those of the Artist pie counted by {@link prepareLocalPieTabs}.
    */
-  private deferredThumbs = new Map<
+  deferredThumbs = new Map<
     string,
     {items: DistributionItem[]; persist: boolean}
   >();
 
   /** One scan of a user's rows per dashboard open ({@link getRowSnapshot}). */
-  private rowSnapshotMemo: RowMemos['snapshots'];
+  rowSnapshotMemo: RowMemos['snapshots'];
 
   /**
    * @param {Database} db The Dexie database instance.
@@ -1039,51 +855,34 @@ export class AnalyticsDataManager extends DataManager {
     this.rowSnapshotMemo = memos.snapshots;
   }
 
-  /**
-   * Cache prelude shared by every distribution-stat fetcher. Skips the cache
-   * read when forceRefresh is true or there is no uploaderId to key on.
-   *
-   * `maxAgeMs` (v9.6) lets count-driven distributions opt in to a TTL —
-   * piestats records older than that age return null so the caller
-   * refetches. Pass nothing to preserve the legacy "trust until reset"
-   * behaviour for non-count caches (top posts, milestones, etc.).
-   */
-  private async tryGetCachedStats<T>(
+  tryGetCachedStats<T>(
     cacheKey: string,
     uploaderId: number | null,
     forceRefresh: boolean,
     maxAgeMs?: number,
   ): Promise<T | null> {
-    if (forceRefresh || !uploaderId) return null;
-    const cached = await this.getStats(cacheKey, uploaderId, maxAgeMs);
-    return (cached as T | null) ?? null;
+    return statsCache.tryGetCachedStats(
+      this,
+      cacheKey,
+      uploaderId,
+      forceRefresh,
+      maxAgeMs,
+    );
   }
 
-  /**
-   * Cache a freshly fetched stat only when every request behind it
-   * succeeded. When some failed (typically a 429 during the post-sync
-   * burst), the result holds zeros / nulls that mean "unknown", not "none";
-   * saving it would serve the failure as fresh data for the whole cache
-   * TTL — a rating pie with Explicit at 0, a Recent Popular widget saying
-   * "No posts found". Instead the previous cached value is returned when
-   * there is one (else the partial result), nothing is written, and the
-   * next open retries.
-   */
-  private async cacheUnlessPartial<T>(
+  cacheUnlessPartial<T>(
     cacheKey: string,
     uploaderId: number,
     result: T,
     failed: boolean,
   ): Promise<T> {
-    if (!uploaderId) return result;
-    if (!failed) {
-      await this.saveStats(cacheKey, uploaderId, result);
-      return result;
-    }
-    log.warn('Partial fetch not cached', {cacheKey});
-    const previous = (await this.getStats(cacheKey, uploaderId)) as T | null;
-    if (previous === null) this.failedLoads.add(cacheKey);
-    return previous ?? result;
+    return statsCache.cacheUnlessPartial(
+      this,
+      cacheKey,
+      uploaderId,
+      result,
+      failed,
+    );
   }
 
   /**
@@ -1091,11 +890,10 @@ export class AnalyticsDataManager extends DataManager {
    * to show instead. Their loaders answer with an empty list, which alone
    * reads as "there is none"; a later run that saves clears the mark.
    */
-  private readonly failedLoads = new Set<string>();
+  readonly failedLoads = new Set<string>();
 
-  /** Whether an empty `cacheKey` result means "could not load", not "none". */
   loadFailed(cacheKey: string): boolean {
-    return this.failedLoads.has(cacheKey);
+    return statsCache.loadFailed(this, cacheKey);
   }
 
   /** Saves a statistic: a run that got this far did not fail. */
@@ -1108,58 +906,12 @@ export class AnalyticsDataManager extends DataManager {
     await super.saveStats(key, userId, data);
   }
 
-  /** An empty result of a run that failed ({@link loadFailed}). */
-  private failedLoad(cacheKey: string): never[] {
-    this.failedLoads.add(cacheKey);
-    return [];
+  failedLoad(cacheKey: string): never[] {
+    return statsCache.failedLoad(this, cacheKey);
   }
 
-  /**
-   * Count fetcher for one stats run. A transient failure (429, 5xx,
-   * timeout, network) is retried once: after a 429 the retry queues behind
-   * the rate limiter's pause and slow start, so it lands after the burst
-   * that caused it. A count still lost after that flips `failed`, and the
-   * caller passes it to `cacheUnlessPartial` — a ranking built on a 0 that
-   * means "unknown" (a top character dropped from the pie) must not be cached.
-   *
-   * Deterministic 4xx failures (e.g. 422 for a search over the viewer's tag
-   * limit) are not retried and do not count as lost: refetching cannot
-   * change them, and refusing to cache would re-run them on every open.
-   *
-   * A `null` count ({@link CountUnavailableError}) is lost but not retried:
-   * the server caches that `null` for 5 minutes, so the retry would only
-   * spend a count-lane point to read it back.
-   */
-  private countBatch(): CountBatch {
-    let failed = false;
-    const fetchCount = async (query: string): Promise<number> => {
-      try {
-        return await this.fetchRemoteCount(query);
-      } catch (first: unknown) {
-        if (first instanceof CountUnavailableError) {
-          failed = true;
-          throw first;
-        }
-        if (classifySyncFetchError(first) === 'fatal') throw first;
-        try {
-          return await this.fetchRemoteCount(query);
-        } catch (second: unknown) {
-          if (
-            second instanceof CountUnavailableError ||
-            classifySyncFetchError(second) !== 'fatal'
-          ) {
-            failed = true;
-          }
-          throw second;
-        }
-      }
-    };
-    return {
-      lookup: fetchCount,
-      get failed() {
-        return failed;
-      },
-    };
+  countBatch(): CountBatch {
+    return statsCache.countBatch(this);
   }
 
   /**
@@ -1187,7 +939,7 @@ export class AnalyticsDataManager extends DataManager {
    * A thumbnail lookup's posts, asked up to `retries` times. Empty when it
    * failed: a picture is missing, nothing more.
    */
-  private async fetchThumbnailPosts(
+  async fetchThumbnailPosts(
     url: string,
     retries = 3,
     delay = 2000,
@@ -2576,7 +2328,7 @@ export class AnalyticsDataManager extends DataManager {
    * {@link TAG_FLAGS_FIELDS_VERSION}, and no row without them. Otherwise
    * those pies count remotely (during the fields backfill, for one).
    */
-  private async getLocalTagCounts(
+  async getLocalTagCounts(
     uploaderId: number,
   ): Promise<LocalDistributions | null> {
     const local = await this.getLocalDistributions(uploaderId);
@@ -2642,7 +2394,7 @@ export class AnalyticsDataManager extends DataManager {
    * can stand for them; true when it did, and the caller then sends none of
    * its counts. Shapes, cache keys and thumbnails stay as on the counted path.
    */
-  private async fillFromLocalTags<T extends {count: number}>(
+  async fillFromLocalTags<T extends {count: number}>(
     uploaderId: number,
     slices: T[],
     countOf: (slice: T, local: LocalDistributions) => number,
@@ -2653,15 +2405,8 @@ export class AnalyticsDataManager extends DataManager {
     return true;
   }
 
-  /**
-   * Drops what was read from the user's rows — the scan (T-501) and the
-   * local pies — after they changed: a sync, a backfill, a catch-up that
-   * changed rows, a reset.
-   */
-  private forgetLocalRows(uploaderId: number): void {
-    this.localDistributionsMemo.delete(uploaderId);
-    this.rowSnapshotMemo.delete(uploaderId);
-    this.forgetRowCount(uploaderId);
+  forgetLocalRows(uploaderId: number): void {
+    return rowScan.forgetLocalRows(this, uploaderId);
   }
 
   /**
@@ -2672,7 +2417,7 @@ export class AnalyticsDataManager extends DataManager {
    * that order in batches until ten survive, and the sub-tag breakdown
    * reads the local counts too.
    */
-  private async localTagDistribution(
+  async localTagDistribution(
     kind: 'character' | 'copyright',
     userInfo: TargetUser,
     local: LocalDistributions,
@@ -2774,7 +2519,7 @@ export class AnalyticsDataManager extends DataManager {
    * sit several percent below the parent's own count for no visible
    * reason, because two different data sources were being mixed).
    */
-  private async attachSubTagBreakdowns(
+  async attachSubTagBreakdowns(
     top10: DistributionItem[],
     allUserTags: DanbooruRelatedTag[],
     countQueryPrefix: string,
@@ -2797,7 +2542,7 @@ export class AnalyticsDataManager extends DataManager {
    * count one: `/counts/posts.json` there, the local rows' counts on the
    * local path (T-406).
    */
-  private async attachSubTagBreakdownsFrom(
+  async attachSubTagBreakdownsFrom(
     top10: DistributionItem[],
     userTagNames: Set<string>,
     subCount: (sub: string) => Promise<number>,
@@ -4136,7 +3881,7 @@ export class AnalyticsDataManager extends DataManager {
    * could not be had. Either way the card names the most uploaded
    * character, and the latter is not kept, so the next open asks again.
    */
-  private async signatureCharacter(
+  async signatureCharacter(
     uploaderId: number,
     rows: SignatureRows,
   ): Promise<(SignatureTag & {characters: number}) | null | undefined> {
@@ -4282,7 +4027,7 @@ export class AnalyticsDataManager extends DataManager {
    * the next call asks only for the rest, and the call throws: lists and
    * shares made from a part of the counts would read as the truth.
    */
-  private async tagSizes(
+  async tagSizes(
     key: typeof SIGNATURE_SIZES_KEY | typeof UPLOADER_TYPE_SIZES_KEY,
     uploaderId: number,
     names: string[],
@@ -4378,73 +4123,12 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /** The tags that imply each of `characters`, kept 180 days. */
-  private formsOf(characters: string[]) {
+  formsOf(characters: string[]) {
     return fetchSubTagsForParents(this.rateLimiter, this.db, characters);
   }
 
-  /**
-   * The user's rows read once for the dashboard (T-501): the summary, the
-   * monthly chart, the scatter and the local pies all derive from it, so an
-   * open reads `posts` once instead of four times. Kept for
-   * {@link ROW_SNAPSHOT_MEMO_MS} and dropped when the rows change
-   * ({@link forgetLocalRows}); a failed read is not kept.
-   */
-  private getRowSnapshot(uploaderId: number): Promise<RowSnapshot> {
-    const hit = this.rowSnapshotMemo.get(uploaderId);
-    if (hit && Date.now() - hit.at < ROW_SNAPSHOT_MEMO_MS) return hit.value;
-    const entry = {at: Date.now(), value: this.scanRows(uploaderId)};
-    this.rowSnapshotMemo.set(uploaderId, entry);
-    const drop = () => {
-      if (this.rowSnapshotMemo.get(uploaderId) === entry) {
-        this.rowSnapshotMemo.delete(uploaderId);
-      }
-    };
-    void entry.value.catch(drop);
-    // Let the memory go once expired: the app's own manager lives as long
-    // as the page. (A timer that runs early, as test stubs do, keeps it.)
-    setTimeout(() => {
-      if (Date.now() - entry.at >= ROW_SNAPSHOT_MEMO_MS) drop();
-    }, ROW_SNAPSHOT_MEMO_MS);
-    return entry.value;
-  }
-
-  /** One pass over the user's rows: {@link RowSnapshot}. */
-  private async scanRows(uploaderId: number): Promise<RowSnapshot> {
-    const total = await this.rowCount(uploaderId);
-    const batched = createRowScan();
-    await this.eachRowBatch(uploaderId, rows => rows.forEach(batched.add));
-    if (batched.size() === total) return batched.result();
-    // Rows the numbers do not reach (without one, or two of the same at the
-    // edge of a batch): one by one, whatever the rows hold.
-    const scan = createRowScan();
-    await this.db.posts
-      .where('uploader_id')
-      .equals(uploaderId)
-      .each((row: PostRecord) => scan.add(row));
-    return scan.result();
-  }
-
-  /**
-   * The user's rows by their number, {@link ROW_BATCH} at a time. A cursor
-   * hands over one row per event, which cost more than the reading (48,000
-   * rows: 924 ms against 577; a phone about twice as much), and one read
-   * of everything holds the page still. Between two batches it can draw.
-   */
-  private async eachRowBatch(
-    uploaderId: number,
-    take: (rows: PostRecord[]) => void,
-  ): Promise<void> {
-    let last = -Infinity;
-    for (;;) {
-      const rows: PostRecord[] = await this.db.posts
-        .where('[uploader_id+no]')
-        .between([uploaderId, last], [uploaderId, Infinity], false, true)
-        .limit(ROW_BATCH)
-        .toArray();
-      take(rows);
-      if (rows.length < ROW_BATCH) return;
-      last = rows[rows.length - 1].no;
-    }
+  getRowSnapshot(uploaderId: number): Promise<RowSnapshot> {
+    return rowScan.getRowSnapshot(this, uploaderId);
   }
 
   /**
@@ -4755,7 +4439,7 @@ export class AnalyticsDataManager extends DataManager {
    * numbers from before it, and rows a reset deleted stay deleted. A post
    * the rows lack is the sync's to add. Returns how many were written.
    */
-  private async rewriteRows(
+  async rewriteRows(
     uploaderId: number,
     posts: DanbooruPost[],
     changed: (post: DanbooruPost, row: PostRecord) => boolean,
@@ -4889,7 +4573,7 @@ export class AnalyticsDataManager extends DataManager {
    * Grass then stops reading its days from them (`syncedPostsUsable`) until
    * a sync or a backfill rewrites every row.
    */
-  private async dropTimeZoneIfMixed(uploaderId: number): Promise<void> {
+  async dropTimeZoneIfMixed(uploaderId: number): Promise<void> {
     const meta = await readSyncMeta(this.db, uploaderId);
     if (meta?.timeZone === undefined) return;
     if (meta.timeZone === viewerTimeZone()) return;
@@ -6025,7 +5709,7 @@ export class AnalyticsDataManager extends DataManager {
    *   character alone by the current rule (`thumbRule`): the character pie of the synced rows,
    *   whose thumbs from a remote count may show somebody else.
    */
-  private async carryOverThumbs(
+  async carryOverThumbs(
     cacheKey: string,
     uploaderId: number,
     items: DistributionItem[],
@@ -6059,7 +5743,7 @@ export class AnalyticsDataManager extends DataManager {
    * counts, only the pie shows the pictures). `persist` is the caller's
    * (a partial result its caller did not cache is not saved with them).
    */
-  private async attachThumbs(
+  async attachThumbs(
     cacheKey: string,
     uploaderId: number,
     items: DistributionItem[],
@@ -6112,7 +5796,7 @@ export class AnalyticsDataManager extends DataManager {
    * by score, seconds each on a large account, for a picture only a slice's
    * tooltip shows. They reach the open pie through `DataUpdated`.
    */
-  private followWithThumbnails(
+  followWithThumbnails(
     cacheKey: string,
     uploaderId: number,
     items: DistributionItem[],
@@ -6298,7 +5982,7 @@ export class AnalyticsDataManager extends DataManager {
    * the old path's per-tag catch silently kept variants whenever a request
    * was rate-limited.
    */
-  private async filterTopLevelCandidates(
+  async filterTopLevelCandidates(
     candidates: DanbooruRelatedTag[],
   ): Promise<DanbooruRelatedTag[]> {
     const flags = await getTopLevelFlags(
@@ -6397,7 +6081,7 @@ export class AnalyticsDataManager extends DataManager {
    * if no labeled row is found, so currently-working pages don't regress.
    * @return {number} Parsed count, or NaN if none could be determined.
    */
-  private parseUploadCountFromDom(): number {
+  parseUploadCountFromDom(): number {
     const rows = document.querySelectorAll('#danbooru-grass-wrapper table tr');
     for (const row of rows) {
       const labelCell = row.querySelector('th') ?? row.querySelector('td');
@@ -6657,7 +6341,7 @@ export class AnalyticsDataManager extends DataManager {
    * Notes what a first sync writes (`sync_meta.pendingSync`) from its first
    * page on: a resume that completes it can then put it on record.
    */
-  private notePendingSync(uploaderId: number, firstResponseAt: number): void {
+  notePendingSync(uploaderId: number, firstResponseAt: number): void {
     void patchSyncMeta(this.db, uploaderId, {
       pendingSync: {
         fieldsVersion: POST_FIELDS_VERSION,
@@ -6736,7 +6420,7 @@ export class AnalyticsDataManager extends DataManager {
   }
 
   /** The id the sync's search starts after: the resume's, or {@link findFirstPostAnchor}'s. */
-  private syncAnchor(userInfo: TargetUser, startId: number): Promise<number> {
+  syncAnchor(userInfo: TargetUser, startId: number): Promise<number> {
     return startId === 0
       ? this.findFirstPostAnchor(userInfo)
       : Promise.resolve(startId);
@@ -6755,7 +6439,7 @@ export class AnalyticsDataManager extends DataManager {
    * (the profile scrape falls back to "now") would otherwise skip the older
    * posts. Any doubt or failure gives 0, the old search.
    */
-  private async findFirstPostAnchor(userInfo: TargetUser): Promise<number> {
+  async findFirstPostAnchor(userInfo: TargetUser): Promise<number> {
     const since = dayBeforeJoin(userInfo.joinDate);
     if (!since || !userInfo.name) return 0;
     const name = userInfo.name.replace(/ /g, '_');
@@ -6813,7 +6497,7 @@ export class AnalyticsDataManager extends DataManager {
    * currentNo only becomes positive when startId > 0, so the guard
    * literally never fires. T-25 dropped it.
    */
-  private async calculateResumeStartId(
+  async calculateResumeStartId(
     uploaderId: number,
   ): Promise<{startId: number; currentNo: number; fresh: boolean}> {
     perfLogger.start('dbi:db:sync:full:resumeCheck');
@@ -6920,7 +6604,7 @@ export class AnalyticsDataManager extends DataManager {
    * @param {Set<number>} seenIds Post ids the remote returned this run.
    * @return {Promise<number>} How many ghost rows were deleted.
    */
-  private async pruneGhostPosts(
+  async pruneGhostPosts(
     uploaderId: number,
     startId: number,
     seenIds: Set<number>,
@@ -7275,7 +6959,7 @@ export class AnalyticsDataManager extends DataManager {
    * sync, which re-fetches only the last month, changes none of the three. The
    * sync is over: its in-progress mark goes (T-404).
    */
-  private async recordFullSyncMeta(
+  async recordFullSyncMeta(
     uploaderId: number,
     firstResponseAt: number,
   ): Promise<void> {

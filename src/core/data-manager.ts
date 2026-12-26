@@ -244,7 +244,7 @@ export class DataManager {
     return entry.value;
   }
 
-  protected forgetRowCount(uploaderId: number): void {
+  forgetRowCount(uploaderId: number): void {
     rowCountsOf(this.db).delete(uploaderId);
   }
 
