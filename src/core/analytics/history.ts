@@ -381,7 +381,7 @@ export async function fetchPromotionDate(
 /**
  * Fetches promotion history from user feedbacks.
  * @param {Object} userInfo The user's info object.
- * @return {Promise<Array<{date: Date, role: string, rawBody: string}>>}
+ * @return {Promise<Array<{date: Date, role: string}>>}
  */
 export async function getPromotionHistory(
   manager: AnalyticsDataManager,
