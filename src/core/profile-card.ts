@@ -35,7 +35,11 @@ import {
 } from './monthly-report';
 import type {LocalDistributions} from './local-distributions';
 import {findMainCharacter} from './main-character';
-import type {BadgeSignature} from './signature-badges';
+import {
+  ORIGINAL_MIN_UPLOADS,
+  type BadgeOriginal,
+  type BadgeSignature,
+} from './signature-badges';
 import {
   RELATED_SAMPLE,
   remoteCharacters,
@@ -117,11 +121,12 @@ export type CardTrend =
 
 /**
  * The number of the rule the card is made by. A card kept under another
- * number (8: before a large tag's signature share was eased; 7: before the badges; 5: before the main character; none: before
- * v10.2.1, which gave the deleted share) is made again, so an update shows
+ * number (9: before the original badge; 8: before a large tag's signature
+ * share was eased; 7: before the badges; 5: before the main character; none:
+ * before v10.2.1, which gave the deleted share) is made again, so an update shows
  * at once and not a cache's time later.
  */
-export const PROFILE_CARD_RULE = 9;
+export const PROFILE_CARD_RULE = 10;
 
 /**
  * A signature character's uploads by the user and posts on Danbooru, and how
@@ -156,6 +161,11 @@ export interface ProfileCardData {
    * many are of it. Only without a signature character.
    */
   mainUploads?: CardUploads;
+  /**
+   * The user's uploads of the copyright `original` among all of theirs, for
+   * the badge; left out when they are too few to earn it or not known.
+   */
+  original?: BadgeOriginal;
   /**
    * The work the signature or main character is from (`findWork`), null when
    * their uploads name none; without either character, the copyright the user
@@ -271,6 +281,9 @@ function postsUrl(tags: string, limit: number, only: string): string {
   const params = new URLSearchParams({tags, limit: String(limit), only});
   return `/posts.json?${params.toString()}`;
 }
+
+/** The copyright of works that belong to no franchise. */
+const ORIGINAL = 'original';
 
 const IMAGE_FIELDS = 'id,score,preview_file_url,media_asset[variants]';
 /** Those, and what the choice among a character's uploads reads. */
@@ -478,6 +491,24 @@ async function topCopyright(
   };
 }
 
+/**
+ * The uploads of original works: the rows', else one count for a user with
+ * enough uploads to earn the badge. Throws when that count was lost.
+ */
+async function originalUploads(
+  userName: string,
+  total: number,
+  local: CardLocal | null,
+  requests: ProfileCardRequests,
+): Promise<BadgeOriginal | null> {
+  const all = local ? local.local.rows : total;
+  if (all < ORIGINAL_MIN_UPLOADS) return null;
+  const uploads = local
+    ? (local.local.copyrights.get(ORIGINAL) ?? 0)
+    : await requests.count(`user:${userName} ${ORIGINAL}`);
+  return uploads >= ORIGINAL_MIN_UPLOADS ? {uploads, total: all} : null;
+}
+
 type MainCharacter = RemoteCharacters['main'];
 
 /** The user's signature, main and most uploaded characters, where known. */
@@ -613,8 +644,8 @@ async function characterParts(
  * Loads a user's card. A part that fails is left out (and marks the card
  * `partial`, so it is not kept); only a failed picture lookup leaves the
  * logo, as does a user without a signature or a main character. What does
- * not wait for another part is asked at once: the ratings, the monthly line
- * and the characters, then the chosen character's work and its picture.
+ * not wait for another part is asked at once: the ratings, the monthly line,
+ * the original works and the characters, then the chosen character's work and its picture.
  *
  * @param total The user's uploads (the profile's count), for estimating the
  *     top copyright's from its related-tag frequency.
@@ -631,10 +662,15 @@ export async function loadProfileCard(
       ? countedCounts(userName, requests)
       : reportCounts(userName, opts.to, requests);
   const trendPromise = cardTrend(userName, opts, requests);
-  const [counts, trend, tags] = await Promise.all([
+  let originalLost = false;
+  const [counts, trend, tags, original] = await Promise.all([
     countsPromise,
     trendPromise,
     characterParts(userName, opts, requests, total),
+    originalUploads(userName, total, opts.local, requests).catch(() => {
+      originalLost = true;
+      return null;
+    }),
   ]);
   const {signature, main} = tags;
   return {
@@ -654,6 +690,7 @@ export async function loadProfileCard(
     ...(main
       ? {mainUploads: {count: main.uploads, estimated: main.estimated}}
       : {}),
+    ...(original ? {original} : {}),
     copyright: tags.copyright,
     copyrightUploads: tags.copyrightUploads,
     background: tags.background,
@@ -661,6 +698,7 @@ export async function loadProfileCard(
     ratings: counts.ratings,
     base: counts.base,
     source: opts.local ? 'local' : opts.anonymous ? 'counts' : 'reports',
-    partial: counts.partial || tags.lost || trend.state === 'failed',
+    partial:
+      counts.partial || tags.lost || originalLost || trend.state === 'failed',
   };
 }

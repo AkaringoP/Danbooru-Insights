@@ -1,19 +1,23 @@
 /**
  * Draws the profile card's badges (`core/signature-badges.ts`): a crown for a
  * major character ("Self-made" in its place when half of the character's
- * posts or more are the user's), a star for its uploads and a pair of heads for how many
- * characters could be the signature one (the note calls them candidates: the
- * card names one), the last two in their tier's colours. The
+ * posts or more are the user's), a pen nib on yellowed paper for a user of original
+ * works, a star for the signature character's uploads and a pair of heads for
+ * how many characters could be the signature one (the note calls them
+ * candidates: the card names one), the last two in their tier's colours. The
  * exact numbers and what the next tier takes are in a badge's note: a mouse
  * or a keyboard focus shows it, a tap on a touch screen.
  */
 import {
   MAJOR_MIN_POSTS,
+  ORIGINAL_MIN_SHARE,
+  ORIGINAL_MIN_UPLOADS,
   SELF_MADE_SHARE,
-  signatureBadges,
+  cardBadges,
+  type BadgeOriginal,
   type BadgeSignature,
   type BadgeTier,
-  type SignatureBadge,
+  type CardBadge,
 } from '../core/signature-badges';
 import {SIGNATURE_RULE_WORDS} from '../core/signature-tags';
 import {characterLabel, sharePercent} from '../utils';
@@ -23,9 +27,11 @@ import {isTouchDevice} from './two-step-tap';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Each badge's icon, on a 24 × 24 grid. */
-const ICONS: Record<SignatureBadge['kind'], string> = {
+const ICONS: Record<CardBadge['kind'], string> = {
   major:
     'M3 18.5 1.8 7.6l5.6 4L12 4l4.6 7.6 5.6-4L21 18.5zM4 19.6h16a1.2 1.2 0 0 1 0 2.4H4a1.2 1.2 0 0 1 0-2.4z',
+  original:
+    'M8 1.5h8l1.2 5.2c1.9 2.3 2.6 4.6 1.9 6.9L12.7 23v-8.2a2 2 0 1 0-1.4 0V23L4.9 13.6c-.7-2.3 0-4.6 1.9-6.9z',
   uploads:
     'm12 2 3 6.6 7.2.8-5.4 4.8 1.6 7.1L12 17.6l-6.4 3.7 1.6-7.1L1.8 9.4 9 8.6z',
   characters:
@@ -46,14 +52,20 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1);
 
 /** What a chip says: a tier by what it takes, "500+", "10K+". */
-function chipText(badge: SignatureBadge): string {
+function chipText(badge: CardBadge): string {
   if (badge.kind === 'major') return badge.selfMade ? 'Self-made' : 'Major';
+  if (badge.kind === 'original') return 'Original';
   const {from} = badge;
   return from >= 1000 ? `${from / 1000}K+` : `${from}+`;
 }
 
-function noteText(
-  badge: SignatureBadge,
+function originalNote({uploads, total}: BadgeOriginal): string {
+  const share = `${ORIGINAL_MIN_SHARE * 100}%+`;
+  return `Original: ${fmt(ORIGINAL_MIN_UPLOADS)}+ uploads of original works, ${share} of all uploads. ${fmt(uploads)} of ${fmt(total)} (${sharePercent(uploads / total)}).`;
+}
+
+function signatureNote(
+  badge: Exclude<CardBadge, {kind: 'original'}>,
   {uploads, posts}: BadgeSignature,
   character: string,
 ): string {
@@ -74,7 +86,7 @@ function noteText(
   return `${capital(tier)}: ${what}${above}`;
 }
 
-type Look = BadgeTier | 'major' | 'selfmade';
+type Look = BadgeTier | 'major' | 'selfmade' | 'original';
 
 /** How long a round of each look's own effect takes, in seconds. */
 const ROUND_S: Partial<Record<Look, readonly [min: number, max: number]>> = {
@@ -130,9 +142,13 @@ function lights(look: Look): HTMLElement[] {
   });
 }
 
-function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
-  const look: Look =
-    badge.kind !== 'major' ? badge.tier : badge.selfMade ? 'selfmade' : 'major';
+function lookOf(badge: CardBadge): Look {
+  if (badge.kind === 'major') return badge.selfMade ? 'selfmade' : 'major';
+  return badge.kind === 'original' ? 'original' : badge.tier;
+}
+
+function badgeEl(badge: CardBadge, note: string): HTMLElement {
+  const look = lookOf(badge);
   const el = document.createElement('span');
   el.className = `di-badge di-badge--${look}`;
   el.dataset.badge = badge.kind;
@@ -160,15 +176,30 @@ function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
   return el;
 }
 
-/** The row of badges for the user's signature character, null without one. */
-export function createBadges(
-  signature: BadgeSignature,
-  character: string,
-): HTMLElement | null {
-  const badges = signatureBadges(signature);
+/** What the card knows that badges are given for. */
+export interface BadgeFacts {
+  /** The user's signature character, a tag name. */
+  signature?: BadgeSignature & {character: string};
+  original?: BadgeOriginal;
+}
+
+/** The row of the user's badges, null without one. */
+export function createBadges({
+  signature,
+  original,
+}: BadgeFacts): HTMLElement | null {
+  const badges = cardBadges(signature, original);
   if (!badges.length) return null;
+  const note = (badge: CardBadge): string => {
+    if (badge.kind !== 'original') {
+      return signature
+        ? signatureNote(badge, signature, signature.character)
+        : '';
+    }
+    return original ? originalNote(original) : '';
+  };
   const row = document.createElement('div');
   row.className = 'di-badges';
-  row.append(...badges.map(b => badgeEl(b, noteText(b, signature, character))));
+  row.append(...badges.map(b => badgeEl(b, note(b))));
   return row;
 }

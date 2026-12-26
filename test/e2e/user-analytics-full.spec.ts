@@ -428,25 +428,25 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // The other kinds, from the same counts; a dot of the map says its tag.
     await widget.getByRole('button', {name: 'Copyright'}).click();
     await expect(widget.locator('.di-sig-list-title').first()).toHaveText(
-      'Signature copyrights · 8',
+      'Signature copyrights · 9',
     );
     // A part of a series is left to the series it implies.
     await expect(widget.locator('.di-sig-map-key')).toContainText(
       'The 19 copyrights with 20+ uploads',
     );
+    // `original` is listed by the rule of the others, and here it leads.
+    await expect(rows.first()).toHaveText(/original10%1,703 of 16,561/);
     // A tag of more than 1,000 posts is listed at less than 10% of them.
-    await expect(widget.locator('.di-sig-row').nth(1)).toHaveText(
-      /fate \(series\)9\.6%881 of 9,163/,
-    );
-    // `original` is no franchise: over the edge, and a grey dot all the same.
-    const highest = await widget
-      .locator('.di-sig-dot:not(.di-sig-dot--on)')
+    await expect(rows.nth(2)).toHaveText(/fate \(series\)9\.6%881 of 9,163/);
+    // Its dot is the listed one with the most posts.
+    const largest = await widget
+      .locator('.di-sig-dot--on')
       .evaluateAll(dots => {
-        const cy = (dot: Element) => Number(dot.getAttribute('cy'));
-        const top = dots.reduce((a, b) => (cy(b) < cy(a) ? b : a));
-        return top.getAttribute('data-dot');
+        const cx = (dot: Element) => Number(dot.getAttribute('cx'));
+        const right = dots.reduce((a, b) => (cx(b) > cx(a) ? b : a));
+        return right.getAttribute('data-dot');
       });
-    await widget.locator(`.di-sig-dot[data-dot="${highest}"]`).hover();
+    await widget.locator(`.di-sig-dot[data-dot="${largest}"]`).hover();
     await expect(widget.locator('.di-sig-tip')).toHaveText(
       /original.*1,703 of 16,561 posts · 10%/,
     );
@@ -2010,6 +2010,10 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
             signature: n
               ? {uploads: n * 100, posts: n * 250, characters: n}
               : SELF_MADE,
+            // All four badges on the fullest cards.
+            ...(n === 0 || n === 100
+              ? {original: {uploads: 9_000, total: 20_000}}
+              : {}),
             copyright: 'series',
             copyrightUploads: null,
             background: {postId: 1, url: PICTURE},
@@ -2030,7 +2034,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
         }
       }, width);
       const box = page.locator('#badges');
-      await expect(box.locator('.di-badge')).toHaveCount(20);
+      await expect(box.locator('.di-badge')).toHaveCount(22);
       await expect(
         box.locator('.di-badge--selfmade .di-badge-chip'),
       ).toHaveText('Self-made');

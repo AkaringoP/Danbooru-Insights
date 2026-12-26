@@ -546,6 +546,42 @@ describe('loadProfileCard', () => {
     expect(card.copyrightUploads).toEqual({count: 4500, estimated: true});
   });
 
+  it('counts the original works from the rows, or asks once', async () => {
+    const requests = fakeRequests(url =>
+      url.startsWith('/posts.json') ? [] : {related_tags: []},
+    );
+    const local = localOf(
+      Array.from({length: 1_200}, (_, i) =>
+        row({id: i + 1, cpy: i < 1_000 ? 'original' : 'touhou'}),
+      ),
+    );
+    const synced = await loadProfileCard(
+      'u',
+      9_999,
+      requests,
+      options({local}),
+    );
+    expect(synced.original).toEqual({uploads: 1_000, total: 1_200});
+    expect(requests.counted).toEqual([]);
+
+    const load = (total: number, count: ProfileCardRequests['count']) =>
+      loadProfileCard('u', total, {...requests, count}, options({}));
+    const count = vi.fn(async () => 3_000);
+    expect((await load(8_000, count)).original).toEqual({
+      uploads: 3_000,
+      total: 8_000,
+    });
+    expect(count.mock.calls).toEqual([['user:u original']]);
+    // Too few uploads to earn it: not asked.
+    count.mockClear();
+    expect((await load(999, count)).original).toBeUndefined();
+    expect(count).not.toHaveBeenCalled();
+    // A lost count: no badge, and the card is not kept.
+    const lost = await load(8_000, () => Promise.reject(new Error('429')));
+    expect(lost.original).toBeUndefined();
+    expect(lost.partial).toBe(true);
+  });
+
   it('marks a card whose picture was lost partial', async () => {
     const local = localOf([row({id: 1, score: 9, chr: 'reimu'})]);
     const req = fakeRequests(() => new Error('HTTP 502'));

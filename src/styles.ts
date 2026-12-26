@@ -6007,6 +6007,9 @@ const GLOBAL_CSS = `
       .di-pcard-mix { grid-area: 1 / 2; }
       .di-badges { grid-area: 2 / 1 / auto / span 2; }
     }
+    /* Four badges are wider than the left column on any card. */
+    .di-pcard-top--wide .di-pcard-mix { grid-area: 1 / 2; }
+    .di-pcard-top--wide .di-badges { grid-area: 2 / 1 / auto / span 2; }
     .di-badge {
       cursor: help;
       border-radius: 9px;
@@ -6101,6 +6104,20 @@ const GLOBAL_CSS = `
       --di-badge-rim: #ffd9a8;
       --di-badge-flow: #15111c, #6b4a12, #7a2f5e, #3b2a7a, #15111c, #15111c;
       color: #ffffff;
+    }
+    /* Original: a still slip of yellowed paper, browned towards its edges; the
+       words set as in a book. */
+    .di-badge--original {
+      border-radius: 3px;
+    }
+    .di-badge--original .di-badge-chip {
+      gap: 3px;
+      padding: 0 6px 0 4px;
+      border-radius: 3px;
+      background: radial-gradient(120% 160% at 50% 45%, #f8efd9 45%, #e6d2a6 85%, #d3b67e);
+      box-shadow: inset 0 0 4px 0 rgba(120, 76, 24, 0.5);
+      color: #33241a;
+      font-family: Georgia, "Noto Serif", serif;
     }
     /* The effects. Each badge, spark and ember is on a clock of its own:
        card-badges.ts draws the length of its round and where in it it
