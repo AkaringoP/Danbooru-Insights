@@ -434,19 +434,19 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect(widget.locator('.di-sig-map-key')).toContainText(
       'The 19 copyrights with 20+ uploads',
     );
+    // `original` is listed by the rule of the others, and here it leads.
+    await expect(rows.first()).toHaveText(/original10%1,703 of 16,561/);
     // A tag of more than 1,000 posts is listed at less than 10% of them.
-    await expect(widget.locator('.di-sig-row').nth(1)).toHaveText(
-      /fate \(series\)9\.6%881 of 9,163/,
-    );
-    // `original` is no franchise: over the edge, and a grey dot all the same.
-    const highest = await widget
-      .locator('.di-sig-dot:not(.di-sig-dot--on)')
+    await expect(rows.nth(2)).toHaveText(/fate \(series\)9\.6%881 of 9,163/);
+    // Its dot is the listed one with the most posts.
+    const largest = await widget
+      .locator('.di-sig-dot--on')
       .evaluateAll(dots => {
-        const cy = (dot: Element) => Number(dot.getAttribute('cy'));
-        const top = dots.reduce((a, b) => (cy(b) < cy(a) ? b : a));
-        return top.getAttribute('data-dot');
+        const cx = (dot: Element) => Number(dot.getAttribute('cx'));
+        const right = dots.reduce((a, b) => (cx(b) > cx(a) ? b : a));
+        return right.getAttribute('data-dot');
       });
-    await widget.locator(`.di-sig-dot[data-dot="${highest}"]`).hover();
+    await widget.locator(`.di-sig-dot[data-dot="${largest}"]`).hover();
     await expect(widget.locator('.di-sig-tip')).toHaveText(
       /original.*1,703 of 16,561 posts · 10%/,
     );
