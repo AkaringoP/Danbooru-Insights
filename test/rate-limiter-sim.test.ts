@@ -19,7 +19,7 @@
 import {describe, it, expect, vi, beforeAll, afterAll} from 'vitest';
 import {RateLimitedFetch} from '../src/core/rate-limiter';
 import {CONFIG} from '../src/config';
-import {SYNC_WORKERS} from '../src/core/analytics-data-manager';
+import {SYNC_WORKERS} from '../src/core/analytics/sync-full';
 import {
   SYNC_PAGE_MAX_ATTEMPTS,
   classifySyncFetchError,

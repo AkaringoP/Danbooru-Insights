@@ -42,10 +42,8 @@ vi.mock('../src/ui/two-step-tap', async importOriginal => {
   return {...actual, isTouchDevice: vi.fn(() => false)};
 });
 
-import {
-  UserAnalyticsApp,
-  schedulePieRevalidate,
-} from '../src/apps/user-analytics-app';
+import {UserAnalyticsApp} from '../src/apps/user-analytics-app';
+import {schedulePieRevalidate} from '../src/apps/user-dashboard-schedule';
 import {wireSummaryCard} from '../src/apps/user-widgets/glance';
 import {renderPieWidget} from '../src/apps/user-widgets/pie-render';
 import {renderTopPostsWidget} from '../src/apps/user-widgets/popular-render';
@@ -56,6 +54,7 @@ import {renderTagCloudWidget} from '../src/ui/tag-cloud-widget';
 import {isTouchDevice} from '../src/ui/two-step-tap';
 import {showToast} from '../src/ui/toast';
 import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
+import {USER_WIDGETS} from '../src/apps/user-widgets/registry';
 import {SettingsManager} from '../src/core/settings';
 import {RateLimitedFetch} from '../src/core/rate-limiter';
 import {GrassLoadGate} from '../src/core/grass-load-gate';
@@ -67,6 +66,7 @@ import type {UserResources} from '../src/apps/user-analytics-data';
 import type {ProfileContext} from '../src/core/profile-context';
 import type {ProfileSummaryInput, TargetUser, WindowPoint} from '../src/types';
 import type {Database} from '../src/core/database';
+import {deferred} from './helpers/deferred';
 
 const TARGET_USER: TargetUser = {
   name: 'fixture_user',
@@ -1097,7 +1097,11 @@ describe('renderDashboard — one data manager per open', () => {
    * widget handed the app's long-lived manager instead reads the rows a
    * second time and can count from a scan made before those changes.
    */
-  function openResources(openManager: AnalyticsDataManager) {
+  function openResources(
+    openManager: AnalyticsDataManager,
+    over: Record<string, unknown> = {},
+    failing = '',
+  ) {
     const none = {data: []};
     const values = {
       syncStats: {count: 500, lastSync: '2026-11-01'},
@@ -1147,11 +1151,18 @@ describe('renderDashboard — one data manager per open', () => {
         window: [],
       },
       tasteTimeline: null,
+      ...over,
     };
     const defs = Object.fromEntries(
       Object.entries(values).map(([key, value]) => [
         key,
-        {label: key, load: async () => value},
+        {
+          label: key,
+          load: async () => {
+            if (key === failing) throw new Error('HTTP 500');
+            return value;
+          },
+        },
       ]),
     ) as unknown as ResourceDefs<UserResources>;
     return {resources: createResourceStore(defs), dataManager: openManager};
@@ -1189,6 +1200,137 @@ describe('renderDashboard — one data manager per open', () => {
     };
     await cloud.fetchData(4);
     expect(getTagCloudData).toHaveBeenCalledWith(TARGET_USER, 4);
+  });
+
+  /** An app whose next open loads the resources above. */
+  function openable(
+    over: Record<string, unknown> = {},
+    managerOver: Record<string, unknown> = {},
+  ) {
+    const made = makeApp();
+    stubDataManager(made.app.dataManager, {
+      syncStats: {count: 500, lastDate: '2026-11-01'},
+      totalCount: 500,
+    });
+    const openManager = {
+      catchUpChanges: vi.fn(async () => ({changed: 0})),
+      loadFailed: () => false,
+      ...managerOver,
+    } as unknown as AnalyticsDataManager;
+    const open = vi
+      .spyOn(made.app.dataService, 'open')
+      .mockImplementation(() => openResources(openManager, over));
+    vi.spyOn(made.app, 'updateHeaderStatus').mockResolvedValue(undefined);
+    const shown = () =>
+      [...made.content.querySelectorAll<HTMLElement>('[data-widget]')].map(
+        w => w.dataset.widget,
+      );
+    return {...made, open, openManager, shown};
+  }
+  const saveLayout = (order: string[], hidden: string[]) =>
+    localStorage.setItem(
+      'di.dashboard.layout',
+      JSON.stringify({v: 1, order, hidden, seen: [...order, ...hidden]}),
+    );
+  /** Everything but `ids` hidden. */
+  const showOnly = (...ids: string[]) =>
+    saveLayout(
+      ids,
+      USER_WIDGETS.map(w => w.id).filter(id => !ids.includes(id)),
+    );
+
+  it('says a resource did not load, and draws the report on a retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    showOnly('monthly');
+    const {app, content, open, openManager, shown} = openable();
+    open.mockImplementationOnce(() =>
+      openResources(openManager, {}, 'syncStats'),
+    );
+    await app.renderDashboard();
+    expect(content.textContent).toContain('Could not load the report');
+    expect(content.textContent).toContain('What was already synced is kept.');
+    content.querySelector<HTMLElement>('.di-dash-retry')!.click();
+    await vi.waitFor(() => expect(shown()).toEqual(['monthly']));
+    expect(content.textContent).not.toContain('Could not load the report');
+  });
+
+  it("follows another tab's layout while it is on screen", async () => {
+    showOnly('monthly');
+    const {app, shown} = openable();
+    app.run();
+    // The report draws in the harness's content, not in the modal's own.
+    document.querySelectorAll(`#${app.modalId}-content`)[1].remove();
+    await app.renderDashboard();
+    expect(shown()).toEqual(['monthly']);
+    const changedElsewhere = () =>
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'di.dashboard.layout',
+          storageArea: localStorage,
+        }),
+      );
+    showOnly('createdTags', 'monthly');
+    // Closed: left for the next open.
+    app.modal!.overlay.style.display = 'none';
+    changedElsewhere();
+    expect(shown()).toEqual(['monthly']);
+    app.modal!.overlay.style.display = 'flex';
+    changedElsewhere();
+    await vi.waitFor(() => expect(shown()).toEqual(['createdTags', 'monthly']));
+  });
+
+  describe('the update of the stored posts', () => {
+    const line = (content: HTMLElement) =>
+      content.querySelector<HTMLElement>('.di-dash-backfill')!;
+
+    it('shows in the header when no widget starts it', async () => {
+      showOnly('monthly');
+      const update = deferred<void>();
+      const backfillPostMetadata = vi.fn(
+        (_user: unknown, onProgress: (c: number, t: number) => void) => {
+          onProgress(1, 4);
+          return update.promise;
+        },
+      );
+      const {app, content} = openable(
+        {needsBackfill: true},
+        {backfillPostMetadata},
+      );
+      await app.renderDashboard();
+      expect(backfillPostMetadata).toHaveBeenCalledTimes(1);
+      expect(line(content).hidden).toBe(false);
+      expect(line(content).textContent).toContain('25%');
+      update.resolve();
+      await vi.waitFor(() => expect(line(content).hidden).toBe(true));
+    });
+
+    it('says so when it stopped short', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      showOnly('monthly');
+      const {app, content} = openable(
+        {needsBackfill: true},
+        {
+          backfillPostMetadata: vi.fn(async () => {
+            throw new Error('stopped');
+          }),
+        },
+      );
+      await app.renderDashboard();
+      await vi.waitFor(() =>
+        expect(line(content).textContent).toContain('could not be updated'),
+      );
+    });
+  });
+
+  it('asks for a sync when a Quick Sync still left posts missing', async () => {
+    const {app, content, shown} = openable({total: 900});
+    app.dataManager.getSyncStats = vi.fn(async () => ({
+      count: 0,
+    })) as unknown as AnalyticsDataManager['getSyncStats'];
+    await app.renderDashboard();
+    expect(content.textContent).toContain('Data Synchronization Required');
+    expect(shown()).toEqual([]);
   });
 });
 

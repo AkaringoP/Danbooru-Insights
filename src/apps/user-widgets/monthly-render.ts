@@ -2,7 +2,7 @@ import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import type {
   LevelChangeEvent,
   MonthlyStatEntry,
-} from '../../core/analytics-data-manager';
+} from '../../core/analytics/types';
 import {escapeHtml, localDateString, ordinal} from '../../utils';
 import type {MilestoneEntry} from '../../types';
 import {calcTooltipPositionAbove} from '../../ui/popover-utils';

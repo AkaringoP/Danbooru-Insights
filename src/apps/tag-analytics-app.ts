@@ -414,7 +414,6 @@ export class TagAnalyticsApp {
     // Shown as saved, at once: what goes stale within a day (the latest and
     // trending posts, the day's uploads, the status and rating counts) is
     // asked for behind it. It used to be asked first, 1.4 to 19.5 s.
-    cachedData._isCached = true;
     this._refreshing = cachedData;
     this.injectAnalyticsButton(cachedData);
     this._showUpdatedStatus(cachedData.updatedAt);

@@ -153,33 +153,21 @@ export class GrassApp {
           onYearChange,
           async () => {
             renderer.setLoading(true);
-            await dataManager.clearCache(currentMetric, targetUser);
+            await dataManager.clearCache(targetUser);
             void updateView();
           },
           /* skipScroll */ true,
         );
         if (!isCurrent()) return;
 
-        renderer.updateControls(
-          availableYears,
-          year,
-          metric,
-          onYearChange,
-          newMetric => {
-            currentMetric = newMetric as Metric;
-            // A suggestion on screen was about the metric before.
-            hideGrassNotice();
-            // Save the new mode preference
-            this.settings.setLastMode(userId, currentMetric);
-            void updateView();
-          },
-          /* onRefresh */
-          async () => {
-            renderer.setLoading(true);
-            await dataManager.clearCache(currentMetric, targetUser);
-            void updateView();
-          },
-        );
+        renderer.updateControls(metric, newMetric => {
+          currentMetric = newMetric as Metric;
+          // A suggestion on screen was about the metric before.
+          hideGrassNotice();
+          // Save the new mode preference
+          this.settings.setLastMode(userId, currentMetric);
+          void updateView();
+        });
 
         const onProgress = (count: number) => {
           // A superseded run's progress must not overwrite the newer
@@ -205,7 +193,7 @@ export class GrassApp {
           onYearChange,
           async () => {
             renderer.setLoading(true);
-            await dataManager.clearCache(currentMetric, targetUser);
+            await dataManager.clearCache(targetUser);
             void updateView();
           },
         );

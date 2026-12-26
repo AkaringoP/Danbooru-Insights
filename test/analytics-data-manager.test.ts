@@ -1,5 +1,7 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {getBestThumbnailUrl} from '../src/utils';
+import {catchUpWatermark} from '../src/core/analytics/catch-up';
+import {isStaleUser} from '../src/core/analytics/cleanup';
 import {
   isBackfillInCooldown,
   recordFailure,
@@ -8,13 +10,14 @@ import {
   BACKFILL_FAILURE_THRESHOLD,
   BACKFILL_COOLDOWN_MS,
   type BackfillFailureState,
+  BackfillStoppedError,
+  splitIdRanges,
+} from '../src/core/analytics/backfill';
+import {
   SYNC_SEGMENT_PAGES,
   SYNC_WORKERS,
   SYNC_BUFFER_MAX_PAGES,
-  splitIdRanges,
-  isStaleUser,
-  catchUpWatermark,
-} from '../src/core/analytics-data-manager';
+} from '../src/core/analytics/sync-full';
 import {resetTopLevelSessionCache} from '../src/core/top-level-tags';
 import {POST_FIELDS_VERSION} from '../src/core/post-record';
 import {tagFlagsOf} from '../src/core/post-tag-flags';
@@ -263,10 +266,7 @@ vi.mock('../src/core/quota-manager', async importActual => ({
   evictOldestNonCurrentUser: vi.fn(async () => undefined),
 }));
 
-import {
-  AnalyticsDataManager,
-  BackfillStoppedError,
-} from '../src/core/analytics-data-manager';
+import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
 import {
   UserAnalyticsDataService,
   type UserResourceKey,
@@ -2296,7 +2296,6 @@ describe('getCharacterDistribution — lost counts', () => {
       42,
       items as never,
       user,
-      null,
       false,
     );
 

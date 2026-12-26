@@ -41,11 +41,22 @@ describe('signatureBadges', () => {
     expect(kinds(10_000)).toEqual(['major', 'uploads']);
   });
 
+  it('call a major character self-made from half of its posts', () => {
+    const major = (uploads: number, posts: number) =>
+      signatureBadges({uploads, posts}).find(b => b.kind === 'major');
+    expect(major(4_999, 10_000)).toEqual({kind: 'major', selfMade: false});
+    expect(major(5_000, 10_000)).toEqual({kind: 'major', selfMade: true});
+    expect(major(5_478, 10_957)).toEqual({kind: 'major', selfMade: false});
+    expect(major(7_424, 10_957)).toEqual({kind: 'major', selfMade: true});
+    // Not a major character: nothing, whatever the share.
+    expect(major(9_000, 9_999)).toBeUndefined();
+  });
+
   it('say what the tier takes and the one above', () => {
     expect(
       signatureBadges({uploads: 17_964, posts: 104_993, characters: 17}),
     ).toEqual([
-      {kind: 'major'},
+      {kind: 'major', selfMade: false},
       {
         kind: 'uploads',
         tier: 'master',

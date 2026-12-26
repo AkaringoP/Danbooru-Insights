@@ -4,6 +4,49 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.5.0"></a>
+
+## v10.5.0 — Self-made
+
+### Added
+
+- **The Self-made badge** on the profile card, in Major's place, when half or
+  more of all the posts of a character with 10,000 posts or more on Danbooru
+  are the user's. Black, with gold, pink and violet flowing through it. Its
+  note gives the two counts: "Rover: 7,424 of 10,957 (67%)."
+
+### Changed
+
+- **Major has a new look**: blue with a gold rim, a gold crown and a gloss, in
+  place of black and gold. Its sparks stay; its crown no longer flashes.
+
+### Fixed
+
+- With the **Dracula** graph theme, the graph's settings, its month and day
+  popovers and the threshold preview are dark, as with the other dark themes.
+- A **threshold emptied** in the graph's settings keeps the value it had.
+  Before, it was saved as no number, and all four levels went back to the
+  defaults at the next page load.
+- **Post Performance**: the score axis of an account whose best score is very
+  low counts in whole numbers, not in steps of 0.2.
+
+### Internal
+
+- Three large files are split into modules, the code moved as it was: the user
+  dashboard's data (7,622 lines, now 955 and 27 modules in
+  `core/analytics/`), its app (2,367, now 589 and five modules) and the
+  scatter plot (2,218, now 360 and six modules).
+- `npm run coverage` measures which code the tests run, with floors that CI
+  checks: lines 79% → 87%, branches 68% → 76%. No source file may grow past
+  1,500 lines; those longer already may not grow.
+- Code nothing used is gone: three methods, three style rules, fields that
+  were written and never read, arguments that were passed and never used, and
+  three test fixtures.
+- The post hover card asks again after a request that threw.
+- Tests 2435 → 2623.
+
+---
+
 <a id="v10.4.0"></a>
 
 ## v10.4.0 — Signature tags of every size

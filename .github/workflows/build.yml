@@ -29,8 +29,9 @@ jobs:
       - name: Run Lint
         run: npm run lint
 
-      - name: Run Tests
-        run: npm run test
+      # The tests, and the coverage floors of vitest.config.ts.
+      - name: Run Tests with Coverage
+        run: npm run coverage
 
       - name: Build
         run: npm run build

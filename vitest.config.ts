@@ -22,5 +22,14 @@ export default defineConfig({
     // Exclude Playwright e2e specs — they use @playwright/test which is
     // not vitest-compatible. Run those via `npm run test:e2e`.
     exclude: ['build/**', 'dist/**', 'node_modules/**', 'test/e2e/**'],
+    // Only with `npm run coverage` (CI, and by hand before merging). The
+    // thresholds are floors that go up with the work and never down: raise
+    // them when the run is a point or more above.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      reporter: ['text-summary', 'json-summary'],
+      thresholds: {lines: 86, statements: 84, functions: 85, branches: 75},
+    },
   },
 });

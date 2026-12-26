@@ -1,10 +1,10 @@
 import {describe, it, expect} from 'vitest';
+import {type ScatterScale} from '../src/apps/user-widgets/scatter-state';
 import {
   buildPostsUrlForThreshold,
   getEligibleYThresholds,
   niceStepForCount,
-  type ScatterScale,
-} from '../src/apps/user-widgets/scatter-render';
+} from '../src/apps/user-widgets/scatter-scale';
 
 const baseScale = (overrides: Partial<ScatterScale> = {}): ScatterScale => ({
   minDate: 0,
@@ -148,6 +148,13 @@ describe('niceStepForCount (Score-mode adaptive stepY)', () => {
     // maxVal=15, raw=2.5 → exp=0, base=1, ratio=2.5
     // niceMults excludes 2.5 → closest of [1,2,5,10] to 2.5 is 2.
     expect(niceStepForCount(15, 6)).toBe(2);
+  });
+
+  it('never goes under 1: a score is a whole number', () => {
+    for (const max of [1, 2, 3, 4, 5, 6]) {
+      expect(niceStepForCount(max, 6)).toBe(1);
+    }
+    expect(niceStepForCount(12, 6)).toBe(2);
   });
 
   it('returns 1 for zero/negative inputs (defensive)', () => {

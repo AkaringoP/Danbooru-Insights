@@ -453,11 +453,6 @@ const GLOBAL_CSS = `
         background: #2da44e;
         transition: width 0.2s;
     }
-    .di-dash-submodal-title {
-        margin: 0;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text, #333333);
-    }
     /* The profile's 📊 and status line. Danbooru Profile Customizer moves
        them out of the h1 and enlarges them with an inline transform, which
        takes no room, so they lay over the card below. They keep the size
@@ -1116,8 +1111,6 @@ const GLOBAL_CSS = `
     .di-card { background: var(--di-card-bg, #f9f9f9); padding: 15px; border-radius: 8px; }
     .di-card-sm { background: var(--di-card-bg, #f9f9f9); padding: 10px; border-radius: 6px; border: 1px solid var(--di-card-border, #eeeeee); }
     .di-flex-col-between { display: flex; flex-direction: column; justify-content: space-between; }
-    .di-flex-row-between { display: flex; justify-content: space-between; align-items: center; }
-    .di-flex-center { display: flex; justify-content: center; align-items: center; }
 
     /* -- Tag Cloud Widget -- */
     .di-tag-cloud-word {
@@ -1129,15 +1122,6 @@ const GLOBAL_CSS = `
         justify-content: center;
         align-items: center;
         min-height: 200px;
-    }
-    .di-tag-cloud-footer {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 0.75em;
-        color: var(--di-text-muted, #888888);
-        padding-top: 8px;
-        border-top: 1px solid var(--di-border-light, #eeeeee);
     }
 
     /* Tag Cloud (ui/tag-cloud-widget.ts). Values moved from inline styles unchanged (v10 stage 1, step 9). */
@@ -6092,18 +6076,40 @@ const GLOBAL_CSS = `
       --di-badge-flow: #6f30c6, #a92fae, #4747d6, #6f30c6, #6f30c6;
       color: #ffffff;
     }
+    /* Major: the blue and gold of the game's top rank, the crown gold, and a
+       gloss along the top of the chip. */
     .di-badge--major .di-badge-chip {
-      --di-badge-rim: #e3a92f;
-      background: linear-gradient(180deg, #3a3342, #1b1722 55%, #0d0b12);
+      --di-badge-rim: #ffd257;
+      background: linear-gradient(180deg, #2272b2, #15548f 55%, #0c3c6c);
+      color: #ffffff;
+    }
+    .di-badge--major .di-badge-icon {
       color: #ffd257;
+    }
+    .di-badge--major .di-badge-chip::before {
+      content: "";
+      position: absolute;
+      inset: 1px 3px auto;
+      height: 7px;
+      border-radius: 8px 8px 5px 5px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.02));
+      pointer-events: none;
+    }
+    /* Self-made, in Major's place: black with gold, pink and violet flowing
+       through it. */
+    .di-badge--selfmade .di-badge-chip {
+      --di-badge-rim: #ffd9a8;
+      --di-badge-flow: #15111c, #6b4a12, #7a2f5e, #3b2a7a, #15111c, #15111c;
+      color: #ffffff;
     }
     /* The effects. Each badge, spark and ember is on a clock of its own:
        card-badges.ts draws the length of its round and where in it it
        starts. At rest (reduced motion) the chips and their glow stay. */
-    /* Diamond and master: the colour flows through the chip, the gradient
-       ending as it begins so that a round has no seam. */
+    /* Diamond, master and self-made: the colour flows through the chip, the
+       gradient ending as it begins so that a round has no seam. */
     .di-badge--diamond .di-badge-chip,
-    .di-badge--master .di-badge-chip {
+    .di-badge--master .di-badge-chip,
+    .di-badge--selfmade .di-badge-chip {
       background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 45%, rgba(0, 0, 0, 0.16)) 0 0 / 100% 100%,
         linear-gradient(90deg, var(--di-badge-flow)) 0 0 / 200% 100%;
@@ -6113,10 +6119,11 @@ const GLOBAL_CSS = `
       from { background-position: 0 0, 200% 0; }
       to { background-position: 0 0, 0 0; }
     }
-    /* Emerald and diamond: a soft glow. Master: a stronger one that
-       breathes. */
+    /* Emerald, diamond and self-made: a soft glow. Master: a stronger one
+       that breathes. */
     .di-badge--emerald .di-badge-body::before,
     .di-badge--diamond .di-badge-body::before,
+    .di-badge--selfmade .di-badge-body::before,
     .di-badge--master .di-badge-body::before {
       content: "";
       position: absolute;
@@ -6126,6 +6133,9 @@ const GLOBAL_CSS = `
     }
     .di-badge--emerald .di-badge-body::before {
       box-shadow: 0 0 7px 1px rgba(70, 220, 135, 0.6);
+    }
+    .di-badge--selfmade .di-badge-body::before {
+      box-shadow: 0 0 7px 1px rgba(255, 170, 200, 0.6);
     }
     .di-badge--master .di-badge-body::before {
       box-shadow: 0 0 9px 2px rgba(196, 120, 255, 0.9);
@@ -6154,7 +6164,8 @@ const GLOBAL_CSS = `
       15% { opacity: 1; }
       100% { opacity: 0; transform: translate(var(--di-badge-drift, 0), -16px) scale(0.4); }
     }
-    /* Major: sparks twinkle along its edge, and the crown flashes. */
+    /* Major and self-made: sparks twinkle along the edge. Self-made: the
+       crown flashes too. */
     .di-badge-spark {
       position: absolute;
       z-index: 1;
@@ -6172,7 +6183,7 @@ const GLOBAL_CSS = `
       0%, 16%, 100% { opacity: 0; transform: scale(0.2) rotate(45deg); }
       7% { opacity: 1; transform: scale(1.15) rotate(20deg); }
     }
-    .di-badge--major .di-badge-icon {
+    .di-badge--selfmade .di-badge-icon {
       animation: di-badge-flash var(--di-badge-round, 6s) ease-in-out var(--di-badge-start, 0s) infinite;
     }
     @keyframes di-badge-flash {

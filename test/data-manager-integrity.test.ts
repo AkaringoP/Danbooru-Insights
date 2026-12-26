@@ -665,7 +665,7 @@ describe('clearCache', () => {
     const rl = makeRateLimiter();
     const dm = new DataManager(db, rl as never);
 
-    const result = await dm.clearCache('uploads', makeUser());
+    const result = await dm.clearCache(makeUser());
 
     expect(result).toBe(true);
     for (const name of tables) {
@@ -683,7 +683,7 @@ describe('clearCache', () => {
     const rl = makeRateLimiter();
     const dm = new DataManager(db, rl as never);
 
-    const result = await dm.clearCache('uploads', makeUser());
+    const result = await dm.clearCache(makeUser());
     expect(result).toBe(false);
   });
 });
