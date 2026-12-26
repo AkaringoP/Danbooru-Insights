@@ -2010,6 +2010,10 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
             signature: n
               ? {uploads: n * 100, posts: n * 250, characters: n}
               : SELF_MADE,
+            // All four badges on the fullest cards.
+            ...(n === 0 || n === 100
+              ? {original: {uploads: 9_000, total: 20_000}}
+              : {}),
             copyright: 'series',
             copyrightUploads: null,
             background: {postId: 1, url: PICTURE},
@@ -2030,7 +2034,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
         }
       }, width);
       const box = page.locator('#badges');
-      await expect(box.locator('.di-badge')).toHaveCount(20);
+      await expect(box.locator('.di-badge')).toHaveCount(22);
       await expect(
         box.locator('.di-badge--selfmade .di-badge-chip'),
       ).toHaveText('Self-made');

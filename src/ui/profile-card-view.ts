@@ -289,10 +289,16 @@ export function createProfileCard(header: ProfileCardHeader): ProfileCardView {
       el.dataset.state = 'ready';
       const tags = tagsLine(data, header.searchName);
       if (tags) who.insertBefore(tags, milestone);
-      if (data.signature && data.character) {
-        const {signature, character} = data;
-        const badges = createBadges(signature, character);
-        if (badges) top.appendChild(badges);
+      const {signature, character, original} = data;
+      const badges = createBadges({
+        ...(signature && character
+          ? {signature: {...signature, character}}
+          : {}),
+        original,
+      });
+      if (badges) {
+        top.classList.toggle('di-pcard-top--wide', badges.children.length > 3);
+        top.appendChild(badges);
       }
       top.appendChild(mixBlock(data));
       trend.replaceWith(trendBlock(data.trend));

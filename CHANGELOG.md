@@ -6,7 +6,15 @@ All notable changes to Danbooru Insights are documented here.
 
 <a id="v10.5.1"></a>
 
-## v10.5.1 — Original can be a signature copyright
+## v10.5.1 — Original
+
+### Added
+
+- **The Original badge** on the profile card: a slip of old paper with a pen
+  nib, for users with 1,000 uploads or more of original works that make up 25%
+  or more of all their uploads. It has no tiers and no effects, and it needs no
+  signature character. Its note gives the two counts: "94,660 of 293,026
+  (32%)."
 
 ### Changed
 
@@ -17,7 +25,11 @@ All notable changes to Danbooru Insights are documented here.
 
 ### Internal
 
-- Tests: one replaced, 2623 as before.
+- For a user whose uploads are not synced, the badge takes one count
+  (`user:X original`), sent only from 1,000 uploads on. Profile cards kept by
+  an earlier version are made again.
+- Four badges take a row of their own under the card's two columns.
+- Tests: 2623 → 2626.
 
 ---
 
