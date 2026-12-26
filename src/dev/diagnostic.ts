@@ -14,6 +14,7 @@
  * Activated from main.ts BEFORE the body-class early-return guard.
  */
 
+import {isSandboxed, pageFetch} from '../page-context';
 import {APP_VERSION} from '../version';
 import {getCapturedLogs, type CapturedLog} from './log-capture';
 
@@ -208,7 +209,7 @@ function idbDistinctUserIds(db: IDBDatabase, store: string): Promise<string[]> {
 async function fetchRemoteCount(tags: string): Promise<number | null> {
   try {
     const url = `/counts/posts.json?tags=${encodeURIComponent(tags)}`;
-    const resp = await fetch(url);
+    const resp = await pageFetch(url);
     if (!resp.ok) return null;
     const data = (await resp.json()) as {counts?: {posts?: number}};
     return data.counts?.posts ?? null;
@@ -554,6 +555,7 @@ function buildSystemSection(panel: DiagPanel, db: IDBDatabase | null): void {
   panel.addLine(sec, 'User-Agent', navigator.userAgent);
   panel.addLine(sec, 'Timestamp', new Date().toISOString());
   panel.addLine(sec, 'Page type', detectPageType());
+  panel.addLine(sec, 'Runs in', isSandboxed() ? 'sandbox' : 'page');
 
   if (db) {
     panel.addLine(sec, 'DB version', String(db.version));

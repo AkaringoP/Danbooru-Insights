@@ -34,6 +34,9 @@ import {
 
 const log = createLogger('GraphRenderer');
 
+/** The heatmap library, a global its `@require` line makes. */
+declare const CalHeatmap: new () => CalHeatmapAny;
+
 // ============================================================
 // GRAPH RENDERER — MODULE-LEVEL CONSTANTS & STYLE INJECTION
 // ============================================================
@@ -2873,7 +2876,9 @@ export class GraphRenderer {
         log.warn('Failed to destroy previous CalHeatmap instance', {error: e});
       }
     }
-    win.cal = new win.CalHeatmap();
+    // By its name, not from `window`: in a sandbox (page-context.ts) the
+    // libraries are the script's globals and the window is the page's.
+    win.cal = new CalHeatmap();
     keepCalHeatmapDates(win.cal);
 
     const userName = typeof userInfo === 'string' ? userInfo : userInfo.name;
