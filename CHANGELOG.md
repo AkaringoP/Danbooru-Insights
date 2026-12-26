@@ -16,6 +16,8 @@ All notable changes to Danbooru Insights are documented here.
   signature character. The number of requests is the same.
 - The note of the badge with the two heads says "56 candidates for signature
   character": the signature character is the one the card names.
+- The Major badge's note says what makes a character a major one: "a character
+  with 10,000+ posts on Danbooru".
 
 ### Internal
 

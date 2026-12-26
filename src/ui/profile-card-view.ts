@@ -291,7 +291,7 @@ export function createProfileCard(header: ProfileCardHeader): ProfileCardView {
       if (tags) who.insertBefore(tags, milestone);
       if (data.signature && data.character) {
         const {signature, character} = data;
-        const badges = createBadges(signature, character, header.name);
+        const badges = createBadges(signature, character);
         if (badges) top.appendChild(badges);
       }
       top.appendChild(mixBlock(data));
