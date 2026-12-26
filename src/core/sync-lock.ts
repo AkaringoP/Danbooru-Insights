@@ -6,8 +6,12 @@
  * with its tab, so it also tells a sync under way from one that was cut off
  * (`sync_meta.syncStartedAt` still set, nobody holding the lock).
  *
- * Where the browser has no Web Locks, a job runs without one, as before.
+ * Where the browser has no Web Locks, a job runs without one, as before. So
+ * it does in Firefox's sandbox (page-context.ts), whose Web Locks refuse
+ * every callback of a script's: 'Permission denied to access property "then"'
+ * (Firefox 162).
  */
+import {isSandboxed} from '../page-context';
 import {createLogger} from './logger';
 
 const log = createLogger('SyncLock');
@@ -20,7 +24,7 @@ function lockName(job: SyncJob, uploaderId: number): string {
 }
 
 function lockManager(): LockManager | null {
-  if (typeof navigator === 'undefined') return null;
+  if (typeof navigator === 'undefined' || isSandboxed()) return null;
   return navigator.locks ?? null;
 }
 

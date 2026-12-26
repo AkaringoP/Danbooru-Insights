@@ -169,11 +169,13 @@ describe('Architecture constraints', () => {
 
   it('should not use raw fetch() — use RateLimitedFetch instead', () => {
     const violations: string[] = [];
-    // Exclude: rate-limiter.ts uses fetch internally, dev/ uses raw IDB+fetch
+    // Exclude: page-context.ts sends for rate-limiter.ts (whose own method
+    // is named fetch), dev/ uses raw IDB+fetch
     // intentionally (diagnostic module must be app-independent)
     const filesToCheck = allFiles.filter(
       f =>
         !f.path.includes('rate-limiter.ts') &&
+        !f.path.includes('page-context.ts') &&
         !f.path.includes('.test.') &&
         !f.path.includes('/dev/'),
     );
@@ -184,7 +186,9 @@ describe('Architecture constraints', () => {
         // Match standalone fetch( but not this.rateLimiter.fetch( or rateLimiter.fetch(
         const line = lines[i];
         if (
-          /(?<!rateLimiter\.)(?<!this\.)(?<!\.)\bfetch\s*\(/.test(line) &&
+          /(?<!rateLimiter\.)(?<!this\.)(?<!\.)\b(fetch|pageFetch)\s*\(/.test(
+            line,
+          ) &&
           !line.trim().startsWith('//') &&
           !line.trim().startsWith('*')
         ) {

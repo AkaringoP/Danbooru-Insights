@@ -43,6 +43,36 @@ function line(label: string): string | undefined {
     .trim();
 }
 
+describe('diagnostic panel: other profiles', () => {
+  beforeEach(async () => {
+    document.body.innerHTML = '';
+    await deleteDb();
+    window.history.pushState({}, '', '/users/42');
+  });
+  afterEach(() => window.history.pushState({}, '', '/'));
+
+  it('counts the cached users without naming them', async () => {
+    // A report is pasted into a public issue: the ids are the profiles the
+    // viewer opened.
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 130);
+      req.onupgradeneeded = () => {
+        const store = req.result.createObjectStore('uploads', {keyPath: 'id'});
+        store.createIndex('userId', 'userId');
+        for (const userId of ['42', '1054326', '366482']) {
+          store.put({id: `${userId}_2026-12-26`, userId, count: 3});
+        }
+      };
+      req.onsuccess = () => (req.result.close(), resolve());
+      req.onerror = () => reject(req.error);
+    });
+    await showDiagnostic();
+    expect(line('Cached users')).toBe('3 (this profile: yes)');
+    const text = document.querySelector('.di-diag-panel')!.textContent ?? '';
+    expect(text).not.toMatch(/1054326|366482/);
+  });
+});
+
 describe('diagnostic panel: old copy trace', () => {
   beforeEach(() => {
     document.body.innerHTML = '';

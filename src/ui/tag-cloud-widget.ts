@@ -460,7 +460,9 @@ export function renderTagCloudWidget(
 
     // Compute layout
     const words = computeFontSizes(data, MIN_FONT, MAX_FONT);
-    const cloud = (d3 as D3Any).layout.cloud;
+    // d3-cloud adds itself to `window.d3`, which in a sandbox
+    // (page-context.ts) is not the d3 the script has.
+    const cloud = ((d3 as D3Any).layout ?? (window as D3Any).d3?.layout)?.cloud;
     if (!cloud) {
       cloudContainer.innerHTML =
         '<div class="di-tag-cloud-error">d3-cloud library not loaded</div>';

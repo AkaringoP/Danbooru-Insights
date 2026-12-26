@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import {describe, it, expect, beforeAll, beforeEach, vi} from 'vitest';
 import {
   clearCapturedLogs,
@@ -16,6 +17,20 @@ describe('formatLogArg', () => {
     expect(formatLogArg({page: 221, error: new Error('HTTP 500')})).toBe(
       '{"page":221,"error":"Error: HTTP 500"}',
     );
+  });
+
+  it('knows an error of another realm by what it holds', () => {
+    // A sandboxed script meets the page's errors as plain objects.
+    const foreign = Object.create(null, {
+      name: {value: 'NotAllowedError'},
+      message: {value: 'denied'},
+    });
+    expect(JSON.stringify(foreign)).toBe('{}');
+    expect(formatLogArg(foreign)).toBe('NotAllowedError: denied');
+    expect(formatLogArg({reason: foreign})).toBe(
+      '{"reason":"NotAllowedError: denied"}',
+    );
+    expect(formatLogArg({count: 3})).toBe('{"count":3}');
   });
 
   it('survives circular objects', () => {
@@ -84,6 +99,36 @@ describe('installLogCapture', () => {
       '[DI:Analytics] DEBUG detail',
     ]);
     expect(originals.info).toHaveBeenCalledWith('unrelated page noise');
+  });
+
+  it('captures an error nobody caught and a rejection nobody handled', () => {
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'win.CalHeatmap is not a constructor',
+        filename: 'https://example.test/userscript.js',
+        lineno: 12,
+      }),
+    );
+    window.dispatchEvent(
+      Object.assign(new Event('unhandledrejection'), {
+        reason: Object.assign(new TypeError('nope'), {
+          stack:
+            'run@moz-extension://0a1b/userscripts/Danbooru%20Insights.user.js:812:15\n',
+        }),
+      }),
+    );
+    // A picture that failed to load is an `error` event too, without words.
+    window.dispatchEvent(new Event('error'));
+    expect(getCapturedLogs().map(l => [l.level, l.text])).toEqual([
+      [
+        'error',
+        'Uncaught: win.CalHeatmap is not a constructor (userscript.js:12)',
+      ],
+      [
+        'error',
+        'Unhandled rejection: TypeError: nope (Danbooru%20Insights.user.js:812)',
+      ],
+    ]);
   });
 
   it('keeps only the newest 500 lines', () => {

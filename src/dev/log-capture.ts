@@ -9,6 +9,7 @@
  *
  * Captured:
  *   - every `console.warn` / `console.error` call (ours and anyone else's)
+ *   - errors nobody caught, and promise rejections nobody handled
  *   - `console.log` / `console.info` / `console.debug` lines that carry our
  *     own `[DI:` or `[Perf` prefix (INFO / DEBUG / perf-logger output)
  *
@@ -31,16 +32,46 @@ const OWN_PREFIXES = ['[DI:', '[Perf'];
 const buffer: CapturedLog[] = [];
 let installed = false;
 
+/**
+ * An error as "name: message". In a sandbox an error of the page's is no
+ * `Error` of the script's, and as JSON it is `{}` (issue 83's report held
+ * "Unhandled rejection: {}"), so an error is known by what it holds.
+ */
+function errorText(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  try {
+    const {name, message} = value as {name?: unknown; message?: unknown};
+    if (!(value instanceof Error) && typeof message !== 'string') return null;
+    return `${typeof name === 'string' && name ? name : 'Error'}: ${String(message ?? '')}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The file and line an error was made at, without the path before them. */
+function errorPlace(value: unknown): string {
+  try {
+    const stack = (value as {stack?: unknown} | null)?.stack;
+    if (typeof stack !== 'string') return '';
+    const place = /([^/\\\s@()]+:\d+):\d+\)?\s*$/m.exec(stack);
+    return place ? ` (${place[1]})` : '';
+  } catch {
+    return '';
+  }
+}
+
 /** Render one console argument as text, Error-aware and cycle-safe. */
 export function formatLogArg(arg: unknown): string {
   if (typeof arg === 'string') return arg;
-  if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+  const asError = errorText(arg);
+  if (asError !== null) return asError;
   if (arg === undefined) return 'undefined';
   let text: string;
   try {
     const seen = new WeakSet<object>();
     text = JSON.stringify(arg, (_key, value: unknown) => {
-      if (value instanceof Error) return `${value.name}: ${value.message}`;
+      const nested = errorText(value);
+      if (nested !== null) return nested;
       if (typeof value === 'object' && value !== null) {
         if (seen.has(value)) return '[Circular]';
         seen.add(value);
@@ -98,6 +129,42 @@ export function installLogCapture(): void {
       original(...args);
     };
   }
+  captureUncaught();
+}
+
+/**
+ * An error nobody caught reaches the console without `console.error`, so the
+ * buffer missed it: the page's `error` and `unhandledrejection` events. Not
+ * in Firefox's sandbox (page-context.ts), where those events do not see the
+ * script's own errors (checked in Firefox 162).
+ */
+function captureUncaught(): void {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('error', event => {
+    try {
+      // A resource that failed to load is an event without a message.
+      if (!event.message) return;
+      const where = event.filename
+        ? ` (${event.filename.split('/').pop()}:${event.lineno})`
+        : '';
+      record('error', [`Uncaught: ${event.message}${where}`]);
+    } catch {
+      /* never break the page */
+    }
+  });
+  window.addEventListener('unhandledrejection', event => {
+    try {
+      const reason: unknown = event.reason;
+      record('error', [
+        'Unhandled rejection:',
+        errorText(reason) === null
+          ? reason
+          : `${errorText(reason)}${errorPlace(reason)}`,
+      ]);
+    } catch {
+      /* never break the page */
+    }
+  });
 }
 
 /** Snapshot of captured lines, oldest first. */

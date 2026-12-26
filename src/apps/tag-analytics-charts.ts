@@ -737,11 +737,6 @@ export class TagAnalyticsChartRenderer {
     tagName: string,
     milestones?: MilestoneEntry[],
   ): void {
-    if (!(window as D3Any).d3) {
-      log.error('D3.js not loaded');
-      return;
-    }
-
     this.currentMilestones = milestones;
     this.currentData = data.map(d => ({...d}));
     const draw = () => {
