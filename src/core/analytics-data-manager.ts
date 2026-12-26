@@ -9,16 +9,10 @@ import type {LocalDistributions} from './local-distributions';
 import {
   LOCAL_PIES_FIELDS_VERSION,
   POST_FIELDS_VERSION,
-  SOURCE_FIELDS_VERSION,
   SYNC_POST_FIELDS,
-  TAG_FLAGS_FIELDS_VERSION,
   toPostRecord,
 } from './post-record';
-import {
-  siteSearchTerms,
-  tallySources,
-  withUnknownSources,
-} from './source-sites';
+import {siteSearchTerms, tallySources} from './source-sites';
 import {shownPicture} from './character-picture';
 import {isAnonymousViewer} from './search-terms';
 import {defaultReportTo} from './monthly-report';
@@ -38,7 +32,6 @@ import {
   lastUsedAt,
   type SyncMetaPatch,
 } from './sync-meta';
-import {zonedDateString} from './account-time-zone';
 import {artistBreadth} from './glance-habits';
 import type {ApiItem} from './data-manager';
 import type {Database} from './database';
@@ -54,13 +47,8 @@ import {
 } from './quota-manager';
 import {syncLockHeld, withSyncLock} from './sync-lock';
 import {getCountCacheTtlMs} from './settings';
-import {applySubTagBreakdown, fetchSubTagsForParents} from './sub-tag-resolver';
-import {
-  charPoolSize,
-  copyPoolSize,
-  NOT_AN_ARTIST,
-  selectTopKByCount,
-} from './related-tag-rerank';
+import {fetchSubTagsForParents} from './sub-tag-resolver';
+import {copyPoolSize, NOT_AN_ARTIST} from './related-tag-rerank';
 import {buildFavCopyItems, type FavCopyPool} from './fav-copyright';
 import {WINDOW_SIZE} from './profile-summary';
 import {CONFIG} from '../config';
@@ -133,6 +121,8 @@ import {
   type RowMemos,
   rowMemosOf,
 } from './analytics/row-scan';
+import * as localPies from './analytics/local-pies';
+import * as distributions from './analytics/distributions';
 import * as thumbnails from './analytics/thumbnails';
 import * as favCopyrightPie from './analytics/fav-copyright-pie';
 import * as tagCloud from './analytics/tag-cloud';
@@ -249,12 +239,6 @@ export function isStaleUser(
   return now - lastUsedAt(lastSyncAt, meta) > threshold;
 }
 
-/**
- * How long one scan's local distributions serve a dashboard load's pies
- * (T-406): the five callers run together, and a sync or backfill drops it.
- */
-const LOCAL_DISTRIBUTIONS_MEMO_MS = 10_000;
-
 /** Piestats key of the post counts Signature Characters asked for. */
 const SIGNATURE_SIZES_KEY = 'signature_sizes';
 /** The same for Uploader Type, a key of its own: the two load together. */
@@ -263,15 +247,6 @@ const UPLOADER_TYPE_SIZES_KEY = 'uploader_type_sizes';
 const SIGNATURE_SIZES_TTL_MS = 24 * 60 * 60 * 1000;
 /** Tag names per `/tags.json` request (a URL of about 2 kB). */
 const SIGNATURE_SIZE_BATCH = 80;
-
-/** Tags checked per top-level lookup on the local tag pies (T-406). */
-const LOCAL_TOP_LEVEL_BATCH = 50;
-
-/**
- * The most tags the local tag pies check for ten top-level ones: a few
- * lookups (cached 180 days), not one per tag of a dispersed account.
- */
-const LOCAL_TOP_LEVEL_SCAN_LIMIT = 200;
 
 /** The date of the user's last complete sync on this browser, or null. */
 function lastSyncStamp(uploaderId: number): string | null {
@@ -659,175 +634,30 @@ export class AnalyticsDataManager extends DataManager {
     return history.getMonthlyStats(this, userInfo, minDate);
   }
 
-  /**
-   * Fetches post counts for each status (active, deleted, etc.).
-   * @param {!Object} userInfo The user's information object.
-   * @param {?string|Date} startDate Optional start date to optimize query range.
-   * @return {Promise<!Array<{name: string, count: number, label: string}>>} Status distribution.
-   */
-  async getStatusDistribution(
+  getStatusDistribution(
     userInfo: TargetUser,
     startDate: string | Date | null = null,
     forceRefresh: boolean = false,
   ): Promise<{name: string; count: number; label: string}[]> {
-    if (!userInfo.name) return [];
-
-    const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = 'status_dist';
-
-    const cached = await this.tryGetCachedStats<
-      {name: string; count: number; label: string}[]
-    >(cacheKey, uploaderId, forceRefresh, getCountCacheTtlMs());
-    if (cached) return cached;
-
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-    const statuses = [
-      'active',
-      'appealed',
-      'banned',
-      'deleted',
-      'flagged',
-      'pending',
-    ];
-
-    // Local rows (T-406): every status but appealed — an appeal pending on
-    // a deleted post is not a post field, so it stays one count (N-07).
-    const local = await this.getLocalDistributions(uploaderId);
-    if (local) {
-      const counts = this.countBatch();
-      let appealed = 0;
-      try {
-        appealed = await counts.lookup(
-          `user:${normalizedName} status:appealed`,
-        );
-      } catch (e: unknown) {
-        log.warn('Failed to fetch count for status', {
-          status: 'appealed',
-          error: e,
-        });
-      }
-      const result = statuses.map(status => ({
-        name: status,
-        count:
-          status === 'appealed'
-            ? appealed
-            : local.status[status as keyof typeof local.status],
-        label: status.charAt(0).toUpperCase() + status.slice(1),
-      }));
-      return this.cacheUnlessPartial(
-        cacheKey,
-        uploaderId,
-        result,
-        counts.failed,
-      );
-    }
-
-    const counts = this.countBatch();
-    const tasks = statuses.map(async status => {
-      try {
-        let tagQuery = `user:${normalizedName} status:${status}`;
-        if (startDate) {
-          // A bare date is a day of the viewer's account zone: the UTC day
-          // can be a later one and leave the first uploads out.
-          const dateStr =
-            startDate instanceof Date ? zonedDateString(startDate) : startDate;
-          tagQuery += ` date:>=${dateStr}`;
-        }
-
-        const count = await counts.lookup(tagQuery);
-        return {
-          name: status,
-          count,
-          label: status.charAt(0).toUpperCase() + status.slice(1),
-        };
-      } catch (e: unknown) {
-        log.warn('Failed to fetch count for status', {status, error: e});
-        return {
-          name: status,
-          count: 0,
-          label: status.charAt(0).toUpperCase() + status.slice(1),
-        };
-      }
-    });
-
-    const result = await Promise.all(tasks);
-    return this.cacheUnlessPartial(cacheKey, uploaderId, result, counts.failed);
+    return distributions.getStatusDistribution(
+      this,
+      userInfo,
+      startDate,
+      forceRefresh,
+    );
   }
 
-  /**
-   * Fetches rating distribution report from Danbooru's /counts/posts.json endpoint.
-   * Uses parallel requests for each rating to ensure accuracy (including 'general').
-   * @param {!Object} userInfo The user's information object.
-   * @param {?string|Date} startDate Optional start date to optimize query range.
-   * @return {Promise<!Array<{rating: string, count: number, label: string}>>} Rating distribution array.
-   */
-  async getRatingDistribution(
+  getRatingDistribution(
     userInfo: TargetUser,
     startDate: string | Date | null = null,
     forceRefresh: boolean = false,
   ): Promise<{rating: string; count: number; label: string}[]> {
-    if (!userInfo.name) return [];
-
-    const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = 'rating_dist';
-
-    const cached = await this.tryGetCachedStats<
-      {rating: string; count: number; label: string}[]
-    >(cacheKey, uploaderId, forceRefresh, getCountCacheTtlMs());
-    if (cached) return cached;
-
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-    const ratings = ['g', 's', 'q', 'e'];
-    const labelMap: Record<string, string> = {
-      g: 'General',
-      s: 'Sensitive',
-      q: 'Questionable',
-      e: 'Explicit',
-    };
-
-    // Local rows (T-406): no count at all.
-    const local = await this.getLocalDistributions(uploaderId);
-    if (local) {
-      const result = ratings.map(rating => ({
-        rating,
-        count: local.rating[rating] ?? 0,
-        label: labelMap[rating],
-      }));
-      return this.cacheUnlessPartial(cacheKey, uploaderId, result, false);
-    }
-
-    const counts = this.countBatch();
-    const tasks = ratings.map(async rating => {
-      try {
-        let tagQuery = `user:${normalizedName} rating:${rating}`;
-        if (startDate) {
-          // A bare date is a day of the viewer's account zone: the UTC day
-          // can be a later one and leave the first uploads out.
-          const dateStr =
-            startDate instanceof Date ? zonedDateString(startDate) : startDate;
-          tagQuery += ` date:>=${dateStr}`;
-        }
-
-        const count = await counts.lookup(tagQuery);
-        return {rating, count, label: labelMap[rating]};
-      } catch (e: unknown) {
-        log.warn('Failed to fetch count for rating', {rating, error: e});
-        return {rating, count: 0, label: labelMap[rating]};
-      }
-    });
-
-    try {
-      const results = await Promise.all(tasks);
-      return this.cacheUnlessPartial(
-        cacheKey,
-        uploaderId,
-        results,
-        counts.failed,
-      );
-    } catch (e: unknown) {
-      log.error('Failed to fetch rating distribution', {error: e});
-      return this.failedLoad(cacheKey);
-    }
+    return distributions.getRatingDistribution(
+      this,
+      userInfo,
+      startDate,
+      forceRefresh,
+    );
   }
 
   getTagCloudData(
@@ -853,325 +683,34 @@ export class AnalyticsDataManager extends DataManager {
     return createdTags.getCreatedTags(this, userInfo, onProgress);
   }
 
-  /**
-   * Fetches character distribution using Danbooru's related tags API.
-   * Processes top 10 characters and fetches their specific uploader counts concurrently.
-   * @param {!Object} userInfo The user's information object.
-   * @param {boolean=} forceRefresh Whether to skip cache and force a new fetch.
-   * @param {?function(string)=} reportSubStatus Optional callback for progress updates.
-   * @return {Promise<!Array<{name: string, count: number, frequency: number, isOther: boolean}>>} Character distribution.
-   */
-  async getCharacterDistribution(
+  getCharacterDistribution(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
     reportSubStatus: ((msg: string) => void) | null = null,
     withThumbs = true,
   ): Promise<DistributionItem[]> {
-    if (!userInfo.name) return [];
-    if (reportSubStatus) reportSubStatus('Fetching Character Distribution...');
-    const uploaderId = parseInt(userInfo.id || '0'); // Need ID for cache key
-    const cacheKey = 'character_dist';
-    const counts = this.countBatch();
-
-    const cached = await this.tryGetCachedStats<DistributionItem[]>(
-      cacheKey,
-      uploaderId,
+    return distributions.getCharacterDistribution(
+      this,
+      userInfo,
       forceRefresh,
-      getCountCacheTtlMs(),
+      reportSubStatus,
+      withThumbs,
     );
-    if (cached) return cached;
-
-    const local = await this.getLocalDistributions(uploaderId);
-    if (local) {
-      return this.localTagDistribution(
-        'character',
-        userInfo,
-        local,
-        reportSubStatus,
-        withThumbs,
-      );
-    }
-
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-    // limit=1000 (server caps at 500): the sub-tag breakdown wires
-    // user-having from this response, so the default 100-row cutoff was
-    // dropping subs the user actually has but use less often than the
-    // top-100 cutoff (e.g. fate/apocrypha at frequency 0.001). 500 rows
-    // covers the long tail without measurable cost (~50 KB response).
-    const url = `/related_tag.json?commit=Search&search[category]=4&search[order]=Frequency&search[query]=user:${encodeURIComponent(normalizedName)}&limit=1000`;
-
-    try {
-      const resp = await this.rateLimiter.fetch(url).then(r => r.json());
-
-      if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return this.failedLoad(cacheKey);
-
-      const tags: DanbooruRelatedTag[] = resp.related_tags;
-
-      // Dynamic candidate pool by total post count. Large dispersed users
-      // (Fate/Hololive-class) need a wider net than the legacy fixed 10
-      // because `/related_tag.json` frequency is estimated from at most
-      // 5,000 md5-ordered posts — true top-10 character tags can land
-      // outside the 11+ window. See [related-tag-rerank.ts].
-      const N = await this.getTotalPostCount(userInfo);
-      const {filtered: filteredCap, raw: rawCap} = charPoolSize(N);
-
-      // Frequency-ordered raw candidates (pre-filter), 1.5× margin so
-      // variant-heavy fandoms still yield `filteredCap` survivors.
-      const rawCandidates: DanbooruRelatedTag[] = tags.slice(0, rawCap);
-
-      // Top-level filter (filterTopLevelCandidates), shared with copy/fav.
-      // Variants like `abigail_williams_(first_ascension)_(fate)`
-      // collapse into the base tag's sub-tag breakdown instead of
-      // competing for a top-10 slot.
-      const filteredCandidates = (
-        await this.filterTopLevelCandidates(rawCandidates)
-      ).slice(0, filteredCap);
-
-      // Pre-rerank candidate items. `_item` carries the source row so
-      // count-fetch can fall back to its global post_count; stripped
-      // before the array escapes.
-      const preItems: Array<
-        DistributionItem & {_item?: DanbooruRelatedTag; tagName: string}
-      > = filteredCandidates.map(item => ({
-        name: item.tag.name.replace(/_/g, ' '),
-        tagName: item.tag.name,
-        count: 0,
-        frequency: item.frequency,
-        thumb: null,
-        isOther: false,
-        _item: item,
-      }));
-
-      // Accurate per-tag count fetch. Counts feed `selectTopKByCount`
-      // below — accurate ranks beat the frequency estimate. Concurrency
-      // 6 sits under the rate limiter's 8-slot ceiling and absorbs the
-      // wider candidate pool.
-      await perfLogger.wrap(
-        'dbi:db:refresh:mapConcurrent',
-        () =>
-          this.mapConcurrent(preItems, 6, async obj => {
-            if (reportSubStatus) reportSubStatus(`Fetching Count: ${obj.name}`);
-            try {
-              const c = await counts.lookup(
-                `user:${normalizedName} ${obj.tagName}`,
-              );
-              obj.count = c || obj._item?.tag.post_count || 0;
-            } catch (_e: unknown) {
-              log.debug('Failed to fetch user tag count', {error: _e});
-            }
-          }),
-        {distribution: 'character', n: preItems.length, concurrency: 6},
-      );
-
-      // Rerank by count desc → frequency desc → tagName asc, then
-      // truncate. Sub-tag breakdown runs after this so we only spend
-      // /counts/posts.json calls on tags that survive the cut.
-      const top10 = selectTopKByCount(preItems, 10);
-      for (const obj of top10) delete obj._item;
-
-      await this.attachSubTagBreakdowns(
-        top10,
-        tags,
-        `user:${normalizedName}`,
-        counts,
-      );
-
-      // Others = total user uploads − Σ top10.count. Clamped at 0 because
-      // a single post can carry multiple characters, so Σtop10.count can
-      // exceed N for variant-heavy uploaders (then Others is meaningless
-      // and we omit the slice).
-      const sumCount = top10.reduce(
-        (acc: number, curr: {count: number}) => acc + curr.count,
-        0,
-      );
-      const othersCount = Math.max(0, N - sumCount);
-
-      if (othersCount > 0) {
-        top10.push({
-          name: 'Others',
-          tagName: '',
-          count: othersCount,
-          frequency: 0,
-          thumb: '',
-          isOther: true,
-        });
-      }
-
-      // Reuse unchanged thumbs before this write replaces the cache (L-2).
-      await this.carryOverThumbs(cacheKey, uploaderId, top10);
-      const shown = await this.cacheUnlessPartial(
-        cacheKey,
-        uploaderId,
-        top10,
-        counts.failed,
-      );
-
-      // Lazy Load Thumbnails
-      await this.attachThumbs(
-        cacheKey,
-        uploaderId,
-        shown,
-        userInfo,
-        reportSubStatus,
-        !counts.failed,
-        withThumbs,
-      );
-
-      return shown;
-    } catch (e: unknown) {
-      log.warn('Failed to fetch character distribution', {error: e});
-      return this.failedLoad(cacheKey);
-    }
   }
 
-  /**
-   * Fetches Copyright distribution from related_tag.json.
-   * Filters out sub-copyrights by checking tag_implications.
-   * @param {Object} userInfo The user's info object.
-   * @param {boolean} [forceRefresh=false] Whether to bypass cache.
-   * @return {Promise<Array<{name: string, count: number, frequency: number, isOther: boolean}>>}
-   */
-  async getCopyrightDistribution(
+  getCopyrightDistribution(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
     reportSubStatus: ((msg: string) => void) | null = null,
     withThumbs = true,
   ): Promise<DistributionItem[]> {
-    if (!userInfo.name) return [];
-    if (reportSubStatus) reportSubStatus('Fetching Copyright Distribution...');
-    const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = 'copyright_dist';
-    const counts = this.countBatch();
-
-    const cached = await this.tryGetCachedStats<DistributionItem[]>(
-      cacheKey,
-      uploaderId,
+    return distributions.getCopyrightDistribution(
+      this,
+      userInfo,
       forceRefresh,
-      getCountCacheTtlMs(),
+      reportSubStatus,
+      withThumbs,
     );
-    if (cached) return cached;
-
-    const local = await this.getLocalDistributions(uploaderId);
-    if (local) {
-      return this.localTagDistribution(
-        'copyright',
-        userInfo,
-        local,
-        reportSubStatus,
-        withThumbs,
-      );
-    }
-
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-    // limit=1000: see comment in getCharacterDistribution — needed so the
-    // sub-tag breakdown's user-having signal isn't truncated at row 100.
-    const url = `/related_tag.json?commit=Search&search[category]=3&search[order]=Frequency&search[query]=user:${encodeURIComponent(normalizedName)}&limit=1000`;
-
-    try {
-      const resp = await this.rateLimiter.fetch(url).then(r => r.json());
-      if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return this.failedLoad(cacheKey);
-
-      const tags: DanbooruRelatedTag[] = resp.related_tags;
-
-      // Dynamic candidate pool — see getCharacterDistribution for the
-      // rationale. Copy/fav caps lower (40) than character (80) because
-      // copyright/franchise tags consolidate harder than character tags.
-      const N = await this.getTotalPostCount(userInfo);
-      const {filtered: filteredCap, raw: rawCap} = copyPoolSize(N);
-
-      const rawCandidates: DanbooruRelatedTag[] = tags.slice(0, rawCap);
-
-      const filteredCandidates = (
-        await this.filterTopLevelCandidates(rawCandidates)
-      ).slice(0, filteredCap);
-
-      // _item is a transient prop holding the source DanbooruRelatedTag so
-      // we can fall back to its global post_count if the user-scoped count
-      // query fails. It is `delete`d before the array is returned.
-      const preItems: Array<
-        DistributionItem & {_item?: DanbooruRelatedTag; tagName: string}
-      > = filteredCandidates.map(item => ({
-        name: item.tag.name.replace(/_/g, ' '),
-        tagName: item.tag.name,
-        count: 0,
-        frequency: item.frequency,
-        thumb: null,
-        isOther: false,
-        _item: item,
-      }));
-
-      await perfLogger.wrap(
-        'dbi:db:refresh:mapConcurrent',
-        () =>
-          this.mapConcurrent(preItems, 6, async obj => {
-            if (reportSubStatus) reportSubStatus(`Fetching Count: ${obj.name}`);
-            try {
-              const c = await counts.lookup(
-                `user:${normalizedName} ${obj.tagName}`,
-              );
-              obj.count = c || obj._item?.tag.post_count || 0;
-            } catch (_e: unknown) {
-              log.debug('Failed to fetch user tag count', {error: _e});
-            }
-          }),
-        {distribution: 'copyright', n: preItems.length, concurrency: 6},
-      );
-
-      const top10 = selectTopKByCount(preItems, 10);
-      for (const obj of top10) delete obj._item;
-
-      await this.attachSubTagBreakdowns(
-        top10,
-        tags,
-        `user:${normalizedName}`,
-        counts,
-      );
-
-      // Others = total user uploads − Σ top10.count; see getCharacterDistribution.
-      const sumCount = top10.reduce(
-        (acc: number, curr: {count: number}) => acc + curr.count,
-        0,
-      );
-      const othersCount = Math.max(0, N - sumCount);
-
-      if (othersCount > 0) {
-        top10.push({
-          name: 'Others',
-          tagName: '',
-          count: othersCount,
-          frequency: 0,
-          thumb: '',
-          isOther: true,
-        });
-      }
-
-      // Reuse unchanged thumbs before this write replaces the cache (L-2).
-      await this.carryOverThumbs(cacheKey, uploaderId, top10);
-      const shown = await this.cacheUnlessPartial(
-        cacheKey,
-        uploaderId,
-        top10,
-        counts.failed,
-      );
-
-      // Lazy Load
-      await this.attachThumbs(
-        cacheKey,
-        uploaderId,
-        shown,
-        userInfo,
-        reportSubStatus,
-        !counts.failed,
-        withThumbs,
-      );
-
-      return shown;
-    } catch (e: unknown) {
-      log.warn('Failed to fetch copyright distribution', {error: e});
-      return this.failedLoad(cacheKey);
-    }
   }
 
   /**
@@ -1202,330 +741,75 @@ export class AnalyticsDataManager extends DataManager {
     return results;
   }
 
-  /**
-   * The user's distributions counted from the local rows, or null when the
-   * rows may not stand for Danbooru's counts (T-406). All of:
-   *  - `sync_meta.fieldsVersion` ≥ 2: every row holds the tag fields;
-   *  - no sync under way or left failed (`syncStartedAt` unset), and a
-   *    completed sync on record;
-   *  - the rows' numbering is intact (T-404) and there is at least one.
-   * Otherwise the pies keep counting with `/counts/posts.json`.
-   *
-   * The counts come from the open's one scan of the rows (T-501), shared
-   * with the summary, the scatter and the monthly chart; the result serves
-   * the status, rating, character and copyright pies and the user stats
-   * for {@link LOCAL_DISTRIBUTIONS_MEMO_MS} and is dropped whenever the
-   * user's rows change (sync, backfill, catch-up, reset).
-   */
-  async getLocalDistributions(
+  getLocalDistributions(
     uploaderId: number,
   ): Promise<LocalDistributions | null> {
-    if (!uploaderId) return null;
-    const hit = this.localDistributionsMemo.get(uploaderId);
-    if (hit && Date.now() - hit.at < LOCAL_DISTRIBUTIONS_MEMO_MS) {
-      return hit.value;
-    }
-    const value = this.countLocalDistributions(uploaderId).catch(
-      (e: unknown) => {
-        log.warn('Local distributions failed, counting remotely', {error: e});
-        return null;
-      },
-    );
-    this.localDistributionsMemo.set(uploaderId, {at: Date.now(), value});
-    return value;
+    return localPies.getLocalDistributions(this, uploaderId);
   }
 
-  private async countLocalDistributions(
-    uploaderId: number,
-  ): Promise<LocalDistributions | null> {
-    const meta = await readSyncMeta(this.db, uploaderId);
-    let notUsed: string | null = null;
-    // Version 2 is enough here: a user the backfill is taking to a later
-    // version keeps these pies local meanwhile.
-    if ((meta?.fieldsVersion ?? 0) < LOCAL_PIES_FIELDS_VERSION) {
-      notUsed = 'fields version below 2';
-    } else if (meta?.syncStartedAt !== undefined) {
-      notUsed = 'a sync is under way or failed';
-    } else if (meta?.needsFullSync) {
-      notUsed = 'changes past the catch-up limit';
-    } else if (
-      !localStorage.getItem(`danbooru_grass_last_sync_${uploaderId}`)
-    ) {
-      notUsed = 'no completed sync';
-    } else if (!(await this.rowNumberingIntact(uploaderId))) {
-      notUsed = 'row numbering has a gap';
-    }
-    if (notUsed) {
-      log.debug('Pies count remotely', {uploaderId, reason: notUsed});
-      return null;
-    }
-    // Counted in the open's one scan of the rows (T-501).
-    const {local} = await this.getRowSnapshot(uploaderId);
-    return local.rows > 0 ? local : null;
+  getLocalTagCounts(uploaderId: number): Promise<LocalDistributions | null> {
+    return localPies.getLocalTagCounts(this, uploaderId);
   }
 
-  /**
-   * The local counts when they can serve the secondary pies too (T-703):
-   * {@link getLocalDistributions}' conditions, and every row holding the
-   * current tag flags — `sync_meta.fieldsVersion` at
-   * {@link TAG_FLAGS_FIELDS_VERSION}, and no row without them. Otherwise
-   * those pies count remotely (during the fields backfill, for one).
-   */
-  async getLocalTagCounts(
-    uploaderId: number,
-  ): Promise<LocalDistributions | null> {
-    const local = await this.getLocalDistributions(uploaderId);
-    if (!local) return null;
-    const meta = await readSyncMeta(this.db, uploaderId);
-    if (
-      (meta?.fieldsVersion ?? 0) < TAG_FLAGS_FIELDS_VERSION ||
-      local.flaggedRows !== local.rows
-    ) {
-      log.debug('Secondary pies count remotely', {
-        uploaderId,
-        reason: 'tag flags not on every row (fields version below 3)',
-      });
-      return null;
-    }
-    return local;
+  getLocalSourceCounts(uploaderId: number): Promise<LocalDistributions | null> {
+    return localPies.getLocalSourceCounts(this, uploaderId);
   }
 
-  /**
-   * The local counts when they can serve the Source pie and the Artist pie
-   * too: {@link getLocalDistributions}' conditions, and the rows written
-   * with the source's host and the artist tags (`sync_meta.fieldsVersion` at
-   * {@link SOURCE_FIELDS_VERSION}). Below it the Source pie waits for the
-   * fields backfill and the Artist pie counts remotely.
-   *
-   * At that version a row can still lack them: the backfill rewrites only
-   * the posts Danbooru returns, so a row whose post is gone from its search
-   * (expunged, no longer this uploader's) keeps its old shape, and a copy
-   * of the script from before v10 open in another tab writes rows without
-   * them. Nothing would ever add them (the backfill runs once per version),
-   * so such rows are counted as a source that is not a known site (Others)
-   * and without an artist, rather than holding both pies back for good.
-   */
-  async getLocalSourceCounts(
-    uploaderId: number,
-  ): Promise<LocalDistributions | null> {
-    const local = await this.getLocalDistributions(uploaderId);
-    if (!local) return null;
-    const meta = await readSyncMeta(this.db, uploaderId);
-    if ((meta?.fieldsVersion ?? 0) < SOURCE_FIELDS_VERSION) {
-      log.debug('Source and artist pies not local', {
-        uploaderId,
-        reason: 'fields version below 4',
-      });
-      return null;
-    }
-    const unsourced = local.rows - local.sourcedRows;
-    if (unsourced <= 0) return local;
-    log.debug('Rows without a stored source counted as Others', {
-      uploaderId,
-      unsourced,
-      rows: local.rows,
-    });
-    return {
-      ...local,
-      sourcedRows: local.rows,
-      sourceHosts: withUnknownSources(local.sourceHosts, unsourced),
-    };
-  }
-
-  /**
-   * Sets every slice's count from the local tag counts (T-703) when the rows
-   * can stand for them; true when it did, and the caller then sends none of
-   * its counts. Shapes, cache keys and thumbnails stay as on the counted path.
-   */
-  async fillFromLocalTags<T extends {count: number}>(
+  fillFromLocalTags<T extends {count: number}>(
     uploaderId: number,
     slices: T[],
     countOf: (slice: T, local: LocalDistributions) => number,
   ): Promise<boolean> {
-    const local = await this.getLocalTagCounts(uploaderId);
-    if (!local) return false;
-    for (const slice of slices) slice.count = countOf(slice, local);
-    return true;
+    return localPies.fillFromLocalTags(this, uploaderId, slices, countOf);
   }
 
   forgetLocalRows(uploaderId: number): void {
     return rowScan.forgetLocalRows(this, uploaderId);
   }
 
-  /**
-   * The character or copyright pie from local counts (T-406): the same
-   * shape and cache key as the counted path, without `/related_tag.json`
-   * or one count per candidate. Tags are ranked by their exact local count;
-   * the top-level check (implication cache, {@link getTopLevelFlags}) walks
-   * that order in batches until ten survive, and the sub-tag breakdown
-   * reads the local counts too.
-   */
-  async localTagDistribution(
+  localTagDistribution(
     kind: 'character' | 'copyright',
     userInfo: TargetUser,
     local: LocalDistributions,
     reportSubStatus: ((msg: string) => void) | null,
     withThumbs: boolean,
   ): Promise<DistributionItem[]> {
-    const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = kind === 'character' ? 'character_dist' : 'copyright_dist';
-    const counts = kind === 'character' ? local.characters : local.copyrights;
-    const ranked = [...counts].sort(
-      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-    );
-
-    const top10: DistributionItem[] = [];
-    for (
-      let i = 0;
-      i < ranked.length && i < LOCAL_TOP_LEVEL_SCAN_LIMIT && top10.length < 10;
-      i += LOCAL_TOP_LEVEL_BATCH
-    ) {
-      const batch = ranked.slice(i, i + LOCAL_TOP_LEVEL_BATCH);
-      const flags = await getTopLevelFlags(
-        this.rateLimiter,
-        this.db,
-        batch.map(([tag]) => tag),
-      );
-      for (const [tag, count] of batch) {
-        if (top10.length >= 10) break;
-        if (flags.get(tag) === false) continue;
-        top10.push({
-          name: tag.replace(/_/g, ' '),
-          tagName: tag,
-          count,
-          frequency: count / local.rows,
-          thumb: null,
-          isOther: false,
-        });
-      }
-    }
-
-    await this.attachSubTagBreakdownsFrom(
-      top10,
-      new Set(counts.keys()),
-      async sub => counts.get(sub) ?? 0,
-    );
-
-    // Others = the user's posts − Σ top 10; see getCharacterDistribution.
-    const sum = top10.reduce((acc, item) => acc + item.count, 0);
-    const others = Math.max(0, local.rows - sum);
-    if (others > 0) {
-      top10.push({
-        name: 'Others',
-        tagName: '',
-        count: others,
-        frequency: 0,
-        thumb: '',
-        isOther: true,
-      });
-    }
-
-    await this.carryOverThumbs(
-      cacheKey,
-      uploaderId,
-      top10,
-      kind === 'character',
-    );
-    const shown = await this.cacheUnlessPartial(
-      cacheKey,
-      uploaderId,
-      top10,
-      false,
-    );
-    await this.attachThumbs(
-      cacheKey,
-      uploaderId,
-      shown,
+    return localPies.localTagDistribution(
+      this,
+      kind,
       userInfo,
+      local,
       reportSubStatus,
-      true,
       withThumbs,
     );
-    return shown;
   }
 
-  /**
-   * Mutates `top10` in place to attach `subTags` breakdown rows where the
-   * user has sub-tag variants of a displayed parent. Pure data, no DOM —
-   * the UI layer reads `DistributionItem.subTags` to render the legend
-   * tooltip (v9.6.0+).
-   *
-   * Designed to be invoked concurrently with the per-tag count-fetch
-   * loop in each distribution method (Copy / Char). Sub-tag
-   * candidate fetch is batched and 180d-cached.
-   *
-   * Per-sub counts are fetched via `/counts/posts.json` with the caller's
-   * `countQueryPrefix` (`user:NAME`
-   * — the same prefix `getXDistribution` uses for the parent count). The
-   * accurate count avoids the rounding drift that the previous
-   * `frequency * resp.post_count` estimate produced (sub-tag totals could
-   * sit several percent below the parent's own count for no visible
-   * reason, because two different data sources were being mixed).
-   */
-  async attachSubTagBreakdowns(
+  attachSubTagBreakdowns(
     top10: DistributionItem[],
     allUserTags: DanbooruRelatedTag[],
     countQueryPrefix: string,
     counts: CountBatch,
   ): Promise<void> {
-    // Tags the user has at all (presence-only signal from /related_tag.json).
-    // Drives which sub candidates are worth a per-sub count fetch — we never
-    // spend a /counts/posts.json call on a sub the user has zero of.
-    const userTagNames = new Set<string>();
-    for (const item of allUserTags) {
-      if (item.frequency > 0) userTagNames.add(item.tag.name);
-    }
-    await this.attachSubTagBreakdownsFrom(top10, userTagNames, sub =>
-      counts.lookup(`${countQueryPrefix} ${sub}`),
+    return distributions.attachSubTagBreakdowns(
+      this,
+      top10,
+      allUserTags,
+      countQueryPrefix,
+      counts,
     );
   }
 
-  /**
-   * {@link attachSubTagBreakdowns} given the tags the user has and how to
-   * count one: `/counts/posts.json` there, the local rows' counts on the
-   * local path (T-406).
-   */
-  async attachSubTagBreakdownsFrom(
+  attachSubTagBreakdownsFrom(
     top10: DistributionItem[],
     userTagNames: Set<string>,
     subCount: (sub: string) => Promise<number>,
   ): Promise<void> {
-    const topLevelNames = top10
-      .map(t => t.tagName)
-      .filter((n): n is string => typeof n === 'string' && n.length > 0);
-    if (topLevelNames.length === 0) return;
-
-    const subsByParent = await fetchSubTagsForParents(
-      this.rateLimiter,
-      this.db,
-      topLevelNames,
+    return distributions.attachSubTagBreakdownsFrom(
+      this,
+      top10,
+      userTagNames,
+      subCount,
     );
-
-    const subsToFetch = new Set<string>();
-    for (const subs of subsByParent.values()) {
-      for (const sub of subs) {
-        if (userTagNames.has(sub)) subsToFetch.add(sub);
-      }
-    }
-    if (subsToFetch.size === 0) return;
-
-    const userTagCounts = new Map<string, number>();
-    await this.mapConcurrent([...subsToFetch], 5, async sub => {
-      try {
-        const c = await subCount(sub);
-        if (c > 0) userTagCounts.set(sub, c);
-      } catch (e: unknown) {
-        log.debug('Failed to fetch sub-tag count', {sub, error: e});
-      }
-    });
-
-    for (const item of top10) {
-      if (!item.tagName) continue;
-      const parentSubs = subsByParent.get(item.tagName);
-      if (!parentSubs || parentSubs.size === 0) continue;
-      const breakdown = applySubTagBreakdown(parentSubs, userTagCounts);
-      if (breakdown.length > 0) item.subTags = breakdown;
-    }
   }
 
   getFavCopyrightDistribution(
@@ -3087,26 +2371,10 @@ export class AnalyticsDataManager extends DataManager {
     );
   }
 
-  /**
-   * Keep the candidates that are not the antecedent of an active
-   * implication, in their original (frequency) order.
-   *
-   * One batched, cached lookup (core/top-level-tags) replaces the old
-   * per-candidate `/tag_implications.json` fan-out — up to 53 requests for a
-   * 46k-post character pie, 119 across the three related-tag pies, on every
-   * refresh. A failed lookup keeps its candidates and caches nothing, where
-   * the old path's per-tag catch silently kept variants whenever a request
-   * was rate-limited.
-   */
-  async filterTopLevelCandidates(
+  filterTopLevelCandidates(
     candidates: DanbooruRelatedTag[],
   ): Promise<DanbooruRelatedTag[]> {
-    const flags = await getTopLevelFlags(
-      this.rateLimiter,
-      this.db,
-      candidates.map(c => c.tag.name),
-    );
-    return candidates.filter(c => flags.get(c.tag.name) !== false);
+    return distributions.filterTopLevelCandidates(this, candidates);
   }
 
   /**
