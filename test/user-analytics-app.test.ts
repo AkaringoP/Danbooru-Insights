@@ -42,10 +42,8 @@ vi.mock('../src/ui/two-step-tap', async importOriginal => {
   return {...actual, isTouchDevice: vi.fn(() => false)};
 });
 
-import {
-  UserAnalyticsApp,
-  schedulePieRevalidate,
-} from '../src/apps/user-analytics-app';
+import {UserAnalyticsApp} from '../src/apps/user-analytics-app';
+import {schedulePieRevalidate} from '../src/apps/user-dashboard-schedule';
 import {wireSummaryCard} from '../src/apps/user-widgets/glance';
 import {renderPieWidget} from '../src/apps/user-widgets/pie-render';
 import {renderTopPostsWidget} from '../src/apps/user-widgets/popular-render';
