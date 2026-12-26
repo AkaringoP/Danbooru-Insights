@@ -4,7 +4,7 @@ import {toPostRecord} from '../core/post-record';
 import {
   buildUntaggedTranslationQueries,
   computeUntaggedTranslation,
-} from '../core/analytics-data-manager';
+} from '../core/analytics/secondary-distributions';
 import {
   CountUnavailableError,
   claimDailySweep,
