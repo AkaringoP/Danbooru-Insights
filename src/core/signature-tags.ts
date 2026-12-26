@@ -5,7 +5,8 @@
  * posts is this user's".
  *
  * A tag is a **signature** tag with {@link SIGNATURE_MIN_UPLOADS} uploads
- * that make up {@link SIGNATURE_MIN_SHARE} of its posts, and **nearly all
+ * that make up {@link signatureShare} of its posts ({@link SIGNATURE_MIN_SHARE},
+ * less for a tag of more than {@link SIGNATURE_EASES_FROM} posts), and **nearly all
  * theirs** with {@link NEARLY_ALL_MIN_UPLOADS} uploads that make up
  * {@link NEARLY_ALL_MIN_SHARE} (a tag that is both is a signature tag).
  * Both lists are in the order of the uploads times the share, and the first
@@ -28,7 +29,14 @@ import {sameCharacter} from './character-picture';
 import {tagsOf} from './tag-string';
 
 export const SIGNATURE_MIN_UPLOADS = 100;
+/** The share a signature tag needs, up to {@link SIGNATURE_EASES_FROM} posts. */
 export const SIGNATURE_MIN_SHARE = 0.1;
+/** From this many posts on, a signature tag needs a smaller share. */
+export const SIGNATURE_EASES_FROM = 1000;
+/** The signature conditions in a few words, for a note. */
+export const SIGNATURE_RULE_WORDS = `${SIGNATURE_MIN_UPLOADS}+ uploads, ${SIGNATURE_MIN_SHARE * 100}%+ of the posts, less for a large tag`;
+/** The copyright of works that belong to no franchise: never a signature one. */
+const NO_FRANCHISE = 'original';
 export const NEARLY_ALL_MIN_UPLOADS = 50;
 export const NEARLY_ALL_MIN_SHARE = 0.5;
 /** A tag is drawn on the map, and its post count asked, from this many uploads. */
@@ -236,9 +244,26 @@ export interface SignatureData {
   kinds: Partial<Record<SignatureKind, SignatureKindData>>;
 }
 
+/**
+ * The share of a tag's posts a signature tag needs: {@link SIGNATURE_MIN_SHARE}
+ * up to {@link SIGNATURE_EASES_FROM} posts, then divided by one more for each
+ * tenfold (5% at 10,000 posts, 3.3% at 100,000, 2.5% at a million). At a flat
+ * 10% nobody held a tag of a million posts, which would take 100,000 uploads.
+ * The uploads it comes to still grow with the tag, so a larger tag is never
+ * the easier one. (The user's choice out of seven curves, 2026-12-26: halving
+ * with each tenfold, or asking for a fixed uploads × share, left a tag of the
+ * largest with ten holders and more in one year of the upload archive.)
+ */
+export function signatureShare(posts: number): number {
+  const tenfolds = Math.log10(posts / SIGNATURE_EASES_FROM);
+  return SIGNATURE_MIN_SHARE / (1 + Math.max(0, tenfolds));
+}
+
 /** Whether a tag is a signature one. */
 export function isSignature(t: SignatureTag): boolean {
-  return t.uploads >= SIGNATURE_MIN_UPLOADS && t.share >= SIGNATURE_MIN_SHARE;
+  return (
+    t.uploads >= SIGNATURE_MIN_UPLOADS && t.share >= signatureShare(t.posts)
+  );
 }
 
 function isNearlyAll(t: SignatureTag): boolean {
@@ -428,11 +453,16 @@ export function buildSignatureKind(
     });
   }
 
-  const signature = tags.filter(isSignature).sort(byWeight);
+  // `original` is no franchise: it stays a dot on the map and is never listed.
+  const listable = (t: SignatureTag) =>
+    kind !== 'copyright' || t.name !== NO_FRANCHISE;
+  const signature = tags.filter(t => listable(t) && isSignature(t));
+  signature.sort(byWeight);
   const nearlyAll = tags
-    .filter(t => !isSignature(t) && isNearlyAll(t))
+    .filter(t => listable(t) && !isSignature(t) && isNearlyAll(t))
     .sort(byWeight);
-  const others = tags.filter(t => !isSignature(t) && !isNearlyAll(t));
+  const listed = new Set([...signature, ...nearlyAll]);
+  const others = tags.filter(t => !listed.has(t));
 
   const chosen = new Set(
     [...signature, ...nearlyAll].map(t => rows.names.indexOf(t.name)),
@@ -461,10 +491,12 @@ export function buildSignatureKind(
     pictureIds: [],
   };
   if (!leadTag(data)) {
-    data.closest = others.reduce<SignatureTag | null>(
-      (best, t) => (!best || weight(t) > weight(best) ? t : best),
-      null,
-    );
+    data.closest = others
+      .filter(listable)
+      .reduce<SignatureTag | null>(
+        (best, t) => (!best || weight(t) > weight(best) ? t : best),
+        null,
+      );
     if (kind === 'character') {
       data.main = others
         .filter(t => isMain(t.uploads, rows.postIds.length))
@@ -485,7 +517,7 @@ export function buildSignatureKind(
 export function shareNeeded(posts: number): number {
   if (posts < NEARLY_ALL_MIN_UPLOADS) return 1;
   const signature = Math.max(
-    SIGNATURE_MIN_SHARE,
+    signatureShare(posts),
     SIGNATURE_MIN_UPLOADS / posts,
   );
   const nearlyAll = Math.max(

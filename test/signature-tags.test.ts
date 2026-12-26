@@ -5,6 +5,7 @@ import {
   leadTag,
   pickSignaturePictures,
   shareNeeded,
+  signatureShare,
   signatureCandidates,
   signatureCounts,
   SIGNATURE_MAX_TAGS,
@@ -108,7 +109,7 @@ describe('the two lists', () => {
   const rows = scan([
     ...rowsOf(100, {chr: 'sig_edge'}), // 100 / 1000 = 10%: signature
     ...rowsOf(99, {chr: 'short_of_100'}), // 99 / 400 = 25%: neither
-    ...rowsOf(150, {chr: 'thin'}), // 150 / 1600 = 9%: neither
+    ...rowsOf(150, {chr: 'thin'}), // 150 / 2400 = 6%, of the 7% it takes: neither
     ...rowsOf(50, {chr: 'near_edge'}), // 50 / 100 = 50%: nearly all
     ...rowsOf(49, {chr: 'short_of_50'}), // 49 / 49: neither
     ...rowsOf(120, {chr: 'both'}), // 120 / 150 = 80%: signature
@@ -118,7 +119,7 @@ describe('the two lists', () => {
   const sizes = new Map([
     ['sig_edge', 1000],
     ['short_of_100', 400],
-    ['thin', 1600],
+    ['thin', 2400],
     ['near_edge', 100],
     ['short_of_50', 40],
     ['both', 150],
@@ -398,6 +399,65 @@ describe('the share a tag needs', () => {
     expect(shareNeeded(200)).toBe(0.5); // 100 of 200: both meet here
     expect(shareNeeded(400)).toBe(0.25); // 100 of 400
     expect(shareNeeded(1000)).toBe(0.1);
-    expect(shareNeeded(50000)).toBe(0.1);
+  });
+
+  it('falls for a tag of more than 1,000 posts', () => {
+    expect(signatureShare(500)).toBe(0.1);
+    expect(signatureShare(1000)).toBe(0.1);
+    expect(signatureShare(10_000)).toBeCloseTo(0.05);
+    expect(signatureShare(100_000)).toBeCloseTo(0.1 / 3);
+    expect(signatureShare(1_000_000)).toBeCloseTo(0.025);
+    expect(shareNeeded(10_000)).toBeCloseTo(0.05);
+    expect(shareNeeded(1_000_000)).toBeCloseTo(0.025);
+  });
+
+  it('still takes more uploads of a larger tag', () => {
+    let last = 0;
+    for (let posts = 1000; posts <= 10_000_000; posts *= 1.5) {
+      const uploads = posts * shareNeeded(posts);
+      expect(uploads).toBeGreaterThan(last);
+      last = uploads;
+    }
+  });
+});
+
+describe('a large tag', () => {
+  const kindOf = (kind: 'character' | 'copyright', sizes: [string, number][]) =>
+    buildSignatureKind(
+      kind,
+      scan([
+        ...rowsOf(520, {chr: 'held', cpy: 'held'}),
+        ...rowsOf(480, {chr: 'short', cpy: 'original'}),
+      ]),
+      new Map(sizes),
+      () => true,
+    );
+
+  it('is a signature one at less than 10% of its posts', () => {
+    // 10,000 posts take 5%: 520 are over it, 480 under.
+    const data = kindOf('character', [
+      ['held', 10_000],
+      ['short', 10_000],
+    ]);
+    expect(data.signature.map(t => t.name)).toEqual(['held']);
+    expect(data.others.map(t => t.name)).toEqual(['short']);
+  });
+
+  it('never lists original, which is no franchise', () => {
+    // 480 of 4,800 is 10%: a signature copyright by the numbers.
+    const data = kindOf('copyright', [
+      ['held', 10_000],
+      ['original', 4800],
+    ]);
+    expect(data.signature.map(t => t.name)).toEqual(['held']);
+    expect(data.others.map(t => t.name)).toEqual(['original']);
+
+    const alone = kindOf('copyright', [['original', 4800]]);
+    expect(leadTag(alone)).toBeNull();
+    expect(alone.closest).toBeNull();
+    // As a character tag the name is nothing special.
+    expect(
+      kindOf('character', [['short', 4800]]).signature.map(t => t.name),
+    ).toEqual(['short']);
   });
 });

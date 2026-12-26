@@ -13,10 +13,7 @@ import {
   type BadgeTier,
   type SignatureBadge,
 } from '../core/signature-badges';
-import {
-  SIGNATURE_MIN_SHARE,
-  SIGNATURE_MIN_UPLOADS,
-} from '../core/signature-tags';
+import {SIGNATURE_RULE_WORDS} from '../core/signature-tags';
 import {characterLabel} from '../utils';
 import {attachTapTooltip} from './tap-tooltip';
 import {isTouchDevice} from './two-step-tap';
@@ -66,7 +63,7 @@ function noteText(
   const what =
     kind === 'uploads'
       ? `${fmt(count)} uploads of ${name}.`
-      : `${fmt(count)} candidates for signature character (${SIGNATURE_MIN_UPLOADS}+ uploads, ${SIGNATURE_MIN_SHARE * 100}%+ of the posts).`;
+      : `${fmt(count)} candidates for signature character (${SIGNATURE_RULE_WORDS}).`;
   const above = next ? ` ${capital(next.tier)} from ${fmt(next.from)}.` : '';
   return `${capital(tier)}: ${what}${above}`;
 }

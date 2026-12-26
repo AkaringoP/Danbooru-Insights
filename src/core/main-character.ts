@@ -2,8 +2,9 @@
  * The main character of a user without a signature one, for the profile card
  * and Signature Characters: a character that a large part of their own uploads are of. Signature
  * Characters asks for a share of the character's posts on Danbooru
- * (`core/signature-tags.ts`), which nobody reaches with a character as popular
- * as Hatsune Miku, whatever part of their uploads she is. Pure.
+ * (`core/signature-tags.ts`), which hardly anybody reaches with a character as
+ * popular as Hatsune Miku (thousands of uploads, even at the smaller share a
+ * large tag takes), whatever part of their uploads she is. Pure.
  *
  * Measured on the upload archive (2025-12-19 to 2026-12-18, the 617 accounts
  * of 200 uploads or more that no character could be a signature of by that
