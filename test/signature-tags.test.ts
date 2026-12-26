@@ -443,21 +443,22 @@ describe('a large tag', () => {
     expect(data.others.map(t => t.name)).toEqual(['short']);
   });
 
-  it('never lists original, which is no franchise', () => {
-    // 480 of 4,800 is 10%: a signature copyright by the numbers.
-    const data = kindOf('copyright', [
+  it('lists original by the rule of every other copyright', () => {
+    // 10,000 posts take 5%: 480 are under it, 520 over.
+    const under = kindOf('copyright', [
+      ['held', 10_000],
+      ['original', 10_000],
+    ]);
+    expect(under.signature.map(t => t.name)).toEqual(['held']);
+    expect(under.others.map(t => t.name)).toEqual(['original']);
+
+    // 480 of 4,800 is 10%, over the 5.9% it takes; its uploads times its
+    // share are more than the other's, so it leads.
+    const over = kindOf('copyright', [
       ['held', 10_000],
       ['original', 4800],
     ]);
-    expect(data.signature.map(t => t.name)).toEqual(['held']);
-    expect(data.others.map(t => t.name)).toEqual(['original']);
-
-    const alone = kindOf('copyright', [['original', 4800]]);
-    expect(leadTag(alone)).toBeNull();
-    expect(alone.closest).toBeNull();
-    // As a character tag the name is nothing special.
-    expect(
-      kindOf('character', [['short', 4800]]).signature.map(t => t.name),
-    ).toEqual(['short']);
+    expect(over.signature.map(t => t.name)).toEqual(['original', 'held']);
+    expect(leadTag(over)?.name).toBe('original');
   });
 });

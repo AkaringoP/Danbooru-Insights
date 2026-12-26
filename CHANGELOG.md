@@ -4,6 +4,23 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.5.1"></a>
+
+## v10.5.1 — Original can be a signature copyright
+
+### Changed
+
+- **Signature Characters lists the copyright `original`** by the rule of every
+  other copyright. v10.4.0 had left it out as no franchise. The rule asks for
+  a share of all its posts, about 2.4% of today's 1.66 million, or some 39,000
+  uploads, so it stays rare.
+
+### Internal
+
+- Tests: one replaced, 2623 as before.
+
+---
+
 <a id="v10.5.0"></a>
 
 ## v10.5.0 — Self-made

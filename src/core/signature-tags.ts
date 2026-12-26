@@ -35,8 +35,6 @@ export const SIGNATURE_MIN_SHARE = 0.1;
 export const SIGNATURE_EASES_FROM = 1000;
 /** The signature conditions in a few words, for a note. */
 export const SIGNATURE_RULE_WORDS = `${SIGNATURE_MIN_UPLOADS}+ uploads, ${SIGNATURE_MIN_SHARE * 100}%+ of the posts, less for a large tag`;
-/** The copyright of works that belong to no franchise: never a signature one. */
-const NO_FRANCHISE = 'original';
 export const NEARLY_ALL_MIN_UPLOADS = 50;
 export const NEARLY_ALL_MIN_SHARE = 0.5;
 /** A tag is drawn on the map, and its post count asked, from this many uploads. */
@@ -453,13 +451,10 @@ export function buildSignatureKind(
     });
   }
 
-  // `original` is no franchise: it stays a dot on the map and is never listed.
-  const listable = (t: SignatureTag) =>
-    kind !== 'copyright' || t.name !== NO_FRANCHISE;
-  const signature = tags.filter(t => listable(t) && isSignature(t));
+  const signature = tags.filter(isSignature);
   signature.sort(byWeight);
   const nearlyAll = tags
-    .filter(t => listable(t) && !isSignature(t) && isNearlyAll(t))
+    .filter(t => !isSignature(t) && isNearlyAll(t))
     .sort(byWeight);
   const listed = new Set([...signature, ...nearlyAll]);
   const others = tags.filter(t => !listed.has(t));
@@ -491,12 +486,10 @@ export function buildSignatureKind(
     pictureIds: [],
   };
   if (!leadTag(data)) {
-    data.closest = others
-      .filter(listable)
-      .reduce<SignatureTag | null>(
-        (best, t) => (!best || weight(t) > weight(best) ? t : best),
-        null,
-      );
+    data.closest = others.reduce<SignatureTag | null>(
+      (best, t) => (!best || weight(t) > weight(best) ? t : best),
+      null,
+    );
     if (kind === 'character') {
       data.main = others
         .filter(t => isMain(t.uploads, rows.postIds.length))
