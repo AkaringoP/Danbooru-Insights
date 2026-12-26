@@ -1,10 +1,10 @@
 import {describe, it, expect} from 'vitest';
+import {type ScatterScale} from '../src/apps/user-widgets/scatter-state';
 import {
   buildPostsUrlForThreshold,
   getEligibleYThresholds,
   niceStepForCount,
-  type ScatterScale,
-} from '../src/apps/user-widgets/scatter-render';
+} from '../src/apps/user-widgets/scatter-scale';
 
 const baseScale = (overrides: Partial<ScatterScale> = {}): ScatterScale => ({
   minDate: 0,

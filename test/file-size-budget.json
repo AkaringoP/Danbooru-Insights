@@ -2,7 +2,6 @@
   "apps/tag-analytics-app.ts": 2600,
   "apps/tag-analytics-data.ts": 2750,
   "apps/user-widgets/pie-render.ts": 2500,
-  "apps/user-widgets/scatter-render.ts": 2250,
   "core/data-manager.ts": 1750,
   "ui/dashboard-preview-popover.ts": 1550,
   "ui/graph-renderer.ts": 3350
