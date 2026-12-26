@@ -1,6 +1,10 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {getBestThumbnailUrl} from '../src/utils';
 import {
+  isStaleUser,
+  catchUpWatermark,
+} from '../src/core/analytics-data-manager';
+import {
   isBackfillInCooldown,
   recordFailure,
   shouldCountHttpAsFailure,
@@ -8,10 +12,9 @@ import {
   BACKFILL_FAILURE_THRESHOLD,
   BACKFILL_COOLDOWN_MS,
   type BackfillFailureState,
+  BackfillStoppedError,
   splitIdRanges,
-  isStaleUser,
-  catchUpWatermark,
-} from '../src/core/analytics-data-manager';
+} from '../src/core/analytics/backfill';
 import {
   SYNC_SEGMENT_PAGES,
   SYNC_WORKERS,
@@ -265,10 +268,7 @@ vi.mock('../src/core/quota-manager', async importActual => ({
   evictOldestNonCurrentUser: vi.fn(async () => undefined),
 }));
 
-import {
-  AnalyticsDataManager,
-  BackfillStoppedError,
-} from '../src/core/analytics-data-manager';
+import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
 import {
   UserAnalyticsDataService,
   type UserResourceKey,
