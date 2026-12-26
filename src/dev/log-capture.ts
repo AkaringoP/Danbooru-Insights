@@ -32,16 +32,46 @@ const OWN_PREFIXES = ['[DI:', '[Perf'];
 const buffer: CapturedLog[] = [];
 let installed = false;
 
+/**
+ * An error as "name: message". In a sandbox an error of the page's is no
+ * `Error` of the script's, and as JSON it is `{}` (issue 83's report held
+ * "Unhandled rejection: {}"), so an error is known by what it holds.
+ */
+function errorText(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  try {
+    const {name, message} = value as {name?: unknown; message?: unknown};
+    if (!(value instanceof Error) && typeof message !== 'string') return null;
+    return `${typeof name === 'string' && name ? name : 'Error'}: ${String(message ?? '')}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The file and line an error was made at, without the path before them. */
+function errorPlace(value: unknown): string {
+  try {
+    const stack = (value as {stack?: unknown} | null)?.stack;
+    if (typeof stack !== 'string') return '';
+    const place = /([^/\\\s@()]+:\d+):\d+\)?\s*$/m.exec(stack);
+    return place ? ` (${place[1]})` : '';
+  } catch {
+    return '';
+  }
+}
+
 /** Render one console argument as text, Error-aware and cycle-safe. */
 export function formatLogArg(arg: unknown): string {
   if (typeof arg === 'string') return arg;
-  if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+  const asError = errorText(arg);
+  if (asError !== null) return asError;
   if (arg === undefined) return 'undefined';
   let text: string;
   try {
     const seen = new WeakSet<object>();
     text = JSON.stringify(arg, (_key, value: unknown) => {
-      if (value instanceof Error) return `${value.name}: ${value.message}`;
+      const nested = errorText(value);
+      if (nested !== null) return nested;
       if (typeof value === 'object' && value !== null) {
         if (seen.has(value)) return '[Circular]';
         seen.add(value);
@@ -124,7 +154,13 @@ function captureUncaught(): void {
   });
   window.addEventListener('unhandledrejection', event => {
     try {
-      record('error', ['Unhandled rejection:', event.reason]);
+      const reason: unknown = event.reason;
+      record('error', [
+        'Unhandled rejection:',
+        errorText(reason) === null
+          ? reason
+          : `${errorText(reason)}${errorPlace(reason)}`,
+      ]);
     } catch {
       /* never break the page */
     }

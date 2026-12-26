@@ -146,14 +146,19 @@ describe('storageKeyLines', () => {
         ['danbooru_grass_last_sync_366482', '2026-11-01T10:00:00Z'],
         ['di.nsfw_enabled', 'true'],
         ['di_post_metadata_v2_52664', '1'],
+        ['di.grass.dec.42.uploads.2026', '310'],
+        ['di.grass.dec.366482.uploads.2026', '12'],
+        ['danbooru_grass_last_sync_2026', '2026-10-01T10:00:00Z'],
       ],
       ['42'],
     );
     expect(lines).toEqual([
       ['  danbooru_grass_last_sync_42', '2026-12-26T10:00:00Z'],
+      ['  di.grass.dec.42.uploads.2026', '310'],
       ['  di.nsfw_enabled', 'true'],
-      ['  danbooru_grass_last_sync_<id>', '2 other users'],
+      ['  danbooru_grass_last_sync_<id>', '3 other users'],
       ['  di_post_metadata_v2_<id>', '1 other user'],
+      ['  di.grass.dec.<id>.uploads.<id>', '1 other user'],
     ]);
     expect(JSON.stringify(lines)).not.toMatch(/1054326|366482|52664/);
   });

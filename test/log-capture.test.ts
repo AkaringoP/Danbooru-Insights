@@ -19,6 +19,20 @@ describe('formatLogArg', () => {
     );
   });
 
+  it('knows an error of another realm by what it holds', () => {
+    // A sandboxed script meets the page's errors as plain objects.
+    const foreign = Object.create(null, {
+      name: {value: 'NotAllowedError'},
+      message: {value: 'denied'},
+    });
+    expect(JSON.stringify(foreign)).toBe('{}');
+    expect(formatLogArg(foreign)).toBe('NotAllowedError: denied');
+    expect(formatLogArg({reason: foreign})).toBe(
+      '{"reason":"NotAllowedError: denied"}',
+    );
+    expect(formatLogArg({count: 3})).toBe('{"count":3}');
+  });
+
   it('survives circular objects', () => {
     const a: Record<string, unknown> = {x: 1};
     a.self = a;
@@ -97,7 +111,10 @@ describe('installLogCapture', () => {
     );
     window.dispatchEvent(
       Object.assign(new Event('unhandledrejection'), {
-        reason: new TypeError('nope'),
+        reason: Object.assign(new TypeError('nope'), {
+          stack:
+            'run@moz-extension://0a1b/userscripts/Danbooru%20Insights.user.js:812:15\n',
+        }),
       }),
     );
     // A picture that failed to load is an `error` event too, without words.
@@ -107,7 +124,10 @@ describe('installLogCapture', () => {
         'error',
         'Uncaught: win.CalHeatmap is not a constructor (userscript.js:12)',
       ],
-      ['error', 'Unhandled rejection: TypeError: nope'],
+      [
+        'error',
+        'Unhandled rejection: TypeError: nope (Danbooru%20Insights.user.js:812)',
+      ],
     ]);
   });
 

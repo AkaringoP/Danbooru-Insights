@@ -210,6 +210,10 @@ export function locksLine(): string {
   return isSandboxed() ? 'not used in the sandbox' : 'available';
 }
 
+function isYear(part: string): boolean {
+  return part.length === 4 && Number(part) >= 2005 && Number(part) <= 2100;
+}
+
 /**
  * The script's localStorage keys, without naming the other profiles the
  * viewer opened: a report is pasted into a public issue. A key of one of
@@ -224,7 +228,11 @@ export function storageKeyLines(
   for (const [key, value] of [...entries].sort((a, b) =>
     a[0].localeCompare(b[0]),
   )) {
-    const ids = key.split(/[_.:]/).filter(part => /^\d+$/.test(part));
+    const parts = key.split(/[_.:]/).filter(part => /^\d+$/.test(part));
+    // Beside one of the own ids a number that reads as a year is one
+    // (`di.grass.dec.<user>.uploads.2026`); alone it may be a user's id.
+    const own = parts.some(part => ownIds.includes(part));
+    const ids = parts.filter(part => !(own && isYear(part)));
     if (ids.some(id => !ownIds.includes(id))) {
       const pattern = key.replace(/(^|[_.:])\d+(?=$|[_.:])/g, '$1<id>');
       others.set(pattern, (others.get(pattern) ?? 0) + 1);
