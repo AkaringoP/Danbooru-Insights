@@ -8,7 +8,7 @@ import {
   createSignatureScan,
   pickSignaturePictures,
 } from '../src/core/signature-tags';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   CANDIDATES_KEPT,
   createBackgroundPicker,
@@ -487,6 +487,38 @@ describe('loadProfileCard', () => {
     // One copyright search, of her uploads and not of all of them.
     const works = req.urls.filter(u => u.includes('category]=3'));
     expect(works).toEqual([expect.stringContaining('query]=user:u sara&')]);
+  });
+
+  it('asks for the work and the picture together', async () => {
+    let answerWork = (_: unknown) => {};
+    const work = new Promise(resolve => (answerWork = resolve));
+    const req = fakeRequests(url => {
+      if (url.includes('category]=4')) {
+        return {
+          post_count: 2989,
+          related_tags: [
+            {tag: {name: 'sara', post_count: 168}, frequency: 101 / 2989},
+          ],
+        };
+      }
+      if (url.includes('category]=3')) return work;
+      if (url.includes('tags=user:u sara')) {
+        return [{id: 8, score: 5, tag_string_character: 'sara'}];
+      }
+      if (url.includes('tags=id:8&')) return [imageOf(8)];
+      return [];
+    });
+    const loading = loadProfileCard('u', 2989, req, options({}));
+    // The work has not come, and the picture is already looked up.
+    await vi.waitFor(() =>
+      expect(req.urls.some(u => u.includes('tags=id:8&'))).toBe(true),
+    );
+    answerWork({related_tags: [{tag: {name: 'honkai'}, frequency: 1}]});
+    expect(await loading).toMatchObject({
+      copyright: 'honkai',
+      background: {postId: 8},
+      partial: false,
+    });
   });
 
   it('is partial when the work could not be asked', async () => {

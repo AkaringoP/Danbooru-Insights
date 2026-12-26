@@ -4,8 +4,7 @@ import {createBadges} from '../src/ui/card-badges';
 import {closeTapTooltips} from '../src/ui/tap-tooltip';
 
 const reimu = {uploads: 17_964, posts: 104_993, characters: 17};
-const draw = (signature = reimu) =>
-  createBadges(signature, 'hakurei_reimu', 'Some User');
+const draw = (signature = reimu) => createBadges(signature, 'hakurei_reimu');
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -29,9 +28,9 @@ describe('createBadges', () => {
     const row = draw()!;
     const notes = [...row.querySelectorAll('.di-badge-note')];
     expect(notes.map(n => n.textContent)).toEqual([
-      'Major: 104,993 posts of Hakurei Reimu on Danbooru, 17% of them by Some User.',
+      'Major: a character with 10,000+ posts on Danbooru. Hakurei Reimu has 104,993.',
       'Master: 17,964 uploads of Hakurei Reimu.',
-      'Silver: 17 signature characters (100+ uploads, 10%+ of the posts). Gold from 20.',
+      'Silver: 17 candidates for signature character (100+ uploads, 10%+ of the posts). Gold from 20.',
     ]);
     // The same for a screen reader, on something a keyboard reaches.
     const badge = row.children[1] as HTMLElement;

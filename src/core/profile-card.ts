@@ -527,15 +527,19 @@ async function topCharacters(
 }
 
 /**
- * The user's character and its work or, without a character of their own,
- * the tags they upload most: cached pies, rows, or related tags.
+ * The copyright the card names: the work of the user's own character or,
+ * without one, the copyright they upload most (cached pies, rows, or related
+ * tags).
  */
-async function topTags(
+async function cardCopyright(
   userName: string,
+  own: string | undefined,
   opts: ProfileCardOptions,
   requests: ProfileCardRequests,
   total: number,
-) {
+): Promise<
+  Pick<ProfileCardData, 'copyright' | 'copyrightUploads'> & {lost: boolean}
+> {
   let lost = false;
   const fail = <T>(instead: T) => {
     lost = true;
@@ -546,42 +550,71 @@ async function topTags(
       .fetchJson(topCopyrightUrl(query))
       .then(relatedShares)
       .catch(() => fail<CopyrightShare[]>([]));
+  if (!own) {
+    const top = await topCopyright(
+      opts,
+      () => related(`user:${userName}`),
+      total,
+    );
+    return {...top, lost};
+  }
+  const shares =
+    opts.local?.copyrightsOf(own) ?? (await related(`user:${userName} ${own}`));
+  const work = await findWork(shares, requests.topLevel).catch(() =>
+    fail(null),
+  );
+  return {copyright: work, copyrightUploads: null, lost};
+}
+
+/**
+ * The parts that wait for the user's characters: which one the card shows,
+ * then its copyright and its picture, asked for together.
+ */
+async function characterParts(
+  userName: string,
+  opts: ProfileCardOptions,
+  requests: ProfileCardRequests,
+  total: number,
+) {
   const {most, signature, main, partial} = await topCharacters(
     userName,
     opts,
     requests,
     total,
   );
-  const own = signature?.name ?? main?.name;
-  let copyright: Awaited<ReturnType<typeof topCopyright>>;
-  if (own) {
-    const shares =
-      opts.local?.copyrightsOf(own) ??
-      (await related(`user:${userName} ${own}`));
-    const work = await findWork(shares, requests.topLevel).catch(() =>
-      fail(null),
-    );
-    copyright = {copyright: work, copyrightUploads: null};
-  } else {
-    copyright = await topCopyright(
-      opts,
-      () => related(`user:${userName}`),
-      total,
-    );
-  }
+  const own = (signature ?? main)?.name;
+  let pictureLost = false;
+  const [copyright, background] = await Promise.all([
+    cardCopyright(userName, own, opts, requests, total),
+    own
+      ? characterBackground(
+          userName,
+          own,
+          !!signature,
+          opts.local,
+          requests,
+        ).catch(() => {
+          pictureLost = true;
+          return null;
+        })
+      : null,
+  ]);
   return {
     character: own ?? most,
     signature,
     main,
     ...copyright,
-    lost: lost || partial,
+    background,
+    lost: partial || copyright.lost || pictureLost,
   };
 }
 
 /**
  * Loads a user's card. A part that fails is left out (and marks the card
  * `partial`, so it is not kept); only a failed picture lookup leaves the
- * logo, as does a user without a signature or a main character.
+ * logo, as does a user without a signature or a main character. What does
+ * not wait for another part is asked at once: the ratings, the monthly line
+ * and the characters, then the chosen character's work and its picture.
  *
  * @param total The user's uploads (the profile's count), for estimating the
  *     top copyright's from its related-tag frequency.
@@ -598,23 +631,12 @@ export async function loadProfileCard(
       ? countedCounts(userName, requests)
       : reportCounts(userName, opts.to, requests);
   const trendPromise = cardTrend(userName, opts, requests);
-  const tags = await topTags(userName, opts, requests, total);
-  let pictureLost = false;
+  const [counts, trend, tags] = await Promise.all([
+    countsPromise,
+    trendPromise,
+    characterParts(userName, opts, requests, total),
+  ]);
   const {signature, main} = tags;
-  const pictured = signature ?? main;
-  const background = pictured
-    ? await characterBackground(
-        userName,
-        pictured.name,
-        !!signature,
-        opts.local,
-        requests,
-      ).catch(() => {
-        pictureLost = true;
-        return null;
-      })
-    : null;
-  const [counts, trend] = await Promise.all([countsPromise, trendPromise]);
   return {
     rule: PROFILE_CARD_RULE,
     character: tags.character,
@@ -634,12 +656,11 @@ export async function loadProfileCard(
       : {}),
     copyright: tags.copyright,
     copyrightUploads: tags.copyrightUploads,
-    background,
+    background: tags.background,
     trend,
     ratings: counts.ratings,
     base: counts.base,
     source: opts.local ? 'local' : opts.anonymous ? 'counts' : 'reports',
-    partial:
-      counts.partial || tags.lost || pictureLost || trend.state === 'failed',
+    partial: counts.partial || tags.lost || trend.state === 'failed',
   };
 }

@@ -7,7 +7,7 @@
  */
 
 /** A character of this many posts on Danbooru is a major one. */
-const MAJOR_MIN_POSTS = 10_000;
+export const MAJOR_MIN_POSTS = 10_000;
 
 export type BadgeTier =
   | 'bronze'
