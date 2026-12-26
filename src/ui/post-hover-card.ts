@@ -204,10 +204,16 @@ const fetchWithCache = async (
   if (pending) return pending;
 
   const promise = (async () => {
-    const result = await fetcher(postId);
-    if (result) cache.set(postId, result);
-    inFlight.delete(postId);
-    return result;
+    try {
+      const result = await fetcher(postId);
+      if (result) cache.set(postId, result);
+      return result;
+    } catch {
+      // As a fetcher that answers null: no card, and the next hover asks again.
+      return null;
+    } finally {
+      inFlight.delete(postId);
+    }
   })();
   inFlight.set(postId, promise);
   return promise;

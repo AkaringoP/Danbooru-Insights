@@ -154,6 +154,27 @@ describe('createSettingsPopover - threshold editor behaviour', () => {
     ).toBe(false);
   });
 
+  it.each(['', '-', 'e'])('an input left at %j keeps its value', left => {
+    const {settingsManager, popover, close, closeSettings} = makePopover();
+    settingsManager.setThresholds('uploads', [2, 6, 11, 21]);
+    const input = popover.querySelectorAll<HTMLInputElement>(
+      'input.threshold-input',
+    )[1];
+    input.value = '7';
+    input.dispatchEvent(new Event('change'));
+    const before = settingsManager.getThresholds('uploads');
+
+    input.value = left;
+    input.dispatchEvent(new Event('change'));
+    expect(input.value).toBe('7');
+    expect(settingsManager.getThresholds('uploads')).toEqual(before);
+    // What a reload reads: a NaN would be saved as null and cost all four.
+    expect(new SettingsManager().getThresholds('uploads')).toEqual(before);
+    close();
+    expect(closeSettings).toHaveBeenCalledTimes(1);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
   it('writes back to per-profile thresholds when an override is already set', () => {
     const sm = new SettingsManager();
     sm.setProfileThresholds(TARGET_USER_ID, 'uploads', [2, 8, 16, 32]);
@@ -301,6 +322,22 @@ describe('createSettingsPopover - themes', () => {
     expect([...active]).toEqual([icon(popover, 'ocean')]);
     expect(popover.style.getPropertyValue('--di-bg')).toBe('#1a1a2e');
     expect(flyout().style.getPropertyValue('--di-bg')).toBe('#1a1a2e');
+  });
+
+  it('is dark under every dark theme and light under every light one', () => {
+    const {popover} = makePopover();
+    const dark = Object.keys(CONFIG.THEMES).filter(key => {
+      icon(popover, key).click();
+      return popover.style.getPropertyValue('--di-bg') !== '#ffffff';
+    });
+    // By the theme's own background, so a theme renamed or added is caught.
+    const darkByBackground = Object.keys(CONFIG.THEMES).filter(key => {
+      const hex = /#([0-9a-f]{6})/i.exec(CONFIG.THEMES[key].bg)![1];
+      const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+      return (r * 299 + g * 587 + b * 114) / 1000 < 128;
+    });
+    expect(darkByBackground).toHaveLength(6);
+    expect(dark).toEqual(darkByBackground);
   });
 
   it("offers the theme's grass colours and saves the one picked", () => {

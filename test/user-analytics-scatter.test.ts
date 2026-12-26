@@ -150,6 +150,13 @@ describe('niceStepForCount (Score-mode adaptive stepY)', () => {
     expect(niceStepForCount(15, 6)).toBe(2);
   });
 
+  it('never goes under 1: a score is a whole number', () => {
+    for (const max of [1, 2, 3, 4, 5, 6]) {
+      expect(niceStepForCount(max, 6)).toBe(1);
+    }
+    expect(niceStepForCount(12, 6)).toBe(2);
+  });
+
   it('returns 1 for zero/negative inputs (defensive)', () => {
     expect(niceStepForCount(0, 6)).toBe(1);
     expect(niceStepForCount(-100, 6)).toBe(1);

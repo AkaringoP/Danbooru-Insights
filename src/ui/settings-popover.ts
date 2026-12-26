@@ -54,7 +54,7 @@ const POPOVER_DARK: Record<string, string> = {
 const DARK_THEMES = new Set([
   'midnight',
   'solarized_dark',
-  'newspaper',
+  'dracula',
   'ocean',
   'monokai',
   'ember',
@@ -451,8 +451,14 @@ function buildThresholdsSection(
       input.style.borderRadius = '4px';
 
       input.onchange = () => {
+        const typed = parseInt(input.value, 10);
+        // Emptied, or not a number: the level keeps the value it had.
+        if (!Number.isFinite(typed)) {
+          input.value = String(vals[idx]);
+          return;
+        }
         const newVals: Threshold4 = [vals[0], vals[1], vals[2], vals[3]];
-        newVals[idx] = parseInt(input.value);
+        newVals[idx] = typed;
         if (settingsManager.hasProfileThresholds(targetUserId, metricMode)) {
           settingsManager.setProfileThresholds(
             targetUserId,

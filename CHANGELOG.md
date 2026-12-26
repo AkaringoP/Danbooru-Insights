@@ -20,6 +20,16 @@ All notable changes to Danbooru Insights are documented here.
 - **Major has a new look**: blue with a gold rim, a gold crown and a gloss, in
   place of black and gold. Its sparks stay; its crown no longer flashes.
 
+### Fixed
+
+- With the **Dracula** graph theme, the graph's settings, its month and day
+  popovers and the threshold preview are dark, as with the other dark themes.
+- A **threshold emptied** in the graph's settings keeps the value it had.
+  Before, it was saved as no number, and all four levels went back to the
+  defaults at the next page load.
+- **Post Performance**: the score axis of an account whose best score is very
+  low counts in whole numbers, not in steps of 0.2.
+
 ### Internal
 
 - Three large files are split into modules, the code moved as it was: the user
@@ -30,7 +40,8 @@ All notable changes to Danbooru Insights are documented here.
   checks: lines 79% → 87%, branches 68% → 76%. No source file may grow past
   1,500 lines; those longer already may not grow.
 - Two methods nothing called are gone.
-- Tests 2435 → 2617.
+- The post hover card asks again after a request that threw.
+- Tests 2435 → 2623.
 
 ---
 

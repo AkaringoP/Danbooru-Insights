@@ -214,6 +214,17 @@ describe('the popover of a day of approvals', () => {
       expect(fetchPost).toHaveBeenCalledTimes(2);
     });
 
+    it('asks again after a request that threw', async () => {
+      const answers = [Promise.reject(new Error('lost')), post()];
+      answers.forEach(a => void Promise.resolve(a).catch(() => {}));
+      const {link, fetchPost} = await open(async () => answers.shift()!);
+      await hover(link);
+      expect(card()?.style.display ?? 'none').toBe('none');
+      await hover(link);
+      expect(fetchPost).toHaveBeenCalledTimes(2);
+      expect(card()!.style.display).toBe('block');
+    });
+
     it('writes what is missing as unknown, and markup as text', async () => {
       const {link} = await open(async () =>
         post({

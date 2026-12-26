@@ -149,7 +149,8 @@ export function niceStepForCount(
       bestDiff = diff;
     }
   }
-  return best * base;
+  // A score is a whole number, so the lines are never closer than 1 apart.
+  return Math.max(1, best * base);
 }
 
 /**
