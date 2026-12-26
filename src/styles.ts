@@ -6092,13 +6092,27 @@ const GLOBAL_CSS = `
       --di-badge-flow: #6f30c6, #a92fae, #4747d6, #6f30c6, #6f30c6;
       color: #ffffff;
     }
+    /* Major: the blue and gold of the game's top rank, the crown gold, and a
+       gloss along the top of the chip. */
     .di-badge--major .di-badge-chip {
-      --di-badge-rim: #e3a92f;
-      background: linear-gradient(180deg, #3a3342, #1b1722 55%, #0d0b12);
+      --di-badge-rim: #ffd257;
+      background: linear-gradient(180deg, #2272b2, #15548f 55%, #0c3c6c);
+      color: #ffffff;
+    }
+    .di-badge--major .di-badge-icon {
       color: #ffd257;
     }
-    /* Self-made, in Major's place: its black with gold, pink and violet
-       flowing through it. */
+    .di-badge--major .di-badge-chip::before {
+      content: "";
+      position: absolute;
+      inset: 1px 3px auto;
+      height: 7px;
+      border-radius: 8px 8px 5px 5px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.02));
+      pointer-events: none;
+    }
+    /* Self-made, in Major's place: black with gold, pink and violet flowing
+       through it. */
     .di-badge--selfmade .di-badge-chip {
       --di-badge-rim: #ffd9a8;
       --di-badge-flow: #15111c, #6b4a12, #7a2f5e, #3b2a7a, #15111c, #15111c;
@@ -6166,8 +6180,8 @@ const GLOBAL_CSS = `
       15% { opacity: 1; }
       100% { opacity: 0; transform: translate(var(--di-badge-drift, 0), -16px) scale(0.4); }
     }
-    /* Major and self-made: sparks twinkle along the edge, and the crown
-       flashes. */
+    /* Major and self-made: sparks twinkle along the edge. Self-made: the
+       crown flashes too. */
     .di-badge-spark {
       position: absolute;
       z-index: 1;
@@ -6185,7 +6199,6 @@ const GLOBAL_CSS = `
       0%, 16%, 100% { opacity: 0; transform: scale(0.2) rotate(45deg); }
       7% { opacity: 1; transform: scale(1.15) rotate(20deg); }
     }
-    .di-badge--major .di-badge-icon,
     .di-badge--selfmade .di-badge-icon {
       animation: di-badge-flash var(--di-badge-round, 6s) ease-in-out var(--di-badge-start, 0s) infinite;
     }

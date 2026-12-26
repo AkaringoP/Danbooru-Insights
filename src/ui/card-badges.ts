@@ -80,7 +80,6 @@ type Look = BadgeTier | 'major' | 'selfmade';
 const ROUND_S: Partial<Record<Look, readonly [min: number, max: number]>> = {
   diamond: [6, 9], // the flowing colour
   master: [6, 9],
-  major: [5, 8], // the crown's flash
   selfmade: [6, 9], // the flowing colour and the crown's flash
 };
 

@@ -56,9 +56,10 @@ describe('createBadges', () => {
     const embers = [...master.querySelectorAll('.di-badge-ember')];
     expect(sparks).toHaveLength(4);
     expect(embers).toHaveLength(6);
-    const clocks = [major, master, ...sparks, ...embers].map(clock);
-    expect(new Set(clocks).size).toBe(12);
-    // A tier without an effect has neither.
+    const clocks = [master, ...sparks, ...embers].map(clock);
+    expect(new Set(clocks).size).toBe(11);
+    // A chip that neither flows nor flashes has no clock of its own.
+    expect((major as HTMLElement).style.cssText).toBe('');
     expect((silver as HTMLElement).style.cssText).toBe('');
     expect(
       silver.querySelectorAll('[class$=ember], [class$=spark]'),
