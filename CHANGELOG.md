@@ -4,6 +4,50 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.4.0"></a>
+
+## v10.4.0 — Signature tags of every size
+
+### Changed
+
+- **A large tag is a signature one at a smaller share.** A signature
+  character, copyright or artist took 100 uploads that are 10% or more of the
+  tag's posts on Danbooru, whatever its size, so nobody could hold a tag such
+  as `touhou`: a million posts would take 100,000 uploads. Up to 1,000 posts
+  nothing changes. Above that the 10% is divided by one more for each
+  tenfold:
+
+  | Posts on Danbooru | Share needed | Uploads that is |
+  |---|---|---|
+  | up to 1,000 | 10% | 100 |
+  | 10,000 | 5% | 500 |
+  | 100,000 | 3.3% | 3,333 |
+  | 1,000,000 | 2.5% | 25,000 |
+
+  A larger tag still takes more uploads than a smaller one. On Signature
+  Characters' map the tinted area's edge now falls to the right of 1,000
+  posts, and the widget's notes give the rule.
+- What follows from it: the lists of Signature Characters can grow, the
+  profile card may name another signature character, the badge with the two
+  heads counts the candidates by the new rule, and a Major badge is within
+  reach of fewer uploads. "Almost all theirs" (50 uploads, 50%) and the main
+  character (100 uploads, 15% of the user's own) are as they were.
+- The copyright `original` is never a signature copyright: it is no
+  franchise. It stays a dot on the map.
+- A main character's note gives the share a signature character of its size
+  takes ("A signature character of 152,000 posts on Danbooru takes 3.1% of
+  them; here it is 0.2%.").
+
+### Internal
+
+- `signatureShare` in `core/signature-tags.ts`; a profile card kept by an
+  earlier version is made again (`PROFILE_CARD_RULE` 9).
+- The curve was chosen out of seven, measured on a year of the upload
+  archive: a steeper one left the largest tags with ten holders and more.
+- Tests 2430 → 2435.
+
+---
+
 <a id="v10.3.1"></a>
 
 ## v10.3.1 — A quicker profile card
