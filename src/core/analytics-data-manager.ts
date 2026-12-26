@@ -12,18 +12,8 @@ import {
   SYNC_POST_FIELDS,
   toPostRecord,
 } from './post-record';
-import {tallySources} from './source-sites';
-import {shownPicture} from './character-picture';
-import {isAnonymousViewer} from './search-terms';
-import {defaultReportTo} from './monthly-report';
-import {loadTagRankCard, type TagRankCardData} from './tag-uploader-rank';
-import {
-  loadProfileCard,
-  PROFILE_CARD_RULE,
-  type ProfileCardData,
-  type ProfileCardOptions,
-} from './profile-card';
-import {accountIanaZone} from './account-time-zone';
+import type {TagRankCardData} from './tag-uploader-rank';
+import type {ProfileCardData} from './profile-card';
 import {
   patchSyncMeta,
   readSyncMeta,
@@ -32,7 +22,6 @@ import {
   lastUsedAt,
   type SyncMetaPatch,
 } from './sync-meta';
-import {artistBreadth} from './glance-habits';
 import type {ApiItem} from './data-manager';
 import type {Database} from './database';
 import type {RateLimitedFetch} from './rate-limiter';
@@ -47,34 +36,17 @@ import {
 } from './quota-manager';
 import {syncLockHeld, withSyncLock} from './sync-lock';
 import {getCountCacheTtlMs} from './settings';
-import {fetchSubTagsForParents} from './sub-tag-resolver';
 import {WINDOW_SIZE} from './profile-summary';
 import {CONFIG} from '../config';
 import {syncState} from './analytics/sync-state';
-import {getTopLevelFlags, pruneImplicationCache} from './top-level-tags';
-import {
-  bestPostByYear,
-  buildTasteKind,
-  tasteCandidates,
-  type TasteTimeline,
-} from './taste-timeline';
-import {
-  buildSignatureKind,
-  copyrightsOfCharacter,
-  leadTag,
-  pickSignaturePictures,
-  signatureCandidates,
-  signatureCounts,
-  SIGNATURE_KINDS,
-  type SignatureData,
-  type SignatureTag,
-  type SignatureRows,
+import {pruneImplicationCache} from './top-level-tags';
+import type {TasteTimeline} from './taste-timeline';
+import type {
+  SignatureData,
+  SignatureTag,
+  SignatureRows,
 } from './signature-tags';
-import {
-  buildUploaderType,
-  uploaderTypeSample,
-  type UploaderType,
-} from './uploader-type';
+import type {UploaderType} from './uploader-type';
 import {
   classifySyncFetchError,
   SYNC_PAGE_MAX_ATTEMPTS,
@@ -115,6 +87,13 @@ import {
   type RowMemos,
   rowMemosOf,
 } from './analytics/row-scan';
+import {
+  SIGNATURE_SIZES_KEY,
+  UPLOADER_TYPE_SIZES_KEY,
+} from './analytics/signature-loader';
+import * as profileCardLoader from './analytics/profile-card-loader';
+import * as signatureLoader from './analytics/signature-loader';
+import * as rowWidgets from './analytics/row-widgets';
 import * as artistSourcePies from './analytics/artist-source-pies';
 import * as localPies from './analytics/local-pies';
 import * as distributions from './analytics/distributions';
@@ -228,15 +207,6 @@ export function isStaleUser(
 ): boolean {
   return now - lastUsedAt(lastSyncAt, meta) > threshold;
 }
-
-/** Piestats key of the post counts Signature Characters asked for. */
-const SIGNATURE_SIZES_KEY = 'signature_sizes';
-/** The same for Uploader Type, a key of its own: the two load together. */
-const UPLOADER_TYPE_SIZES_KEY = 'uploader_type_sizes';
-/** How long those post counts stand: a tag's size moves slowly. */
-const SIGNATURE_SIZES_TTL_MS = 24 * 60 * 60 * 1000;
-/** Tag names per `/tags.json` request (a URL of about 2 kB). */
-const SIGNATURE_SIZE_BATCH = 80;
 
 /** The date of the user's last complete sync on this browser, or null. */
 function lastSyncStamp(uploaderId: number): string | null {
@@ -817,117 +787,30 @@ export class AnalyticsDataManager extends DataManager {
     );
   }
 
-  /**
-   * The At a glance tag card of `tag` (v10): the tag's uploader ranking
-   * (one report, `group_limit=200`; none for a logged-out viewer) and its
-   * post count (`/tags.json`), cached for the page within the count TTL.
-   * The user's own posts of the tag come from the report, else from
-   * `knownUserPosts` (the local rows), else from one `user:<name> <tag>`
-   * count (2 terms).
-   */
   getTagRankCard(
     userName: string,
     tag: string,
     knownUserPosts: number | null = null,
   ): Promise<TagRankCardData> {
-    return loadTagRankCard(
-      tag,
+    return profileCardLoader.getTagRankCard(
+      this,
       userName,
-      {
-        fetchJson: async url => {
-          const resp = await this.rateLimiter.fetch(url, {
-            headers: {Accept: 'application/json'},
-          });
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          return resp.json();
-        },
-        countUserPosts: () =>
-          this.fetchRemoteCount(`user:${userName.replace(/ /g, '_')} ${tag}`),
-      },
-      {
-        anonymous: isAnonymousViewer(),
-        knownUserPosts,
-        to: defaultReportTo(),
-        ttlMs: getCountCacheTtlMs(),
-      },
+      tag,
+      knownUserPosts,
     );
   }
 
-  /**
-   * The preview popover's profile card (v10 stage 4, `core/profile-card.ts`):
-   * from the synced rows when they qualify for the local pies (one request,
-   * the picture's), else from two reports for a logged-in viewer, else
-   * from four counts with no monthly line. The top character and copyright
-   * are the pies' when cached. Kept in piestats `profile_card` for the count
-   * TTL; a card with a lost part is not kept.
-   * @param total The user's uploads (the profile's count).
-   */
-  async getProfileCard(
+  getProfileCard(
     userInfo: TargetUser,
     total: number,
     forceRefresh = false,
   ): Promise<ProfileCardData> {
-    const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = 'profile_card';
-    const cached = await this.keptProfileCard(uploaderId, forceRefresh);
-    if (cached) return cached;
-
-    const local =
-      uploaderId && (await this.getLocalDistributions(uploaderId))
-        ? await this.getRowSnapshot(uploaderId)
-        : null;
-    const known = await this.cachedTopTags(uploaderId);
-    // Undefined: its post counts were lost, so the card is not kept.
-    const signature = local
-      ? await this.signatureCharacter(uploaderId, local.signature)
-      : null;
-    const counts = this.countBatch();
-    const card = await loadProfileCard(
-      userInfo.name.replace(/ /g, '_'),
+    return profileCardLoader.getProfileCard(
+      this,
+      userInfo,
       total,
-      {
-        fetchJson: async url => {
-          const resp = await this.rateLimiter.fetch(url, {
-            headers: {Accept: 'application/json'},
-          });
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          return resp.json();
-        },
-        count: tags => counts.lookup(tags),
-        topLevel: names => getTopLevelFlags(this.rateLimiter, this.db, names),
-        formsOf: async tag => (await this.formsOf([tag])).get(tag),
-      },
-      {
-        local: local
-          ? {
-              local: local.local,
-              days: local.days,
-              best: local.candidates,
-              copyrightsOf: tag => copyrightsOfCharacter(local.signature, tag),
-              picturesOf: async tag =>
-                pickSignaturePictures(
-                  local.signature,
-                  'character',
-                  tag,
-                  (await this.formsOf([tag])).get(tag),
-                  {live: true},
-                ),
-            }
-          : null,
-        known,
-        signature: signature ?? null,
-        anonymous: isAnonymousViewer(),
-        to: defaultReportTo(),
-        now: new Date(),
-        zone: accountIanaZone(),
-      },
+      forceRefresh,
     );
-    if (card.partial || signature === undefined) {
-      log.warn('Profile card partial, not cached', {user: userInfo.name});
-    } else if (uploaderId) {
-      await this.saveStats(cacheKey, uploaderId, card);
-    }
-    return card;
   }
 
   getArtistDistribution(
@@ -1015,381 +898,57 @@ export class AnalyticsDataManager extends DataManager {
     return postCards.getRandomPosts(this, userInfo, ratings);
   }
 
-  /**
-   * Fetches data for Scatter Plot.
-   * Returns minimal object array to save memory/time.
-   * @param {Object} userInfo The user's info object.
-   * @return {Promise<Array<{id: number, d: number, s: number, t: number, r: string}>>}
-   */
-  async getScatterData(userInfo: TargetUser): Promise<ScatterDataPoint[]> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return [];
-    // A copy of the open's one scan (T-501): the scatter replaces its own
-    // array in place after a backfill (replaceArrayContents).
-    return (await this.getRowSnapshot(uploaderId)).points.slice();
+  getScatterData(userInfo: TargetUser): Promise<ScatterDataPoint[]> {
+    return rowWidgets.getScatterData(this, userInfo);
   }
 
-  /**
-   * At a glance's lifetime habits (v10), from the open's one scan of the
-   * rows: each upload's day as stored (the weekday and season lean), and
-   * how many copyright and character tags the rows carry — null when the
-   * rows cannot stand for the pies (the local pies' conditions).
-   */
-  async getGlanceHabits(userInfo: TargetUser): Promise<{
+  getGlanceHabits(userInfo: TargetUser): Promise<{
     days: string[];
     breadth: ProfileSummaryInput['breadth'] | null;
     sources: {life: SourceTally; lately: SourceTally} | null;
   }> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return {days: [], breadth: null, sources: null};
-    const [{days, recentSourceHosts}, local, sourced] = await Promise.all([
-      this.getRowSnapshot(uploaderId),
-      this.getLocalDistributions(uploaderId),
-      this.getLocalSourceCounts(uploaderId),
-    ]);
-    return {
-      days,
-      breadth: local
-        ? {
-            copyrights: local.copyrights.size,
-            characters: local.characters.size,
-            ...(sourced ? artistBreadth(sourced.artists) : {}),
-          }
-        : null,
-      sources: sourced
-        ? {
-            life: tallySources(sourced.sourceHosts),
-            lately: tallySources(recentSourceHosts),
-          }
-        : null,
-    };
+    return rowWidgets.getGlanceHabits(this, userInfo);
   }
 
-  /**
-   * The taste timeline: each year's uploads, its top copyrights and
-   * characters, and its highest-scored upload, from the open's one scan of
-   * the rows. The tags are checked as the local pies check theirs (a tag
-   * that implies another is left out; the implication cache is shared), so
-   * the only requests are those checks the pies have not made yet. Null
-   * when the rows cannot stand for the uploads ({@link
-   * getLocalDistributions}' conditions: a sync under way, a gap, rows from
-   * before fields version 2).
-   */
-  async getTasteTimeline(userInfo: TargetUser): Promise<TasteTimeline | null> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return null;
-    if (!(await this.getLocalDistributions(uploaderId))) return null;
-    const {years: counts, points, days} = await this.getRowSnapshot(uploaderId);
-    const years = [...counts.posts.keys()];
-    const posts = years.map(year => counts.posts.get(year) ?? 0);
-    const flags = await getTopLevelFlags(this.rateLimiter, this.db, [
-      ...tasteCandidates(counts.copyrights),
-      ...tasteCandidates(counts.characters),
-    ]);
-    const isTopLevel = (tag: string) => flags.get(tag) !== false;
-    return {
-      years,
-      posts,
-      best: bestPostByYear(years, points, days),
-      copyright: buildTasteKind(years, posts, counts.copyrights, isTopLevel),
-      character: buildTasteKind(years, posts, counts.characters, isTopLevel),
-    };
+  getTasteTimeline(userInfo: TargetUser): Promise<TasteTimeline | null> {
+    return rowWidgets.getTasteTimeline(this, userInfo);
   }
 
-  /** The cached pies' first character and copyright, for the profile card. */
-  private async cachedTopTags(
-    uploaderId: number,
-  ): Promise<ProfileCardOptions['known']> {
-    const topOf = async (key: string): Promise<DistributionItem | null> => {
-      if (!uploaderId) return null;
-      const items = (await this.getStats(key, uploaderId)) as
-        | DistributionItem[]
-        | null;
-      return items?.find(i => !i.isOther && i.tagName) ?? null;
-    };
-    const [character, copyright] = await Promise.all([
-      topOf('character_dist'),
-      topOf('copyright_dist'),
-    ]);
-    return {
-      character: character?.tagName ?? null,
-      copyright: copyright?.tagName ?? null,
-      copyrightCount: copyright?.count,
-    };
-  }
-
-  /** The kept profile card, when it can stand for a new one. */
-  private async keptProfileCard(
-    uploaderId: number,
-    forceRefresh: boolean,
-  ): Promise<ProfileCardData | null> {
-    const cached = await this.tryGetCachedStats<ProfileCardData>(
-      'profile_card',
-      uploaderId,
-      forceRefresh,
-      getCountCacheTtlMs(),
-    );
-    if (!cached) return null;
-    // A card made by another rule (an older version's) is made again.
-    if (cached.rule !== PROFILE_CARD_RULE) return null;
-    // A card made while logged out has no monthly line ("needs a login"):
-    // not shown to a viewer who has logged in since.
-    if (cached.trend.state === 'locked' && !isAnonymousViewer()) return null;
-    return cached;
-  }
-
-  /**
-   * Signature Characters' lead character for the profile card, as
-   * {@link getSignatureTags} finds it (the same saved post counts, so a
-   * dashboard opened that day has asked them already; else up to four
-   * `/tags.json` requests). Null without one; undefined when the counts
-   * could not be had. Either way the card names the most uploaded
-   * character, and the latter is not kept, so the next open asks again.
-   */
-  async signatureCharacter(
+  signatureCharacter(
     uploaderId: number,
     rows: SignatureRows,
   ): Promise<(SignatureTag & {characters: number}) | null | undefined> {
-    try {
-      const names = signatureCandidates(signatureCounts(rows, 'character'));
-      if (names.length === 0) return null;
-      const [sizes, flags] = await Promise.all([
-        this.tagSizes(SIGNATURE_SIZES_KEY, uploaderId, names),
-        getTopLevelFlags(this.rateLimiter, this.db, names),
-      ]);
-      const built = buildSignatureKind(
-        'character',
-        rows,
-        sizes,
-        tag => flags.get(tag) !== false,
-      );
-      const lead = leadTag(built);
-      return lead && {...lead, characters: built.signature.length};
-    } catch (error: unknown) {
-      log.warn('Signature character not found for the card', {error});
-      return undefined;
-    }
+    return signatureLoader.signatureCharacter(this, uploaderId, rows);
   }
 
-  /**
-   * Signature Characters: the characters, copyrights and artists whose posts
-   * on Danbooru are in large part this user's uploads (`core/signature-tags.ts`).
-   * The uploads come from the open's one scan of the rows; the tags' post
-   * counts from `/tags.json` ({@link SIGNATURE_SIZE_BATCH} names a request,
-   * only the tags with enough uploads to be drawn), kept a day in piestats
-   * `signature_sizes`; those character and copyright tags are checked as the
-   * pies check theirs (a tag that implies another is left out, from the map
-   * too; the implication cache is shared, 50 names a request). Null when the rows cannot stand
-   * for the uploads ({@link getLocalDistributions}' conditions); the artists
-   * are left out below fields version 4. A post count that could not be had
-   * throws: a list missing its largest tag would read as the truth.
-   */
-  async getSignatureTags(userInfo: TargetUser): Promise<SignatureData | null> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return null;
-    const local = await this.getLocalDistributions(uploaderId);
-    if (!local) return null;
-    const withArtists = !!(await this.getLocalSourceCounts(uploaderId));
-    const {signature: rows} = await this.getRowSnapshot(uploaderId);
-    const kinds = SIGNATURE_KINDS.filter(k => k !== 'artist' || withArtists);
-    const candidates = kinds.map(kind => ({
-      kind,
-      names: signatureCandidates(signatureCounts(rows, kind)),
-    }));
-    const sizes = await this.tagSizes(
-      SIGNATURE_SIZES_KEY,
-      uploaderId,
-      candidates.flatMap(c => c.names),
-    );
-    const flags = await getTopLevelFlags(
-      this.rateLimiter,
-      this.db,
-      candidates.filter(c => c.kind !== 'artist').flatMap(c => c.names),
-    );
-    const isTopLevel = (tag: string) => flags.get(tag) !== false;
-    const data: SignatureData = {uploads: local.rows, kinds: {}};
-    for (const kind of kinds) {
-      const built = buildSignatureKind(kind, rows, sizes, isTopLevel);
-      const lead = leadTag(built) ?? built.main;
-      if (lead) {
-        // The character pie has usually asked (and kept) these already.
-        const forms =
-          kind === 'character' ? await this.formsOf([lead.name]) : null;
-        built.pictureIds = pickSignaturePictures(
-          rows,
-          kind,
-          lead.name,
-          forms?.get(lead.name),
-        );
-      }
-      data.kinds[kind] = built;
-    }
-    return data;
+  getSignatureTags(userInfo: TargetUser): Promise<SignatureData | null> {
+    return signatureLoader.getSignatureTags(this, userInfo);
   }
 
-  /**
-   * Uploader Type: how far the uploads are of one copyright, and how
-   * many have a rare character (`core/uploader-type.ts`). Counted from the
-   * open's one scan of the rows, those of the sample's year; the post counts
-   * of the characters of up to 1,000 uploads are asked as
-   * {@link getSignatureTags} asks its own, and kept a day (none for an
-   * account the sample has the measures of). Null when the rows cannot stand
-   * for the uploads.
-   */
-  async getUploaderType(userInfo: TargetUser): Promise<UploaderType | null> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId || !(await this.getLocalDistributions(uploaderId))) {
-      return null;
-    }
-    // The original works are read by their artists (fields version 4).
-    const withArtists = !!(await this.getLocalSourceCounts(uploaderId));
-    const {signature: rows} = await this.getRowSnapshot(uploaderId);
-    const sample = uploaderTypeSample(rows, withArtists, uploaderId);
-    const sizes = await this.tagSizes(
-      UPLOADER_TYPE_SIZES_KEY,
-      uploaderId,
-      sample.unsized,
-    );
-    return buildUploaderType(rows, sample, sizes);
+  getUploaderType(userInfo: TargetUser): Promise<UploaderType | null> {
+    return signatureLoader.getUploaderType(this, userInfo);
   }
 
-  /** The names of the users with these ids, as Danbooru writes them. */
-  async getUserNames(ids: number[]): Promise<Map<number, string>> {
-    const query = new URLSearchParams({
-      'search[id]': ids.join(','),
-      only: 'id,name',
-      limit: String(ids.length),
-    });
-    const resp = await this.rateLimiter.fetch(`/users.json?${query}`, {
-      headers: {Accept: 'application/json'},
-    });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const users = (await resp.json()) as Array<{id: number; name: string}>;
-    // `User#pretty_name`: an underscore within a name reads as a space.
-    return new Map(
-      users.map(user => [
-        user.id,
-        user.name.replace(/([^_])_+(?=[^_])/g, '$1 '),
-      ]),
-    );
+  getUserNames(ids: number[]): Promise<Map<number, string>> {
+    return signatureLoader.getUserNames(this, ids);
   }
 
-  /**
-   * The post counts of `names`, from the day's saved ones and, for the
-   * names those lack, from Danbooru. The saved set keeps its day, so a tag
-   * that newly needs a count does not put off the others' refresh.
-   *
-   * A count of 0 is no count: a tag on one of the user's uploads has a post,
-   * so a 0 is a tag renamed or aliased since the rows were stored (Danbooru
-   * keeps the old name, emptied), and its callers leave such a tag out.
-   * The names asked that got no count are saved beside the counts (`none`)
-   * and not asked again that day: asked at every open, one lost request
-   * for them failed a call whose counts were all at hand. A 0 saved among
-   * the counts (before the list was kept) is still asked for.
-   *
-   * A batch lost to a 429, a 5xx or the network is asked once more. When it
-   * is lost again nothing more is sent, what did arrive is saved, so that
-   * the next call asks only for the rest, and the call throws: lists and
-   * shares made from a part of the counts would read as the truth.
-   */
-  async tagSizes(
+  tagSizes(
     key: typeof SIGNATURE_SIZES_KEY | typeof UPLOADER_TYPE_SIZES_KEY,
     uploaderId: number,
     names: string[],
   ): Promise<Map<string, number>> {
-    const saved = (await this.getStats(key, uploaderId)) as {
-      at: number;
-      sizes: Record<string, unknown>;
-      none?: unknown;
-    } | null;
-    const age = saved ? Date.now() - saved.at : -1;
-    const fresh = !!saved && age >= 0 && age < SIGNATURE_SIZES_TTL_MS;
-    const sizes = new Map<string, number>();
-    const keep = (name: unknown, posts: unknown) => {
-      if (typeof name === 'string' && typeof posts === 'number' && posts > 0) {
-        sizes.set(name, posts);
-      }
-    };
-    if (fresh && saved.sizes && typeof saved.sizes === 'object') {
-      for (const [name, posts] of Object.entries(saved.sizes)) {
-        keep(name, posts);
-      }
-    }
-    const none = new Set<string>(
-      fresh && Array.isArray(saved.none)
-        ? saved.none.filter(name => typeof name === 'string')
-        : [],
-    );
-    const missing = [...new Set(names)].filter(
-      name => !sizes.has(name) && !none.has(name),
-    );
-    if (missing.length === 0) return sizes;
-    const batches: string[][] = [];
-    for (let i = 0; i < missing.length; i += SIGNATURE_SIZE_BATCH) {
-      batches.push(missing.slice(i, i + SIGNATURE_SIZE_BATCH));
-    }
-    const ask = async (batch: string[]) => {
-      const url =
-        `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}` +
-        `&only=name,post_count&limit=${batch.length}`;
-      const resp = await this.rateLimiter.fetch(url, {
-        headers: {Accept: 'application/json'},
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const list: unknown = await resp.json();
-      if (!Array.isArray(list)) throw new Error('Not a list of tags');
-      for (const tag of list as Array<{name?: unknown; post_count?: unknown}>) {
-        keep(tag?.name, tag?.post_count);
-      }
-      for (const name of batch) if (!sizes.has(name)) none.add(name);
-    };
-    let answered = 0;
-    let lost: {error: unknown} | null = null;
-    await this.mapConcurrent(batches, 3, async batch => {
-      if (lost) return;
-      try {
-        try {
-          await ask(batch);
-        } catch (first: unknown) {
-          if (classifySyncFetchError(first) === 'fatal') throw first;
-          await ask(batch);
-        }
-        answered++;
-      } catch (error: unknown) {
-        lost ??= {error};
-      }
-    });
-    if (answered > 0) {
-      await this.saveStats(key, uploaderId, {
-        at: fresh ? saved.at : Date.now(),
-        sizes: Object.fromEntries(sizes),
-        none: [...none],
-      });
-    }
-    if (lost) throw (lost as {error: unknown}).error;
-    return sizes;
+    return signatureLoader.tagSizes(this, key, uploaderId, names);
   }
 
-  /**
-   * The lead tag's picture, in one `id:` lookup: from the first group of
-   * posts with an image Danbooru gives (a post the viewer may not see has
-   * none), its first `solo` one, else its first.
-   */
-  async getSignaturePicture(
+  getSignaturePicture(
     groups: number[][],
   ): Promise<{id: number; url: string} | null> {
-    const ids = groups.flat();
-    if (ids.length === 0) return null;
-    const posts = await this.fetchThumbnailPosts(
-      `/posts.json?tags=${encodeURIComponent(`id:${ids.join(',')}`)}` +
-        `&limit=${ids.length}&only=id,score,tag_count_character,tag_string_general,preview_file_url,media_asset[variants]`,
-    );
-    return shownPicture(groups, posts);
+    return signatureLoader.getSignaturePicture(this, groups);
   }
 
-  /** The tags that imply each of `characters`, kept 180 days. */
   formsOf(characters: string[]) {
-    return fetchSubTagsForParents(this.rateLimiter, this.db, characters);
+    return signatureLoader.formsOf(this, characters);
   }
 
   getRowSnapshot(uploaderId: number): Promise<RowSnapshot> {
