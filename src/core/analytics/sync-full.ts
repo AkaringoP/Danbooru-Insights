@@ -634,5 +634,7 @@ async function finalizeSyncMetadata(
   // First successful sync = meaningful engagement signal. Ask the
   // browser for persistent storage so this user's analytics survive
   // Safari ITP / Chrome eviction heuristics. Idempotent across calls.
-  await requestPersistence();
+  // Not waited for: Firefox asks the user, and the sync would hang on
+  // "Preparing report" until the prompt is answered.
+  void requestPersistence();
 }

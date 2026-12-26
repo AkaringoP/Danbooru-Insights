@@ -4,6 +4,38 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.5.2"></a>
+
+## v10.5.2 — Firefox's sandbox
+
+### Fixed
+
+- **The script works when Firefox runs it in a sandbox.** Some Firefox set-ups
+  run it apart from Danbooru's page. The graph then said "Unable to load
+  contribution data", and every request failed with "… is not a valid URL"
+  ([#83](https://github.com/AkaringoP/Danbooru-Insights/issues/83)). The
+  graph, the syncs, the tag cloud and the tag dashboard's history now work there,
+  and the requests are sent with your login.
+- **The first sync in Firefox ends by itself.** It stood at "Preparing report"
+  until Firefox's question about storing data was answered.
+
+### Internal
+
+- In the sandbox, requests go through the page's own `fetch`
+  (`src/page-context.ts`). Web Locks refuse a script there, so two tabs are not
+  kept from syncing one user at the same time.
+- The diagnostic panel (`#di_diag`) shows the set-up: the userscript manager
+  and its version, where the script runs, the libraries it found, and whether
+  a request goes out with your login.
+- **Copy** in the panel reads the data again first. A report copied after a
+  sync held what was read when the page loaded.
+- A copied report no longer lists the ids of the other profiles you opened,
+  only how many.
+- Errors nobody caught are in the panel's Logs, with the error's name and,
+  for a rejected promise, the file and line it came from.
+
+---
+
 <a id="v10.5.1"></a>
 
 ## v10.5.1 — Original

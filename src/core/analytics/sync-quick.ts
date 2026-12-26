@@ -196,7 +196,7 @@ async function runQuickSync(
     await manager.refreshCriticalStats(userInfo, true);
 
     // Engagement signal — see syncAllPosts for rationale.
-    await requestPersistence();
+    void requestPersistence();
   } finally {
     perfLogger.end('dbi:db:sync:quick:total', perfStats);
   }

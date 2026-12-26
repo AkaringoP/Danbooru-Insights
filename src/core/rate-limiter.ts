@@ -1,4 +1,5 @@
 import {CONFIG} from '../config';
+import {pageFetch} from '../page-context';
 import {createLogger} from './logger';
 import {KNOWN_LANES, RateLane, parseXRateLimit} from './rate-lane';
 import type {RateLimitInfo} from './rate-lane';
@@ -547,7 +548,7 @@ export class RateLimitedFetch {
     if (startDelay > 0) await new Promise(r => setTimeout(r, startDelay));
 
     try {
-      const response = await fetch(task.url, task.options);
+      const response = await pageFetch(task.url, task.options);
       this.onResponse(task, sentAt, response);
       task.resolve(response);
     } catch (e: unknown) {

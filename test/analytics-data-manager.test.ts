@@ -3798,6 +3798,22 @@ describe('AnalyticsDataManager.quickSyncAllPosts', () => {
     ]);
   });
 
+  it('ends without waiting for the persistent storage prompt', async () => {
+    // Firefox asks the user, and the promise stays open until they answer.
+    vi.mocked(quotaManager.requestPersistence).mockReturnValueOnce(
+      new Promise(() => {}),
+    );
+    const {rl} = makeQuickLimiter(2, [makeApiPosts(2)]);
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable([])) as never,
+      rl as never,
+    );
+    quietTail(adm);
+
+    await adm.quickSyncAllPosts(makeSyncUser({id: '42'}));
+    expect(quotaManager.requestPersistence).toHaveBeenCalled();
+  });
+
   it('stamps completion only after the walk finishes', async () => {
     const {rl} = makeQuickLimiter(2, [makeApiPosts(2)]);
     const adm = new AnalyticsDataManager(
