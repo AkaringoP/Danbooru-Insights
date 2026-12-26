@@ -4,6 +4,36 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.5.0"></a>
+
+## v10.5.0 — Self-made
+
+### Added
+
+- **The Self-made badge** on the profile card, in Major's place, when half or
+  more of all the posts of a character with 10,000 posts or more on Danbooru
+  are the user's. Black, with gold, pink and violet flowing through it. Its
+  note gives the two counts: "Rover: 7,424 of 10,957 (67%)."
+
+### Changed
+
+- **Major has a new look**: blue with a gold rim, a gold crown and a gloss, in
+  place of black and gold. Its sparks stay; its crown no longer flashes.
+
+### Internal
+
+- Three large files are split into modules, the code moved as it was: the user
+  dashboard's data (7,622 lines, now 955 and 27 modules in
+  `core/analytics/`), its app (2,367, now 589 and five modules) and the
+  scatter plot (2,218, now 360 and six modules).
+- `npm run coverage` measures which code the tests run, with floors that CI
+  checks: lines 79% → 87%, branches 68% → 76%. No source file may grow past
+  1,500 lines; those longer already may not grow.
+- Two methods nothing called are gone.
+- Tests 2435 → 2617.
+
+---
+
 <a id="v10.4.0"></a>
 
 ## v10.4.0 — Signature tags of every size
