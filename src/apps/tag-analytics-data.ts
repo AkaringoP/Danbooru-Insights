@@ -2722,19 +2722,4 @@ export class TagAnalyticsDataService {
       return null;
     }
   }
-
-  /**
-   * Extracts the tag name from the current URL.
-   * Supports Wiki pages and Artist pages.
-   * @return {?string} The tag name or null if not found.
-   */
-  getTagNameFromUrl() {
-    const path = window.location.pathname;
-    // Format: /wiki_pages/TAG_NAME
-    const match = path.match(/\/wiki_pages\/([^/]+)/);
-    if (match) {
-      return decodeURIComponent(match[1]);
-    }
-    return null;
-  }
 }

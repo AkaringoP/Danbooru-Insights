@@ -453,11 +453,6 @@ const GLOBAL_CSS = `
         background: #2da44e;
         transition: width 0.2s;
     }
-    .di-dash-submodal-title {
-        margin: 0;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text, #333333);
-    }
     /* The profile's 📊 and status line. Danbooru Profile Customizer moves
        them out of the h1 and enlarges them with an inline transform, which
        takes no room, so they lay over the card below. They keep the size
