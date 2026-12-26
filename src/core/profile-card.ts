@@ -117,11 +117,11 @@ export type CardTrend =
 
 /**
  * The number of the rule the card is made by. A card kept under another
- * number (7: before the badges; 5: before the main character; none: before
+ * number (8: before a large tag's signature share was eased; 7: before the badges; 5: before the main character; none: before
  * v10.2.1, which gave the deleted share) is made again, so an update shows
  * at once and not a cache's time later.
  */
-export const PROFILE_CARD_RULE = 8;
+export const PROFILE_CARD_RULE = 9;
 
 /**
  * A signature character's uploads by the user and posts on Danbooru, and how

@@ -30,7 +30,7 @@ describe('createBadges', () => {
     expect(notes.map(n => n.textContent)).toEqual([
       'Major: a character with 10,000+ posts on Danbooru. Hakurei Reimu has 104,993.',
       'Master: 17,964 uploads of Hakurei Reimu.',
-      'Silver: 17 candidates for signature character (100+ uploads, 10%+ of the posts). Gold from 20.',
+      'Silver: 17 candidates for signature character (100+ uploads, 10%+ of the posts, less for a large tag). Gold from 20.',
     ]);
     // The same for a screen reader, on something a keyboard reaches.
     const badge = row.children[1] as HTMLElement;
