@@ -207,7 +207,6 @@ export async function attachThumbs(
   uploaderId: number,
   items: DistributionItem[],
   userInfo: TargetUser,
-  reportSubStatus: ((msg: string) => void) | null,
   persist: boolean,
   now: boolean,
 ): Promise<void> {
@@ -217,7 +216,6 @@ export async function attachThumbs(
       uploaderId,
       items,
       userInfo,
-      reportSubStatus,
       persist,
     );
     return;
@@ -236,7 +234,6 @@ export async function enrichDeferredThumbnails(
   manager: AnalyticsDataManager,
   cacheKey: string,
   userInfo: TargetUser,
-  reportSubStatus: ((msg: string) => void) | null,
 ): Promise<void> {
   const pending = manager.deferredThumbs.get(cacheKey);
   if (!pending) return;
@@ -246,7 +243,6 @@ export async function enrichDeferredThumbnails(
     parseInt(userInfo.id || '0'),
     pending.items,
     userInfo,
-    reportSubStatus,
     pending.persist,
   );
 }
@@ -265,7 +261,7 @@ export function followWithThumbnails(
   persist: boolean,
 ): void {
   manager
-    .enrichThumbnails(cacheKey, uploaderId, items, userInfo, null, persist)
+    .enrichThumbnails(cacheKey, uploaderId, items, userInfo, persist)
     .catch((e: unknown) => {
       log.warn('Pie thumbnails failed', {cacheKey, error: e});
     });
@@ -284,7 +280,6 @@ export async function enrichThumbnails(
   uploaderId: number,
   items: DistributionItem[],
   userInfo: TargetUser,
-  _statusCallback: ((msg: string) => void) | null,
   persist: boolean,
 ): Promise<void> {
   const now = Date.now();

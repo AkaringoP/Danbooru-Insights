@@ -93,13 +93,11 @@ export interface ScatterDom {
   overlayDiv: HTMLElement;
 
   // Top-bar controls
-  toggleContainer: HTMLElement;
   toggleButtons: HTMLButtonElement[];
   /** Shows or hides the median / quartile band. */
   bandButton: HTMLButtonElement;
   downvoteContainer: HTMLElement;
   downvoteButtons: HTMLButtonElement[];
-  filterContainer: HTMLElement;
   countLabel: HTMLElement;
   ratingButtons: Array<{
     key: ScatterRating;
@@ -382,12 +380,10 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
     canvas,
     ctx,
     overlayDiv,
-    toggleContainer,
     toggleButtons,
     bandButton,
     downvoteContainer,
     downvoteButtons,
-    filterContainer,
     countLabel,
     ratingButtons,
     resetBtn,

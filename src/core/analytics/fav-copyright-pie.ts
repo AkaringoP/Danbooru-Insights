@@ -158,7 +158,6 @@ async function finishFavCopy(
     uploaderId,
     shown,
     userInfo,
-    reportSubStatus,
     !learntNothing,
   );
   return shown;

@@ -711,7 +711,7 @@ function userDashboardResources(
       label: 'copyright thumbnails',
       load: async rc => {
         await rc.need('copyright');
-        await dm.enrichDeferredThumbnails('copyright_dist', user, rc.sub);
+        await dm.enrichDeferredThumbnails('copyright_dist', user);
         return true;
       },
     },
@@ -719,7 +719,7 @@ function userDashboardResources(
       label: 'character thumbnails',
       load: async rc => {
         await rc.need('character');
-        await dm.enrichDeferredThumbnails('character_dist', user, rc.sub);
+        await dm.enrichDeferredThumbnails('character_dist', user);
         return true;
       },
     },
@@ -755,7 +755,7 @@ function userDashboardResources(
       load: async rc => {
         const {artistIsNew} = await rc.need('pieTabs');
         if (artistIsNew) {
-          await dm.enrichDeferredThumbnails('artist_dist', user, rc.sub);
+          await dm.enrichDeferredThumbnails('artist_dist', user);
         }
         return true;
       },

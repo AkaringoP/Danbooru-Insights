@@ -87,7 +87,6 @@ export interface ScatterState {
   // Drag interaction
   dragStart: {x: number; y: number} | null;
   lastDragEndTime: number;
-  ignoreNextClick: boolean;
 
   // Derived (filled by renderScatterCanvas on each pass; mutated in place
   // so handlers' captured `state.scale` reference stays valid).
@@ -125,7 +124,6 @@ export function createInitialScatterState(
 
     dragStart: null,
     lastDragEndTime: 0,
-    ignoreNextClick: false,
 
     scale: {
       minDate: 0,

@@ -114,7 +114,6 @@ export class UserAnalyticsApp {
   dataManager: AnalyticsDataManager;
   dataService: UserAnalyticsDataService;
   modalId: string;
-  btnId: string;
   modal: ModalHandle | null = null;
   isFullySynced: boolean;
   isRendering: boolean;
@@ -180,7 +179,6 @@ export class UserAnalyticsApp {
     this.dataService = new UserAnalyticsDataService(db, this.rateLimiter);
 
     this.modalId = 'danbooru-grass-modal';
-    this.btnId = 'danbooru-grass-analytics-btn';
 
     this.isFullySynced = false;
     this.isRendering = false;
@@ -380,7 +378,6 @@ export class UserAnalyticsApp {
       user,
       resource: key => resources.value(key),
       dataManager,
-      db: this.db,
       nsfwEnabled: () => nsfw.enabled,
       backfill,
     };

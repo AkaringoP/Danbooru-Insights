@@ -2315,12 +2315,6 @@ export class TagAnalyticsDataService {
           p.uploader_name = u.name;
           p.uploader_level = u.level;
         }
-        const aId = String(p.approver_id);
-        if (p.approver_id && userMap.has(aId)) {
-          const a = userMap.get(aId)!;
-          p.approver_name = a.name;
-          p.approver_level = a.level;
-        }
       });
     }
     return items;

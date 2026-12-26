@@ -91,7 +91,6 @@ export function wireDragSelection(
 
   dom.canvas.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
-    state.ignoreNextClick = false;
 
     const rect = dom.canvasContainer.getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -197,7 +196,6 @@ export function wireDragSelection(
     const endY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
 
     if (Math.abs(endX - ds.x) >= 5 || Math.abs(endY - ds.y) >= 5) {
-      state.ignoreNextClick = true;
       state.lastDragEndTime = Date.now();
       clearYThreshold();
     }

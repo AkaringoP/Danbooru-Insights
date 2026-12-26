@@ -53,7 +53,6 @@ export interface MonthlyStatEntry {
 export interface PromotionEvent {
   date: Date;
   role: string;
-  rawBody: string;
 }
 
 /** A user level change event parsed from mod_actions. */

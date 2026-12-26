@@ -241,7 +241,6 @@ export async function getSourceDistribution(
   manager: AnalyticsDataManager,
   userInfo: TargetUser,
   forceRefresh: boolean,
-  _reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   const uploaderId = parseInt(userInfo.id || '0');
   if (!uploaderId) return [];

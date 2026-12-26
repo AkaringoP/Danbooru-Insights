@@ -193,7 +193,6 @@ export async function localTagDistribution(
   kind: 'character' | 'copyright',
   userInfo: TargetUser,
   local: LocalDistributions,
-  reportSubStatus: ((msg: string) => void) | null,
   withThumbs: boolean,
 ): Promise<DistributionItem[]> {
   const uploaderId = parseInt(userInfo.id || '0');
@@ -266,7 +265,6 @@ export async function localTagDistribution(
     uploaderId,
     shown,
     userInfo,
-    reportSubStatus,
     true,
     withThumbs,
   );

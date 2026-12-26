@@ -74,7 +74,7 @@ async function openProfile(settings = new SettingsManager()) {
       await flush();
     },
     changeMetric: (metric: string) =>
-      (updateControls.mock.calls[0][4] as (m: string) => void)(metric),
+      (updateControls.mock.calls[0][1] as (m: string) => void)(metric),
   };
 }
 

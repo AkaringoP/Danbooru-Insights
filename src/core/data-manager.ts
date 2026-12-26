@@ -1287,12 +1287,11 @@ export class DataManager {
   }
 
   /**
-   * Clears the cache for a specific metric and user.
-   * @param {Metric} _metric 'uploads', 'approvals', or 'notes'.
+   * Clears a user's cached Grass data, all three metrics'.
    * @param {TargetUser} userInfo User info object.
    * @return {Promise<boolean>} True if successful.
    */
-  async clearCache(_metric: Metric, userInfo: TargetUser): Promise<boolean> {
+  async clearCache(userInfo: TargetUser): Promise<boolean> {
     try {
       await this.deleteGrassRows(userInfo.id || userInfo.name);
       return true;

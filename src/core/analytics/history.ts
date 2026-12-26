@@ -405,7 +405,6 @@ export async function getPromotionHistory(
         return {
           date: new Date(f.created_at),
           role: role,
-          rawBody: f.body,
         };
       })
       .filter((item: PromotionEvent) => item.role !== 'Unknown')

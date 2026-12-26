@@ -612,7 +612,6 @@ export async function getBreastsDistribution(
     uploaderId,
     shown,
     userInfo,
-    reportSubStatus,
     !counts.failed,
   );
 
@@ -718,7 +717,6 @@ export async function getHairLengthDistribution(
     uploaderId,
     shown,
     userInfo,
-    reportSubStatus,
     !counts.failed,
   );
 
@@ -814,7 +812,6 @@ export async function getHairColorDistribution(
     uploaderId,
     shown,
     userInfo,
-    reportSubStatus,
     !counts.failed,
   );
 

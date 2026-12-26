@@ -39,7 +39,9 @@ All notable changes to Danbooru Insights are documented here.
 - `npm run coverage` measures which code the tests run, with floors that CI
   checks: lines 79% → 87%, branches 68% → 76%. No source file may grow past
   1,500 lines; those longer already may not grow.
-- Two methods nothing called are gone.
+- Code nothing used is gone: three methods, three style rules, fields that
+  were written and never read, arguments that were passed and never used, and
+  three test fixtures.
 - The post hover card asks again after a request that threw.
 - Tests 2435 → 2623.
 

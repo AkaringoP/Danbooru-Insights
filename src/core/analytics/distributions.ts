@@ -236,7 +236,6 @@ export async function getCharacterDistribution(
       'character',
       userInfo,
       local,
-      reportSubStatus,
       withThumbs,
     );
   }
@@ -362,7 +361,6 @@ export async function getCharacterDistribution(
       uploaderId,
       shown,
       userInfo,
-      reportSubStatus,
       !counts.failed,
       withThumbs,
     );
@@ -408,7 +406,6 @@ export async function getCopyrightDistribution(
       'copyright',
       userInfo,
       local,
-      reportSubStatus,
       withThumbs,
     );
   }
@@ -512,7 +509,6 @@ export async function getCopyrightDistribution(
       uploaderId,
       shown,
       userInfo,
-      reportSubStatus,
       !counts.failed,
       withThumbs,
     );

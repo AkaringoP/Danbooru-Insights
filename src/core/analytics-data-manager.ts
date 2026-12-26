@@ -393,7 +393,6 @@ export class AnalyticsDataManager extends DataManager {
     kind: 'character' | 'copyright',
     userInfo: TargetUser,
     local: LocalDistributions,
-    reportSubStatus: ((msg: string) => void) | null,
     withThumbs: boolean,
   ): Promise<DistributionItem[]> {
     return localPies.localTagDistribution(
@@ -401,7 +400,6 @@ export class AnalyticsDataManager extends DataManager {
       kind,
       userInfo,
       local,
-      reportSubStatus,
       withThumbs,
     );
   }
@@ -617,14 +615,8 @@ export class AnalyticsDataManager extends DataManager {
   getSourceDistribution(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
-    _reportSubStatus: ((msg: string) => void) | null = null,
   ): Promise<DistributionItem[]> {
-    return artistSourcePies.getSourceDistribution(
-      this,
-      userInfo,
-      forceRefresh,
-      _reportSubStatus,
-    );
+    return artistSourcePies.getSourceDistribution(this, userInfo, forceRefresh);
   }
 
   fetchThumbnailWithRetry(
@@ -663,7 +655,6 @@ export class AnalyticsDataManager extends DataManager {
     uploaderId: number,
     items: DistributionItem[],
     userInfo: TargetUser,
-    reportSubStatus: ((msg: string) => void) | null,
     persist: boolean,
     now: boolean,
   ): Promise<void> {
@@ -673,7 +664,6 @@ export class AnalyticsDataManager extends DataManager {
       uploaderId,
       items,
       userInfo,
-      reportSubStatus,
       persist,
       now,
     );
@@ -682,14 +672,8 @@ export class AnalyticsDataManager extends DataManager {
   enrichDeferredThumbnails(
     cacheKey: string,
     userInfo: TargetUser,
-    reportSubStatus: ((msg: string) => void) | null = null,
   ): Promise<void> {
-    return thumbnails.enrichDeferredThumbnails(
-      this,
-      cacheKey,
-      userInfo,
-      reportSubStatus,
-    );
+    return thumbnails.enrichDeferredThumbnails(this, cacheKey, userInfo);
   }
 
   followWithThumbnails(
@@ -714,7 +698,6 @@ export class AnalyticsDataManager extends DataManager {
     uploaderId: number,
     items: DistributionItem[],
     userInfo: TargetUser,
-    _statusCallback: ((msg: string) => void) | null = null,
     persist = true,
   ): Promise<void> {
     return thumbnails.enrichThumbnails(
@@ -723,7 +706,6 @@ export class AnalyticsDataManager extends DataManager {
       uploaderId,
       items,
       userInfo,
-      _statusCallback,
       persist,
     );
   }

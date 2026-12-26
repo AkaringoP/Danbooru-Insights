@@ -2296,7 +2296,6 @@ describe('getCharacterDistribution — lost counts', () => {
       42,
       items as never,
       user,
-      null,
       false,
     );
 

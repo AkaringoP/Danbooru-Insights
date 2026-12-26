@@ -1111,8 +1111,6 @@ const GLOBAL_CSS = `
     .di-card { background: var(--di-card-bg, #f9f9f9); padding: 15px; border-radius: 8px; }
     .di-card-sm { background: var(--di-card-bg, #f9f9f9); padding: 10px; border-radius: 6px; border: 1px solid var(--di-card-border, #eeeeee); }
     .di-flex-col-between { display: flex; flex-direction: column; justify-content: space-between; }
-    .di-flex-row-between { display: flex; justify-content: space-between; align-items: center; }
-    .di-flex-center { display: flex; justify-content: center; align-items: center; }
 
     /* -- Tag Cloud Widget -- */
     .di-tag-cloud-word {
@@ -1124,15 +1122,6 @@ const GLOBAL_CSS = `
         justify-content: center;
         align-items: center;
         min-height: 200px;
-    }
-    .di-tag-cloud-footer {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 0.75em;
-        color: var(--di-text-muted, #888888);
-        padding-top: 8px;
-        border-top: 1px solid var(--di-border-light, #eeeeee);
     }
 
     /* Tag Cloud (ui/tag-cloud-widget.ts). Values moved from inline styles unchanged (v10 stage 1, step 9). */
