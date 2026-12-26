@@ -55,14 +55,6 @@ import {
 } from './quota-manager';
 import {syncLockHeld, withSyncLock} from './sync-lock';
 import {getCountCacheTtlMs} from './settings';
-import {
-  applyGeneralTagCloudFilter,
-  getGlobalTopGeneralTags,
-  getGlobalTotalPosts,
-  LIFT_THRESHOLD,
-  USER_COUNT_FLOOR,
-  type TagCloudFilterEntry,
-} from './global-tag-stats';
 import {applySubTagBreakdown, fetchSubTagsForParents} from './sub-tag-resolver';
 import {
   charPoolSize,
@@ -147,6 +139,8 @@ import {
   type RowMemos,
   rowMemosOf,
 } from './analytics/row-scan';
+import * as tagCloud from './analytics/tag-cloud';
+import * as createdTags from './analytics/created-tags';
 import * as history from './analytics/history';
 import * as milestones from './analytics/milestones';
 import * as postCards from './analytics/post-cards';
@@ -554,13 +548,6 @@ async function waitForBufferRoom(
   return running();
 }
 
-/** A `/tags.json` row as Created Tags reads it. */
-interface TagStatusRow {
-  name: string;
-  post_count?: number;
-  is_deprecated?: boolean;
-}
-
 /**
  * AnalyticsDataManager: Handles heavy data fetching for full history.
  */
@@ -958,362 +945,27 @@ export class AnalyticsDataManager extends DataManager {
     }
   }
 
-  /**
-   * Fetches tag cloud data for a user from the related tags API.
-   * Selects top 30 tags by cosine similarity (relevance to the user),
-   * then sorts by frequency for font size mapping.
-   * Results are cached in the piestats table with a `tag_cloud_` prefix.
-   *
-   * Cache is TTL-gated by `getCountCacheTtlMs()` (default 10 min, same
-   * knob as count distributions). No longer force-refreshed on the blocking
-   * sync path (removed from `refreshCriticalStats`); the General tab warms
-   * via the dashboard's SWR revalidate post-paint, and the widget's
-   * per-category tab switch re-fetches with `forceRefresh=true`. This keeps
-   * the General tab's Lift filter (v9.6.0) current without blocking the open.
-   *
-   * @param userInfo The target user.
-   * @param categoryId Danbooru tag category (0=General, 1=Artist, 3=Copyright, 4=Character).
-   * @param forceRefresh Bypass cache and re-fetch.
-   * @return Tag cloud items sorted by frequency descending.
-   */
-  async getTagCloudData(
+  getTagCloudData(
     userInfo: TargetUser,
     categoryId: number,
     forceRefresh: boolean = false,
   ): Promise<TagCloudItem[]> {
-    if (!userInfo.name) return [];
-
-    const categoryNames: Record<number, string> = {
-      0: 'general',
-      1: 'artist',
-      3: 'copyright',
-      4: 'character',
-    };
-    const catName = categoryNames[categoryId] || `cat${categoryId}`;
-    const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = `tag_cloud_${catName}`;
-
-    const cached = await this.tryGetCachedStats<TagCloudItem[]>(
-      cacheKey,
-      uploaderId,
-      forceRefresh,
-      getCountCacheTtlMs(),
-    );
-    if (cached) return cached;
-
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-    // General: select by Cosine similarity (user-characteristic tags)
-    // Others: select by Frequency (most common tags)
-    const order = categoryId === 0 ? 'Cosine' : 'Frequency';
-    // General fetches a wider window (50) because the Lift filter below
-    // drops globally-common tags — top 30 by Cosine alone would otherwise
-    // leave the cloud sparse after filtering.
-    const limit = categoryId === 0 ? 50 : 30;
-    const url = `/related_tag.json?commit=Search&search[category]=${categoryId}&search[order]=${order}&search[query]=user:${encodeURIComponent(normalizedName)}&limit=${limit}`;
-
-    try {
-      const resp = await this.rateLimiter.fetch(url).then(r => r.json());
-      if (!resp || !resp.related_tags || !Array.isArray(resp.related_tags))
-        return this.failedLoad(cacheKey);
-
-      const queryPostCount: number = resp.post_count || 0;
-      let entries: TagCloudFilterEntry[] = (
-        resp.related_tags as DanbooruRelatedTag[]
-      ).map(item => ({
-        tagName: item.tag.name,
-        frequency: item.frequency,
-        userCount: Math.round(item.frequency * queryPostCount),
-      }));
-
-      if (categoryId === 0) {
-        const [globalTotal, topGlobalTags] = await Promise.all([
-          getGlobalTotalPosts(this.rateLimiter),
-          getGlobalTopGeneralTags(this.rateLimiter),
-        ]);
-        entries = applyGeneralTagCloudFilter(
-          entries,
-          topGlobalTags,
-          globalTotal,
-          LIFT_THRESHOLD,
-          USER_COUNT_FLOOR,
-        );
-      }
-
-      // Select top 30 (preserves Cosine/Frequency order from Danbooru),
-      // then sort by frequency for font-size mapping in the cloud.
-      const items: TagCloudItem[] = entries
-        .slice(0, 30)
-        .map(entry => ({
-          name: entry.tagName.replace(/_/g, ' '),
-          tagName: entry.tagName,
-          frequency: entry.frequency,
-          count: entry.userCount,
-        }))
-        .sort((a: TagCloudItem, b: TagCloudItem) => b.frequency - a.frequency);
-
-      if (uploaderId) await this.saveStats(cacheKey, uploaderId, items);
-      return items;
-    } catch (e: unknown) {
-      log.debug('Failed to fetch tag cloud data', {error: e});
-      return this.failedLoad(cacheKey);
-    }
+    return tagCloud.getTagCloudData(this, userInfo, categoryId, forceRefresh);
   }
 
-  /**
-   * Parses NNTBot forum post body to extract "New General Tags" created by a target user.
-   * Exported as static for testability.
-   *
-   * DText format:
-   *   [td][[tag name]] "»":[/posts?tags=...] [/td]
-   *   [td]"Username":[/users/12345][/td]
-   *
-   * @param body The DText body of a forum post.
-   * @param targetUser The username to filter by (case-insensitive).
-   * @param reportDate The date of the report (YYYY-MM-DD).
-   * @return Array of {tagName, reportDate} for tags created by the target user.
-   */
   static parseNewGeneralTags(
     body: string,
     targetUser: string,
     reportDate: string,
   ): {tagName: string; reportDate: string}[] {
-    const results: {tagName: string; reportDate: string}[] = [];
-    const userLower = targetUser.toLowerCase();
-
-    // Find "New General Tags" section
-    const sectionStart = body.indexOf('New General Tags');
-    if (sectionStart === -1) return results;
-
-    // Find next section header (h4. or h5.) to limit scope
-    const afterSection = body.slice(sectionStart);
-    const nextSectionMatch = afterSection.slice(20).search(/\bh[45]\.\s/);
-    const sectionBody =
-      nextSectionMatch >= 0
-        ? afterSection.slice(0, nextSectionMatch + 20)
-        : afterSection;
-
-    // Extract rows: look for [td][[tag_name]]...[/td] followed by [td]"Username":...
-    // Match pairs of consecutive [tr]...[/tr] blocks
-    const rowRegex = /\[td\]\[\[(.+?)\]\].*?\[\/td\]\s*\[td\](.*?)\[\/td\]/g;
-    let match;
-    while ((match = rowRegex.exec(sectionBody)) !== null) {
-      const tagDisplay = match[1]; // e.g. "gyaru v" or "mite (idolmaster)"
-      const updaterCell = match[2]; // e.g. "AkaringoP":[/users/701499]
-
-      // Check if target user is in the updater cell (case-insensitive)
-      if (updaterCell.toLowerCase().includes(userLower)) {
-        // Convert display name to raw tag name (spaces → underscores)
-        const tagName = tagDisplay.trim().replace(/ /g, '_');
-        results.push({tagName, reportDate});
-      }
-    }
-
-    return results;
+    return createdTags.parseNewGeneralTags(body, targetUser, reportDate);
   }
 
-  /**
-   * Fetches tags created by a user from NNTBot forum reports.
-   * Automatically searches previous usernames via user_name_change_requests API.
-   * Results are enriched with current tag status and alias info.
-   *
-   * @param userInfo The target user.
-   * @param onProgress Optional progress callback for UI updates.
-   * @return Created tag items sorted by post count descending. Rejects when
-   *     Danbooru did not return the reports or the tags.
-   */
-  // T-26 baseline: complexity 33. Multi-stage pipeline (page fetch ×
-  // implication batching × tag-status enrichment × NSFW filter × cache
-  // merge). Decomposition candidate.
-  // eslint-disable-next-line complexity
-  async getCreatedTags(
+  getCreatedTags(
     userInfo: TargetUser,
     onProgress?: (message: string) => void,
   ): Promise<CreatedTagItem[]> {
-    if (!userInfo.name) return [];
-
-    const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = 'created_tags';
-
-    // Check cache (count-driven: refetch when the TTL elapses so per-tag
-    // counts surfaced in this widget don't lag behind Danbooru).
-    if (uploaderId) {
-      const cached = await this.getStats(
-        cacheKey,
-        uploaderId,
-        getCountCacheTtlMs(),
-      );
-      if (cached) return cached as CreatedTagItem[];
-    }
-
-    const report = onProgress || (() => {});
-    // An error reply is not a list: thrown, so that the widget says it
-    // failed instead of "no created tags", and nothing is cached.
-    const fetchList = async <T>(url: string): Promise<T[]> => {
-      const r = await this.rateLimiter.fetch(url);
-      if (r.ok === false) throw new Error(`HTTP ${r.status}`);
-      const list: unknown = await r.json();
-      if (!Array.isArray(list)) throw new Error('The reply is not a list');
-      return list as T[];
-    };
-
-    try {
-      // Step 0: Collect all usernames (current + previous)
-      const userNames: string[] = [userInfo.name];
-      if (uploaderId) {
-        report('Checking previous usernames...');
-        try {
-          const ncUrl = `/user_name_change_requests.json?search[user_id]=${uploaderId}&limit=500`;
-          const ncResp = await this.rateLimiter
-            .fetch(ncUrl)
-            .then(r => r.json());
-          if (Array.isArray(ncResp)) {
-            for (const nc of ncResp) {
-              if (nc.original_name && !userNames.includes(nc.original_name)) {
-                userNames.push(nc.original_name);
-              }
-            }
-          }
-        } catch {
-          /* proceed with current name only */
-        }
-      }
-
-      // Step 1: Fetch forum posts for each username
-      const rawTags: {tagName: string; reportDate: string}[] = [];
-      const seenTags = new Set<string>();
-
-      for (let ni = 0; ni < userNames.length; ni++) {
-        const name = userNames[ni];
-        report(
-          `Searching reports for ${name}... (${ni + 1}/${userNames.length})`,
-        );
-
-        const searchQuery = `tag report ${name}`;
-        const url = `/forum_posts.json?search[body_matches]=${encodeURIComponent(searchQuery)}&limit=500`;
-        const posts = await fetchList<{body?: string; created_at?: string}>(
-          url,
-        );
-
-        for (const post of posts) {
-          const body: string = post.body || '';
-          const dateMatch = body.match(/Daily Report \((\d{4}-\d{2}-\d{2})\)/);
-          const reportDate = dateMatch
-            ? dateMatch[1]
-            : (post.created_at || '').slice(0, 10);
-
-          const parsed = AnalyticsDataManager.parseNewGeneralTags(
-            body,
-            name,
-            reportDate,
-          );
-          for (const tag of parsed) {
-            if (!seenTags.has(tag.tagName)) {
-              seenTags.add(tag.tagName);
-              rawTags.push(tag);
-            }
-          }
-        }
-      }
-
-      if (rawTags.length === 0) return [];
-
-      report(`Found ${rawTags.length} tags. Fetching current status...`);
-
-      // Step 2: Batch fetch current tag status
-      const tagNames = rawTags.map(t => t.tagName);
-      const tagStatusMap = new Map<
-        string,
-        {postCount: number; isDeprecated: boolean}
-      >();
-
-      for (let i = 0; i < tagNames.length; i += 100) {
-        const batch = tagNames.slice(i, i + 100);
-        report(
-          `Fetching tag status... (${Math.min(i + 100, tagNames.length)}/${tagNames.length})`,
-        );
-        const tagsUrl = `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}&only=name,post_count,is_deprecated&limit=500`;
-        for (const t of await fetchList<TagStatusRow>(tagsUrl)) {
-          tagStatusMap.set(t.name, {
-            postCount: t.post_count || 0,
-            isDeprecated: t.is_deprecated || false,
-          });
-        }
-      }
-
-      // Step 3: Check aliases (only for post_count=0 tags — aliased tags have posts moved)
-      const emptyTagNames = tagNames.filter(name => {
-        const status = tagStatusMap.get(name);
-        return !status || status.postCount === 0;
-      });
-
-      report(`Checking aliases for ${emptyTagNames.length} empty tags...`);
-      const aliasMap = new Map<string, string>();
-      let aliasChecked = 0;
-
-      await this.mapConcurrent(emptyTagNames, 5, async (name: string) => {
-        try {
-          const aliasUrl = `/tag_aliases.json?search[antecedent_name]=${encodeURIComponent(name)}&search[status]=active&limit=1`;
-          const aliasResp = await this.rateLimiter
-            .fetch(aliasUrl)
-            .then(r => r.json());
-          if (Array.isArray(aliasResp) && aliasResp.length > 0) {
-            aliasMap.set(name, aliasResp[0].consequent_name);
-          }
-        } catch {
-          /* skip */
-        }
-        aliasChecked++;
-        if (aliasChecked % 10 === 0 || aliasChecked === emptyTagNames.length) {
-          report(
-            `Checking aliases... (${aliasChecked}/${emptyTagNames.length})`,
-          );
-        }
-        return null;
-      });
-
-      // Step 4: Fetch post counts for aliased tags (consequent tag's count)
-      const aliasedNames = Array.from(aliasMap.values());
-      const aliasPostCounts = new Map<string, number>();
-      if (aliasedNames.length > 0) {
-        report('Fetching aliased tag counts...');
-        for (let i = 0; i < aliasedNames.length; i += 100) {
-          const batch = aliasedNames.slice(i, i + 100);
-          const tagsUrl = `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}&only=name,post_count&limit=500`;
-          for (const t of await fetchList<TagStatusRow>(tagsUrl)) {
-            aliasPostCounts.set(t.name, t.post_count || 0);
-          }
-        }
-      }
-
-      report('Finalizing...');
-
-      // Step 5: Assemble results
-      const items: CreatedTagItem[] = rawTags.map(raw => {
-        const status = tagStatusMap.get(raw.tagName);
-        const alias = aliasMap.get(raw.tagName) || null;
-        // For aliased tags, show the consequent tag's post count
-        const postCount = alias
-          ? (aliasPostCounts.get(alias) ?? 0)
-          : (status?.postCount ?? 0);
-        return {
-          tagName: raw.tagName,
-          displayName: raw.tagName.replace(/_/g, ' '),
-          postCount,
-          isDeprecated: status?.isDeprecated ?? false,
-          aliasedTo: alias,
-          reportDate: raw.reportDate,
-        };
-      });
-
-      // Sort by post count descending
-      items.sort((a, b) => b.postCount - a.postCount);
-
-      if (uploaderId) await this.saveStats(cacheKey, uploaderId, items);
-      return items;
-    } catch (e: unknown) {
-      log.warn('Failed to fetch created tags', {error: e});
-      throw e;
-    }
+    return createdTags.getCreatedTags(this, userInfo, onProgress);
   }
 
   /**
