@@ -3,7 +3,7 @@ import {
   computeUntaggedTranslation,
   buildUntaggedTranslationQueries,
   type UntaggedTranslationCounts,
-} from '../src/core/analytics-data-manager';
+} from '../src/core/analytics/secondary-distributions';
 
 /**
  * Tests for the Untagged translation inclusion-exclusion formula.

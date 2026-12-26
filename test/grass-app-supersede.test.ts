@@ -134,7 +134,7 @@ describe('GrassApp updateView supersede (issue #4)', () => {
     expect(fetchCalls[0].metric).toBe('uploads');
 
     // User switches to approvals while uploads is still loading.
-    const onMetricChange = updateControls.mock.calls[0][4] as (
+    const onMetricChange = updateControls.mock.calls[0][1] as (
       m: string,
     ) => void;
     onMetricChange('approvals');
@@ -184,7 +184,7 @@ describe('GrassApp updateView supersede (issue #4)', () => {
     await app.run();
     await flush();
 
-    const onMetricChange = updateControls.mock.calls[0][4] as (
+    const onMetricChange = updateControls.mock.calls[0][1] as (
       m: string,
     ) => void;
     onMetricChange('notes');
@@ -231,7 +231,7 @@ describe('GrassApp updateView supersede (issue #4)', () => {
       const gate = new GrassLoadGate();
       await makeApp(gate).run();
       await flush();
-      const onMetricChange = updateControls.mock.calls[0][4] as (
+      const onMetricChange = updateControls.mock.calls[0][1] as (
         m: string,
       ) => void;
       onMetricChange('approvals');

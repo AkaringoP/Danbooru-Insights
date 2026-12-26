@@ -4,7 +4,6 @@
  * `ctx.resource`).
  */
 import type {AnalyticsDataManager} from '../../../core/analytics-data-manager';
-import type {Database} from '../../../core/database';
 import type {TargetUser} from '../../../types';
 import type {WidgetContextBase, WidgetDef} from '../../dashboard-widget';
 import type {UserResourceKey, UserResources} from '../../user-analytics-data';
@@ -104,7 +103,6 @@ export interface UserWidgetContext extends WidgetContextBase {
    * the catch-up and a backfill drop when they change them.
    */
   readonly dataManager: AnalyticsDataManager;
-  readonly db: Database;
   /** Whether NSFW content is shown, now. */
   nsfwEnabled(): boolean;
   /** Null when the rows need no backfill. */

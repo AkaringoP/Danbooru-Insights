@@ -69,11 +69,6 @@ class PerfLogger {
     }
   }
 
-  /** Whether the logger is currently active (both gates on). */
-  isEnabled(): boolean {
-    return __PERF_ENABLED__ && this.enabled;
-  }
-
   /**
    * Toggle at runtime without reload. Also persists for next session.
    * No-op in release builds (build-time gate off).

@@ -21,6 +21,11 @@ import {createSettingsPopover} from '../src/ui/settings-popover';
 import {SettingsManager} from '../src/core/settings';
 import {CONFIG} from '../src/config';
 import {showToast} from '../src/ui/toast';
+import {showThresholdPreviewModal} from '../src/ui/threshold-preview-modal';
+import {
+  computeAutoThresholds,
+  dismissSuggestion,
+} from '../src/core/threshold-tuner';
 import type {Database} from '../src/core/database';
 
 const TARGET_USER_ID = '999';
@@ -149,6 +154,27 @@ describe('createSettingsPopover - threshold editor behaviour', () => {
     ).toBe(false);
   });
 
+  it.each(['', '-', 'e'])('an input left at %j keeps its value', left => {
+    const {settingsManager, popover, close, closeSettings} = makePopover();
+    settingsManager.setThresholds('uploads', [2, 6, 11, 21]);
+    const input = popover.querySelectorAll<HTMLInputElement>(
+      'input.threshold-input',
+    )[1];
+    input.value = '7';
+    input.dispatchEvent(new Event('change'));
+    const before = settingsManager.getThresholds('uploads');
+
+    input.value = left;
+    input.dispatchEvent(new Event('change'));
+    expect(input.value).toBe('7');
+    expect(settingsManager.getThresholds('uploads')).toEqual(before);
+    // What a reload reads: a NaN would be saved as null and cost all four.
+    expect(new SettingsManager().getThresholds('uploads')).toEqual(before);
+    close();
+    expect(closeSettings).toHaveBeenCalledTimes(1);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
   it('writes back to per-profile thresholds when an override is already set', () => {
     const sm = new SettingsManager();
     sm.setProfileThresholds(TARGET_USER_ID, 'uploads', [2, 8, 16, 32]);
@@ -270,5 +296,360 @@ describe('createSettingsPopover - refresh()', () => {
       'select.popover-select',
     ) as HTMLSelectElement;
     expect(select.value).toBe('notes');
+  });
+});
+
+describe('createSettingsPopover - themes', () => {
+  const icon = (popover: HTMLElement, key: string) =>
+    popover.querySelector<HTMLElement>(
+      `.theme-icon[title="${CONFIG.THEMES[key].name}"]`,
+    )!;
+  const flyout = () =>
+    document.getElementById('danbooru-grass-flyout') as HTMLElement;
+  const setWidth = (width: number) =>
+    Object.defineProperty(window, 'innerWidth', {
+      value: width,
+      configurable: true,
+    });
+  afterEach(() => setWidth(1024));
+
+  it('applies a theme on a click, marks it, and takes its palette', () => {
+    const {popover, settingsManager} = makePopover();
+    expect(popover.style.getPropertyValue('--di-bg')).toBe('#ffffff');
+    icon(popover, 'ocean').click();
+    expect(settingsManager.getTheme()).toBe('ocean');
+    const active = popover.querySelectorAll('.theme-icon.active');
+    expect([...active]).toEqual([icon(popover, 'ocean')]);
+    expect(popover.style.getPropertyValue('--di-bg')).toBe('#1a1a2e');
+    expect(flyout().style.getPropertyValue('--di-bg')).toBe('#1a1a2e');
+  });
+
+  it('is dark under every dark theme and light under every light one', () => {
+    const {popover} = makePopover();
+    const dark = Object.keys(CONFIG.THEMES).filter(key => {
+      icon(popover, key).click();
+      return popover.style.getPropertyValue('--di-bg') !== '#ffffff';
+    });
+    // By the theme's own background, so a theme renamed or added is caught.
+    const darkByBackground = Object.keys(CONFIG.THEMES).filter(key => {
+      const hex = /#([0-9a-f]{6})/i.exec(CONFIG.THEMES[key].bg)![1];
+      const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+      return (r * 299 + g * 587 + b * 114) / 1000 < 128;
+    });
+    expect(darkByBackground).toHaveLength(6);
+    expect(dark).toEqual(darkByBackground);
+  });
+
+  it("offers the theme's grass colours and saves the one picked", () => {
+    const {popover, settingsManager} = makePopover();
+    const {grassOptions} = CONFIG.THEMES.ocean;
+    icon(popover, 'ocean').click();
+    expect(flyout().style.display).toBe('flex');
+    const rows = [...flyout().children].slice(1) as HTMLElement[];
+    expect(rows.map(r => r.textContent)).toEqual(
+      grassOptions!.map((o, i) => (i === 0 ? `★ ${o.name}` : o.name)),
+    );
+    // A cell a level, the empty one left out.
+    expect(rows[1].firstElementChild!.children).toHaveLength(
+      grassOptions![1].levels.length - 1,
+    );
+    rows[1].click();
+    expect(settingsManager.getGrassIndex('ocean')).toBe(1);
+    expect(flyout().style.display).toBe('none');
+  });
+
+  it('closes the colours on a second click on the same theme', () => {
+    const {popover} = makePopover();
+    icon(popover, 'ocean').click();
+    icon(popover, 'ocean').click();
+    expect(flyout().style.display).toBe('none');
+    icon(popover, 'ocean').click();
+    expect(flyout().style.display).toBe('flex');
+  });
+
+  it('closes the colours on a click elsewhere in the popover', () => {
+    const {popover} = makePopover();
+    icon(popover, 'ocean').click();
+    popover.querySelector<HTMLElement>('.popover-header')!.click();
+    expect(flyout().style.display).toBe('none');
+  });
+
+  it('puts the colours beside the popover, under the theme on a phone', () => {
+    const {popover} = makePopover();
+    const at = (r: Partial<DOMRect>) => () => r as DOMRect;
+    popover.getBoundingClientRect = at({right: 300, top: 40});
+    icon(popover, 'ocean').getBoundingClientRect = at({bottom: 120});
+    icon(popover, 'ocean').click();
+    expect(flyout().style.left).toBe('308px');
+    expect(flyout().style.top).toBe('40px');
+    icon(popover, 'ocean').click();
+    setWidth(400);
+    icon(popover, 'ocean').click();
+    expect(flyout().style.left).toBe('10px');
+    expect(flyout().style.top).toBe('124px');
+  });
+});
+
+describe('createSettingsPopover - staying and closing', () => {
+  it('closes on a click outside, not on one on its button', () => {
+    const {popover, settingsBtn} = makePopover();
+    popover.style.display = 'block';
+    settingsBtn.click();
+    expect(popover.style.display).toBe('block');
+    document.body.click();
+    expect(popover.style.display).toBe('none');
+  });
+
+  it('follows its button when the page scrolls', () => {
+    const {popover, settingsBtn} = makePopover();
+    settingsBtn.getBoundingClientRect = () =>
+      ({left: 50, bottom: 80}) as DOMRect;
+    document.dispatchEvent(new Event('scroll'));
+    expect(popover.style.left).toBe('');
+    popover.style.display = 'block';
+    document.dispatchEvent(new Event('scroll'));
+    expect(popover.style.left).toBe('50px');
+    expect(popover.style.top).toBe('84px');
+  });
+
+  it('saves the snap switch', () => {
+    const {popover, settingsManager} = makePopover();
+    const snap = popover.querySelector<HTMLInputElement>('#di-snap-to-edge')!;
+    const before = settingsManager.getSnapToEdge();
+    expect(snap.checked).toBe(before);
+    snap.click();
+    expect(settingsManager.getSnapToEdge()).toBe(!before);
+  });
+});
+
+describe('createSettingsPopover - the auto-tune button', () => {
+  type Shown = {
+    type: string;
+    message: string;
+    actions?: {label: string; onClick: () => void}[];
+  };
+  const lastToast = () => vi.mocked(showToast).mock.calls.at(-1)![0] as Shown;
+  const tune = async (popover: HTMLElement) => {
+    const btn = popover.querySelector<HTMLButtonElement>('.di-autotune-btn')!;
+    btn.click();
+    expect(btn.disabled).toBe(true);
+    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+  };
+  const values = (popover: HTMLElement) =>
+    [
+      ...popover.querySelectorAll<HTMLInputElement>('input.threshold-input'),
+    ].map(i => Number(i.value));
+
+  it('says so when there is too little activity', async () => {
+    vi.mocked(computeAutoThresholds).mockReturnValueOnce(null);
+    const {popover} = makePopover('notes');
+    await tune(popover);
+    expect(lastToast()).toMatchObject({
+      type: 'warn',
+      message:
+        'Not enough activity data for Notes (need ≥14 active days in last 180).',
+    });
+    expect(showThresholdPreviewModal).not.toHaveBeenCalled();
+  });
+
+  it('says so when nothing would change', async () => {
+    const {popover, settingsManager} = makePopover();
+    settingsManager.setThresholds('uploads', [1, 5, 10, 20]);
+    await tune(popover);
+    expect(lastToast().message).toContain('already match');
+    expect(showThresholdPreviewModal).not.toHaveBeenCalled();
+  });
+
+  const apply = async (popover: HTMLElement) => {
+    await tune(popover);
+    const args = vi.mocked(showThresholdPreviewModal).mock.calls.at(-1)![0];
+    args.onApply(args.proposed);
+    return args;
+  };
+
+  it('applies what the preview confirms, and takes it back', async () => {
+    const {popover, settingsManager, closeSettings} = makePopover();
+    const before = values(popover);
+    const args = await apply(popover);
+    expect(args).toMatchObject({
+      metric: 'uploads',
+      current: before,
+      proposed: [1, 5, 10, 20],
+    });
+    expect(values(popover)).toEqual([1, 5, 10, 20]);
+    expect(
+      settingsManager.hasProfileThresholds(TARGET_USER_ID, 'uploads'),
+    ).toBe(true);
+    expect(closeSettings).toHaveBeenCalledTimes(1);
+
+    const [undo] = lastToast().actions!;
+    expect(undo.label).toBe('Undo');
+    undo.onClick();
+    expect(values(popover)).toEqual(before);
+    expect(
+      settingsManager.hasProfileThresholds(TARGET_USER_ID, 'uploads'),
+    ).toBe(false);
+    expect(dismissSuggestion).toHaveBeenCalledWith(TARGET_USER_ID);
+    expect(closeSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes back to the profile's own values where it had some", async () => {
+    const {popover, settingsManager, refresh} = makePopover();
+    settingsManager.setProfileThresholds(
+      TARGET_USER_ID,
+      'uploads',
+      [2, 4, 6, 8],
+    );
+    refresh();
+    await apply(popover);
+    lastToast().actions![0].onClick();
+    expect(
+      settingsManager.getThresholdsForView(TARGET_USER_ID, 'uploads'),
+    ).toEqual([2, 4, 6, 8]);
+  });
+});
+
+describe('createSettingsPopover - the auto-tune schedule', () => {
+  const parts = (popover: HTMLElement) => ({
+    on: popover.querySelector<HTMLInputElement>('#di-autotune-schedule')!,
+    every: popover.querySelector<HTMLSelectElement>(
+      'select:not(.popover-select)',
+    )!,
+    help: popover.querySelector<HTMLElement>('[role="button"]')!,
+    tip: [...document.body.children].find(el =>
+      el.textContent!.startsWith('Monthly'),
+    ) as HTMLElement,
+  });
+
+  it('saves the switch and the interval', () => {
+    const {popover, settingsManager} = makePopover();
+    const {on, every} = parts(popover);
+    const start = settingsManager.getAutoTuneSchedule().enabled;
+    expect(on.checked).toBe(start);
+    expect(every.disabled).toBe(!start);
+    on.click();
+    expect(settingsManager.getAutoTuneSchedule().enabled).toBe(!start);
+    expect(every.disabled).toBe(start);
+    every.value = 'yearly';
+    every.dispatchEvent(new Event('change'));
+    expect(settingsManager.getAutoTuneSchedule().interval).toBe('yearly');
+  });
+
+  it('explains the intervals by a hover, a click or a key', () => {
+    const {popover} = makePopover();
+    const {help, tip} = parts(popover);
+    const key = (k: string) =>
+      help.dispatchEvent(new KeyboardEvent('keydown', {key: k}));
+    help.dispatchEvent(new Event('mouseenter'));
+    expect(tip.style.display).toBe('block');
+    help.dispatchEvent(new Event('mouseleave'));
+    expect(tip.style.display).toBe('none');
+    help.click();
+    expect(tip.style.display).toBe('block');
+    help.click();
+    expect(tip.style.display).toBe('none');
+    key('Enter');
+    expect(tip.style.display).toBe('block');
+    key('Escape');
+    expect(tip.style.display).toBe('none');
+  });
+
+  it('keeps the explanation and the popover on a click in it', () => {
+    const {popover} = makePopover();
+    popover.style.display = 'block';
+    const {help, tip} = parts(popover);
+    help.click();
+    (tip.firstElementChild as HTMLElement).click();
+    expect(tip.style.display).toBe('block');
+    expect(popover.style.display).toBe('block');
+    document.body.click();
+    expect(tip.style.display).toBe('none');
+  });
+});
+
+describe('createSettingsPopover - the cache', () => {
+  const table = (counts: {uploads: number}) =>
+    ({
+      uploads: {count: async () => counts.uploads},
+      approvals: {count: async () => 20},
+      notes: {count: async () => 3},
+    }) as unknown as Database;
+  const popoverOf = (db: Database, onRefresh = vi.fn()) => {
+    const {popover} = createSettingsPopover({
+      settingsManager: new SettingsManager(),
+      db,
+      metric: 'uploads',
+      settingsBtn: makeSettingsBtn(),
+      targetUserId: TARGET_USER_ID,
+      closeSettings: vi.fn(),
+      onRefresh,
+    });
+    document.body.appendChild(popover);
+    popover.style.display = 'block';
+    return {popover, onRefresh};
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('counts what is stored, again while it is shown', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', {
+      storage: {estimate: async () => ({usage: 3 * 1024 * 1024})},
+    });
+    const counts = {uploads: 100};
+    const {popover} = popoverOf(table(counts));
+    const link = popover.querySelector<HTMLElement>('#grass-cache-trigger')!;
+    const content = popover.querySelector<HTMLElement>('#grass-cache-content')!;
+    const stored = () =>
+      [...content.querySelectorAll('tr')[1].cells].map(c => c.textContent);
+
+    link.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.textContent).toBe('[ Hide Stats ]');
+    expect(content.style.display).toBe('block');
+    expect(stored()).toEqual(['IndexedDB', '123', '3 MB']);
+
+    counts.uploads = 200;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(stored()[1]).toBe('223');
+
+    link.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.textContent).toBe('[ Show Stats ]');
+    expect(content.style.display).toBe('none');
+    counts.uploads = 300;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(stored()[1]).toBe('223');
+
+    link.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(content.style.display).toBe('block');
+    expect(stored()[1]).toBe('323');
+  });
+
+  it('stops counting once the popover is closed', async () => {
+    vi.useFakeTimers();
+    const {popover} = popoverOf(table({uploads: 1}));
+    popover.querySelector<HTMLElement>('#grass-cache-trigger')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
+    popover.style.display = 'none';
+    await vi.advanceTimersByTimeAsync(100);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is emptied only once the viewer agrees', () => {
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    const {popover, onRefresh} = popoverOf(table({uploads: 1}));
+    const purge = popover.querySelector<HTMLElement>('#grass-purge-btn')!;
+    purge.click();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(onRefresh).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    purge.click();
+    expect(onRefresh).toHaveBeenCalledOnce();
   });
 });

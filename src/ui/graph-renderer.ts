@@ -1008,7 +1008,6 @@ function ensureGlobalTooltip(): void {
  */
 export class GraphRenderer {
   containerId: string;
-  cal: CalHeatmapAny;
   settingsManager: SettingsManager;
   db: Database;
   dataManager: DataManager | null;
@@ -1091,7 +1090,6 @@ export class GraphRenderer {
    */
   constructor(settingsManager: SettingsManager, db: Database) {
     this.containerId = 'danbooru-grass-container';
-    this.cal = null;
     this.settingsManager = settingsManager;
     this.db = db;
     this.dataManager = null;
@@ -1416,21 +1414,12 @@ export class GraphRenderer {
 
   /**
    * Updates the control and filter UI elements.
-   * Renders selects for metrics and years, plus management buttons.
-   * @param {!Array<number>} availableYears List of available years for selection.
-   * @param {number} currentYear The currently active year.
    * @param {string} currentMetric The currently active metric.
-   * @param {function(number)} onYearChange Callback invoked when the year changes.
    * @param {function(string)} onMetricChange Callback invoked when the metric changes.
-   * @param {function()} onRefresh Callback invoked to refresh data.
    */
   updateControls(
-    _availableYears: number[],
-    _currentYear: number,
     currentMetric: string,
-    _onYearChange: (year: number) => void,
     onMetricChange: (metric: string) => void,
-    _onRefresh: () => void,
   ): void {
     const controls = document.getElementById('grass-controls');
     if (!controls) return;

@@ -7,10 +7,8 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {
-  AnalyticsDataManager,
-  BackfillStoppedError,
-} from '../src/core/analytics-data-manager';
+import {AnalyticsDataManager} from '../src/core/analytics-data-manager';
+import {BackfillStoppedError} from '../src/core/analytics/backfill';
 import {Database} from '../src/core/database';
 import {POST_FIELDS_VERSION} from '../src/core/post-record';
 import {

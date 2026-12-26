@@ -2,10 +2,8 @@
  * @vitest-environment jsdom
  */
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import type {
-  AnalyticsDataManager,
-  PostsByRating,
-} from '../src/core/analytics-data-manager';
+import type {AnalyticsDataManager} from '../src/core/analytics-data-manager';
+import type {PostsByRating} from '../src/core/analytics/types';
 import {renderTopPostsWidget} from '../src/apps/user-widgets/popular-render';
 import type {DanbooruPost, TargetUser} from '../src/types';
 

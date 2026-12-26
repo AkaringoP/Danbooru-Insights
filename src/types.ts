@@ -433,11 +433,6 @@ export interface PostRecord {
   is_banned?: boolean;
   rating: string;
   tag_count_general: number;
-  approver_id?: number;
-  uploader_name?: string;
-  uploader_level?: string;
-  approver_name?: string;
-  approver_level?: string;
   variants?: PostVariant[];
   preview_file_url?: string;
   file_url?: string;
@@ -622,8 +617,6 @@ export interface MilestoneEntry {
     uploader_id: number;
     uploader_name?: string;
     uploader_level?: string;
-    approver_id?: number;
-    approver_name?: string;
     rating: string;
     score?: number;
     media_asset?: {variants?: PostVariant[]};
@@ -737,8 +730,6 @@ export interface DanbooruPost {
   // Backfilled by this project AFTER fetching (not from the API)
   uploader_name?: string;
   uploader_level?: string;
-  approver_name?: string;
-  approver_level?: string;
 }
 
 /* ----- Dashboard preview popover (feature view-models) ----- */
@@ -1198,7 +1189,6 @@ export interface TagAnalyticsMeta {
    * and decide whether to re-run the deferred counts on cache hit.
    */
   countsUpdatedAt?: number;
-  _isCached?: boolean;
   firstPost?: DanbooruPost;
   hundredthPost?: DanbooruPost;
   timeToHundred?: number;

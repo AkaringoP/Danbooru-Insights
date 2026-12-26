@@ -1,9 +1,6 @@
 import {createLogger} from '../../core/logger';
-import {
-  AnalyticsDataManager,
-  type PostRating,
-  type PostsByRating,
-} from '../../core/analytics-data-manager';
+import {AnalyticsDataManager} from '../../core/analytics-data-manager';
+import {type PostRating, type PostsByRating} from '../../core/analytics/types';
 
 const log = createLogger('UserAnalyticsCharts');
 import {characterLabel, escapeHtml, getBestThumbnailUrl} from '../../utils';

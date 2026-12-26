@@ -4,7 +4,7 @@ import {toPostRecord} from '../core/post-record';
 import {
   buildUntaggedTranslationQueries,
   computeUntaggedTranslation,
-} from '../core/analytics-data-manager';
+} from '../core/analytics/secondary-distributions';
 import {
   CountUnavailableError,
   claimDailySweep,
@@ -2315,12 +2315,6 @@ export class TagAnalyticsDataService {
           p.uploader_name = u.name;
           p.uploader_level = u.level;
         }
-        const aId = String(p.approver_id);
-        if (p.approver_id && userMap.has(aId)) {
-          const a = userMap.get(aId)!;
-          p.approver_name = a.name;
-          p.approver_level = a.level;
-        }
       });
     }
     return items;
@@ -2721,20 +2715,5 @@ export class TagAnalyticsDataService {
       log.error('Tag fetch error', {error: e});
       return null;
     }
-  }
-
-  /**
-   * Extracts the tag name from the current URL.
-   * Supports Wiki pages and Artist pages.
-   * @return {?string} The tag name or null if not found.
-   */
-  getTagNameFromUrl() {
-    const path = window.location.pathname;
-    // Format: /wiki_pages/TAG_NAME
-    const match = path.match(/\/wiki_pages\/([^/]+)/);
-    if (match) {
-      return decodeURIComponent(match[1]);
-    }
-    return null;
   }
 }
