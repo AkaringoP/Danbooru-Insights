@@ -78,7 +78,7 @@ import {
 import {WINDOW_SIZE} from './profile-summary';
 import {CONFIG, DAY_MS} from '../config';
 import {syncState} from './analytics/sync-state';
-import {getBestThumbnailUrl, ordinal} from '../utils';
+import {getBestThumbnailUrl} from '../utils';
 import {getTopLevelFlags, pruneImplicationCache} from './top-level-tags';
 import {
   bestPostByYear,
@@ -117,11 +117,9 @@ import type {
   ScatterDataPoint,
   TagCloudItem,
   CreatedTagItem,
-  UserStatsRecord,
   PostRecord,
   DanbooruPost,
   DanbooruRelatedTag,
-  DanbooruUserFeedback,
   PostPreview,
   ActivityDistribution,
   SourceTally,
@@ -149,6 +147,8 @@ import {
   type RowMemos,
   rowMemosOf,
 } from './analytics/row-scan';
+import * as history from './analytics/history';
+import * as milestones from './analytics/milestones';
 import * as postCards from './analytics/post-cards';
 import * as secondaryDistributions from './analytics/secondary-distributions';
 import * as preview from './analytics/preview';
@@ -344,102 +344,6 @@ function thumbIsOld(item: DistributionItem, now: number): boolean {
  * character tags first, by the scores Danbooru answers with.
  */
 const CHARACTER_PICTURE_RULE = 1;
-
-/**
- * Uploads per day key, all time and since `oneYearAgo`, with the first and
- * last upload — the summary's pass over a {@link RowSnapshot}.
- */
-function tallyUploadDays(
-  points: ScatterDataPoint[],
-  days: string[],
-  oneYearAgo: Date,
-): {
-  historyAll: Record<string, number>;
-  history1Year: Record<string, number>;
-  first: Date | null;
-  last: Date | null;
-  count1Year: number;
-} {
-  const historyAll: Record<string, number> = {};
-  const history1Year: Record<string, number> = {};
-  const since = oneYearAgo.getTime();
-  let first = Infinity;
-  let last = -Infinity;
-  let count1Year = 0;
-  for (let i = 0; i < points.length; i++) {
-    const day = days[i];
-    historyAll[day] = (historyAll[day] || 0) + 1;
-    const at = points[i].d;
-    if (at < first) first = at;
-    if (at > last) last = at;
-    if (at >= since) {
-      history1Year[day] = (history1Year[day] || 0) + 1;
-      count1Year++;
-    }
-  }
-  return {
-    historyAll,
-    history1Year,
-    first: Number.isFinite(first) ? new Date(first) : null,
-    last: Number.isFinite(last) ? new Date(last) : null,
-    count1Year,
-  };
-}
-
-/** The day with the most uploads; on a tie, the first one met. */
-function busiestDay(history: Record<string, number>): {
-  count: number;
-  date: string;
-} {
-  let count = 0;
-  let date = 'N/A';
-  for (const [day, n] of Object.entries(history)) {
-    if (n > count) {
-      count = n;
-      date = day;
-    }
-  }
-  return {count, date};
-}
-
-/** The longest run of consecutive days among sorted `YYYY-MM-DD` keys. */
-function longestStreak(sortedDates: string[]): {
-  length: number;
-  start: string | null;
-  end: string | null;
-} {
-  let best = {
-    length: 0,
-    start: null as string | null,
-    end: null as string | null,
-  };
-  let current = 0;
-  let currentStart: string | null = null;
-  let previous: Date | null = null;
-  for (const dateStr of sortedDates) {
-    const d = new Date(dateStr);
-    d.setHours(0, 0, 0, 0);
-    if (!previous) {
-      current = 1;
-      currentStart = dateStr;
-    } else {
-      const diffDays = Math.round(
-        (d.getTime() - previous.getTime()) / (1000 * 60 * 60 * 24),
-      );
-      if (diffDays === 1) {
-        current++;
-      } else if (diffDays > 1) {
-        current = 1;
-        currentStart = dateStr;
-      }
-    }
-    if (current > best.length) {
-      best = {length: current, start: currentStart, end: dateStr};
-    }
-    previous = d;
-  }
-  return best;
-}
 
 /** Tags checked per top-level lookup on the local tag pies (T-406). */
 const LOCAL_TOP_LEVEL_BATCH = 50;
@@ -837,415 +741,50 @@ export class AnalyticsDataManager extends DataManager {
     return [];
   }
 
-  /**
-   * Retrieves synchronization statistics for a specific user from the local database.
-   * @param {!Object} userInfo The user's information object.
-   * @return {Promise<{count: number, lastSync: ?string}>} Object containing post count and last sync date.
-   */
-  async getSyncStats(
+  getSyncStats(
     userInfo: TargetUser,
   ): Promise<{count: number; lastSync: string | null}> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return {count: 0, lastSync: null};
-
-    // Walks the [uploader_id+created_at] compound index (DB v11) from the
-    // newest post backwards and stops at the first hit — so the latest entry
-    // for this specific user is resolved in O(log n) instead of scanning the
-    // full posts table (which also previously risked returning another
-    // user's latest created_at).
-    const [count, lastEntry] = await Promise.all([
-      this.rowCount(uploaderId),
-      this.db.posts
-        .where('[uploader_id+created_at]')
-        .between([uploaderId, ''], [uploaderId, '\uffff'])
-        .last(),
-    ]);
-
-    return {
-      count,
-      lastSync: lastEntry ? lastEntry.created_at : null,
-    };
+    return history.getSyncStats(this, userInfo);
   }
 
-  /**
-   * Calculates summary statistics including max uploads, streaks, and active days.
-   * Iterates through all synced posts for the user to determine the most active day and longest upload streak.
-   * @param {!Object} userInfo The user's information object.
-   * @return {Promise<{maxUploads: number, maxDate: string, firstUploadDate: ?Date, lastUploadDate: ?Date, count1Year: number, maxUploads1Year: number, maxDate1Year: string, maxStreak: number, maxStreakStart: ?string, maxStreakEnd: ?string, activeDays: number}>} Summary stats.
-   */
-  async getSummaryStats(userInfo: TargetUser): Promise<SummaryStats> {
-    const empty = () =>
-      ({
-        maxUploads: 0,
-        maxDate: 'N/A',
-        firstUploadDate: null,
-        lastUploadDate: null,
-      }) as SummaryStats;
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return empty();
-
-    const oneYearAgo = new Date();
-    oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-
-    // From the open's one scan of the rows (T-501), in the same row order.
-    const {points, days} = await this.getRowSnapshot(uploaderId);
-    if (points.length === 0) return empty();
-
-    const tally = tallyUploadDays(points, days, oneYearAgo);
-    const sortedDates = Object.keys(tally.historyAll).sort();
-    const all = busiestDay(tally.historyAll);
-    const lastYear = busiestDay(tally.history1Year);
-    const streak = longestStreak(sortedDates);
-
-    return {
-      maxUploads: all.count,
-      maxDate: all.date,
-      firstUploadDate: tally.first,
-      lastUploadDate: tally.last,
-      count1Year: tally.count1Year,
-      maxUploads1Year: lastYear.count,
-      maxDate1Year: lastYear.date,
-      maxStreak: streak.length,
-      maxStreakStart: streak.start,
-      maxStreakEnd: streak.end,
-      activeDays: sortedDates.length,
-    };
+  getSummaryStats(userInfo: TargetUser): Promise<SummaryStats> {
+    return history.getSummaryStats(this, userInfo);
   }
 
-  /**
-   * Builds the milestone target sequence (numeric values only) for a given
-   * total post count and step mode. Used by both `getMilestones` (to look up
-   * cached posts at those target positions) and `getNextMilestone` (to find
-   * the smallest target above the current total). Pure / no DB access.
-   */
-  // T-26 baseline: complexity 24. Step modes auto/repdigit/N + spacing
-  // tables + total-magnitude branches. Stable, well-tested.
-  // eslint-disable-next-line complexity
   buildMilestoneTargets(
     total: number,
     customStep: 'auto' | 'repdigit' | number,
   ): number[] {
-    const targets: number[] = [];
-
-    if (customStep === 'repdigit') {
-      // Repdigit milestones: 111, 222, ..., 999, 1111, ..., 9999, 11111, ...
-      targets.push(1);
-      if (total >= 11) targets.push(11);
-      for (let digits = 3; digits <= 6; digits++) {
-        for (let d = 1; d <= 9; d++) {
-          const num = parseInt(String(d).repeat(digits));
-          if (num <= total) targets.push(num);
-        }
-      }
-    } else if (customStep !== 'auto' && typeof customStep === 'number') {
-      const step = customStep as number;
-      targets.push(1);
-      for (let i = step; i <= total; i += step) {
-        targets.push(i);
-      }
-    } else {
-      // Case 1: Small (< 1,500) -> 1, 100, 200...
-      if (total < 1500) {
-        targets.push(1);
-        for (let i = 100; i <= total; i += 100) {
-          targets.push(i);
-        }
-      }
-      // Case 2: Medium (1,500 ~ 10,000) -> 1, 100, 500, 1000, 1500, 2000...
-      else if (total <= 10000) {
-        targets.push(1);
-        if (total >= 100) targets.push(100);
-        for (let i = 500; i <= total; i += 500) {
-          targets.push(i);
-        }
-      }
-      // Case 4: Huge (> 100,000) -> 1, 100, 1000, 5000, 10000, ... (Step 5000)
-      else if (total > 100000) {
-        targets.push(1);
-        if (total >= 100) targets.push(100);
-        if (total >= 1000) targets.push(1000);
-        for (let i = 5000; i <= total; i += 5000) {
-          targets.push(i);
-        }
-      }
-      // Case 3: Very Large (> 50,000) -> 1, 100, 1000, 2500, 5000, ... (Step 2500)
-      else if (total > 50000) {
-        targets.push(1);
-        if (total >= 100) targets.push(100);
-        if (total >= 1000) targets.push(1000);
-        for (let i = 2500; i <= total; i += 2500) {
-          targets.push(i);
-        }
-      }
-      // Case 2: Large (> 10,000) -> 1, 100, 1000, 2000...
-      else {
-        targets.push(1);
-        if (total >= 100) targets.push(100);
-        for (let i = 1000; i <= total; i += 1000) {
-          targets.push(i);
-        }
-      }
-    }
-
-    return [...new Set(targets)].sort((a, b) => a - b);
+    return milestones.buildMilestoneTargets(total, customStep);
   }
 
-  /**
-   * Computes the next (un-reached) milestone target above `total`. Used by
-   * the placeholder card at the end of the milestones grid. Returns null if
-   * the mode genuinely has no next value (it shouldn't, but kept defensive).
-   */
-  // T-26 baseline: complexity 16. Mirrors buildMilestoneTargets' branching
-  // for the "what comes after `total`" question.
-  // eslint-disable-next-line complexity
   getNextMilestone(
     total: number,
     customStep: 'auto' | 'repdigit' | number,
   ): number | null {
-    if (customStep === 'repdigit') {
-      // Repdigits below 11: 1 → 11 → 111 → 222 → ... → 999 → 1111 → ...
-      if (total < 1) return 1;
-      if (total < 11) return 11;
-      for (let digits = 3; digits <= 7; digits++) {
-        for (let d = 1; d <= 9; d++) {
-          const num = parseInt(String(d).repeat(digits));
-          if (num > total) return num;
-        }
-      }
-      return null;
-    }
-
-    if (customStep !== 'auto' && typeof customStep === 'number') {
-      const step = customStep;
-      if (total < 1) return 1;
-      // Next multiple of step strictly greater than total
-      return Math.floor(total / step) * step + step;
-    }
-
-    // Auto mode — pick the step the same way buildMilestoneTargets would
-    // for the *next* count and find the smallest milestone > total.
-    if (total < 1) return 1;
-    if (total < 100) return 100;
-    let step: number;
-    if (total < 1500) step = 100;
-    else if (total <= 10000) step = 500;
-    else if (total <= 50000) step = 1000;
-    else if (total <= 100000) step = 2500;
-    else step = 5000;
-    return Math.floor(total / step) * step + step;
+    return milestones.getNextMilestone(total, customStep);
   }
 
-  /**
-   * Fetches milestone rows' thumbnails (`media_asset[variants]` and the
-   * preview), 100 ids a request, and stores them on the rows — `variants`
-   * an empty list for an id Danbooru answered without them or not at all,
-   * so the row is not asked again (T-506). A failed request stores nothing.
-   */
-  private async lookUpMilestoneThumbnails(
-    ids: number[],
-    rows: PostRecord[],
-  ): Promise<void> {
-    const chunkSize = 100;
-    for (let i = 0; i < ids.length; i += chunkSize) {
-      const chunk = ids.slice(i, i + chunkSize);
-      const url = `${this.baseUrl}/posts.json?tags=id:${chunk.join(',')}&limit=${chunkSize}&only=id,media_asset[variants],rating,preview_file_url`;
-      const res = await this.rateLimiter.fetch(url);
-      if (!res.ok) continue;
-      const fetched: DanbooruPost[] = await res.json();
-      const byId = new Map(fetched.map(p => [p.id, p]));
-      for (const id of chunk) {
-        const local = rows.find(r => r.id === id);
-        if (!local) continue;
-        const item = byId.get(id);
-        const patch: Partial<PostRecord> = {
-          variants: item?.media_asset?.variants ?? [],
-          preview_file_url: item?.preview_file_url,
-          rating: item?.rating ?? local.rating,
-        };
-        Object.assign(local, patch);
-        this.db.posts
-          .update(id, patch)
-          .catch((e: unknown) =>
-            log.error('Failed to update post in DB', {postId: id, error: e}),
-          );
-      }
-    }
-  }
-
-  /**
-   * Retrieves milestone posts (e.g., 1st, 100th, 1000th) based on local sequence.
-   * Automatically adjusts step size based on total post count if 'auto' is selected.
-   * @param {!Object} userInfo The user's information object.
-   * @param {boolean=} isNsfwEnabled Whether to fetch thumbnails for all posts regardless of rating.
-   * @param {(string|number)=} customStep Step interval ('auto', 'repdigit' or a number).
-   * @param {boolean=} forceRefresh Whether to bypass the milestone cache.
-   * @return {Promise<!Array<MilestoneEntry>>} List of milestone posts.
-   */
-  async getMilestones(
+  getMilestones(
     userInfo: TargetUser,
     isNsfwEnabled: boolean = false,
     customStep: 'auto' | 'repdigit' | number = 'auto',
     forceRefresh: boolean = false,
   ): Promise<MilestoneEntry[]> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return [];
-
-    const total = await this.rowCount(uploaderId);
-    if (total === 0) return [];
-
-    // Cache key includes step and nsfw flag — thumbnails for NSFW posts are
-    // only fetched when the flag is on, so results differ per combination.
-    //
-    // Count-stamped: the milestone list is a pure function of (post count,
-    // step, nsfw), so a changed post count invalidates it. A sidecar
-    // `__count` key records the count the entries were computed for; on read
-    // a mismatch (or a missing/legacy stamp) forces a recompute. This is
-    // required because the widget's default 'auto' step is never warmed by a
-    // sync (refreshCriticalStats/SWR only warm step=1000) and getStats has no TTL —
-    // without the stamp the 'auto' list froze at the first-render count while
-    // the widget's live totalPosts/nextTarget kept advancing, corrupting the
-    // progress bar. The entries payload stays a plain MilestoneEntry[] so the
-    // milestones_1000 SWR direct-read (history-chart stars) is unaffected.
-    //
-    // Known edge (intentional): the stamp is the count alone, so a re-sync that
-    // deletes one older post and adds one (count unchanged, `no` positions
-    // shifted) reads as a hit and serves a slightly stale milestone post. It
-    // is rare and self-heals on the next count change; a {count, maxId} stamp
-    // would close it but adds a query to every cache-hit path — not worth it.
-    const cacheKey = `milestones_${customStep}_${isNsfwEnabled ? '1' : '0'}`;
-    const stampKey = `${cacheKey}__count`;
-    if (!forceRefresh) {
-      const [cached, stamp] = await Promise.all([
-        this.getStats(cacheKey, uploaderId),
-        this.getStats(stampKey, uploaderId) as Promise<number | null>,
-      ]);
-      if (cached && stamp === total) return cached as MilestoneEntry[];
-    }
-
-    const targets = this.buildMilestoneTargets(total, customStep);
-
-    // Use compound index [uploader_id+no] to fetch only this user's posts at the target positions
-    const matches: PostRecord[] = await this.db.posts
-      .where('[uploader_id+no]')
-      .anyOf(targets.map((no: number) => [uploaderId, no]))
-      .toArray();
-
-    // Thumbnails are shown for Safe(s) / General(g) posts, or all when NSFW is
-    // on, in the larger sizes (G-3) only a lookup brings: the sync stores no
-    // thumbnail (T-506). A row is looked up once — its `variants` keeps the
-    // answer, an empty list when Danbooru gave none (a banned post for a
-    // viewer below Approver) — until a sync or a catch-up rewrites it.
-    // Before, the test was "no thumbnail URL", and earlier still "no
-    // `variants`" read from a field Danbooru never sends, which sent a
-    // lookup on every recompute (one drew an edge 429 after a full sync).
-    const missingIds = matches
-      .filter(p => isNsfwEnabled || p.rating === 's' || p.rating === 'g')
-      .filter(p => p.variants === undefined)
-      .map(p => p.id);
-    if (missingIds.length > 0) {
-      try {
-        await this.lookUpMilestoneThumbnails(missingIds, matches);
-      } catch (e: unknown) {
-        log.warn('Failed to fetch missing milestone thumbnails', {error: e});
-      }
-    }
-
-    // Map back to result structure
-    // Create lookup
-    const map = new Map(matches.map(p => [p.no, p]));
-
-    const results: MilestoneEntry[] = [];
-
-    targets.forEach(t => {
-      // Just push specific targets
-      const p = map.get(t);
-      if (p) {
-        results.push({type: ordinal(t), post: p, milestone: t});
-      }
-    });
-
-    // Let's sort strictly by milestone ASC.
-    results.sort((a, b) => a.milestone - b.milestone);
-
-    // Persist entries + the count they were computed for (sidecar stamp).
-    await Promise.all([
-      this.saveStats(cacheKey, uploaderId, results),
-      this.saveStats(stampKey, uploaderId, total),
-    ]);
-    return results;
+    return milestones.getMilestones(
+      this,
+      userInfo,
+      isNsfwEnabled,
+      customStep,
+      forceRefresh,
+    );
   }
 
-  /**
-   * Aggregates post counts by month from the local IndexedDB.
-   * Handles linear timeline generation by filling gaps with 0-count months.
-   * @param {!Object} userInfo The user's information object.
-   * @param {?Date=} minDate Optional start date to ensure the timeline begins at a specific point.
-   * @return {Promise<!Array<{date: string, count: number, label: string}>>} Array of monthly stats.
-   */
-  async getMonthlyStats(
+  getMonthlyStats(
     userInfo: TargetUser,
     minDate: Date | null = null,
   ): Promise<MonthlyStatEntry[]> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return [];
-
-    const counts: Record<string, number> = {}; // "2023-01": 5
-    const ratings = new Map<string, MonthlyStatEntry['ratings']>();
-
-    // From the open's one scan of the rows (T-501): a day key's first seven
-    // characters are `created_at`'s ("YYYY-MM"); `days[i]` is `points[i]`'s.
-    const {days, points} = await this.getRowSnapshot(uploaderId);
-    days.forEach((day, i) => {
-      const month = day.substring(0, 7);
-      counts[month] = (counts[month] || 0) + 1;
-      const r = points[i]?.r;
-      if (r !== 'g' && r !== 's' && r !== 'q' && r !== 'e') return;
-      const split = ratings.get(month) ?? {g: 0, s: 0, q: 0, e: 0};
-      split[r]++;
-      ratings.set(month, split);
-    });
-
-    // Convert to array and Fill Gaps for Linear timeline
-    let results: MonthlyStatEntry[] = [];
-    const keys = Object.keys(counts).sort();
-
-    if (keys.length > 0) {
-      let startKey = keys[0];
-      const endKey = keys[keys.length - 1];
-
-      // Extend start date if minDate is provided and earlier
-      if (minDate) {
-        const mY = minDate.getFullYear();
-        const mM = minDate.getMonth() + 1;
-        const mKey = `${mY}-${String(mM).padStart(2, '0')}`;
-        if (mKey < startKey) startKey = mKey;
-      }
-
-      let [y, m] = startKey.split('-').map(Number);
-      const [endY, endM] = endKey.split('-').map(Number);
-
-      // Loop until we pass endYear/endMonth
-      while (y < endY || (y === endY && m <= endM)) {
-        const k = `${y}-${String(m).padStart(2, '0')}`;
-        results.push({
-          date: k,
-          count: counts[k] || 0,
-          label: k,
-          ratings: ratings.get(k) ?? {g: 0, s: 0, q: 0, e: 0},
-        });
-
-        m++;
-        if (m > 12) {
-          m = 1;
-          y++;
-        }
-      }
-    } else {
-      // No data
-      results = [];
-    }
-
-    return results;
+    return history.getMonthlyStats(this, userInfo, minDate);
   }
 
   /**
@@ -3983,310 +3522,30 @@ export class AnalyticsDataManager extends DataManager {
     });
   }
 
-  /**
-   * Fetches user-level aggregate counts (gentags<10 / tagcount<10) used by
-   * the scatter plot Tag Count mode Y=10 click feature. Cached in the
-   * `user_stats` table with a 24h expiry.
-   *
-   * @param userInfo Target user
-   * @param force If true, ignore cache and refetch
-   */
-  async getUserStats(
+  getUserStats(
     userInfo: TargetUser,
     force = false,
   ): Promise<{gentags_lt_10: number; tagcount_lt_10: number} | null> {
-    const userId = userInfo.id;
-    if (!userId) return null;
-
-    // Local rows (T-406): always current, no count; stored as before so the
-    // cache stays filled for when the rows cannot be used.
-    const local = await this.getLocalDistributions(parseInt(userId));
-    if (local) {
-      const fromRows = {
-        gentags_lt_10: local.gentagsUnder10,
-        tagcount_lt_10: local.tagcountUnder10,
-      };
-      await this.db.user_stats.put({
-        userId,
-        ...fromRows,
-        updated_at: Date.now(),
-      });
-      return fromRows;
-    }
-
-    if (!force) {
-      const cached = await this.db.user_stats.get(userId);
-      if (cached && Date.now() - cached.updated_at < 24 * 60 * 60 * 1000) {
-        return {
-          gentags_lt_10: cached.gentags_lt_10,
-          tagcount_lt_10: cached.tagcount_lt_10,
-        };
-      }
-    }
-
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-    const fetchCount = (tagQuery: string): Promise<number | null> =>
-      this.fetchRemoteCount(tagQuery).catch(e => {
-        log.warn('Count query failed for user stats', {tagQuery, error: e});
-        return null;
-      });
-
-    const [gentags, tagcount] = await Promise.all([
-      fetchCount(`user:${normalizedName} gentags:<10`),
-      fetchCount(`user:${normalizedName} tagcount:<10`),
-    ]);
-    if (gentags === null || tagcount === null) {
-      // A lost count is not a 0: keep whatever was stored (even past its
-      // 24 h) and store nothing, so the next open asks again.
-      const stale = await this.db.user_stats.get(userId);
-      return stale
-        ? {
-            gentags_lt_10: stale.gentags_lt_10,
-            tagcount_lt_10: stale.tagcount_lt_10,
-          }
-        : null;
-    }
-
-    const record: UserStatsRecord = {
-      userId,
-      gentags_lt_10: gentags,
-      tagcount_lt_10: tagcount,
-      updated_at: Date.now(),
-    };
-    await this.db.user_stats.put(record);
-
-    return {gentags_lt_10: gentags, tagcount_lt_10: tagcount};
+    return history.getUserStats(this, userInfo, force);
   }
 
-  /**
-   * Fetches the date when the user was promoted to a level that can approve posts (Approver+).
-   * @param {string} userName
-   * @return {Promise<string|null>} ISO date string (YYYY-MM-DD) or null.
-   */
-  async fetchPromotionDate(userName: string): Promise<string | null> {
-    const history = await this.getPromotionHistory({name: userName});
-    // Look for promotion to Approver, Admin, Moderator, etc.
-    // Roles: Member -> Gold -> Platinum -> Builder -> Contributor -> Approver -> Moderator -> Admin
-    // We look for the FIRST event where they reached 'Approver' level or higher.
-    // Since it's hard to parse exact level order from text, we just look for 'Approver', 'Moderator', 'Admin'.
-    // Actually, 'Builder' might also be relevant if we track that. But user asked for Approvals.
-    // Let's assume 'Approver' or higher.
-
-    // Simplified: Just find the earliest "Promoted to X" where X is Approver+.
-    // But for safety, let's just use the logic: "When did they start approving?"
-    // Better: Use the /user_feedbacks result to find "promoted to Approver".
-
-    const targetRoles = ['Approver', 'Moderator', 'Admin'];
-    const promoEvent = history.find(h =>
-      targetRoles.some(r => h.role.includes(r)),
-    );
-
-    if (promoEvent) {
-      return promoEvent.date.toISOString().slice(0, 10);
-    }
-    return null;
+  fetchPromotionDate(userName: string): Promise<string | null> {
+    return history.fetchPromotionDate(this, userName);
   }
 
-  /**
-   * Fetches promotion history from user feedbacks.
-   * @param {Object} userInfo The user's info object.
-   * @return {Promise<Array<{date: Date, role: string, rawBody: string}>>}
-   */
-  async getPromotionHistory(userInfo: {
-    name: string;
-  }): Promise<PromotionEvent[]> {
-    if (!userInfo.name) return [];
-    try {
-      const normalizedName = userInfo.name.replace(/ /g, '_');
-      const url = `/user_feedbacks.json?commit=Search&search%5Bbody_matches%5D=promoted&search%5Buser_name%5D=${encodeURIComponent(normalizedName)}`;
-      const feedbacks = await this.rateLimiter.fetch(url).then(r => r.json());
-
-      if (!Array.isArray(feedbacks)) return [];
-
-      return feedbacks
-        .map((f: DanbooruUserFeedback) => {
-          // Parse Body: "promoted to a Builder level account"
-          const match = f.body.match(/promoted to a (.+?) level/i);
-          const role = match ? match[1] : 'Unknown';
-          return {
-            date: new Date(f.created_at),
-            role: role,
-            rawBody: f.body,
-          };
-        })
-        .filter((item: PromotionEvent) => item.role !== 'Unknown')
-        .sort(
-          (a: PromotionEvent, b: PromotionEvent) =>
-            a.date.getTime() - b.date.getTime(),
-        );
-    } catch (e: unknown) {
-      log.error('Failed to fetch promotion history', {error: e});
-      return [];
-    }
+  getPromotionHistory(userInfo: {name: string}): Promise<PromotionEvent[]> {
+    return history.getPromotionHistory(this, userInfo);
   }
 
-  /**
-   * Fetches user level change history from user_feedbacks API.
-   * Handles both "from X to Y" and "to Y from X" body formats.
-   * @param {!Object} userInfo The user's info object.
-   * @return {!Promise<!Array<!LevelChangeEvent>>}
-   */
-  async getLevelChangeHistory(
+  getLevelChangeHistory(
     userInfo: TargetUser,
     forceRefresh: boolean = false,
   ): Promise<LevelChangeEvent[]> {
-    if (!userInfo.name) return [];
-    const normalizedName = userInfo.name.replace(/ /g, '_');
-
-    const uploaderId = parseInt(userInfo.id || '0');
-    const cacheKey = 'level_change_history';
-
-    const cached = await this.tryGetCachedStats<
-      Array<Omit<LevelChangeEvent, 'date'> & {date: string}>
-    >(cacheKey, uploaderId, forceRefresh);
-    if (cached) {
-      // Dates were JSON-stringified to strings when cached — revive them.
-      return cached.map(e => ({...e, date: new Date(e.date)}));
-    }
-
-    // Known Danbooru levels ordered by rank (lowest → highest)
-    const LEVEL_HIERARCHY = [
-      'Restricted',
-      'Member',
-      'Gold',
-      'Platinum',
-      'Builder',
-      'Contributor',
-      'Janitor',
-      'Approver',
-      'Moderator',
-      'Admin',
-      'Owner',
-    ];
-    const levelRank = new Map(
-      LEVEL_HIERARCHY.map((l, i) => [l.toLowerCase(), i]),
-    );
-
-    /**
-     * Parses a feedback body into {fromLevel, toLevel, isPromotion} or null.
-     * Extracts all known level names from text, then uses promotion/demotion
-     * keyword + level hierarchy to determine from/to direction.
-     */
-    const parse = (
-      body: string,
-    ): {fromLevel: string; toLevel: string; isPromotion: boolean} | null => {
-      // Find all known levels mentioned in the body (case-insensitive, unique)
-      const found: string[] = [];
-      const bodyLower = body.toLowerCase();
-      for (const level of LEVEL_HIERARCHY) {
-        if (bodyLower.includes(level.toLowerCase()) && !found.includes(level)) {
-          found.push(level);
-        }
-      }
-      if (found.length < 2) return null;
-
-      // Determine promotion vs demotion from keywords
-      const isPromotion = /promot/i.test(body);
-
-      // Sort the two levels by hierarchy rank
-      const sorted = found
-        .slice(0, 2)
-        .sort(
-          (a, b) =>
-            (levelRank.get(a.toLowerCase()) ?? 0) -
-            (levelRank.get(b.toLowerCase()) ?? 0),
-        );
-      const [lower, higher] = sorted;
-
-      // Promotion: lower → higher, Demotion: higher → lower
-      return isPromotion
-        ? {fromLevel: lower, toLevel: higher, isPromotion: true}
-        : {fromLevel: higher, toLevel: lower, isPromotion: false};
-    };
-
-    try {
-      const base = `/user_feedbacks.json?commit=Search&search[category]=neutral&search[user_name]=${encodeURIComponent(normalizedName)}`;
-      const [promoted, demoted] = await Promise.all([
-        this.rateLimiter
-          .fetch(`${base}&search[body_matches]=promoted+to+from`)
-          .then(r => r.json()),
-        this.rateLimiter
-          .fetch(`${base}&search[body_matches]=demoted+to+from`)
-          .then(r => r.json()),
-      ]);
-
-      const all = [
-        ...(Array.isArray(promoted) ? promoted : []),
-        ...(Array.isArray(demoted) ? demoted : []),
-      ];
-
-      const events: LevelChangeEvent[] = [];
-      for (const fb of all) {
-        const body: string = fb.body || '';
-        const parsed = parse(body);
-        if (!parsed) continue;
-        events.push({
-          date: new Date(fb.created_at),
-          fromLevel: parsed.fromLevel,
-          toLevel: parsed.toLevel,
-          isPromotion: parsed.isPromotion,
-        });
-      }
-
-      // Sort oldest first, deduplicate by date+fromLevel+toLevel
-      events.sort((a, b) => a.date.getTime() - b.date.getTime());
-      const seen = new Set<string>();
-      const dedup = events.filter(e => {
-        const key = `${e.date.getTime()}-${e.fromLevel}-${e.toLevel}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-
-      if (uploaderId) await this.saveStats(cacheKey, uploaderId, dedup);
-      return dedup;
-    } catch (e: unknown) {
-      log.warn('Failed to fetch level change history', {error: e});
-      return [];
-    }
+    return history.getLevelChangeHistory(this, userInfo, forceRefresh);
   }
 
-  /**
-   * Fetches milestone posts for the timeline (100th, 1000th, 10000th, N*10000th).
-   * Lightweight — no thumbnail fetch, date only.
-   * @param {!Object} userInfo The user's info object.
-   * @return {!Promise<!Array<!TimelineMilestone>>}
-   */
-  async getTimelineMilestones(
-    userInfo: TargetUser,
-  ): Promise<TimelineMilestone[]> {
-    const uploaderId = parseInt(userInfo.id ?? '0');
-    if (!uploaderId) return [];
-
-    const total = await this.rowCount(uploaderId);
-    if (total === 0) return [];
-
-    const targets: number[] = [];
-    if (total >= 100) targets.push(100);
-    if (total >= 1000) targets.push(1000);
-    for (let i = 10000; i <= total; i += 10000) targets.push(i);
-
-    if (targets.length === 0) return [];
-
-    const matches: ApiItem[] = await this.db.posts
-      .where('[uploader_id+no]')
-      .anyOf(targets.map(no => [uploaderId, no]))
-      .toArray();
-
-    const map = new Map(matches.map(p => [p.no, p]));
-
-    return targets
-      .map(t => {
-        const p = map.get(t);
-        if (!p || !p.created_at) return null;
-        return {index: t, date: new Date(p.created_at)};
-      })
-      .filter(Boolean) as TimelineMilestone[];
+  getTimelineMilestones(userInfo: TargetUser): Promise<TimelineMilestone[]> {
+    return history.getTimelineMilestones(this, userInfo);
   }
 
   getCommentaryDistribution(
