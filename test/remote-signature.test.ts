@@ -80,6 +80,18 @@ describe('remoteCharacters', () => {
     });
   });
 
+  it('takes a large character at less than 10% of its posts', async () => {
+    // 30,000 posts take 4%: 1,900 uploads are 6.3% of them.
+    const {requests} = setUp(4000, [['miku', 1900, 30_000]]);
+    const found = await remoteCharacters('u', 4000, requests);
+    expect(found.signature).toMatchObject({
+      name: 'miku',
+      uploads: 1900,
+      characters: 1,
+    });
+    expect(found.main).toBeNull();
+  });
+
   it('has a main character only without a signature one', async () => {
     const both = setUp(2000, [
       ['miku', 600, 150_000],
@@ -90,10 +102,11 @@ describe('remoteCharacters', () => {
     expect(found.main).toBeNull();
 
     // Over the sample size it is an estimate, and no count is sent for it.
-    const large = setUp(20_000, [['miku', 6000, 150_000]]);
+    // 2% of its 150,000 posts, which take 3.1%: no signature character.
+    const large = setUp(20_000, [['miku', 3000, 150_000]]);
     expect((await remoteCharacters('u', 20_000, large.requests)).main).toEqual({
       name: 'miku',
-      uploads: 6000,
+      uploads: 3000,
       estimated: true,
     });
     expect(large.counted).toEqual([]);

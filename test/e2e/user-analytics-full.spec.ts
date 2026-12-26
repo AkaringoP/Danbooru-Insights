@@ -375,7 +375,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
         'button:not(:disabled):hover, button:not(:disabled):active {' +
         ' background-color: rgb(255, 0, 0); box-shadow: 0 0 2px rgb(255, 0, 0); }',
     });
-    const more = widget.getByRole('button', {name: 'Show all 4'});
+    const more = widget.getByRole('button', {name: 'Show all 11'});
     const resting = await more.evaluate(el => getComputedStyle(el).background);
     await more.hover();
     expect(await more.evaluate(el => el.matches(':hover'))).toBe(true);
@@ -390,7 +390,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     const card = page.locator('#di-tag-rank-card');
     const dashboard = page.locator(CONTENT);
     await more.click();
-    await expect(dialog.locator('.di-sig-row')).toHaveCount(4);
+    await expect(dialog.locator('.di-sig-row')).toHaveCount(11);
     // A row's tag opens the tag's uploaders, as At a glance's do, over the
     // window; Escape closes the card, then the window, not the dashboard.
     await dialog.locator('a[data-di-rank-tag]').nth(3).hover();
@@ -428,13 +428,25 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     // The other kinds, from the same counts; a dot of the map says its tag.
     await widget.getByRole('button', {name: 'Copyright'}).click();
     await expect(widget.locator('.di-sig-list-title').first()).toHaveText(
-      'Signature copyrights · 2',
+      'Signature copyrights · 8',
     );
     // A part of a series is left to the series it implies.
     await expect(widget.locator('.di-sig-map-key')).toContainText(
       'The 19 copyrights with 20+ uploads',
     );
-    await widget.locator('.di-sig-dot--on').last().hover();
+    // A tag of more than 1,000 posts is listed at less than 10% of them.
+    await expect(widget.locator('.di-sig-row').nth(1)).toHaveText(
+      /fate \(series\)9\.6%881 of 9,163/,
+    );
+    // `original` is no franchise: over the edge, and a grey dot all the same.
+    const highest = await widget
+      .locator('.di-sig-dot:not(.di-sig-dot--on)')
+      .evaluateAll(dots => {
+        const cy = (dot: Element) => Number(dot.getAttribute('cy'));
+        const top = dots.reduce((a, b) => (cy(b) < cy(a) ? b : a));
+        return top.getAttribute('data-dot');
+      });
+    await widget.locator(`.di-sig-dot[data-dot="${highest}"]`).hover();
     await expect(widget.locator('.di-sig-tip')).toHaveText(
       /original.*1,703 of 16,561 posts · 10%/,
     );
@@ -1193,9 +1205,9 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     const widget = page.locator(`${CONTENT} [data-widget="signature"]`);
     // The shares stand in one column whatever the counts beside them, and
     // the counts fit theirs.
-    await widget.getByRole('button', {name: 'Show all 4'}).tap();
+    await widget.getByRole('button', {name: 'Show all 11'}).tap();
     const dialog = page.getByRole('dialog', {name: 'Signature characters'});
-    await expect(dialog.locator('.di-sig-row')).toHaveCount(4);
+    await expect(dialog.locator('.di-sig-row')).toHaveCount(11);
     const inside = await dialog.evaluate(el => {
       const box = el.getBoundingClientRect();
       return box.left >= 0 && box.right <= document.documentElement.clientWidth;

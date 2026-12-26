@@ -443,7 +443,7 @@ describe('without a tag in either list', () => {
       'No signature characters yet.',
     );
     expect(text(host, '.di-sig-none-rule')).toBe(
-      'A character becomes one at 100 uploads that are 10% or more of its posts on Danbooru, or at 50 uploads that are 50% or more.',
+      'A character becomes one at 100 uploads that are 10% or more of its posts on Danbooru, or at 50 uploads that are 50% or more. A character of more than 1,000 posts needs less than 10%: 5% at 10,000 posts, 3.3% at 100,000, and 2.5% at 1,000,000.',
     );
     expect(text(host, '.di-sig-none-closest')).toBe(
       'The closest is Near: 41 of 68 posts (60%).',
@@ -481,7 +481,7 @@ describe('without a tag in either list', () => {
       '435 of 1,458 uploads · first one 2022-09-22 · #12 uploader of the character',
     );
     expect(text(host, '.di-sig-none-rule')).toBe(
-      '100+ uploads, 15%+ of all their uploads. A signature character takes 10% of its posts on Danbooru; here it is 0.2% of 152,000.',
+      '100+ uploads, 15%+ of all their uploads. A signature character of 152,000 posts on Danbooru takes 3.1% of them; here it is 0.2%.',
     );
     expect(loadPicture).toHaveBeenCalledWith([[9]]);
     expect(host.querySelector('.di-sig-totals')).toBeNull();

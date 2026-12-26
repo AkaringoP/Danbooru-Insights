@@ -9,8 +9,11 @@ import {
   NEARLY_ALL_MIN_UPLOADS,
   SIGNATURE_KINDS,
   SIGNATURE_MAP_MIN_UPLOADS,
+  SIGNATURE_EASES_FROM,
   SIGNATURE_MIN_SHARE,
   SIGNATURE_MIN_UPLOADS,
+  SIGNATURE_RULE_WORDS,
+  signatureShare,
   type SignatureData,
   type SignatureKind,
   type SignatureKindData,
@@ -231,7 +234,17 @@ function drawHero(
 }
 
 const percentOf = (share: number) => `${Math.round(share * 100)}%`;
-const SIGNATURE_RULE = `${SIGNATURE_MIN_UPLOADS}+ uploads, ${percentOf(SIGNATURE_MIN_SHARE)}+ of the posts`;
+const SIGNATURE_RULE = SIGNATURE_RULE_WORDS;
+/** A share a rule asks for, to one decimal: "3.3%". */
+const neededPercent = (share: number) =>
+  `${(share * 100).toFixed(1).replace(/\.0$/, '')}%`;
+/** "5% at 10,000 posts, 3.3% at 100,000 and 2.5% at 1,000,000". */
+const EASED_SHARES = [10_000, 100_000, 1_000_000]
+  .map(
+    (posts, i) =>
+      `${i === 2 ? 'and ' : ''}${neededPercent(signatureShare(posts))} at ${fmt(posts)}${i === 0 ? ' posts' : ''}`,
+  )
+  .join(', ');
 const NEARLY_ALL_RULE = `${NEARLY_ALL_MIN_UPLOADS}+ uploads, ${percentOf(NEARLY_ALL_MIN_SHARE)}+ of the posts`;
 
 /** How many tags are in each list, and the uploads they are on. */
@@ -526,7 +539,9 @@ function drawNone(
       'di-sig-none-rule',
       `A ${words.one} becomes one at ${SIGNATURE_MIN_UPLOADS} uploads that are ` +
         `${percentOf(SIGNATURE_MIN_SHARE)} or more of its posts on Danbooru, or at ` +
-        `${NEARLY_ALL_MIN_UPLOADS} uploads that are ${percentOf(NEARLY_ALL_MIN_SHARE)} or more.`,
+        `${NEARLY_ALL_MIN_UPLOADS} uploads that are ${percentOf(NEARLY_ALL_MIN_SHARE)} or more. ` +
+        `A ${words.one} of more than ${fmt(SIGNATURE_EASES_FROM)} posts needs less than ` +
+        `${percentOf(SIGNATURE_MIN_SHARE)}: ${EASED_SHARES}.`,
     ),
   );
   if (data.closest) {
@@ -551,8 +566,8 @@ function drawMainNote(main: SignatureTag): HTMLElement {
       'p',
       'di-sig-none-rule',
       `${MAIN_MIN_UPLOADS}+ uploads, ${percentOf(MAIN_MIN_SHARE)}+ of all their uploads. ` +
-        `A signature character takes ${percentOf(SIGNATURE_MIN_SHARE)} of its posts on Danbooru; ` +
-        `here it is ${sharePercent(main.share)} of ${fmt(main.posts)}.`,
+        `A signature character of ${fmt(main.posts)} posts on Danbooru takes ` +
+        `${neededPercent(signatureShare(main.posts))} of them; here it is ${sharePercent(main.share)}.`,
     ),
   );
   return box;
