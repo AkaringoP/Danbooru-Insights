@@ -65,6 +65,29 @@ describe('createBadges', () => {
     ).toHaveLength(0);
   });
 
+  it('draws Self-made in place of Major, with the share in its note', () => {
+    const row = draw({uploads: 7_424, posts: 10_957, characters: 104})!;
+    const [first, ...rest] = [...row.children];
+    expect(first.className).toBe('di-badge di-badge--selfmade');
+    expect((first as HTMLElement).dataset.badge).toBe('major');
+    expect(first.querySelector('.di-badge-chip')!.textContent).toBe(
+      'Self-made',
+    );
+    expect(first.querySelector('.di-badge-note')!.textContent).toBe(
+      'Self-made Major: 50%+ of the posts of a character with 10,000+. Hakurei Reimu: 7,424 of 10,957 (67%).',
+    );
+    // Major's sparks, and a clock for the flowing colour and the crown.
+    expect(first.querySelectorAll('.di-badge-spark')).toHaveLength(4);
+    expect(
+      (first as HTMLElement).style.getPropertyValue('--di-badge-round'),
+    ).not.toBe('');
+    // The others as before: still three badges.
+    expect(rest.map(b => b.className)).toEqual([
+      'di-badge di-badge--diamond',
+      'di-badge di-badge--master',
+    ]);
+  });
+
   it('is left out when no badge is earned', () => {
     expect(draw({uploads: 240, posts: 900, characters: 2})).toBeNull();
   });

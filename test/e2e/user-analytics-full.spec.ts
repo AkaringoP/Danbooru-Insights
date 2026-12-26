@@ -1973,7 +1973,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     }) => {
       await page.setViewportSize({
         width: name === 'phone' ? 390 : 800,
-        height: 1300,
+        height: 1480,
       });
       // Still: a chip on a layer of its own rounds its corners by a hair
       // otherwise, depending on when the picture is taken.
@@ -1994,7 +1994,9 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
         box.style.cssText =
           'position:fixed;inset:0;z-index:99999;padding:10px;background:#1b1c2e;';
         document.body.append(box);
-        for (const n of [5, 10, 20, 30, 50, 70, 100]) {
+        // The last one self-made: most of a major character's posts.
+        const SELF_MADE = {uploads: 7_400, posts: 10_900, characters: 100};
+        for (const n of [5, 10, 20, 30, 50, 70, 100, 0]) {
           const card = createProfileCard({
             name: 'fixture_user',
             searchName: 'fixture_user',
@@ -2005,7 +2007,9 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
           card.fill({
             character: 'example_character',
             // Major from emerald on.
-            signature: {uploads: n * 100, posts: n * 250, characters: n},
+            signature: n
+              ? {uploads: n * 100, posts: n * 250, characters: n}
+              : SELF_MADE,
             copyright: 'series',
             copyrightUploads: null,
             background: {postId: 1, url: PICTURE},
@@ -2026,8 +2030,11 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
         }
       }, width);
       const box = page.locator('#badges');
-      await expect(box.locator('.di-badge')).toHaveCount(17);
-      await expect(box.locator('.di-pcard-art--shown')).toHaveCount(7);
+      await expect(box.locator('.di-badge')).toHaveCount(20);
+      await expect(
+        box.locator('.di-badge--selfmade .di-badge-chip'),
+      ).toHaveText('Self-made');
+      await expect(box.locator('.di-pcard-art--shown')).toHaveCount(8);
       await expect.soft(box).toHaveScreenshot(`profile-badges-${name}.png`, {
         ...EXACT,
         animations: 'disabled',

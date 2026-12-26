@@ -6097,13 +6097,21 @@ const GLOBAL_CSS = `
       background: linear-gradient(180deg, #3a3342, #1b1722 55%, #0d0b12);
       color: #ffd257;
     }
+    /* Self-made, in Major's place: its black with gold, pink and violet
+       flowing through it. */
+    .di-badge--selfmade .di-badge-chip {
+      --di-badge-rim: #ffd9a8;
+      --di-badge-flow: #15111c, #6b4a12, #7a2f5e, #3b2a7a, #15111c, #15111c;
+      color: #ffffff;
+    }
     /* The effects. Each badge, spark and ember is on a clock of its own:
        card-badges.ts draws the length of its round and where in it it
        starts. At rest (reduced motion) the chips and their glow stay. */
-    /* Diamond and master: the colour flows through the chip, the gradient
-       ending as it begins so that a round has no seam. */
+    /* Diamond, master and self-made: the colour flows through the chip, the
+       gradient ending as it begins so that a round has no seam. */
     .di-badge--diamond .di-badge-chip,
-    .di-badge--master .di-badge-chip {
+    .di-badge--master .di-badge-chip,
+    .di-badge--selfmade .di-badge-chip {
       background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 45%, rgba(0, 0, 0, 0.16)) 0 0 / 100% 100%,
         linear-gradient(90deg, var(--di-badge-flow)) 0 0 / 200% 100%;
@@ -6113,10 +6121,11 @@ const GLOBAL_CSS = `
       from { background-position: 0 0, 200% 0; }
       to { background-position: 0 0, 0 0; }
     }
-    /* Emerald and diamond: a soft glow. Master: a stronger one that
-       breathes. */
+    /* Emerald, diamond and self-made: a soft glow. Master: a stronger one
+       that breathes. */
     .di-badge--emerald .di-badge-body::before,
     .di-badge--diamond .di-badge-body::before,
+    .di-badge--selfmade .di-badge-body::before,
     .di-badge--master .di-badge-body::before {
       content: "";
       position: absolute;
@@ -6126,6 +6135,9 @@ const GLOBAL_CSS = `
     }
     .di-badge--emerald .di-badge-body::before {
       box-shadow: 0 0 7px 1px rgba(70, 220, 135, 0.6);
+    }
+    .di-badge--selfmade .di-badge-body::before {
+      box-shadow: 0 0 7px 1px rgba(255, 170, 200, 0.6);
     }
     .di-badge--master .di-badge-body::before {
       box-shadow: 0 0 9px 2px rgba(196, 120, 255, 0.9);
@@ -6154,7 +6166,8 @@ const GLOBAL_CSS = `
       15% { opacity: 1; }
       100% { opacity: 0; transform: translate(var(--di-badge-drift, 0), -16px) scale(0.4); }
     }
-    /* Major: sparks twinkle along its edge, and the crown flashes. */
+    /* Major and self-made: sparks twinkle along the edge, and the crown
+       flashes. */
     .di-badge-spark {
       position: absolute;
       z-index: 1;
@@ -6172,7 +6185,8 @@ const GLOBAL_CSS = `
       0%, 16%, 100% { opacity: 0; transform: scale(0.2) rotate(45deg); }
       7% { opacity: 1; transform: scale(1.15) rotate(20deg); }
     }
-    .di-badge--major .di-badge-icon {
+    .di-badge--major .di-badge-icon,
+    .di-badge--selfmade .di-badge-icon {
       animation: di-badge-flash var(--di-badge-round, 6s) ease-in-out var(--di-badge-start, 0s) infinite;
     }
     @keyframes di-badge-flash {

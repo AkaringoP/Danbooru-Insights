@@ -1,13 +1,19 @@
 /**
  * The profile card's badges, from the user's signature character
- * (`core/signature-tags.ts`): whether that character is a major one, how many
- * uploads of it the user has, and how many signature characters they have.
+ * (`core/signature-tags.ts`): whether that character is a major one (and
+ * whether the user made it one), how many uploads of it the user has, and how
+ * many signature characters they have.
  * The last two climb the same seven tiers, a character for every hundred
  * uploads. Pure: `ui/card-badges.ts` draws them.
  */
 
 /** A character of this many posts on Danbooru is a major one. */
 export const MAJOR_MIN_POSTS = 10_000;
+/**
+ * A major character is self-made when the user uploaded this share of its
+ * posts: Signature Characters' "almost all theirs".
+ */
+export const SELF_MADE_SHARE = 0.5;
 
 export type BadgeTier =
   | 'bronze'
@@ -42,7 +48,11 @@ export interface BadgeSignature {
 }
 
 export type SignatureBadge =
-  | {kind: 'major'}
+  | {
+      kind: 'major';
+      /** Half or more of the character's posts are the user's. */
+      selfMade: boolean;
+    }
   | {
       kind: 'uploads' | 'characters';
       tier: BadgeTier;
@@ -76,7 +86,9 @@ function tiered(
 export function signatureBadges(signature: BadgeSignature): SignatureBadge[] {
   const {uploads, posts, characters = 0} = signature;
   return [
-    ...(posts >= MAJOR_MIN_POSTS ? [{kind: 'major'} as const] : []),
+    ...(posts >= MAJOR_MIN_POSTS
+      ? [{kind: 'major', selfMade: uploads >= posts * SELF_MADE_SHARE} as const]
+      : []),
     ...tiered('uploads', uploads, UPLOADS_PER_CHARACTER),
     ...tiered('characters', characters, 1),
   ];

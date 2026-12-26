@@ -1,6 +1,7 @@
 /**
  * Draws the profile card's badges (`core/signature-badges.ts`): a crown for a
- * major character, a star for its uploads and a pair of heads for how many
+ * major character ("Self-made" in its place when half of the character's
+ * posts or more are the user's), a star for its uploads and a pair of heads for how many
  * characters could be the signature one (the note calls them candidates: the
  * card names one), the last two in their tier's colours. The
  * exact numbers and what the next tier takes are in a badge's note: a mouse
@@ -8,13 +9,14 @@
  */
 import {
   MAJOR_MIN_POSTS,
+  SELF_MADE_SHARE,
   signatureBadges,
   type BadgeSignature,
   type BadgeTier,
   type SignatureBadge,
 } from '../core/signature-badges';
 import {SIGNATURE_RULE_WORDS} from '../core/signature-tags';
-import {characterLabel} from '../utils';
+import {characterLabel, sharePercent} from '../utils';
 import {attachTapTooltip} from './tap-tooltip';
 import {isTouchDevice} from './two-step-tap';
 
@@ -45,17 +47,21 @@ const capital = (word: string) => word[0].toUpperCase() + word.slice(1);
 
 /** What a chip says: a tier by what it takes, "500+", "10K+". */
 function chipText(badge: SignatureBadge): string {
-  if (badge.kind === 'major') return 'Major';
+  if (badge.kind === 'major') return badge.selfMade ? 'Self-made' : 'Major';
   const {from} = badge;
   return from >= 1000 ? `${from / 1000}K+` : `${from}+`;
 }
 
 function noteText(
   badge: SignatureBadge,
-  {posts}: BadgeSignature,
+  {uploads, posts}: BadgeSignature,
   character: string,
 ): string {
   const name = characterLabel(character);
+  if (badge.kind === 'major' && badge.selfMade) {
+    const half = `${SELF_MADE_SHARE * 100}%+`;
+    return `Self-made Major: ${half} of the posts of a character with ${fmt(MAJOR_MIN_POSTS)}+. ${name}: ${fmt(uploads)} of ${fmt(posts)} (${sharePercent(uploads / posts)}).`;
+  }
   if (badge.kind === 'major') {
     return `Major: a character with ${fmt(MAJOR_MIN_POSTS)}+ posts on Danbooru. ${name} has ${fmt(posts)}.`;
   }
@@ -68,13 +74,14 @@ function noteText(
   return `${capital(tier)}: ${what}${above}`;
 }
 
-type Look = BadgeTier | 'major';
+type Look = BadgeTier | 'major' | 'selfmade';
 
 /** How long a round of each look's own effect takes, in seconds. */
 const ROUND_S: Partial<Record<Look, readonly [min: number, max: number]>> = {
   diamond: [6, 9], // the flowing colour
   master: [6, 9],
   major: [5, 8], // the crown's flash
+  selfmade: [6, 9], // the flowing colour and the crown's flash
 };
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
@@ -89,7 +96,7 @@ function scatter(el: HTMLElement, [min, max]: readonly [number, number]): void {
   );
 }
 
-/** Where a major badge's sparks twinkle: across it in %, down it in px. */
+/** Where a major or self-made badge's sparks twinkle: across it in %, down it in px. */
 const SPARKS = [
   [10, -5],
   [38, 11],
@@ -99,7 +106,7 @@ const SPARKS = [
 /** A master badge's embers. */
 const EMBERS = 6;
 
-/** The points of light of a major or a master badge. */
+/** The points of light of a major, a self-made or a master badge. */
 function lights(look: Look): HTMLElement[] {
   const light = (cls: string, across: number) => {
     const el = document.createElement('span');
@@ -107,7 +114,7 @@ function lights(look: Look): HTMLElement[] {
     el.style.left = `${across.toFixed(1)}%`;
     return el;
   };
-  if (look === 'major') {
+  if (look === 'major' || look === 'selfmade') {
     return SPARKS.map(([across, down]) => {
       const el = light('di-badge-spark', across + between(-5, 5));
       el.style.top = `${down}px`;
@@ -125,7 +132,8 @@ function lights(look: Look): HTMLElement[] {
 }
 
 function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
-  const look: Look = badge.kind === 'major' ? 'major' : badge.tier;
+  const look: Look =
+    badge.kind !== 'major' ? badge.tier : badge.selfMade ? 'selfmade' : 'major';
   const el = document.createElement('span');
   el.className = `di-badge di-badge--${look}`;
   el.dataset.badge = badge.kind;
