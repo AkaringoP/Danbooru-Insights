@@ -31,7 +31,8 @@ All notable changes to Danbooru Insights are documented here.
   sync held what was read when the page loaded.
 - A copied report no longer lists the ids of the other profiles you opened,
   only how many.
-- Errors nobody caught are in the panel's Logs.
+- Errors nobody caught are in the panel's Logs, with the error's name and,
+  for a rejected promise, the file and line it came from.
 
 ---
 
