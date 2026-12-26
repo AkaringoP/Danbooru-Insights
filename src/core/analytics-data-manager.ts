@@ -4143,8 +4143,10 @@ export class AnalyticsDataManager extends DataManager {
     try {
       const names = signatureCandidates(signatureCounts(rows, 'character'));
       if (names.length === 0) return null;
-      const sizes = await this.tagSizes(SIGNATURE_SIZES_KEY, uploaderId, names);
-      const flags = await getTopLevelFlags(this.rateLimiter, this.db, names);
+      const [sizes, flags] = await Promise.all([
+        this.tagSizes(SIGNATURE_SIZES_KEY, uploaderId, names),
+        getTopLevelFlags(this.rateLimiter, this.db, names),
+      ]);
       const built = buildSignatureKind(
         'character',
         rows,

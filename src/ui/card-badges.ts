@@ -1,11 +1,13 @@
 /**
  * Draws the profile card's badges (`core/signature-badges.ts`): a crown for a
  * major character, a star for its uploads and a pair of heads for how many
- * signature characters there are, the last two in their tier's colours. The
+ * characters could be the signature one (the note calls them candidates: the
+ * card names one), the last two in their tier's colours. The
  * exact numbers and what the next tier takes are in a badge's note: a mouse
  * or a keyboard focus shows it, a tap on a touch screen.
  */
 import {
+  MAJOR_MIN_POSTS,
   signatureBadges,
   type BadgeSignature,
   type BadgeTier,
@@ -15,7 +17,7 @@ import {
   SIGNATURE_MIN_SHARE,
   SIGNATURE_MIN_UPLOADS,
 } from '../core/signature-tags';
-import {characterLabel, sharePercent} from '../utils';
+import {characterLabel} from '../utils';
 import {attachTapTooltip} from './tap-tooltip';
 import {isTouchDevice} from './two-step-tap';
 
@@ -53,19 +55,18 @@ function chipText(badge: SignatureBadge): string {
 
 function noteText(
   badge: SignatureBadge,
-  {uploads, posts}: BadgeSignature,
+  {posts}: BadgeSignature,
   character: string,
-  user: string,
 ): string {
   const name = characterLabel(character);
   if (badge.kind === 'major') {
-    return `Major: ${fmt(posts)} posts of ${name} on Danbooru, ${sharePercent(uploads / posts)} of them by ${user}.`;
+    return `Major: a character with ${fmt(MAJOR_MIN_POSTS)}+ posts on Danbooru. ${name} has ${fmt(posts)}.`;
   }
   const {kind, tier, count, next} = badge;
   const what =
     kind === 'uploads'
       ? `${fmt(count)} uploads of ${name}.`
-      : `${fmt(count)} signature characters (${SIGNATURE_MIN_UPLOADS}+ uploads, ${SIGNATURE_MIN_SHARE * 100}%+ of the posts).`;
+      : `${fmt(count)} candidates for signature character (${SIGNATURE_MIN_UPLOADS}+ uploads, ${SIGNATURE_MIN_SHARE * 100}%+ of the posts).`;
   const above = next ? ` ${capital(next.tier)} from ${fmt(next.from)}.` : '';
   return `${capital(tier)}: ${what}${above}`;
 }
@@ -159,14 +160,11 @@ function badgeEl(badge: SignatureBadge, note: string): HTMLElement {
 export function createBadges(
   signature: BadgeSignature,
   character: string,
-  user: string,
 ): HTMLElement | null {
   const badges = signatureBadges(signature);
   if (!badges.length) return null;
   const row = document.createElement('div');
   row.className = 'di-badges';
-  row.append(
-    ...badges.map(b => badgeEl(b, noteText(b, signature, character, user))),
-  );
+  row.append(...badges.map(b => badgeEl(b, noteText(b, signature, character))));
   return row;
 }
