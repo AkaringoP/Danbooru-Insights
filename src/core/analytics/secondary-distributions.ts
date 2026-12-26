@@ -1,13 +1,13 @@
+/**
+ * The secondary pies: commentary, translation, gender, breasts, hair length and
+ * hair colour, counted from the rows when they hold the tag flags, else
+ * remotely.
+ */
 import {fitsViewerTagLimit} from '../search-terms';
 import {createLogger} from '../logger';
 import {getCountCacheTtlMs} from '../settings';
 import type {TargetUser, DistributionItem} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The secondary pies: commentary, translation, gender, breasts, hair length and
- * hair colour, counted from the rows when they hold the tag flags, else remotely.
- */
 
 const log = createLogger('Analytics');
 

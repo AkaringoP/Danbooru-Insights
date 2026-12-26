@@ -1,3 +1,7 @@
+/**
+ * What the preview popover shows: the latest uploads, their window for the
+ * summary, the abandoned ones, and the activity strip.
+ */
 import {createLogger} from '../logger';
 import {getCountCacheTtlMs} from '../settings';
 import {
@@ -27,11 +31,6 @@ import type {
   WindowPoint,
 } from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * What the preview popover shows: the latest uploads, their window for the
- * summary, the abandoned ones, and the activity strip.
- */
 
 const log = createLogger('Analytics');
 

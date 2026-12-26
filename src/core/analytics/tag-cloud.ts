@@ -1,3 +1,6 @@
+/**
+ * The tag cloud's words.
+ */
 import {createLogger} from '../logger';
 import {getCountCacheTtlMs} from '../settings';
 import {
@@ -10,10 +13,6 @@ import {
 } from '../global-tag-stats';
 import type {TargetUser, TagCloudItem, DanbooruRelatedTag} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The tag cloud's words.
- */
 
 const log = createLogger('Analytics');
 

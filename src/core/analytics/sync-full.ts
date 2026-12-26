@@ -1,3 +1,6 @@
+/**
+ * The Full Sync: numbered pages read by several workers and saved in order.
+ */
 import {SYNC_POST_FIELDS, toPostRecord} from '../post-record';
 import {patchSyncMeta, responseServerTime} from '../sync-meta';
 import {perfLogger} from '../perf-logger';
@@ -17,10 +20,6 @@ import {
 import type {TargetUser, DanbooruPost, SyncOutcome} from '../../types';
 import {finishedSyncPatch} from './sync-repair';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The Full Sync: numbered pages read by several workers and saved in order.
- */
 
 const log = createLogger('Analytics');
 

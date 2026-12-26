@@ -1,3 +1,6 @@
+/**
+ * The Artist and Source pies.
+ */
 import type {LocalDistributions} from '../local-distributions';
 import {siteSearchTerms, tallySources} from '../source-sites';
 import {createLogger} from '../logger';
@@ -11,10 +14,6 @@ import type {
 } from '../../types';
 import {type CountProgress, countTicker} from './stats-cache';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The Artist and Source pies.
- */
 
 const log = createLogger('Analytics');
 

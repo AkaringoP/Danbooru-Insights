@@ -1,8 +1,7 @@
-import type {PostRecord, DanbooruPost} from '../../types';
-
 /**
  * What the user dashboard's data loaders answer with.
  */
+import type {PostRecord, DanbooruPost} from '../../types';
 
 /** Danbooru's four ratings, as a post's `rating` writes them. */
 export type PostRating = 'g' | 's' | 'q' | 'e';

@@ -1,3 +1,6 @@
+/**
+ * The preview popover's profile card and the tag rank cards.
+ */
 import {isAnonymousViewer} from '../search-terms';
 import {defaultReportTo} from '../monthly-report';
 import {loadTagRankCard, type TagRankCardData} from '../tag-uploader-rank';
@@ -14,10 +17,6 @@ import {getTopLevelFlags} from '../top-level-tags';
 import {copyrightsOfCharacter, pickSignaturePictures} from '../signature-tags';
 import type {TargetUser, DistributionItem} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The preview popover's profile card and the tag rank cards.
- */
 
 const log = createLogger('Analytics');
 

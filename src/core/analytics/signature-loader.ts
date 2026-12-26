@@ -1,3 +1,7 @@
+/**
+ * Signature Characters and Uploader Type: what the rows give them, and the post
+ * counts and names asked for them.
+ */
 import {shownPicture} from '../character-picture';
 import {createLogger} from '../logger';
 import {fetchSubTagsForParents} from '../sub-tag-resolver';
@@ -21,11 +25,6 @@ import {
 import {classifySyncFetchError} from '../fetch-retry';
 import type {TargetUser} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * Signature Characters and Uploader Type: what the rows give them, and the post
- * counts and names asked for them.
- */
 
 const log = createLogger('Analytics');
 

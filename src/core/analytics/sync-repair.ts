@@ -1,3 +1,7 @@
+/**
+ * What a sync leaves behind and how a later one repairs it: the marks of an
+ * unfinished sync, a gap in the numbering, rows of posts that are gone.
+ */
 import {POST_FIELDS_VERSION} from '../post-record';
 import {
   patchSyncMeta,
@@ -10,11 +14,6 @@ import {syncLockHeld} from '../sync-lock';
 import {syncState} from './sync-state';
 import type {TargetUser, SyncMetaRecord} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * What a sync leaves behind and how a later one repairs it: the marks of an
- * unfinished sync, a gap in the numbering, rows of posts that are gone.
- */
 
 const log = createLogger('Analytics');
 

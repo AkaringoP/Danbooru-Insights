@@ -1,3 +1,7 @@
+/**
+ * The one scan of a user's synced rows that a dashboard open makes, and what is
+ * remembered of it.
+ */
 import {
   createLocalDistributionCounter,
   type LocalDistributions,
@@ -9,11 +13,6 @@ import {createYearTagCounter, type YearTagCounts} from '../taste-timeline';
 import {createSignatureScan, type SignatureRows} from '../signature-tags';
 import type {ScatterDataPoint, PostRecord} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The one scan of a user's synced rows that a dashboard open makes, and what is
- * remembered of it.
- */
 
 /**
  * How long one scan of a user's rows serves the dashboard (T-501). An open

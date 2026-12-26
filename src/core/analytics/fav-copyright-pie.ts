@@ -1,3 +1,6 @@
+/**
+ * The Fav_Copy pie: the copyrights of a user's favourites.
+ */
 import {createLogger} from '../logger';
 import {getCountCacheTtlMs} from '../settings';
 import {copyPoolSize} from '../related-tag-rerank';
@@ -13,10 +16,6 @@ import type {
 } from '../../types';
 import {type CountProgress, countTicker} from './stats-cache';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The Fav_Copy pie: the copyrights of a user's favourites.
- */
 
 const log = createLogger('Analytics');
 

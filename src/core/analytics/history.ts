@@ -1,3 +1,7 @@
+/**
+ * What the uploads and the account did over time: the sync's state, the summary
+ * and monthly numbers, promotions and the timeline.
+ */
 import type {ApiItem} from '../data-manager';
 import {createLogger} from '../logger';
 import type {
@@ -14,11 +18,6 @@ import type {
   TimelineMilestone,
 } from './types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * What the uploads and the account did over time: the sync's state, the summary
- * and monthly numbers, promotions and the timeline.
- */
 
 const log = createLogger('Analytics');
 

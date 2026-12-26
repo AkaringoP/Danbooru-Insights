@@ -1,12 +1,11 @@
+/**
+ * The upload milestones: which ones there are, the posts at them, and the next.
+ */
 import {createLogger} from '../logger';
 import {ordinal} from '../../utils';
 import type {TargetUser, PostRecord, DanbooruPost} from '../../types';
 import type {MilestoneEntry} from './types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The upload milestones: which ones there are, the posts at them, and the next.
- */
 
 const log = createLogger('Analytics');
 

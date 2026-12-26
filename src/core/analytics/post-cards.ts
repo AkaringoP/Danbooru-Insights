@@ -1,12 +1,11 @@
+/**
+ * The posts of the dashboard's Popular Posts card: best of all, best of the
+ * week and a random one, by rating.
+ */
 import {createLogger} from '../logger';
 import type {TargetUser, DanbooruPost} from '../../types';
 import {type PostRating, POST_RATINGS, type PostsByRating} from './types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The posts of the dashboard's Popular Posts card: best of all, best of the week
- * and a random one, by rating.
- */
 
 const log = createLogger('Analytics');
 

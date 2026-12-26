@@ -1,3 +1,7 @@
+/**
+ * The pies' pictures: picked from the synced rows, looked up by id, or searched
+ * for, and kept from the pie saved before.
+ */
 import {isSolo, shownPicture} from '../character-picture';
 import {bestPostFor, type BestPosts} from '../best-posts';
 import {fitsViewerTagLimit} from '../search-terms';
@@ -8,11 +12,6 @@ import {pickSignaturePictures} from '../signature-tags';
 import type {TargetUser, DistributionItem, DanbooruPost} from '../../types';
 import {FAV_COPY_KEY} from './fav-copyright-pie';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The pies' pictures: picked from the synced rows, looked up by id, or searched
- * for, and kept from the pie saved before.
- */
 
 const log = createLogger('Analytics');
 

@@ -1,10 +1,9 @@
-import {createLogger} from '../logger';
-import type {TargetUser} from '../../types';
-import type {AnalyticsDataManager} from '../analytics-data-manager';
-
 /**
  * How many posts a user has on Danbooru.
  */
+import {createLogger} from '../logger';
+import type {TargetUser} from '../../types';
+import type {AnalyticsDataManager} from '../analytics-data-manager';
 
 const log = createLogger('Analytics');
 

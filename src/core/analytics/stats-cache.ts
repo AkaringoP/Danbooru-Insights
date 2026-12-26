@@ -1,12 +1,11 @@
+/**
+ * The saved statistics (piestats) and the counts behind them: reading one that
+ * is fresh enough, saving one unless a count was lost, and counting a batch.
+ */
 import {CountUnavailableError} from '../data-manager';
 import {createLogger} from '../logger';
 import {classifySyncFetchError} from '../fetch-retry';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The saved statistics (piestats) and the counts behind them: reading one that is
- * fresh enough, saving one unless a count was lost, and counting a batch.
- */
 
 const log = createLogger('Analytics');
 

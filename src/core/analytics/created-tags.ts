@@ -1,11 +1,10 @@
+/**
+ * The general tags a user was first to use, from NNTBot's forum reports.
+ */
 import {createLogger} from '../logger';
 import {getCountCacheTtlMs} from '../settings';
 import type {TargetUser, CreatedTagItem} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The general tags a user was first to use, from NNTBot's forum reports.
- */
 
 const log = createLogger('Analytics');
 

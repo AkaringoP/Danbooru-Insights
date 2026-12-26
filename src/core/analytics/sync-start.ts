@@ -1,13 +1,12 @@
+/**
+ * Where a sync starts: the user's first post, or where the last sync ended.
+ */
 import {readSyncMeta} from '../sync-meta';
 import type {ApiItem} from '../data-manager';
 import {perfLogger} from '../perf-logger';
 import {createLogger} from '../logger';
 import type {TargetUser} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * Where a sync starts: the user's first post, or where the last sync ended.
- */
 
 const log = createLogger('Analytics');
 

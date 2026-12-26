@@ -1,9 +1,7 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {getBestThumbnailUrl} from '../src/utils';
-import {
-  isStaleUser,
-  catchUpWatermark,
-} from '../src/core/analytics-data-manager';
+import {catchUpWatermark} from '../src/core/analytics/catch-up';
+import {isStaleUser} from '../src/core/analytics/cleanup';
 import {
   isBackfillInCooldown,
   recordFailure,

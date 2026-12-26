@@ -1,3 +1,6 @@
+/**
+ * The first pies: status, rating, character and copyright.
+ */
 import {zonedDateString} from '../account-time-zone';
 import {perfLogger} from '../perf-logger';
 import {createLogger} from '../logger';
@@ -19,10 +22,6 @@ import type {
 } from '../../types';
 import type {CountBatch} from './stats-cache';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The first pies: status, rating, character and copyright.
- */
 
 const log = createLogger('Analytics');
 

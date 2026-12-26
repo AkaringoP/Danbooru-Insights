@@ -1,3 +1,7 @@
+/**
+ * The widgets that read the row scan alone: the scatter plot, At a glance's
+ * habits and the Taste Timeline.
+ */
 import {tallySources} from '../source-sites';
 import {artistBreadth} from '../glance-habits';
 import {getTopLevelFlags} from '../top-level-tags';
@@ -14,11 +18,6 @@ import type {
   SourceTally,
 } from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The widgets that read the row scan alone: the scatter plot, At a glance's
- * habits and the Taste Timeline.
- */
 
 /**
  * Fetches data for Scatter Plot.

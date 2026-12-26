@@ -1,3 +1,6 @@
+/**
+ * Pies counted from the synced rows instead of from Danbooru (T-406, T-703).
+ */
 import type {LocalDistributions} from '../local-distributions';
 import {
   LOCAL_PIES_FIELDS_VERSION,
@@ -10,10 +13,6 @@ import {createLogger} from '../logger';
 import {getTopLevelFlags} from '../top-level-tags';
 import type {TargetUser, DistributionItem} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * Pies counted from the synced rows instead of from Danbooru (T-406, T-703).
- */
 
 const log = createLogger('Analytics');
 

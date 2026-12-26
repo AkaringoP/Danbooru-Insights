@@ -1,3 +1,6 @@
+/**
+ * The Quick Sync, for a user with few posts: one page after another.
+ */
 import {SYNC_POST_FIELDS, toPostRecord} from '../post-record';
 import {patchSyncMeta, responseServerTime} from '../sync-meta';
 import {perfLogger} from '../perf-logger';
@@ -12,10 +15,6 @@ import {syncState} from './sync-state';
 import type {TargetUser, DanbooruPost} from '../../types';
 import {syncedSince} from './sync-repair';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
-
-/**
- * The Quick Sync, for a user with few posts: one page after another.
- */
 
 const log = createLogger('Analytics');
 
