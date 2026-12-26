@@ -24,8 +24,14 @@ All notable changes to Danbooru Insights are documented here.
 - In the sandbox, requests go through the page's own `fetch`
   (`src/page-context.ts`). Web Locks refuse a script there, so two tabs are not
   kept from syncing one user at the same time.
-- The diagnostic panel says where the script runs ("Runs in: page" or
-  "sandbox").
+- The diagnostic panel (`#di_diag`) shows the set-up: the userscript manager
+  and its version, where the script runs, the libraries it found, and whether
+  a request goes out with your login.
+- **Copy** in the panel reads the data again first. A report copied after a
+  sync held what was read when the page loaded.
+- A copied report no longer lists the ids of the other profiles you opened,
+  only how many.
+- Errors nobody caught are in the panel's Logs.
 
 ---
 

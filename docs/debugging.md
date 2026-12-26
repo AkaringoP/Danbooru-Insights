@@ -22,7 +22,7 @@ An in-page overlay that shows the internal state of all three apps (GrassApp, Us
 - The panel appears at the bottom of the page.
 - **Sections** are collapsible — tap the header to expand/collapse.
 - The section most relevant to the current page is expanded by default (GrassApp + UserAnalytics on profile pages, TagAnalytics on wiki/artist pages).
-- **Copy** button copies all diagnostic data as plain text to the clipboard, including the latest **Logs**.
+- **Copy** button copies all diagnostic data as plain text to the clipboard, including the latest **Logs**. Since v10.5.2 a reading older than 5 seconds is taken again first (the button says "Reading…"), so the copy holds the state after a sync and not the one at page load, and its second line says when it was copied. When the reading takes longer than 3 seconds the button asks for a second press ("Tap to copy"): a browser lets a page write to the clipboard only shortly after a press.
 - **Refresh** (v9.10) re-reads every section. The database sections are otherwise a snapshot taken when the panel was first built (shortly after page load), so refresh after a sync finishes or fails. It fires a few remote count queries, which is why it is manual.
 - **Close** hides the panel and leaves a small floating **DI** button in the bottom-right corner. Tap it to reopen.
 
@@ -32,17 +32,24 @@ While the gate is on, console output is captured from page load (before any app 
 
 #### System
 - Script version, page URL, User-Agent, DB version, IndexedDB store list
-- **Runs in** (v10.5.2): `page`, or `sandbox` when Firefox's userscript manager runs the script apart from the page (issue 83; CLAUDE.md, Key constraints)
+- The set-up (v10.5.2, `src/dev/environment.ts`), which issue 83 could not be read from:
+  - **Script manager**: its name and version from `GM_info`, with **Sandbox mode** (Tampermonkey) or **Inject into** (Violentmonkey) and **Granted** when it gives them
+  - **Runs in**: `page`, or `sandbox` when Firefox's userscript manager runs the script apart from the page (CLAUDE.md, Key constraints)
+  - **Libraries**: d3, d3-cloud, cal-heatmap and Dexie with their versions; `MISSING`, or `(on the page's window only)` for one the script cannot read by its name (d3-cloud in a sandbox, where that is expected)
+  - **Viewer**: logged in (with the level) or logged out, as the page was served
+  - **Requests**: one count sent the way every request of the script is (`/counts/posts.json?tags=id:1`): the status, the time and whether Danbooru counted it against a user (`users/<id>` among the buckets of `X-Rate-Limit`). "sent WITHOUT the login, though the page is logged in" is the sandbox's own `fetch`; `FAILED (…)` gives the error
+  - **Storage**: used and allowed, and whether the browser keeps it (`navigator.storage.persisted()`)
+  - **Web Locks**: `available`, `not used in the sandbox` or `not in this browser`
 - **Old copy trace** (v9.13): `none`, or what an older copy of the script (v5.x–v8, which runs Dexie 4 from an unpinned `@require`) left — a DB version that is not a multiple of 10 (Dexie 4 raised it by one to put back indexes it declares) and/or a `bubble_data` store. Tell the user to remove the old copy from the userscript manager; the data itself stays usable
-- All `di*` / `danbooru*` localStorage keys and their values
+- The `di*` / `danbooru*` localStorage keys and their values (60 characters). A key of another user (a numeric part that is neither the profile on screen nor the viewer) is counted by its pattern (`danbooru_grass_last_sync_<id>: 12 other users`) and not written: the report goes into a public issue
 
 #### Logs (v9.10)
-- Every `console.warn` / `console.error` since page load, plus the script's own `[DI:…]` / `[Perf …]` info and debug lines (`src/dev/log-capture.ts`). Newest 500 lines, oldest first, each stamped with seconds since page load.
+- Every `console.warn` / `console.error` since page load, an error nobody caught and a rejection nobody handled (`Uncaught: …`, `Unhandled rejection: …`; v10.5.2 — not in Firefox's sandbox, where the page's `error` event does not see the script's errors), plus the script's own `[DI:…]` / `[Perf …]` info and debug lines (`src/dev/log-capture.ts`). Newest 500 lines, oldest first, each stamped with seconds since page load.
 - Re-rendered every time the panel opens and right before **Copy**, unlike the database sections.
 - Collapsed by default; its first line counts the captured error / warn lines.
 
 #### GrassApp
-- Cached user IDs in the database
+- How many users are cached, and whether the profile on screen is one of them (a count since v10.5.2: the ids are the profiles the viewer opened)
 - For each metric (uploads, approvals, notes):
   - Today's cached count
   - Last 7 days of cached counts
@@ -50,12 +57,12 @@ While the gate is on, console output is captured from page load (before any app 
   - Remote count from Danbooru API (for uploads)
   - **Match/mismatch** comparison between local and remote
   - `completed_years` flag status
-- Grass layout settings, last sync timestamp and age
-- First 5 sample rows (for checking key format)
+- Grass layout settings
 
 #### UserAnalyticsApp
 - Total posts cached for the user
-- Sync path indicator (Quick Sync vs Full Sync based on the 1200-post threshold)
+- Sync path indicator (Quick Sync vs Full Sync based on the 1200-post threshold; only once rows are stored)
+- Last sync timestamp and age, and `sync_meta`: the fields version, the time zone of the sync and the marks still open (`syncStartedAt`, `needsFullSync`, `pendingSync`, `renumbering`, `backfill`, `catchUp`)
 - Recent 5 posts sample (ID, date, score, rating)
 - `piestats` cache entries and their age
 - `hourly_stats` and `user_stats` cache existence

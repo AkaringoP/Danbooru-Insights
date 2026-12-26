@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import {describe, it, expect, beforeAll, beforeEach, vi} from 'vitest';
 import {
   clearCapturedLogs,
@@ -84,6 +85,30 @@ describe('installLogCapture', () => {
       '[DI:Analytics] DEBUG detail',
     ]);
     expect(originals.info).toHaveBeenCalledWith('unrelated page noise');
+  });
+
+  it('captures an error nobody caught and a rejection nobody handled', () => {
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'win.CalHeatmap is not a constructor',
+        filename: 'https://example.test/userscript.js',
+        lineno: 12,
+      }),
+    );
+    window.dispatchEvent(
+      Object.assign(new Event('unhandledrejection'), {
+        reason: new TypeError('nope'),
+      }),
+    );
+    // A picture that failed to load is an `error` event too, without words.
+    window.dispatchEvent(new Event('error'));
+    expect(getCapturedLogs().map(l => [l.level, l.text])).toEqual([
+      [
+        'error',
+        'Uncaught: win.CalHeatmap is not a constructor (userscript.js:12)',
+      ],
+      ['error', 'Unhandled rejection: TypeError: nope'],
+    ]);
   });
 
   it('keeps only the newest 500 lines', () => {

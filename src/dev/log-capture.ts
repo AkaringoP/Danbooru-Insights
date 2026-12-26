@@ -9,6 +9,7 @@
  *
  * Captured:
  *   - every `console.warn` / `console.error` call (ours and anyone else's)
+ *   - errors nobody caught, and promise rejections nobody handled
  *   - `console.log` / `console.info` / `console.debug` lines that carry our
  *     own `[DI:` or `[Perf` prefix (INFO / DEBUG / perf-logger output)
  *
@@ -98,6 +99,36 @@ export function installLogCapture(): void {
       original(...args);
     };
   }
+  captureUncaught();
+}
+
+/**
+ * An error nobody caught reaches the console without `console.error`, so the
+ * buffer missed it: the page's `error` and `unhandledrejection` events. Not
+ * in Firefox's sandbox (page-context.ts), where those events do not see the
+ * script's own errors (checked in Firefox 162).
+ */
+function captureUncaught(): void {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('error', event => {
+    try {
+      // A resource that failed to load is an event without a message.
+      if (!event.message) return;
+      const where = event.filename
+        ? ` (${event.filename.split('/').pop()}:${event.lineno})`
+        : '';
+      record('error', [`Uncaught: ${event.message}${where}`]);
+    } catch {
+      /* never break the page */
+    }
+  });
+  window.addEventListener('unhandledrejection', event => {
+    try {
+      record('error', ['Unhandled rejection:', event.reason]);
+    } catch {
+      /* never break the page */
+    }
+  });
 }
 
 /** Snapshot of captured lines, oldest first. */

@@ -16,11 +16,24 @@
 
 import {isSandboxed, pageFetch} from '../page-context';
 import {APP_VERSION} from '../version';
+import {
+  libraryLine,
+  locksLine,
+  requestLine,
+  scriptManagerLines,
+  storageKeyLines,
+  storageLine,
+  viewerLine,
+} from './environment';
 import {getCapturedLogs, type CapturedLog} from './log-capture';
 
 // ─── Constants ───────────────────────────────────────────────────────
 
 const DB_NAME = 'DanbooruGrassDB';
+/** A reading this young is copied as it is. */
+const COPY_FRESH_MS = 5000;
+/** How long after a press a page may still write to the clipboard. */
+const COPY_PRESS_LASTS_MS = 3000;
 const DIAG_GATE_KEY = 'di.diag.enabled';
 
 // ─── Gate ────────────────────────────────────────────────────────────
@@ -260,23 +273,21 @@ function createPanel(): DiagPanel {
   const copyBtn = document.createElement('button');
   copyBtn.textContent = 'Copy';
   copyBtn.style.cssText = btnStyle('#2d8a4e');
-  copyBtn.onclick = () => {
-    runRefreshers();
-    const text = panel.getText();
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
-    } else {
-      fallbackCopy(text);
-    }
-    copyBtn.textContent = 'Copied!';
-    setTimeout(() => (copyBtn.textContent = 'Copy'), 1500);
-  };
+  wireCopy(copyBtn, {
+    text: () => {
+      runRefreshers();
+      return panel.getText();
+    },
+    isFresh: () => !rebuild || Date.now() - readAt < COPY_FRESH_MS,
+    readAgain: async () => rebuild?.(),
+  });
 
   // Sections other than Logs are a snapshot from when they were built (DB
   // rows, remote counts). Refresh re-reads them, e.g. after a sync finished
   // or failed with the panel already open. Manual on purpose: rebuilding
   // fires remote count queries, which should not run on every open.
   let rebuild: (() => Promise<void>) | null = null;
+  let readAt = Date.now();
   const refreshBtn = document.createElement('button');
   refreshBtn.textContent = 'Refresh';
   refreshBtn.style.cssText = btnStyle('#3a6ea5');
@@ -418,12 +429,19 @@ function createPanel(): DiagPanel {
     },
 
     setRebuild(fn: () => Promise<void>): void {
-      rebuild = fn;
+      rebuild = async () => {
+        await fn();
+        readAt = Date.now();
+      };
     },
 
     getText(): string {
       // Collect plain-text from all sections
-      const lines: string[] = ['=== Danbooru Insights Diagnostic ===', ''];
+      const lines: string[] = [
+        '=== Danbooru Insights Diagnostic ===',
+        `Copied: ${new Date().toISOString()}`,
+        '',
+      ];
       for (const wrapper of content.children) {
         const hdr = wrapper.children[0] as HTMLElement;
         const body = wrapper.children[1] as HTMLElement;
@@ -455,6 +473,57 @@ function createPanel(): DiagPanel {
   };
 
   return panel;
+}
+
+/**
+ * The Copy button. The sections but Logs are as old as their last reading,
+ * and a report copied after a sync said "Posts in DB: 0" over the sync's own
+ * log lines, so an old reading is taken again first. A browser lets a page
+ * write to the clipboard only shortly after a press: when the reading took
+ * longer, the button asks for a second press, which copies at once.
+ */
+function wireCopy(
+  copyBtn: HTMLButtonElement,
+  panel: {
+    text(): string;
+    isFresh(): boolean;
+    readAgain(): Promise<void>;
+  },
+): void {
+  const copyNow = () => {
+    const text = panel.text();
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    } else {
+      fallbackCopy(text);
+    }
+    copyBtn.textContent = 'Copied!';
+    setTimeout(() => (copyBtn.textContent = 'Copy'), 1500);
+  };
+  let readyToCopy = false;
+  copyBtn.onclick = async () => {
+    if (copyBtn.disabled) return;
+    if (panel.isFresh() || readyToCopy) {
+      readyToCopy = false;
+      copyNow();
+      return;
+    }
+    copyBtn.disabled = true;
+    copyBtn.textContent = 'Reading…';
+    const started = Date.now();
+    try {
+      await panel.readAgain();
+    } catch {
+      /* copy what there is */
+    }
+    copyBtn.disabled = false;
+    if (Date.now() - started < COPY_PRESS_LASTS_MS) {
+      copyNow();
+    } else {
+      readyToCopy = true;
+      copyBtn.textContent = 'Tap to copy';
+    }
+  };
 }
 
 const LOG_COLORS: Record<CapturedLog['level'], string> = {
@@ -548,14 +617,25 @@ function oldCopyTrace(db: IDBDatabase): string {
 
 // ─── Section builders ────────────────────────────────────────────────
 
-function buildSystemSection(panel: DiagPanel, db: IDBDatabase | null): void {
+async function buildSystemSection(
+  panel: DiagPanel,
+  db: IDBDatabase | null,
+): Promise<void> {
   const sec = panel.addSection('System', true);
   panel.addLine(sec, 'Script version', APP_VERSION);
   panel.addLine(sec, 'Page URL', window.location.href);
   panel.addLine(sec, 'User-Agent', navigator.userAgent);
   panel.addLine(sec, 'Timestamp', new Date().toISOString());
   panel.addLine(sec, 'Page type', detectPageType());
+  for (const [label, value] of scriptManagerLines()) {
+    panel.addLine(sec, label, value);
+  }
   panel.addLine(sec, 'Runs in', isSandboxed() ? 'sandbox' : 'page');
+  panel.addLine(sec, 'Libraries', libraryLine());
+  panel.addLine(sec, 'Viewer', viewerLine());
+  panel.addLine(sec, 'Requests', await requestLine());
+  panel.addLine(sec, 'Storage', await storageLine());
+  panel.addLine(sec, 'Web Locks', locksLine());
 
   if (db) {
     panel.addLine(sec, 'DB version', String(db.version));
@@ -566,23 +646,23 @@ function buildSystemSection(panel: DiagPanel, db: IDBDatabase | null): void {
   }
 
   // localStorage keys
-  const diKeys: string[] = [];
+  const entries: Array<[string, string]> = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && (k.startsWith('di') || k.startsWith('danbooru'))) {
-        diKeys.push(k);
+        entries.push([k, localStorage.getItem(k) ?? '']);
       }
     }
   } catch {
     /* ignore */
   }
-  panel.addLine(sec, 'DI localStorage keys', String(diKeys.length));
-  if (diKeys.length > 0 && diKeys.length <= 30) {
-    for (const k of diKeys.sort()) {
-      const v = localStorage.getItem(k) ?? '';
-      panel.addLine(sec, `  ${k}`, v.length > 60 ? v.slice(0, 60) + '...' : v);
-    }
+  panel.addLine(sec, 'DI localStorage keys', String(entries.length));
+  const ownIds = [extractProfileUserId(), extractUserId()].filter(
+    (id): id is string => !!id,
+  );
+  for (const [label, value] of storageKeyLines(entries, ownIds)) {
+    panel.addLine(sec, label, value);
   }
 }
 
@@ -600,10 +680,16 @@ async function buildGrassSection(
 
   // Distinct userIds in DB
   try {
+    // A count: the ids are the profiles the viewer opened, and a report is
+    // pasted into a public issue.
     const ids = await idbDistinctUserIds(db, 'uploads');
-    panel.addLine(sec, 'Cached userIds', ids.join(', ') || 'none');
+    panel.addLine(
+      sec,
+      'Cached users',
+      `${ids.length} (this profile: ${ids.includes(userId) ? 'yes' : 'no'})`,
+    );
   } catch {
-    panel.addLine(sec, 'Cached userIds', 'error');
+    panel.addLine(sec, 'Cached users', 'error');
   }
 
   const today = fmtDate(new Date());
@@ -706,34 +792,6 @@ async function buildGrassSection(
   } catch {
     panel.addLine(sec, 'grass_settings', 'error reading');
   }
-
-  // Last sync timestamp
-  try {
-    const lsKey = `danbooru_grass_last_sync_${userId}`;
-    const ls = localStorage.getItem(lsKey);
-    panel.addLine(sec, 'Last sync', ls ? `${ls} (${fmtAge(ls)})` : 'never');
-  } catch {
-    panel.addLine(sec, 'Last sync', 'error reading');
-  }
-
-  // Sample rows (first 5)
-  try {
-    const samples = await idbGetAll(db, 'uploads', undefined, 5);
-    if (samples.length > 0) {
-      const rows = samples.map(r => {
-        const rec = r as Record<string, unknown>;
-        return [
-          String(rec.id ?? ''),
-          String(rec.userId ?? ''),
-          String(rec.date ?? ''),
-          String(rec.count ?? ''),
-        ];
-      });
-      panel.addTable(sec, ['ID', 'userId', 'date', 'count'], rows);
-    }
-  } catch {
-    panel.addLine(sec, 'Sample rows', 'error');
-  }
 }
 
 async function buildUserAnalyticsSection(
@@ -757,11 +815,16 @@ async function buildUserAnalyticsSection(
         countReq.onerror = () => reject(countReq.error);
       });
       panel.addLine(sec, 'Posts in DB', String(count));
-      panel.addLine(
-        sec,
-        'Sync path',
-        count <= 1200 ? 'Quick Sync (<=1200)' : 'Full Sync',
-      );
+      // The path follows Danbooru's count of the uploads, which is not read
+      // here: only rows that are stored can say which one wrote them.
+      if (count > 0) {
+        panel.addLine(
+          sec,
+          'Sync path',
+          count <= 1200 ? 'Quick Sync (<=1200)' : 'Full Sync',
+        );
+      }
+      await addSyncStateLines(panel, sec, db, userId);
 
       // Recent 5 posts
       const recent = (await idbCursorCollect(
@@ -834,6 +897,39 @@ async function buildUserAnalyticsSection(
   } catch {
     panel.addLine(sec, 'user_stats', 'error');
   }
+}
+
+/** When the dashboard last synced, and what `sync_meta` says of the rows. */
+async function addSyncStateLines(
+  panel: DiagPanel,
+  sec: HTMLElement,
+  db: IDBDatabase,
+  userId: string,
+): Promise<void> {
+  try {
+    const ls = localStorage.getItem(`danbooru_grass_last_sync_${userId}`);
+    panel.addLine(sec, 'Last sync', ls ? `${ls} (${fmtAge(ls)})` : 'never');
+  } catch {
+    panel.addLine(sec, 'Last sync', 'error reading');
+  }
+  if (!db.objectStoreNames.contains('sync_meta')) return;
+  const meta = (await idbGet(db, 'sync_meta', Number(userId))) as
+    | Record<string, unknown>
+    | undefined;
+  if (!meta) {
+    panel.addLine(sec, 'sync_meta', 'none');
+    return;
+  }
+  const marks = ['syncStartedAt', 'needsFullSync', 'pendingSync', 'renumbering']
+    .filter(key => meta[key])
+    .concat(['backfill', 'catchUp'].filter(key => meta[key]));
+  panel.addLine(
+    sec,
+    'sync_meta',
+    `fields version ${String(meta.fieldsVersion ?? 'none')}, ` +
+      `time zone ${String(meta.timeZone ?? 'none')}, ` +
+      `open marks: ${marks.join(', ') || 'none'}`,
+  );
 }
 
 // T-26 baseline: complexity 17. Diagnostic tooling for tag_analytics +
@@ -971,7 +1067,7 @@ async function populatePanel(panel: DiagPanel): Promise<void> {
 
   // 3. System section (always)
   try {
-    buildSystemSection(panel, db);
+    await buildSystemSection(panel, db);
   } catch {
     const sec = panel.addSection('System', true);
     panel.addLine(sec, 'Error', 'Failed to collect system info');

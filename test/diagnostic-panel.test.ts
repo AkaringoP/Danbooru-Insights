@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import {describe, it, expect, beforeEach} from 'vitest';
+import {afterEach, describe, it, expect, beforeEach, vi} from 'vitest';
 import {showDiagnostic} from '../src/dev/diagnostic';
 import {clearCapturedLogs, installLogCapture} from '../src/dev/log-capture';
 
@@ -54,6 +54,69 @@ describe('diagnostic panel Logs section', () => {
     await waitFor(() => !refresh.disabled);
 
     expect(sectionTitles()).toEqual(before);
+  });
+});
+
+describe('diagnostic panel Copy', () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  let now = 0;
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    writeText.mockClear();
+    now = new Date('2026-12-26T10:00:00Z').getTime();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.stubGlobal('navigator', {userAgent: 'test', clipboard: {writeText}});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"counts":{"posts":1}}')),
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('copies a reading just taken as it is', async () => {
+    await showDiagnostic();
+    button('Copy').click();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0][0]).toContain('Copied: ');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes an old reading again before it copies', async () => {
+    // A report copied after a sync held the sections read at page load.
+    await showDiagnostic();
+    now += 60_000;
+    const copy = button('Copy');
+    copy.click();
+    expect(copy.textContent).toBe('Reading…');
+    expect(writeText).not.toHaveBeenCalled();
+    await waitFor(() => writeText.mock.calls.length > 0);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(copy.textContent).toBe('Copied!');
+    expect(sectionTitles()).toEqual(['System', 'Logs']);
+  });
+
+  it('asks for a second press when the reading outlasted the first', async () => {
+    await showDiagnostic();
+    now += 60_000;
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      now += 4000;
+      return new Response('{"counts":{"posts":1}}');
+    });
+    const copy = button('Copy');
+    copy.click();
+    await waitFor(() => copy.textContent === 'Tap to copy');
+    expect(writeText).not.toHaveBeenCalled();
+
+    now += 30_000;
+    copy.click();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
 
