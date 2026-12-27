@@ -286,6 +286,10 @@ export class AnalyticsDataManager extends DataManager {
     return postCount.parseUploadCountFromDom();
   }
 
+  noteProfileCount(userInfo: TargetUser, uploaderId: number): Promise<void> {
+    return postCount.noteProfileCount(this, userInfo, uploaderId);
+  }
+
   // The syncs.
 
   syncAllPosts(

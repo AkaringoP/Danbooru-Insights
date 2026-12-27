@@ -18,9 +18,20 @@ All notable changes to Danbooru Insights are documented here.
   dashboard would sync them. It used to show the numbers of the last sync until
   you opened the dashboard. An account more than 1,000 uploads behind still
   sees the last sync's.
+- **The upload count beside 📊 has a new upload at once.** For up to five
+  minutes after an upload it could show the number from before, under a profile
+  that already showed the new one, and a sync started then ended on that older
+  number. The count now follows the profile's "Posts".
 
 ### Internal
 
+- The total is the larger of Danbooru's count of `user:X`, which it keeps for
+  five minutes, and the account's own counter (`/users/<id>.json`,
+  `post_upload_count`), less what that counter stood above the posts when a
+  sync last completed (`sync_meta.profileCountOver`): one more small request
+  with each reading of the total (`src/core/analytics/post-count.ts`). The
+  page's own number, the fallback, is read from the row "Posts"; it was looked
+  for under "Uploads", the row's earlier name.
 - A kept card carries a mark of what it was made from
   (`src/core/analytics/card-rows.ts`). The popover's one-minute cache of the
   card and of At a glance ends with a change of the rows too

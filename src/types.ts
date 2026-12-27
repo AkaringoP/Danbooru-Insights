@@ -566,6 +566,12 @@ export interface SyncMetaRecord {
     changeWatermark: number;
     timeZone?: string;
   };
+  /**
+   * How far the profile's upload counter stood above the user's posts when
+   * a sync last completed: the counter's own error, taken off it when the
+   * total is read (`core/analytics/post-count.ts`). Absent: none.
+   */
+  profileCountOver?: number;
 }
 
 /** User-level aggregate statistics stored in the `user_stats` table. */

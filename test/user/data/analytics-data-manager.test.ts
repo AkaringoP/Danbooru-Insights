@@ -504,15 +504,35 @@ type SyncFetch = (url: string) => Promise<{
   headers?: {get(name: string): string | null};
 }>;
 
-/** Build a minimal rate-limiter mock for syncAllPosts tests. */
-function makeSyncRateLimiter(fetchImpl?: SyncFetch) {
+/** Whether a request asks for the account's own upload counter. */
+const asksProfileCounter = (url: string) =>
+  /^\/users\/\d+\.json\?only=post_upload_count$/.test(url);
+
+/**
+ * Build a minimal rate-limiter mock for syncAllPosts tests. The request for
+ * the profile's upload counter is answered here and not by `fetchImpl`: a
+ * 404 (the total is then the search's count alone), or `profileCount`.
+ */
+function makeSyncRateLimiter(
+  fetchImpl?: SyncFetch,
+  options: {profileCount?: () => number} = {},
+) {
   const defaultFetch: SyncFetch = async () => ({
     ok: true,
     status: 200,
     json: async () => [],
   });
+  const served = fetchImpl ?? defaultFetch;
+  const counter: SyncFetch = async () => {
+    const count = options.profileCount?.();
+    return count === undefined
+      ? {ok: false, status: 404, json: async () => ({})}
+      : {ok: true, status: 200, json: async () => ({post_upload_count: count})};
+  };
   return {
-    fetch: vi.fn<SyncFetch>(fetchImpl ?? defaultFetch),
+    fetch: vi.fn<SyncFetch>(url =>
+      asksProfileCounter(url) ? counter(url) : served(url),
+    ),
     getRequestCount: vi.fn(() => 0),
     backoffRemainingMs: vi.fn(() => 0),
     trafficSummary: vi.fn(() => ({
@@ -762,6 +782,19 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
         adm as unknown as {parseUploadCountFromDom: () => number}
       ).parseUploadCountFromDom();
 
+    it('reads the "Posts" row, as Danbooru names it now', () => {
+      stubTable([
+        row('Post Limit', 'none', false),
+        row('Posts', '48374'),
+        row('Deleted Posts', '99'),
+      ]);
+      const adm = new AnalyticsDataManager(
+        makeSyncDb(makePostsTable()) as never,
+        makeSyncRateLimiter() as never,
+      );
+      expect(parse(adm)).toBe(48374);
+    });
+
     it('reads the "Uploads" row — not "Upload Limit" or "Deleted Uploads"', () => {
       // M-4 guard. The profile statistics table also carries an
       // "Upload Limit" row; a substring match on 'upload' returned the
@@ -814,7 +847,11 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       ]);
 
       expect(results).toEqual([1234, 1234, 1234]);
-      expect(rl.fetch).toHaveBeenCalledTimes(1);
+      // The count of the search and the profile's counter, once each.
+      expect(rl.fetch.mock.calls.map(([url]) => url)).toEqual([
+        '/counts/posts.json?tags=user%3Atest_user',
+        '/users/42.json?only=post_upload_count',
+      ]);
     });
 
     it('does not remember a failed lookup', async () => {
