@@ -10,6 +10,7 @@ import {
   pinUploadCard,
   UPLOAD_CARD_PANE_MS,
 } from './helpers/user-dashboard';
+import {SEED_NOW} from './fixtures/dashboard-seed';
 
 /**
  * An accessibility ratchet on the user dashboard and the profile's status
@@ -253,12 +254,12 @@ test.describe('accessibility of the user dashboard', () => {
     test(`the sync settings with a newer version announced, ${theme ?? 'light'}`, async ({
       page,
     }) => {
-      await page.addInitScript(() => {
+      await page.addInitScript(at => {
         localStorage.setItem(
           'di.update.check',
-          JSON.stringify({at: Date.now(), version: '99.1.0'}),
+          JSON.stringify({at, version: '99.1.0'}),
         );
-      });
+      }, Date.parse(SEED_NOW));
       const {mock, errors} = await openDashboard(page, {profile: true, theme});
       await page.locator('span[title^="Settings"]').click();
       await expect(page.locator('a.di-update-install')).toBeVisible();

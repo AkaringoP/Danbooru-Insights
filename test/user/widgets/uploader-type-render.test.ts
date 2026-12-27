@@ -965,12 +965,12 @@ describe('Uploader Type', () => {
     const host = draw({kind: 'data', data: DATA});
     const line = host.querySelector('.di-utype-similar .di-utype-crowd')!;
     const against = {
-      high: `more than around most (${crowd.usual})`,
-      low: `fewer than around most (${crowd.usual})`,
-      middle: 'about as many as around most',
+      high: `more than most (${crowd.usual})`,
+      low: `fewer than most (${crowd.usual})`,
+      middle: 'about as many as most',
     }[crowd.side];
     expect(line.textContent).toBe(
-      `${crowd.near} uploaders are this near on the chart in all, ${against}.`,
+      `${crowd.near} uploaders this near, ${against}.`,
     );
 
     // The plane's crowded corner and its emptiest one fall on either side.

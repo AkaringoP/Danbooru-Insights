@@ -1,15 +1,19 @@
 /**
  * The update notice of both dashboards' settings popovers: the running
- * version, and, when the author's forum post lists a newer one
- * (`core/update-check.ts`), a link that installs it and a link to its
- * CHANGELOG section. The ⚙ that opens the popover carries a dot meanwhile.
+ * version beside the newest one the author's forum post lists
+ * (`core/update-check.ts`), a button that asks again, and, for a newer
+ * one, a link that installs it and a link to its CHANGELOG section. The ⚙ that opens the popover carries a dot meanwhile.
  */
+import type {RateLimitedFetch} from '../core/rate-limiter';
 import {
   availableUpdate,
+  checkForUpdate,
+  checkOnOpen,
+  newestVersion,
   onUpdateChecked,
   releaseNotesUrl,
   SCRIPT_INSTALL_URL,
-  updateCheckKnown,
+  updateCheckFailed,
 } from '../core/update-check';
 import {APP_VERSION} from '../version';
 
@@ -32,56 +36,95 @@ function newTabLink(className: string, href: string, text: string) {
   return a;
 }
 
+/** A name and its version on one line. */
+function versionRow(name: string, className: string, version: string) {
+  const row = el('div', 'di-setting-row');
+  row.append(
+    el('span', 'di-update-name', name),
+    el('span', className, version),
+  );
+  return row;
+}
+
+/** What the last check says, or that it is still asking. */
+function stateWords(checking: boolean): string {
+  const update = availableUpdate();
+  if (update) return `Version ${update.version} is available.`;
+  if (checking) return 'Checking…';
+  if (updateCheckFailed()) return 'Could not check just now. Try again later.';
+  return newestVersion() ? 'You have the newest version.' : '';
+}
+
+/** The newer version's links: install it, and what it brought. */
+function updateLinks(version: string): HTMLElement[] {
+  return [
+    newTabLink('di-update-install', SCRIPT_INSTALL_URL, `Install ${version}`),
+    newTabLink('di-update-notes', releaseNotesUrl(version), "What's new"),
+  ];
+}
+
 /**
  * The popover's Version group, as the settings groups are built: the
- * running version, then "up to date" or the newer version with its links.
+ * running version and the newest one, whether they are the same, the newer
+ * one's links and a "Check again". Building it asks when the last answer
+ * is more than five minutes old, and the answer is written in as it comes.
  */
-export function updateNoticeGroup(): HTMLElement {
+export function updateNoticeGroup(rateLimiter: RateLimitedFetch): HTMLElement {
   const group = el('div', 'di-setting-group di-update');
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', 'Version');
   const heading = el('div', 'di-setting-heading', 'Version');
   heading.setAttribute('aria-hidden', 'true');
-  group.append(heading);
-
-  const update = availableUpdate();
-  const row = el('div', 'di-setting-row');
-  row.append(
-    el('span', 'di-update-current', `Danbooru Insights ${APP_VERSION}`),
-  );
-  if (!update && updateCheckKnown()) {
-    row.append(el('span', 'di-update-state', 'Up to date'));
-  }
-  group.append(row);
-  if (!update) return group;
-
-  group.dataset.update = update.version;
-  group.append(
-    el('div', 'di-update-new', `Version ${update.version} is available.`),
-  );
+  const newest = versionRow('Newest version', 'di-update-newest', '');
+  const state = el('div', 'di-update-state');
+  state.setAttribute('role', 'status');
   const actions = el('div', 'di-update-actions');
-  actions.append(
-    newTabLink(
-      'di-update-install',
-      SCRIPT_INSTALL_URL,
-      `Install ${update.version}`,
-    ),
-  );
-  actions.append(
-    newTabLink(
-      'di-update-notes',
-      releaseNotesUrl(update.version),
-      "What's new",
-    ),
+  // One button throughout: drawn anew it would drop the focus.
+  const again = el('button', 'di-popover-btn di-update-again', 'Check again');
+  again.type = 'button';
+  actions.append(again);
+  const hint = el(
+    'div',
+    'di-setting-hint',
+    'Your userscript manager asks to install it in a new tab. Reload this page afterwards.',
   );
   group.append(
+    heading,
+    versionRow('Your version', 'di-update-current', APP_VERSION),
+    newest,
+    state,
     actions,
-    el(
-      'div',
-      'di-setting-hint',
-      'Your userscript manager asks to install it in a new tab. Reload this page afterwards.',
-    ),
+    hint,
   );
+
+  let checking = false;
+  const fill = () => {
+    const update = availableUpdate();
+    newest.lastElementChild!.textContent =
+      newestVersion() ?? (checking ? '…' : 'Unknown');
+    state.textContent = stateWords(checking);
+    // Not `disabled`, which would take the focus off it.
+    again.setAttribute('aria-disabled', String(checking));
+    if (group.dataset.update !== update?.version) {
+      actions.querySelectorAll('a').forEach(link => link.remove());
+      if (update) again.before(...updateLinks(update.version));
+    }
+    if (update) group.dataset.update = update.version;
+    else delete group.dataset.update;
+    hint.hidden = !update;
+  };
+  const follow = async (check: Promise<void> | null) => {
+    checking = check !== null;
+    fill();
+    if (!check) return;
+    await check;
+    checking = false;
+    fill();
+  };
+  again.addEventListener('click', () => {
+    if (!checking) void follow(checkForUpdate(rateLimiter));
+  });
+  void follow(checkOnOpen(rateLimiter));
   return group;
 }
 

@@ -13,7 +13,7 @@ export const PREVIEW_HEIGHTS: Readonly<Record<string, number>> = {
   monthly: 252,
   tasteTimeline: 453,
   signature: 948,
-  uploaderType: 772,
+  uploaderType: 755,
   createdTags: 149,
   tagCloud: 378,
   scatter: 378,

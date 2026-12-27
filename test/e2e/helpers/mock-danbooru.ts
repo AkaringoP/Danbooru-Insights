@@ -13,6 +13,7 @@
  */
 import type {Page, Route} from '@playwright/test';
 import {readFileSync} from 'fs';
+import {APP_AUTHOR_ID, APP_FORUM_POST_ID} from '../../../src/version';
 import {
   SEED_NOW,
   SEED_USER,
@@ -680,6 +681,12 @@ const ENDPOINTS: Record<string, Endpoint> = {
     (params.get('search[body_matches]') ?? '').includes(SEED_USER.name)
       ? tagReports()
       : [],
+  // The script's own topic, asked when a ⚙ opens: a list of old releases.
+  [`/forum_posts/${APP_FORUM_POST_ID}.json`]: () => ({
+    id: APP_FORUM_POST_ID,
+    creator_id: APP_AUTHOR_ID,
+    body: 'h4. Latest edits\n\n* Version 1.0.0',
+  }),
   '/tags.json': (posts, params) => tagRecords(posts, params),
   '/reports/posts.json': uploaderReport,
   '/tag_aliases.json': (_posts, params) => tagAliases(params),

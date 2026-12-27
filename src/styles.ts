@@ -3231,20 +3231,43 @@ const GLOBAL_CSS = `
         line-height: 1.4;
     }
     /* The popovers' Version group (ui/update-notice.ts). */
-    .di-update-current {
+    .di-update-current,
+    .di-update-newest {
         font-weight: bold;
     }
+    .di-update .di-setting-row + .di-setting-row {
+        margin-top: 3px;
+    }
+    /* As tall while it is still asking, so the buttons stay put. */
     .di-update-state {
+        min-height: 16px;
+        margin-top: 6px;
+        line-height: 16px;
         color: var(--di-text-muted, #757575);
     }
-    .di-update-new {
-        margin-top: 6px;
+    [data-update] > .di-update-state {
+        color: inherit;
     }
     .di-update-actions {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 12px;
+        gap: 6px 12px;
         margin-top: 6px;
+    }
+    button.di-update-again {
+        background: none;
+        border: 1px solid var(--di-border-input, #dddddd);
+        color: var(--di-text, #333333);
+    }
+    /* Danbooru's own hover for a button is of the site's theme. */
+    button.di-update-again:not(:disabled):hover {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
+    }
+    button.di-update-again[aria-disabled="true"] {
+        opacity: 0.5;
+        cursor: default;
     }
     a.di-update-install,
     a.di-update-install:visited,
