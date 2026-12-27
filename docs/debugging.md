@@ -19,12 +19,12 @@ An in-page overlay that shows the internal state of all three apps (GrassApp, Us
 
 ### Using the Panel
 
-- The panel appears at the bottom of the page.
+- The panel starts closed: a small floating **DI** button appears in the bottom-right corner. Tap it, and the panel opens at the bottom of the page.
 - **Sections** are collapsible — tap the header to expand/collapse.
 - The section most relevant to the current page is expanded by default (GrassApp + UserAnalytics on profile pages, TagAnalytics on wiki/artist pages).
 - **Copy** button copies all diagnostic data as plain text to the clipboard, including the latest **Logs**. Since v10.5.2 a reading older than 5 seconds is taken again first (the button says "Reading…"), so the copy holds the state after a sync and not the one at page load, and its second line says when it was copied. When the reading takes longer than 3 seconds the button asks for a second press ("Tap to copy"): a browser lets a page write to the clipboard only shortly after a press.
 - **Refresh** (v9.10) re-reads every section. The database sections are otherwise a snapshot taken when the panel was first built (shortly after page load), so refresh after a sync finishes or fails. It fires a few remote count queries, which is why it is manual.
-- **Close** hides the panel and leaves a small floating **DI** button in the bottom-right corner. Tap it to reopen.
+- **Close** hides the panel and leaves the **DI** button. Tap it to reopen.
 
 While the gate is on, console output is captured from page load (before any app starts), so the **Logs** section shows what happened even if the panel was closed at the time. Keep `#di_diag` in the URL while reproducing a problem.
 
