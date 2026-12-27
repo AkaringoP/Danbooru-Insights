@@ -15,6 +15,7 @@ import {createLogger} from '../logger';
 import {getCountCacheTtlMs} from '../settings';
 import {getTopLevelFlags} from '../top-level-tags';
 import {copyrightsOfCharacter, pickSignaturePictures} from '../signature-tags';
+import type {RowSnapshot} from './row-scan';
 import type {TargetUser, DistributionItem} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
 
@@ -63,24 +64,29 @@ export function getTagRankCard(
  * the picture's), else from two reports for a logged-in viewer, else
  * from four counts with no monthly line. The top character and copyright
  * are the pies' when cached. Kept in piestats `profile_card` for the count
- * TTL; a card with a lost part is not kept.
+ * TTL, while the rows and the uploads are those it was made from
+ * (`cardRowsMark`), so that it and the dashboard give the same numbers
+ * whichever was opened first; a card with a lost part is not kept.
  * @param total The user's uploads (the profile's count).
+ * @param syncsFirst Whether the dashboard would sync before it opens, with
+ *     so many uploads stored: the card then counts the missing ones in.
  */
 export async function getProfileCard(
   manager: AnalyticsDataManager,
   userInfo: TargetUser,
   total: number,
-  forceRefresh: boolean,
+  syncsFirst: (stored: number, total: number) => boolean = () => false,
 ): Promise<ProfileCardData> {
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'profile_card';
-  const cached = await keptProfileCard(manager, uploaderId, forceRefresh);
+  // Read before the rows: a sync that ends meanwhile leaves the card marked old.
+  const madeFrom = uploaderId
+    ? await manager.cardRowsMark(uploaderId, total)
+    : '';
+  const cached = await keptProfileCard(manager, uploaderId, madeFrom);
   if (cached) return cached;
 
-  const local =
-    uploaderId && (await manager.getLocalDistributions(uploaderId))
-      ? await manager.getRowSnapshot(uploaderId)
-      : null;
+  const {local, behind} = await cardRows(manager, userInfo, total, syncsFirst);
   const known = await cachedTopTags(manager, uploaderId);
   // Undefined: its post counts were lost, so the card is not kept.
   const signature = local
@@ -128,12 +134,41 @@ export async function getProfileCard(
       zone: accountIanaZone(),
     },
   );
-  if (card.partial || signature === undefined) {
+  if (card.partial || signature === undefined || behind) {
     log.warn('Profile card partial, not cached', {user: userInfo.name});
   } else if (uploaderId) {
-    await manager.saveStats(cacheKey, uploaderId, card);
+    await manager.saveStats(cacheKey, uploaderId, {...card, madeFrom});
   }
   return card;
+}
+
+/**
+ * The scan the card is counted from, null when the rows do not qualify: the
+ * dashboard's own or, when it would sync first, one with the uploads the rows
+ * lack. `behind`: those could not be fetched, so the card is of the rows alone.
+ */
+async function cardRows(
+  manager: AnalyticsDataManager,
+  user: TargetUser,
+  total: number,
+  syncsFirst: (stored: number, total: number) => boolean,
+): Promise<{local: RowSnapshot | null; behind: boolean}> {
+  const uploaderId = parseInt(user.id || '0');
+  if (!uploaderId || !(await manager.getLocalDistributions(uploaderId))) {
+    return {local: null, behind: false};
+  }
+  const stored = await manager.getRowSnapshot(uploaderId);
+  const missing = total - stored.local.rows;
+  if (missing <= 0 || !syncsFirst(stored.local.rows, total)) {
+    return {local: stored, behind: false};
+  }
+  try {
+    const current = await manager.scanWithNewUploads(user, uploaderId, missing);
+    return {local: current ?? stored, behind: false};
+  } catch (error: unknown) {
+    log.warn('New uploads not counted in the profile card', {missing, error});
+    return {local: stored, behind: true};
+  }
 }
 
 /** The cached pies' first character and copyright, for the profile card. */
@@ -163,17 +198,19 @@ async function cachedTopTags(
 async function keptProfileCard(
   manager: AnalyticsDataManager,
   uploaderId: number,
-  forceRefresh: boolean,
+  madeFrom: string,
 ): Promise<ProfileCardData | null> {
   const cached = await manager.tryGetCachedStats<ProfileCardData>(
     'profile_card',
     uploaderId,
-    forceRefresh,
+    false,
     getCountCacheTtlMs(),
   );
   if (!cached) return null;
   // A card made by another rule (an older version's) is made again.
   if (cached.rule !== PROFILE_CARD_RULE) return null;
+  // So is one of other rows, or of before an upload.
+  if (cached.madeFrom !== madeFrom) return null;
   // A card made while logged out has no monthly line ("needs a login"):
   // not shown to a viewer who has logged in since.
   if (cached.trend.state === 'locked' && !isAnonymousViewer()) return null;

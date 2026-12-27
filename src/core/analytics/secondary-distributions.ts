@@ -13,7 +13,7 @@ const log = createLogger('Analytics');
 
 /**
  * Input counts for Untagged translation inclusion-exclusion formula.
- * See PLAN.md §9 for derivation and TC-A~E in test/translation-distribution.test.ts.
+ * See PLAN.md §9 for derivation and TC-A~E in test/user/widgets/translation-distribution.test.ts.
  */
 export interface UntaggedTranslationCounts {
   /** |user:X *_text| — all posts with any _text tag */

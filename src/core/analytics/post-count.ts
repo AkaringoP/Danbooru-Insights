@@ -2,6 +2,7 @@
  * How many posts a user has on Danbooru.
  */
 import {createLogger} from '../logger';
+import {patchSyncMeta, readSyncMeta} from '../sync-meta';
 import type {TargetUser} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
 
@@ -57,51 +58,125 @@ export async function getTotalPostCount(
   return pending;
 }
 
-/** Uncached body of {@link getTotalPostCount} — three fallbacks in order. */
+/**
+ * Uncached body of {@link getTotalPostCount}: the larger of the search's
+ * count and the profile's counter.
+ *
+ * Danbooru keeps the count of `user:X` for five minutes
+ * (`PostQuery#cached_count`), so for that long after an upload it is the
+ * number from before; the profile's "Posts" is the account's own counter
+ * (`post_upload_count`, moved with every post) and has the upload at once.
+ * The status line used to say "Synced: N / N" with the old N under a
+ * profile that showed the new one, and a sync ended on the old number.
+ *
+ * The counter is trusted for what it adds, not for where it stands: what
+ * it said above the rows of a sync that completed is taken off
+ * ({@link noteProfileCount}), since an account whose counter runs ahead of
+ * its posts would otherwise be asked to sync at every click.
+ */
 async function fetchTotalPostCount(
   manager: AnalyticsDataManager,
   userInfo: TargetUser,
 ): Promise<number> {
+  const [counted, profile] = await Promise.all([
+    countedPosts(manager, userInfo),
+    profilePosts(manager, userInfo),
+  ]);
+  if (profile === null) return counted ?? 0;
+  const uploaderId = parseInt(userInfo.id ?? '0');
+  const meta = uploaderId
+    ? await readSyncMeta(manager.db, uploaderId)
+    : undefined;
+  const over = meta?.profileCountOver ?? 0;
+  return Math.max(counted ?? 0, profile - over);
+}
+
+/** The search's count of the user's posts, null when it cannot be had. */
+async function countedPosts(
+  manager: AnalyticsDataManager,
+  userInfo: TargetUser,
+): Promise<number | null> {
   try {
-    // Method A: Exact Search Count (API)
     const normalizedName = userInfo.name.replace(/ /g, '_');
     return await manager.fetchRemoteCount(`user:${normalizedName}`);
   } catch (e: unknown) {
     log.warn('Counts API failed', {error: e});
+    return null;
   }
+}
 
-  // Method B: Profile API Fallback
+/** The account's own counter, as Danbooru gives it now; null when not. */
+async function profileCounter(
+  manager: AnalyticsDataManager,
+  userInfo: TargetUser,
+): Promise<number | null> {
+  if (!userInfo.id) return null;
   try {
-    const profileUrl = `/users/${userInfo.id}.json`;
     const profile = await manager.rateLimiter
-      .fetch(profileUrl)
-      .then(r => r.json());
-    if (profile && typeof profile.post_upload_count === 'number') {
-      return profile.post_upload_count;
-    }
-  } catch (_e2: unknown) {
-    log.debug('Failed to fetch user profile', {error: _e2});
+      .fetch(`/users/${userInfo.id}.json?only=post_upload_count`)
+      .then(r => (r.ok ? r.json() : null));
+    const count: unknown = profile?.post_upload_count;
+    return typeof count === 'number' ? count : null;
+  } catch (e: unknown) {
+    log.debug('Failed to fetch user profile', {error: e});
+    return null;
   }
-
-  // Method C: DOM Fallback
-  try {
-    const parsed = manager.parseUploadCountFromDom();
-    // A malformed/absent count parses to NaN; every comparison against
-    // NaN is false, which would put callers in a re-sync-on-every-click
-    // loop. Fall through to the "could not determine" return instead.
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  } catch (_e3: unknown) {
-    log.debug('Failed to parse DOM stats', {error: _e3});
-  }
-
-  return 0; // Failed
 }
 
 /**
- * Reads the "Uploads" count out of the profile page's statistics table
- * (rendered inside our `#danbooru-grass-wrapper`). Matches on the row's
+ * The counter, or the number the profile page was drawn with when Danbooru
+ * does not answer (as old as the page, which is why it comes second).
+ */
+async function profilePosts(
+  manager: AnalyticsDataManager,
+  userInfo: TargetUser,
+): Promise<number | null> {
+  const counter = await profileCounter(manager, userInfo);
+  if (counter !== null) return counter;
+  try {
+    // A malformed/absent count parses to NaN; every comparison against
+    // NaN is false, which would put callers in a re-sync-on-every-click
+    // loop.
+    const parsed = manager.parseUploadCountFromDom();
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch (e: unknown) {
+    log.debug('Failed to parse DOM stats', {error: e});
+    return null;
+  }
+}
+
+/**
+ * After a sync that completed: the rows are the user's posts as Danbooru
+ * lists them, so whatever the profile's counter says above them is the
+ * counter's own error (Danbooru has a page to recount an account's
+ * counters, which is how such an error is known to happen). It is kept in
+ * `sync_meta` and taken off the counter from then on. A post uploaded in
+ * the sync's last second is taken for such an error too; the count of the
+ * search, five minutes later, and the next sync put that right.
+ */
+export async function noteProfileCount(
+  manager: AnalyticsDataManager,
+  userInfo: TargetUser,
+  uploaderId: number,
+): Promise<void> {
+  const counter = await profileCounter(manager, userInfo);
+  if (counter === null) return;
+  const rows = await manager.rowCount(uploaderId);
+  const over = Math.max(0, counter - rows);
+  const changed = await patchSyncMeta(manager.db, uploaderId, current =>
+    (current?.profileCountOver ?? 0) === over
+      ? null
+      : {profileCountOver: over || undefined},
+  );
+  if (!changed) return;
+  if (over) log.info('Profile counter above the synced posts', {over});
+  manager.totalCountMemo.delete(userInfo.id || userInfo.name);
+}
+
+/**
+ * Reads the upload count out of the profile page's statistics table
+ * (rendered inside our `#danbooru-grass-wrapper`): the row "Posts", which
+ * Danbooru called "Uploads" before. Matches on the row's
  * label text rather than a fixed row index — a positional selector
  * silently reads a different row (e.g. "Deleted Uploads") if Danbooru
  * reorders the table — and falls back to the previous positional selector
@@ -113,11 +188,13 @@ export function parseUploadCountFromDom(): number {
   for (const row of rows) {
     const labelCell = row.querySelector('th') ?? row.querySelector('td');
     const label = (labelCell?.textContent ?? '').trim().toLowerCase();
-    // Exact match only: the same table carries "Upload Limit" and
-    // "Deleted Uploads" rows, and a substring test would happily read the
-    // account's upload allowance as its total post count. No match at all
-    // → the positional fallback below.
-    if (label !== 'uploads') continue;
+    // Exact match only: the same table carries "Post Limit" and "Deleted
+    // Posts" rows ("Upload Limit", "Deleted Uploads" before), and a
+    // substring test would happily read the account's upload allowance as
+    // its total post count. No match at all → the positional fallback
+    // below, which is right only on the viewer's own profile (the Email
+    // row makes "Posts" the sixth).
+    if (label !== 'posts' && label !== 'uploads') continue;
 
     const cells = row.querySelectorAll('td');
     const valueCell = cells[cells.length - 1] ?? row.querySelector('td');

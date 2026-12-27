@@ -162,7 +162,7 @@ without a flag.
 **Focus**: imports that crossed the project's declared layer hierarchy.
 
 The codebase follows a strict `core/ → ui/ → apps/` dependency direction,
-enforced by [`test/architecture.test.ts`](../test/architecture.test.ts).
+enforced by [`test/guards/architecture.test.ts`](../test/guards/architecture.test.ts).
 Two violations had crept in:
 
 - `applyDashboardTheme` and `resolveEffectiveDashboardTheme` lived in
@@ -307,7 +307,7 @@ skipComments` keeps it under the 200-LOC threshold.
 
 ### Architecture-test pattern guards
 
-[`test/architecture.test.ts`](../test/architecture.test.ts) gained three
+[`test/guards/architecture.test.ts`](../test/guards/architecture.test.ts) gained three
 regex-based pattern guards beyond the existing layer-direction checks:
 
 - **Legacy NSFW keys** — `danbooru_grass_nsfw_enabled` and
@@ -455,7 +455,7 @@ They are tracked debt:
   fetch retry, all interleaved; decomposition candidate.
 - `getCreatedTags` (complexity 33) — multi-stage pipeline that could be
   split per stage.
-- A few more in [`test/architecture.test.ts`](../test/architecture.test.ts)
+- A few more in [`test/guards/architecture.test.ts`](../test/guards/architecture.test.ts)
   and the inline `// T-26 baseline:` comments.
 
 A future sprint can pick any of these up. The architecture test for

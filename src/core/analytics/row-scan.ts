@@ -118,6 +118,8 @@ export interface RowMemos {
     number,
     {at: number; value: Promise<LocalDistributions | null>}
   >;
+  /** How often each user's rows have changed on this page. */
+  versions: Map<number, number>;
 }
 
 const rowMemos = new WeakMap<object, RowMemos>();
@@ -131,7 +133,11 @@ const rowMemos = new WeakMap<object, RowMemos>();
 export function rowMemosOf(db: object | null | undefined): RowMemos {
   const known = db && rowMemos.get(db);
   if (known) return known;
-  const memos: RowMemos = {snapshots: new Map(), distributions: new Map()};
+  const memos: RowMemos = {
+    snapshots: new Map(),
+    distributions: new Map(),
+    versions: new Map(),
+  };
   if (db) rowMemos.set(db, memos);
   return memos;
 }
@@ -148,6 +154,19 @@ export function forgetLocalRows(
   manager.localDistributionsMemo.delete(uploaderId);
   manager.rowSnapshotMemo.delete(uploaderId);
   manager.forgetRowCount(uploaderId);
+  const {versions} = rowMemosOf(manager.db);
+  versions.set(uploaderId, (versions.get(uploaderId) ?? 0) + 1);
+}
+
+/**
+ * A number that changes whenever the user's rows do ({@link forgetLocalRows}),
+ * for what is kept of them outside the managers.
+ */
+export function rowsVersion(
+  manager: AnalyticsDataManager,
+  uploaderId: number,
+): number {
+  return rowMemosOf(manager.db).versions.get(uploaderId) ?? 0;
 }
 
 /**
@@ -179,15 +198,22 @@ export function getRowSnapshot(
   return entry.value;
 }
 
-/** One pass over the user's rows: {@link RowSnapshot}. */
-async function scanRows(
+/**
+ * One pass over the user's rows: {@link RowSnapshot}.
+ * @param added Uploads that are not stored, counted with them.
+ */
+export async function scanRows(
   manager: AnalyticsDataManager,
   uploaderId: number,
+  added: readonly PostRecord[] = [],
 ): Promise<RowSnapshot> {
   const total = await manager.rowCount(uploaderId);
   const batched = createRowScan();
   await eachRowBatch(manager, uploaderId, rows => rows.forEach(batched.add));
-  if (batched.size() === total) return batched.result();
+  if (batched.size() === total) {
+    for (const row of added) batched.add(row);
+    return batched.result();
+  }
   // Rows the numbers do not reach (without one, or two of the same at the
   // edge of a batch): one by one, whatever the rows hold.
   const scan = createRowScan();
@@ -195,6 +221,7 @@ async function scanRows(
     .where('uploader_id')
     .equals(uploaderId)
     .each((row: PostRecord) => scan.add(row));
+  for (const row of added) scan.add(row);
   return scan.result();
 }
 
