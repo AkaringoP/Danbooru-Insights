@@ -13,9 +13,9 @@
  * One request every five minutes at most for each browser (`di.update.check`
  * in localStorage, claimed before it is sent, so two tabs do not both ask),
  * sent by a page that starts or a ⚙ that opens once the last answer is that
- * old, and one more for each press on "Check again". What is kept is the version read,
- * compared with the running one when shown: once the update is installed
- * the notice is gone without another request.
+ * old, and one more for each press on "Check again". What is kept is the
+ * version read, compared with the running one when shown: once the update
+ * is installed the notice is gone without another request.
  */
 import {createLogger} from './logger';
 import type {RateLimitedFetch} from './rate-limiter';
@@ -29,6 +29,8 @@ import {
 const log = createLogger('UpdateCheck');
 
 declare const __SCRIPT_URL__: string;
+/** False in a release: what it guards is left out of the bundle. */
+declare const __TEST_BUILD__: boolean;
 
 /** Where the userscript manager installs the script from. */
 export const SCRIPT_INSTALL_URL: string = __SCRIPT_URL__;
@@ -285,6 +287,11 @@ export function checkOnOpen(
  * behind them in the limiter's queue.
  */
 export function scheduleUpdateCheck(rateLimiter: RateLimitedFetch): void {
+  // The notice can be tried on a phone, which has no console: a test build
+  // opened at this address takes a newer version as just listed.
+  if (__TEST_BUILD__ && window.location.hash === '#di_update_test') {
+    writeStored({at: Date.now(), version: '99.1.0'});
+  }
   if (!updateCheckDue()) return;
   setTimeout(() => {
     // Another tab may have asked meanwhile.

@@ -228,6 +228,19 @@ describe('checkForUpdate', () => {
     }
   });
 
+  it('takes a newer version as listed at the address for trying it', () => {
+    const {limiter, fetch} = limiterOf(() => null);
+    window.location.hash = '#di_update_test';
+    try {
+      scheduleUpdateCheck(limiter);
+    } finally {
+      window.location.hash = '';
+    }
+    expect(availableUpdate()).toEqual({version: '99.1.0'});
+    expect(updateCheckDue()).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('is scheduled a few seconds in, and only when five minutes have passed', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(5 * DAY);
