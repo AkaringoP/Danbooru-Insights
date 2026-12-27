@@ -19,15 +19,18 @@ It works at every account level, with no Gold-only features; a few things need y
 
 ## Examples
 #### GrassApp
-<img width="1365" height="404" alt="GrassApp" src="https://github.com/user-attachments/assets/a4c0bf04-0adf-4ebc-92c6-7123a693e237" />
+<img width="820" alt="GrassApp: the contribution graph" src="https://github.com/user-attachments/assets/968da1d7-6763-4e93-9c41-902ba39181bf" />
 
 #### UserAnalyticsApp
-<img width="706" height="500" alt="UserAnalyticsApp 1" src="https://github.com/user-attachments/assets/30116ec5-497a-471e-bff5-9fb9a48baa41" />
-<img width="706" height="525" alt="UserAnalyticsApp 2" src="https://github.com/user-attachments/assets/9ce42888-1f12-4b15-90bf-be2809d1b5b5" />
+<img width="270" align="top" alt="UserAnalyticsApp 1: At a glance, the pie, Popular Posts, Milestones, Monthly Activity and Taste Timeline" src="https://github.com/user-attachments/assets/65fa69c2-7d29-426d-b29c-6190db1e9d40" />
+<img width="270" align="top" alt="UserAnalyticsApp 2: Signature Characters and Uploader Type" src="https://github.com/user-attachments/assets/d641f857-4ebc-460c-a29f-2ab3053221e4" />
+<img width="270" align="top" alt="UserAnalyticsApp 3: Created Tags, Tag Cloud and Post Performance" src="https://github.com/user-attachments/assets/422092b2-649a-43ff-8a65-403ef8bb8928" />
 
 #### TagAnalyticsApp
-<img width="608" height="685" alt="TagAnalyticsApp 1" src="https://github.com/user-attachments/assets/981b57c3-bb01-423b-927c-8a5f5a17d55b" />
-<img width="564" height="551" alt="TagAnalyticsApp 2" src="https://github.com/user-attachments/assets/a66065f8-87cc-4d3e-9772-953ee037871e" />
+<img width="400" align="top" alt="TagAnalyticsApp 1: the totals, the pies, the rankings, Top Artists and Popular Posts" src="https://github.com/user-attachments/assets/261fbd08-5bed-46e4-b697-b449108d4017" />
+<img width="400" align="top" alt="TagAnalyticsApp 2: Milestones and Post History" src="https://github.com/user-attachments/assets/17035f4f-cbc5-438d-a868-197a168ed63f" />
+
+Click a picture for its full size. They are taken with made-up data.
 
 ---
 
