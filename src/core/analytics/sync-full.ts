@@ -610,6 +610,7 @@ async function finalizeSyncMetadata(
       }));
       await manager.dropTimeZoneIfMixed(uploaderId);
     }
+    await manager.noteProfileCount(userInfo, uploaderId);
   }
 
   // Other users' stale data (cleanupStaleData) is no longer cleaned here:

@@ -41,6 +41,7 @@ import {
   STATUS_OK,
   STATUS_DUE,
   STATUS_BUSY,
+  syncsBeforeOpening,
 } from './user-sync-views';
 import type {UserAnalyticsApp} from './user-analytics-app';
 
@@ -244,6 +245,8 @@ export function injectButton(app: UserAnalyticsApp): void {
       // The profile card on top (v10 stage 4): the page's facts at once,
       // the rest from the rows, two reports or four counts.
       onVisibleChange: preview.onVisibleChange,
+      rowsVersion: () =>
+        app.dataManager.rowsVersion(parseInt(app.context.targetUser.id || '0')),
       // It opens whole, by a hover as by a press: the status line says
       // how far its sections are meanwhile.
       onLoading: progress => notePreviewLoading(app, progress),
@@ -254,7 +257,9 @@ export function injectButton(app: UserAnalyticsApp): void {
           const total =
             app.totalPostCount ??
             (await app.dataManager.getTotalPostCount(user));
-          return preview.main.getProfileCard(user, total);
+          return preview.main.getProfileCard(user, total, (stored, all) =>
+            syncsBeforeOpening(stored, all, app.settings.getSyncThreshold()),
+          );
         },
       },
     });

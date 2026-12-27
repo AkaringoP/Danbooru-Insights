@@ -183,6 +183,7 @@ async function runQuickSync(
     // 4b. Every row was rewritten from the first post on, with the current
     // fields version (`POST_FIELDS_VERSION`, T-402): no backfill needed.
     await manager.recordFullSyncMeta(uploaderId, firstResponseAt ?? Date.now());
+    await manager.noteProfileCount(userInfo, uploaderId);
 
     // 5. Other users' stale data: the app cleans it after the dashboard
     // is painted (T-503).

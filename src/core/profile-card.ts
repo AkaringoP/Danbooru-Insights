@@ -143,6 +143,8 @@ interface CardUploads {
 export interface ProfileCardData {
   /** {@link PROFILE_CARD_RULE} as it was when the card was made. */
   rule?: number;
+  /** The state it was made from (`cardRowsMark`): of another, it is made again. */
+  madeFrom?: string;
   /**
    * The user's character (a tag name), if any: their signature character
    * ({@link signature}), else their main one ({@link mainUploads}), else the

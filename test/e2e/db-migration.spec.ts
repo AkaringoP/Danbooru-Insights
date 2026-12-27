@@ -7,7 +7,7 @@ import {expect, test, type Page} from '@playwright/test';
  * `posts` indexes v13 dropped and raises the native version 130 → 131.
  * Dexie 3.2.7 then refused to open it (VersionError); the Dexie 4 build
  * opens it. The vitest suite covers the same on fake-indexeddb
- * (test/database-migration.test.ts); this is the browser's own IndexedDB.
+ * (test/common/database-migration.test.ts); this is the browser's own IndexedDB.
  * No screenshot baseline.
  */
 

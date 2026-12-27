@@ -60,6 +60,7 @@ import {
   isTouchDevice,
   type TwoStepTapController,
 } from './two-step-tap';
+import {createCachedFetcher, type CachedFetcher} from './cached-fetcher';
 import {createBackEntry} from './back-entry';
 import {motionMs} from './motion';
 import {resolveEffectiveDashboardTheme} from './theme-palette';
@@ -868,6 +869,11 @@ export interface DashboardPreviewPopoverOptions {
     load: () => Promise<ProfileCardData>;
   };
   /**
+   * Optional: a value that changes with the user's synced rows. The card and
+   * the summary kept from before a change are not shown again.
+   */
+  rowsVersion?: () => unknown;
+  /**
    * Optional: where an open says that it is loading. With it, the popover
    * opens once every section is ready, whole (or after {@link READY_CAP_MS},
    * with what it has), and is told here of each section that arrives; null
@@ -903,14 +909,6 @@ export interface DashboardPreviewPopover {
   keepOpen(): void;
   /** Remove the popover element and detach all listeners. */
   destroy(): void;
-}
-
-/** A TTL-cached, in-flight-deduped wrapper around one fetch function. */
-interface CachedFetcher<T> {
-  /** The cached value if still fresh, else null (for a sync, skeleton-free render). */
-  peekFresh(): T | null;
-  /** Resolve from a fresh cache or a deduped in-flight fetch; refreshes the cache. */
-  get(): Promise<T>;
 }
 
 /**
@@ -1109,78 +1107,35 @@ function loadSections(
  * re-fetches cheaply on the next open.
  */
 function createPopoverFetchers(options: DashboardPreviewPopoverOptions) {
-  const {fetchPosts, fetchActivity, fetchSummary} = options;
+  const {fetchPosts, fetchActivity, fetchSummary, rowsVersion} = options;
+  const ttlMs = CACHE_TTL_MS;
   return {
-    postsFetcher: createCachedFetcher(
-      fetchPosts,
-      CACHE_TTL_MS,
-      posts => posts.length > 0,
-    ),
+    postsFetcher: createCachedFetcher(fetchPosts, {
+      ttlMs,
+      isCacheable: posts => posts.length > 0,
+    }),
     activityFetcher: fetchActivity
-      ? createCachedFetcher(
-          fetchActivity,
-          CACHE_TTL_MS,
-          dist => dist.recent.length > 0,
-        )
+      ? createCachedFetcher(fetchActivity, {
+          ttlMs,
+          isCacheable: dist => dist.recent.length > 0,
+        })
       : null,
+    // These two are counted from the synced rows, so a sync ends them.
     summaryFetcher: fetchSummary
-      ? createCachedFetcher(fetchSummary, CACHE_TTL_MS, s => s.lines.length > 0)
+      ? createCachedFetcher(fetchSummary, {
+          ttlMs,
+          isCacheable: s => s.lines.length > 0,
+          version: rowsVersion,
+        })
       : null,
     // A card with a lost part is shown but asked again on the next open.
     cardFetcher: options.profileCard
-      ? createCachedFetcher(
-          options.profileCard.load,
-          CACHE_TTL_MS,
-          c => !c.partial,
-        )
+      ? createCachedFetcher(options.profileCard.load, {
+          ttlMs,
+          isCacheable: c => !c.partial,
+          version: rowsVersion,
+        })
       : null,
-  };
-}
-
-/**
- * Wraps `fetchFn` with a single-slot {@link ttlMs} cache and in-flight dedup —
- * the shared engine behind sections A and B so the popover's load paths don't
- * each re-implement the bookkeeping.
- *
- * `isCacheable` gates what gets stored (default: everything). Both fetch
- * methods swallow network errors into an *empty* result (`[]` / an empty
- * distribution) rather than rejecting, so without this an offline blip would
- * pin a false-empty for the full TTL — re-hover after the API recovers would
- * still show nothing (R-05). Passing `v => v.length > 0` (or the distribution
- * equivalent) means an empty result is never cached: the next open re-fetches
- * and recovers. A genuinely-empty user just re-fetches each open — cheap.
- */
-function createCachedFetcher<T>(
-  fetchFn: () => Promise<T>,
-  ttlMs: number,
-  isCacheable: (value: T) => boolean = () => true,
-): CachedFetcher<T> {
-  let cached: T | null = null;
-  let cachedTs = 0;
-  let inflight: Promise<T> | null = null;
-  const isFresh = () => cached !== null && Date.now() - cachedTs < ttlMs;
-  return {
-    peekFresh: () => (isFresh() ? cached : null),
-    get() {
-      if (isFresh()) return Promise.resolve(cached as T);
-      let pending = inflight;
-      if (!pending) {
-        pending = fetchFn();
-        inflight = pending;
-        const settled = pending;
-        const clear = () => {
-          if (inflight === settled) inflight = null;
-        };
-        void pending.then(clear, clear);
-      }
-      return pending.then(value => {
-        if (isCacheable(value)) {
-          cached = value;
-          cachedTs = Date.now();
-        }
-        return value;
-      });
-    },
   };
 }
 
