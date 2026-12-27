@@ -25,6 +25,10 @@ All notable changes to Danbooru Insights are documented here.
   (`src/core/analytics/card-rows.ts`). The popover's one-minute cache of the
   card and of At a glance ends with a change of the rows too
   (`src/ui/cached-fetcher.ts`).
+- The unit tests are in folders by app (`test/grass/`, `test/user/`,
+  `test/tag/`, `test/common/`, `test/guards/`), with commands for one group
+  and for the tests a change touches (`npm run test:changed`). See
+  [docs/testing.md](docs/testing.md).
 
 ---
 

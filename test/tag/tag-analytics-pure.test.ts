@@ -1,0 +1,260 @@
+import {describe, it, expect, vi, beforeAll} from 'vitest';
+import type {Database} from '../../src/core/database';
+import type {RateLimitedFetch} from '../../src/core/rate-limiter';
+import type {HistoryEntry} from '../../src/types';
+
+// Mock all heavy dependencies so we can instantiate TagAnalyticsDataService cheaply
+vi.mock('d3', () => ({}));
+vi.mock('../../src/config', () => ({
+  CONFIG: {
+    RATE_LIMITER: {},
+    MAX_OPTIMIZED_POSTS: 1200,
+    CACHE_EXPIRY_MS: 86400000,
+  },
+}));
+vi.mock('../../src/core/analytics-data-manager', () => ({
+  AnalyticsDataManager: vi.fn(),
+}));
+vi.mock('../../src/core/rate-limiter', () => ({
+  RateLimitedFetch: vi.fn(),
+}));
+vi.mock('../../src/utils', () => ({
+  escapeHtml: vi.fn((s: string) => s),
+}));
+
+let dataService: InstanceType<
+  typeof import('../../src/apps/tag-analytics-data').TagAnalyticsDataService
+>;
+
+beforeAll(async () => {
+  const {TagAnalyticsDataService} =
+    await import('../../src/apps/tag-analytics-data');
+  dataService = new TagAnalyticsDataService(
+    {} as unknown as Database, // db
+    {} as unknown as RateLimitedFetch, // rateLimiter
+    'test_tag',
+  );
+});
+
+// ---------------------------------------------------------------------------
+// getMilestoneTargets
+// ---------------------------------------------------------------------------
+describe('getMilestoneTargets', () => {
+  it('always includes 1', () => {
+    expect(dataService.getMilestoneTargets(0)).toContain(1);
+    expect(dataService.getMilestoneTargets(50)).toContain(1);
+  });
+
+  it('returns sorted ascending', () => {
+    const targets = dataService.getMilestoneTargets(5000);
+    for (let i = 1; i < targets.length; i++) {
+      expect(targets[i]).toBeGreaterThan(targets[i - 1]);
+    }
+  });
+
+  it('includes round milestones for small total', () => {
+    const targets = dataService.getMilestoneTargets(350);
+    expect(targets).toContain(100);
+    expect(targets).toContain(200);
+    expect(targets).toContain(300);
+    expect(targets).not.toContain(1000);
+  });
+
+  it('includes 1000 and 10000 for large total', () => {
+    const targets = dataService.getMilestoneTargets(15000);
+    expect(targets).toContain(1000);
+    expect(targets).toContain(10000);
+  });
+
+  it('step scales with total', () => {
+    // total=500 → step=100
+    const small = dataService.getMilestoneTargets(500);
+    expect(small).toContain(100);
+    expect(small).toContain(200);
+    expect(small).toContain(300);
+    expect(small).toContain(400);
+    expect(small).toContain(500);
+
+    // total=60000 → step=5000
+    const large = dataService.getMilestoneTargets(60000);
+    expect(large).toContain(5000);
+    expect(large).toContain(10000);
+    expect(large).toContain(55000);
+    expect(large).toContain(60000);
+  });
+
+  it('has no duplicates', () => {
+    const targets = dataService.getMilestoneTargets(1200);
+    expect(new Set(targets).size).toBe(targets.length);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// calculateLocalStats
+// ---------------------------------------------------------------------------
+describe('calculateLocalStats', () => {
+  it('returns zero counts for empty array', () => {
+    const stats = dataService.calculateLocalStats([]);
+    expect(stats.ratingCounts).toEqual({g: 0, s: 0, q: 0, e: 0});
+    expect(stats.uploaderRanking).toEqual([]);
+    expect(stats.approverRanking).toEqual([]);
+  });
+
+  it('counts ratings correctly', () => {
+    const posts = [
+      {rating: 'g', uploader_id: 1},
+      {rating: 'g', uploader_id: 1},
+      {rating: 's', uploader_id: 2},
+      {rating: 'e', uploader_id: 3},
+    ];
+    const stats = dataService.calculateLocalStats(posts);
+    expect(stats.ratingCounts).toEqual({g: 2, s: 1, q: 0, e: 1});
+  });
+
+  it('ranks uploaders by count descending', () => {
+    const posts = [
+      {rating: 'g', uploader_id: 10},
+      {rating: 'g', uploader_id: 10},
+      {rating: 'g', uploader_id: 10},
+      {rating: 'g', uploader_id: 20},
+    ];
+    const stats = dataService.calculateLocalStats(posts);
+    expect(stats.uploaderRanking[0].id).toBe('10');
+    expect(stats.uploaderRanking[0].count).toBe(3);
+    expect(stats.uploaderRanking[0].rank).toBe(1);
+    expect(stats.uploaderRanking[1].id).toBe('20');
+    expect(stats.uploaderRanking[1].rank).toBe(2);
+  });
+
+  it('ranks approvers correctly', () => {
+    const posts = [
+      {rating: 'g', uploader_id: 1, approver_id: 100},
+      {rating: 'g', uploader_id: 1, approver_id: 100},
+      {rating: 'g', uploader_id: 1, approver_id: 200},
+    ];
+    const stats = dataService.calculateLocalStats(posts);
+    expect(stats.approverRanking[0].id).toBe('100');
+    expect(stats.approverRanking[0].count).toBe(2);
+  });
+
+  it('ignores unknown ratings', () => {
+    const posts = [{rating: 'x', uploader_id: 1}];
+    const stats = dataService.calculateLocalStats(posts);
+    expect(stats.ratingCounts).toEqual({g: 0, s: 0, q: 0, e: 0});
+  });
+
+  it('limits ranking to top 100', () => {
+    const posts = Array.from({length: 150}, (_, i) => ({
+      rating: 'g',
+      uploader_id: i,
+    }));
+    const stats = dataService.calculateLocalStats(posts);
+    expect(stats.uploaderRanking.length).toBe(100);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// calculateHistoryFromPosts
+// ---------------------------------------------------------------------------
+describe('calculateHistoryFromPosts', () => {
+  it('returns empty array for empty input', () => {
+    expect(dataService.calculateHistoryFromPosts([])).toEqual([]);
+    expect(dataService.calculateHistoryFromPosts(null)).toEqual([]);
+  });
+
+  it('groups posts by month and computes cumulative', () => {
+    const posts = [
+      {created_at: '2024-01-15T12:00:00Z'},
+      {created_at: '2024-01-20T12:00:00Z'},
+      {created_at: '2024-03-10T12:00:00Z'},
+    ];
+    const history = dataService.calculateHistoryFromPosts(posts);
+
+    // Should have entries from 2024-01 through at least 2024-03
+    const jan = history.find((h: HistoryEntry) => h.date === '2024-01-01');
+    expect(jan!.count).toBe(2);
+    expect(jan!.cumulative).toBe(2);
+
+    const feb = history.find((h: HistoryEntry) => h.date === '2024-02-01');
+    expect(feb!.count).toBe(0);
+    expect(feb!.cumulative).toBe(2);
+
+    const mar = history.find((h: HistoryEntry) => h.date === '2024-03-01');
+    expect(mar!.count).toBe(1);
+    expect(mar!.cumulative).toBe(3);
+  });
+
+  it('sorts unsorted posts correctly', () => {
+    const posts = [
+      {created_at: '2024-06-01T12:00:00Z'},
+      {created_at: '2024-01-01T12:00:00Z'},
+    ];
+    const history = dataService.calculateHistoryFromPosts(posts);
+    expect(history[0].date).toBe('2024-01-01');
+  });
+
+  it('skips posts with invalid dates', () => {
+    const posts = [
+      {created_at: '2024-05-01T12:00:00Z'},
+      {created_at: 'not-a-date'},
+    ];
+    const history = dataService.calculateHistoryFromPosts(posts);
+    const may = history.find((h: HistoryEntry) => h.date === '2024-05-01');
+    expect(may!.count).toBe(1);
+  });
+
+  it('fills gap months with zero counts', () => {
+    const posts = [
+      {created_at: '2024-01-01T12:00:00Z'},
+      {created_at: '2024-04-01T12:00:00Z'},
+    ];
+    const history = dataService.calculateHistoryFromPosts(posts);
+    const feb = history.find((h: HistoryEntry) => h.date === '2024-02-01');
+    const mar = history.find((h: HistoryEntry) => h.date === '2024-03-01');
+    expect(feb!.count).toBe(0);
+    expect(mar!.count).toBe(0);
+  });
+
+  it("buckets by the account's time zone, as Danbooru's reports do", () => {
+    vi.stubGlobal('document', {
+      body: {dataset: {currentUserTimeZone: 'Seoul'}},
+    });
+    try {
+      // 05:00 on April 1 in Seoul, still March in UTC.
+      const history = dataService.calculateHistoryFromPosts([
+        {created_at: '2024-03-31T20:00:00Z'},
+      ]);
+      expect(history[0]).toEqual({date: '2024-04-01', count: 1, cumulative: 1});
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// mergeMilestones
+// ---------------------------------------------------------------------------
+describe('mergeMilestones', () => {
+  it('returns old milestones when new is empty', () => {
+    const old = [{milestone: 100, post_id: 1}];
+    expect(dataService.mergeMilestones(old, [])).toEqual(old);
+    expect(dataService.mergeMilestones(old, null)).toEqual(old);
+  });
+
+  it('merges and sorts by milestone number', () => {
+    const old = [
+      {milestone: 100, post_id: 1},
+      {milestone: 1000, post_id: 10},
+    ];
+    const newM = [{milestone: 500, post_id: 5}];
+    const merged = dataService.mergeMilestones(old, newM);
+
+    expect(merged.map((m: {milestone: number}) => m.milestone)).toEqual([
+      100, 500, 1000,
+    ]);
+  });
+
+  it('handles both empty arrays', () => {
+    expect(dataService.mergeMilestones([], [])).toEqual([]);
+  });
+});

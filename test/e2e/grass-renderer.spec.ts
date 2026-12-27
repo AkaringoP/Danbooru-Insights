@@ -6,7 +6,7 @@ import type {GraphRenderer} from '../../src/ui/graph-renderer';
  * GraphRenderer.renderGraph (src/ui/graph-renderer.ts).
  *
  * The CalHeatmap dependency is a window-global loaded via @require in
- * production. JSDOM has no equivalent — test/graph-renderer.test.ts
+ * production. JSDOM has no equivalent — test/grass/graph-renderer.test.ts
  * stubs it out for fast smoke coverage. The Playwright spec below
  * exercises the *real* CalHeatmap library so the T-24 decomposition
  * cannot quietly break the SVG output.

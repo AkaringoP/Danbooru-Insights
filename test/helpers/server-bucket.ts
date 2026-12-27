@@ -1,6 +1,6 @@
 /**
  * Danbooru's server-side rate limiting, modelled for limiter simulations
- * (test/rate-limiter-sim.test.ts).
+ * (test/common/rate-limiter-sim.test.ts).
  *
  * Source: danbooru/danbooru, `production` branch b3a5240 (2026-11-11).
  * - {@link DanbooruBucket} is `RateLimit.create_or_update!` in

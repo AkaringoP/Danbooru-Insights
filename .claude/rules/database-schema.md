@@ -31,5 +31,5 @@ Copies of the script from v5.x to v8 (installed from the old `AkaringoP/JavaScri
 - **Leave the extra indexes and stores** (decision D-2). Removing them would need a version above the old copy's, and a still-installed old copy would raise it again on its next load; each raise reloads the open v9 tabs (`onVersionChange`).
 - `oldCopyTraces` (`core/database.ts`) warns once per page when it finds either sign; the diagnostic panel's System section shows the same as **Old copy trace** (`dev/diagnostic.ts`, its own copy of the check — `dev/` may not import `core/`).
 - A schema change still bumps `this.version(N)`: a declared version must stay above any native version an old copy can leave (it raises by one from a multiple of 10, so `N × 10` stays above it).
-- Real-IndexedDB tests: `test/database-migration.test.ts` (every starting state, the old copy's patch simulated and checked against the real Dexie 4) and `test/e2e/db-migration.spec.ts` (Chromium's own IndexedDB).
+- Real-IndexedDB tests: `test/common/database-migration.test.ts` (every starting state, the old copy's patch simulated and checked against the real Dexie 4) and `test/e2e/db-migration.spec.ts` (Chromium's own IndexedDB).
 
