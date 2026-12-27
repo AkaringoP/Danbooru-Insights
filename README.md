@@ -22,9 +22,9 @@ It works at every account level, with no Gold-only features; a few things need y
 <img width="820" alt="GrassApp: the contribution graph" src="https://github.com/user-attachments/assets/968da1d7-6763-4e93-9c41-902ba39181bf" />
 
 #### UserAnalyticsApp
-<img width="270" align="top" alt="UserAnalyticsApp 1: At a glance, the pie, Popular Posts, Milestones, Monthly Activity and Taste Timeline" src="https://github.com/user-attachments/assets/65fa69c2-7d29-426d-b29c-6190db1e9d40" />
-<img width="270" align="top" alt="UserAnalyticsApp 2: Signature Characters and Uploader Type" src="https://github.com/user-attachments/assets/d641f857-4ebc-460c-a29f-2ab3053221e4" />
-<img width="270" align="top" alt="UserAnalyticsApp 3: Created Tags, Tag Cloud and Post Performance" src="https://github.com/user-attachments/assets/422092b2-649a-43ff-8a65-403ef8bb8928" />
+<img width="264" align="top" alt="UserAnalyticsApp 1: At a glance, the pie, Popular Posts, Milestones, Monthly Activity and Taste Timeline" src="https://github.com/user-attachments/assets/65fa69c2-7d29-426d-b29c-6190db1e9d40" />
+<img width="264" align="top" alt="UserAnalyticsApp 2: Signature Characters and Uploader Type" src="https://github.com/user-attachments/assets/d641f857-4ebc-460c-a29f-2ab3053221e4" />
+<img width="264" align="top" alt="UserAnalyticsApp 3: Created Tags, Tag Cloud and Post Performance" src="https://github.com/user-attachments/assets/422092b2-649a-43ff-8a65-403ef8bb8928" />
 
 #### TagAnalyticsApp
 <img width="400" align="top" alt="TagAnalyticsApp 1: the totals, the pies, the rankings, Top Artists and Popular Posts" src="https://github.com/user-attachments/assets/261fbd08-5bed-46e4-b697-b449108d4017" />
