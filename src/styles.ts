@@ -2630,6 +2630,12 @@ const GLOBAL_CSS = `
         color: var(--di-text-muted, #666);
         font-size: var(--text-xs, 11px);
     }
+    /* How many stand as near as the listed ones, under the list. */
+    .di-utype-crowd {
+        margin: 8px 0 0;
+        font-size: var(--text-sm, 12px);
+        line-height: 17px;
+    }
     /* Where the account stands among the others, the middle marked. */
     .di-utype-track {
         position: relative;
