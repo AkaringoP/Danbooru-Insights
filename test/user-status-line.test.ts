@@ -255,7 +255,11 @@ describe("the profile's status line", () => {
         .mockResolvedValue(new Set() as never);
       const rank = vi.spyOn(P, 'getTagRankCard').mockResolvedValue({} as never);
       await options.profileCard!.load();
-      expect(card).toHaveBeenCalledWith(USER, 1234);
+      expect(card).toHaveBeenCalledWith(USER, 1234, expect.any(Function));
+      // The card counts new uploads in when a click on 📊 would sync.
+      const syncsFirst = card.mock.lastCall![2]!;
+      expect(syncsFirst(1200, 1234)).toBe(true);
+      expect(syncsFirst(1230, 1234)).toBe(false);
       await options.fetchPosts();
       expect(posts.mock.lastCall![0]).toBe(USER);
       await options.fetchActivity!();
@@ -264,6 +268,14 @@ describe("the profile's status line", () => {
       expect(abandoned).toHaveBeenCalledWith([1, 2]);
       await options.loadTagRank!('touhou');
       expect(rank).toHaveBeenCalledWith('some user', 'touhou');
+    });
+
+    it("a number that changes with the user's rows", async () => {
+      const {app, options} = await setUp();
+      const before = options.rowsVersion!();
+      expect(options.rowsVersion!()).toBe(before);
+      app.dataManager.forgetLocalRows(parseInt(USER.id!));
+      expect(options.rowsVersion!()).not.toBe(before);
     });
 
     it('links to the exact posts and rows of its activity', async () => {

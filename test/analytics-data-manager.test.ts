@@ -5957,6 +5957,8 @@ describe('sync from the first post (T-508)', () => {
 describe('getProfileCard — a card cached while logged out', () => {
   const LOCKED = {
     rule: PROFILE_CARD_RULE,
+    // No rows, no sync, 100 uploads.
+    madeFrom: '0|||||100',
     character: null,
     copyright: null,
     background: null,
@@ -6154,8 +6156,10 @@ describe('getProfileCard — the character named', () => {
       expect.objectContaining({rule: PROFILE_CARD_RULE, character: 'kotone'}),
     );
 
-    // One of the current rule is.
-    cache.mockResolvedValue({...kept, rule: PROFILE_CARD_RULE});
+    // One of the current rule and rows is.
+    const saved = vi.mocked(adm.saveStats).mock.lastCall![2];
+    const {madeFrom} = saved as {madeFrom: string};
+    cache.mockResolvedValue({...kept, rule: PROFILE_CARD_RULE, madeFrom});
     expect((await adm.getProfileCard(user, 180)).character).toBe('producer');
   });
 });

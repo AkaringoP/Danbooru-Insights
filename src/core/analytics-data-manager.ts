@@ -76,6 +76,7 @@ import * as secondaryDistributions from './analytics/secondary-distributions';
 import * as preview from './analytics/preview';
 import * as statsCache from './analytics/stats-cache';
 import * as rowScan from './analytics/row-scan';
+import * as cardRows from './analytics/card-rows';
 
 /**
  * The user dashboard's data: the syncs, the statistics and the pies.
@@ -246,6 +247,29 @@ export class AnalyticsDataManager extends DataManager {
 
   forgetLocalRows(uploaderId: number): void {
     return rowScan.forgetLocalRows(this, uploaderId);
+  }
+
+  rowsVersion(uploaderId: number): number {
+    return rowScan.rowsVersion(this, uploaderId);
+  }
+
+  scanRows(
+    uploaderId: number,
+    added: readonly PostRecord[] = [],
+  ): Promise<RowSnapshot> {
+    return rowScan.scanRows(this, uploaderId, added);
+  }
+
+  cardRowsMark(uploaderId: number, total: number): Promise<string> {
+    return cardRows.cardRowsMark(this, uploaderId, total);
+  }
+
+  scanWithNewUploads(
+    userInfo: TargetUser,
+    uploaderId: number,
+    missing: number,
+  ): Promise<RowSnapshot | null> {
+    return cardRows.scanWithNewUploads(this, userInfo, uploaderId, missing);
   }
 
   getRowSnapshot(uploaderId: number): Promise<RowSnapshot> {
@@ -899,14 +923,9 @@ export class AnalyticsDataManager extends DataManager {
   getProfileCard(
     userInfo: TargetUser,
     total: number,
-    forceRefresh = false,
+    syncsFirst?: (stored: number, total: number) => boolean,
   ): Promise<ProfileCardData> {
-    return profileCardLoader.getProfileCard(
-      this,
-      userInfo,
-      total,
-      forceRefresh,
-    );
+    return profileCardLoader.getProfileCard(this, userInfo, total, syncsFirst);
   }
 
   getRecentPostsPreview(

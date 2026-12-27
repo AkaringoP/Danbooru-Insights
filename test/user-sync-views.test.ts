@@ -8,6 +8,7 @@ vi.mock('../src/ui/toast', () => ({showToast: vi.fn()}));
 import {
   lastSyncDay,
   needsQuickSync,
+  syncsBeforeOpening,
   needsResumeSync,
   performPartialSync,
   quickSyncOrSayWhy,
@@ -111,6 +112,20 @@ describe('whether a sync is needed', () => {
       new Date(2026, 4, 6, 12).toISOString(),
     );
     expect(lastSyncDay('42')).toBe('2026-05-06');
+  });
+});
+
+describe('whether the dashboard syncs before it opens', () => {
+  it('for any missing upload of a small account', () => {
+    expect(syncsBeforeOpening(735, 852, 5)).toBe(true);
+    expect(syncsBeforeOpening(851, 852, 5)).toBe(true);
+    expect(syncsBeforeOpening(852, 852, 5)).toBe(false);
+  });
+
+  it('for more than the slack of a large one', () => {
+    expect(syncsBeforeOpening(4990, 5000, 5)).toBe(false);
+    expect(syncsBeforeOpening(4989, 5000, 5)).toBe(true);
+    expect(syncsBeforeOpening(4989, 5000, 20)).toBe(false);
   });
 });
 

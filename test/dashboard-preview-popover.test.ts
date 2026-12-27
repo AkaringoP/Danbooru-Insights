@@ -1637,6 +1637,24 @@ describe('preview popover — At a glance (last 200) section', () => {
     pop.destroy();
   });
 
+  it('is asked again once the synced rows have changed', async () => {
+    const fetchSummary = vi.fn(async () => summary);
+    let rows = 1;
+    const pop = createDashboardPreviewPopover({
+      anchor: anchorWithRect({}),
+      fetchPosts: NEVER,
+      fetchSummary,
+      rowsVersion: () => rows,
+    });
+    pop.show();
+    await flush();
+    pop.hide();
+    rows = 2;
+    pop.show();
+    expect(fetchSummary).toHaveBeenCalledTimes(2);
+    pop.destroy();
+  });
+
   it('shows a fallback message when the summary fails', async () => {
     const pop = createDashboardPreviewPopover({
       anchor: anchorWithRect({}),

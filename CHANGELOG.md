@@ -4,6 +4,30 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.5.3"></a>
+
+## v10.5.3 — The card and the dashboard agree
+
+### Fixed
+
+- **The profile card and the dashboard give the same numbers**, whichever you
+  open first. After a sync the card could still name the signature character of
+  before it, with fewer uploads, for up to ten minutes. It is now made again as
+  soon as your stored posts or the number of uploads change.
+- **The card counts uploads that are not synced yet**, when opening the
+  dashboard would sync them. It used to show the numbers of the last sync until
+  you opened the dashboard. An account more than 1,000 uploads behind still
+  sees the last sync's.
+
+### Internal
+
+- A kept card carries a mark of what it was made from
+  (`src/core/analytics/card-rows.ts`). The popover's one-minute cache of the
+  card and of At a glance ends with a change of the rows too
+  (`src/ui/cached-fetcher.ts`).
+
+---
+
 <a id="v10.5.2"></a>
 
 ## v10.5.2 — Firefox's sandbox

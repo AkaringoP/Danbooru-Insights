@@ -129,6 +129,17 @@ export function needsResumeSync(
   );
 }
 
+/** Whether the dashboard, opened now, would sync before it shows anything. */
+export function syncsBeforeOpening(
+  stored: number,
+  total: number,
+  threshold: number,
+): boolean {
+  return (
+    needsQuickSync(stored, total) || needsResumeSync(stored, total, threshold)
+  );
+}
+
 /**
  * Paint the dashboard header followed by the resume-sync view, replacing
  * whatever spinner `content` currently holds.
