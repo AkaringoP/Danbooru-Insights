@@ -439,10 +439,6 @@ describe('renderTasteTimeline', () => {
           .querySelector(`.di-taste-legend li[data-series="${key}"]`)!
           .dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
       const shown = () => texts(host, '.di-taste-marked-count.di-taste-on');
-      const lifts = () =>
-        [...host.querySelectorAll<SVGElement>('.di-taste-total')].map(
-          t => t.style.transform,
-        );
       // With every column full there is nothing to compare.
       mark('1');
       expect(texts(host, '.di-taste-marked-count')).toEqual([]);
@@ -455,18 +451,14 @@ describe('renderTasteTimeline', () => {
       // A year without any says so.
       mark('1');
       expect(shown()).toEqual(['0', '12']);
-      expect(lifts()).toEqual(['', '']);
       mark('0');
       expect(shown()).toEqual(['6', '4']);
-      // Others are at the top, where the year's total is: it moves up.
       mark('others');
       expect(shown()).toEqual(['4', '4']);
-      expect(lifts()).toEqual(['translateY(-13px)', 'translateY(-13px)']);
       host
         .querySelector('.di-taste-legend')!
         .dispatchEvent(new MouseEvent('mouseleave'));
       expect(shown()).toEqual([]);
-      expect(lifts()).toEqual(['', '']);
       vi.unstubAllGlobals();
     });
 

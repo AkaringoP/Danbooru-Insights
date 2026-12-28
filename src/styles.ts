@@ -1770,9 +1770,6 @@ const GLOBAL_CSS = `
         align-items: flex-start;
         justify-content: space-between;
         gap: 4px 14px;
-        /* Over the plot's room above it, which would take the clicks. */
-        position: relative;
-        z-index: 1;
     }
     .di-taste-top .di-switch-label {
         flex: none;
@@ -1783,16 +1780,12 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
         color: var(--di-text-muted, #666);
     }
-    /* The padding is room for a total moved up over the plot's top. */
     .di-taste-scroll {
-        margin-top: -8px;
-        padding-top: 8px;
         overflow-x: auto;
         overflow-y: hidden;
     }
     .di-taste-svg {
         display: block;
-        overflow: visible;
     }
     .di-taste-grid {
         stroke: var(--di-border-light, #eee);
@@ -1839,7 +1832,10 @@ const GLOBAL_CSS = `
         fill: var(--di-text, #333);
         font-size: 11px;
         pointer-events: none;
-        transition: transform 0.15s;
+        transition: opacity 0.15s;
+    }
+    .di-taste-svg--focus .di-taste-total {
+        opacity: 0;
     }
     /* A marked series' uploads of the year, over its segment. */
     .di-taste-marked-count {

@@ -490,8 +490,8 @@ function legendItem(
 
 /**
  * Makes room in each column for the marked series' uploads, written over its
- * segment while the years are compared: the year's total moves up when they
- * would run into it, and another series' share there is hidden.
+ * segment while the years are compared: another series' share there is
+ * hidden. (The years' totals are away while a series is marked.)
  */
 function makeRoomForCounts(plot: SVGSVGElement, key: string | null): void {
   const yOf = (el: Element) => Number(el.getAttribute('y'));
@@ -499,11 +499,6 @@ function makeRoomForCounts(plot: SVGSVGElement, key: string | null): void {
     const count = [...g.querySelectorAll('.di-taste-marked-count')].find(
       el => el.getAttribute('data-series') === key,
     );
-    const total = g.querySelector<SVGTextElement>('.di-taste-total');
-    if (total) {
-      const up = count ? yOf(total) - (yOf(count) - NUMBER_ROOM) : 0;
-      total.style.transform = up > 0 ? `translateY(${-up}px)` : '';
-    }
     for (const share of g.querySelectorAll('.di-taste-share')) {
       share.classList.toggle(
         'di-taste-share--under',
@@ -518,7 +513,8 @@ function makeRoomForCounts(plot: SVGSVGElement, key: string | null): void {
 /**
  * Marks one series in the plot, the others dimmed (`null` for none): its
  * legend item under a mouse, a keyboard focus or a tap. While the years are
- * compared, each column gives the series' uploads of that year too.
+ * compared, each column gives the series' uploads of that year in place of
+ * its total.
  */
 function highlightSeries(
   plot: SVGSVGElement,
