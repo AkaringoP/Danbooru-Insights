@@ -72,7 +72,10 @@ export async function getTotalPostCount(
  * The counter is trusted for what it adds, not for where it stands: what
  * it said above the rows of a sync that completed is taken off
  * ({@link noteProfileCount}), since an account whose counter runs ahead of
- * its posts would otherwise be asked to sync at every click.
+ * its posts would otherwise be asked to sync at every click. A count nearer
+ * to the counter than that says the error is smaller, and it is kept so:
+ * what was taken for one by mistake lasts no longer than the count's five
+ * minutes.
  */
 async function fetchTotalPostCount(
   manager: AnalyticsDataManager,
@@ -88,7 +91,25 @@ async function fetchTotalPostCount(
     ? await readSyncMeta(manager.db, uploaderId)
     : undefined;
   const over = meta?.profileCountOver ?? 0;
-  return Math.max(counted ?? 0, profile - over);
+  if (counted === null) return Math.max(0, profile.count - over);
+  const seen = Math.max(0, profile.count - counted);
+  if (profile.current && seen < over) {
+    await keepProfileCountOver(manager, uploaderId, seen);
+  }
+  return Math.max(counted, profile.count - over);
+}
+
+/** Keeps how far the counter stands above the posts; whether that is new. */
+function keepProfileCountOver(
+  manager: AnalyticsDataManager,
+  uploaderId: number,
+  over: number,
+): Promise<boolean> {
+  return patchSyncMeta(manager.db, uploaderId, current =>
+    (current?.profileCountOver ?? 0) === over
+      ? null
+      : {profileCountOver: over || undefined},
+  );
 }
 
 /** The search's count of the user's posts, null when it cannot be had. */
@@ -130,29 +151,62 @@ async function profileCounter(
 async function profilePosts(
   manager: AnalyticsDataManager,
   userInfo: TargetUser,
-): Promise<number | null> {
+): Promise<{count: number; current: boolean} | null> {
   const counter = await profileCounter(manager, userInfo);
-  if (counter !== null) return counter;
+  if (counter !== null) return {count: counter, current: true};
   try {
     // A malformed/absent count parses to NaN; every comparison against
     // NaN is false, which would put callers in a re-sync-on-every-click
     // loop.
     const parsed = manager.parseUploadCountFromDom();
-    return Number.isFinite(parsed) ? parsed : null;
+    return Number.isFinite(parsed) ? {count: parsed, current: false} : null;
   } catch (e: unknown) {
     log.debug('Failed to parse DOM stats', {error: e});
     return null;
   }
 }
 
+/** The most uploads after the newest row that one request lists. */
+const NEWER_UPLOADS_LIMIT = 200;
+
+/**
+ * How many posts the user has after the newest row, asked of the posts
+ * themselves (no cache stands before them); null when it cannot be told.
+ */
+async function uploadsAfterRows(
+  manager: AnalyticsDataManager,
+  userInfo: TargetUser,
+  uploaderId: number,
+): Promise<number | null> {
+  const last = await manager.db.posts
+    .where('[uploader_id+no]')
+    .between([uploaderId, -Infinity], [uploaderId, Infinity])
+    .last();
+  if (!last) return 0;
+  const params = new URLSearchParams({
+    tags: `user:${userInfo.name.replace(/ /g, '_')} id:>${last.id}`,
+    limit: String(NEWER_UPLOADS_LIMIT),
+    only: 'id',
+  });
+  try {
+    const resp = await manager.rateLimiter.fetch(`/posts.json?${params}`);
+    const page: unknown = resp.ok ? await resp.json() : null;
+    if (!Array.isArray(page) || page.length >= NEWER_UPLOADS_LIMIT) return null;
+    return page.length;
+  } catch (e: unknown) {
+    log.debug('Could not list the uploads after the rows', {error: e});
+    return null;
+  }
+}
+
 /**
  * After a sync that completed: the rows are the user's posts as Danbooru
- * lists them, so whatever the profile's counter says above them is the
+ * lists them, so what the profile's counter says above them is the
  * counter's own error (Danbooru has a page to recount an account's
- * counters, which is how such an error is known to happen). It is kept in
- * `sync_meta` and taken off the counter from then on. A post uploaded in
- * the sync's last second is taken for such an error too; the count of the
- * search, five minutes later, and the next sync put that right.
+ * counters, which is how such an error is known to happen), but for the
+ * posts uploaded since the sync read its last page: those are asked for
+ * and left out. The error is kept in `sync_meta` and taken off the counter
+ * from then on; when the new posts cannot be told, nothing is learnt.
  */
 export async function noteProfileCount(
   manager: AnalyticsDataManager,
@@ -161,16 +215,19 @@ export async function noteProfileCount(
 ): Promise<void> {
   const counter = await profileCounter(manager, userInfo);
   if (counter === null) return;
-  const rows = await manager.rowCount(uploaderId);
-  const over = Math.max(0, counter - rows);
-  const changed = await patchSyncMeta(manager.db, uploaderId, current =>
-    (current?.profileCountOver ?? 0) === over
-      ? null
-      : {profileCountOver: over || undefined},
-  );
-  if (!changed) return;
-  if (over) log.info('Profile counter above the synced posts', {over});
-  manager.totalCountMemo.delete(userInfo.id || userInfo.name);
+  const ahead = counter - (await manager.rowCount(uploaderId));
+  const newer =
+    ahead > 0 ? await uploadsAfterRows(manager, userInfo, uploaderId) : 0;
+  if (newer === null) return;
+  const over = Math.max(0, ahead - newer);
+  const changed = await keepProfileCountOver(manager, uploaderId, over);
+  // Behind a new upload too, the total read before the sync is not the last.
+  if (changed || newer > 0) {
+    manager.totalCountMemo.delete(userInfo.id || userInfo.name);
+  }
+  if (changed && over) {
+    log.info('Profile counter above the synced posts', {over});
+  }
 }
 
 /**

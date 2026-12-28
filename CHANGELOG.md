@@ -4,6 +4,20 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.6.2"></a>
+
+## v10.6.2 — The upload count, at once
+
+### Fixed
+
+- **The upload count beside 📊 could stay a few uploads short of the profile's
+  "Posts"** for some five minutes after each new upload. Uploads made just as
+  an earlier sync ended were taken for an error of that number and left out
+  from then on. Such uploads are now told apart, and a browser that already
+  counts them out puts itself right when the profile is opened.
+
+---
+
 <a id="v10.6.1"></a>
 
 ## v10.6.1 — Years side by side
