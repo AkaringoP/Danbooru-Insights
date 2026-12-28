@@ -31,12 +31,20 @@ A post search may use at most **N terms**, where N follows the *viewer* running 
 **What counts** (`PostQuery#term_count`, `app/logical/post_query.rb`): every tag name, every wildcard, and every metatag **except** these free ones (`UNLIMITED_METATAGS`):
 
 ```
-status  rating  limit  is  id  date  age  filesize  filetype  parent  child  md5
-width  height  duration  mpixels  ratio  score  upvote  downvotes  favcount
-embedded  tagcount  pixiv_id  pixiv
+rating  limit  id  date  age  filesize  filetype  md5  width  height  duration
+mpixels  ratio  score  upvotes  downvotes  favcount  embedded  tagcount
+pixiv_id  pixiv
 ```
 
-So **`user:`, `order:`, `has:`, `fav:`, `ordfav:`, `source:` and the `gentags:`-style category counts cost one term each**. Tag names count one each, Meta-category tags included; `~` OR terms and `-` negations count one each. An empty search and a single plain tag are never checked.
+and `status:`, `is:`, `parent:` and `child:`, which are free but for the values that need a subquery (`is_free_metatag?`, danbooru `540eeb8c`, live 2026-12-28; `countSearchTerms` counts the same way):
+
+| Metatag | Values that cost one term |
+|---|---|
+| `status:` | `appealed`, `modqueue`, `unmoderated` |
+| `is:` | `appealed`, `modqueue`, `unmoderated`, `wiki_image` |
+| `parent:`, `child:` | a post's status: `active`, `deleted`, `pending`, `flagged`, `appealed`, `banned`, `modqueue`, `unmoderated` (`none`, `any` and a post id stay free) |
+
+So **`user:`, `order:`, `has:`, `fav:`, `ordfav:`, `source:` and the `gentags:`-style category counts cost one term each**. Tag names count one each, Meta-category tags included; `~` OR terms and `-` negations count one each, and a tag typed twice counts twice. `upvote:` and `downvote:` (by a user) cost one, `upvotes:` and `downvotes:` (a number) nothing. An empty search and a single plain tag are never checked.
 
 Verified live as anonymous (limit 2) in the 2026-11-12 audit: `user:X 1girl` → 200, `user:X 1girl solo` → 422, `user:X 1girl status:deleted` → 200, `user:X 1girl has:commentary` → 422, `user:X gentags:<10 1girl` → 422.
 
@@ -45,6 +53,7 @@ Verified live as anonymous (limit 2) in the 2026-11-12 audit: `user:X 1girl` →
 | Query | Terms | Anonymous | Member | Gold+ |
 |---|---|---|---|---|
 | `user:X <tag>`, `user:X gentags:<10`, `user:X status:<s>`, `user:X rating:<r>`, `user:X order:score …` (free metatags only) | ≤ 2 | ok | ok | ok |
+| `user:X status:appealed`, `<tag> status:appealed`: `status:appealed` costs a term, so a logged-out viewer has no room for another | 2 | ok | ok | ok |
 | Gender pies: `~1girl ~2girls … ~6+girls` split into one `user:X <term>` count per term and summed (v8.0.3) | 2 | ok | ok | ok |
 | Translation "Untagged": inclusion-exclusion (`buildUntaggedTranslationQueries`); 4 of its 6 queries are `user:X <a> <b>`. Not sent when the rows hold the tag flags (fields version 3, T-703): counted locally for every viewer | 3 | not sent, 🔒 (T-408) | ok | ok |
 | Hair "Bald": `user:X ~bald ~bald_female`. Local at fields version 3, as above | 3 | not sent, 🔒 (T-408) | ok | ok |
@@ -74,6 +83,7 @@ Pie slice thumbnails over the viewer's limit are not requested at all (`fitsView
 - The v8.0.3 rule (from [forum #33823](https://danbooru.donmai.us/forum_topics/33823)) treated `user:`, `order:`, `has:`, `fav:`, `ordfav:`, `source:` and `gentags:`-style metatags as free. That list was wrong: only the `UNLIMITED_METATAGS` above are free.
 - On 2026-10-30 a Member-account test confirmed Meta-category tags count: `~off-topic ~third-party_edit ~ai-generated ~pixel-perfect_duplicate` → "Search Error — You cannot search for more than 2 tags at a time." Commit `480cab4` briefly stated the opposite in comments; `e0bbb0c` and the next docs commit corrected it.
 - 2026-11-10: Member limit raised 2 → 3, anonymous set to 2, Gold aligned with Platinum (unlimited).
+- 2026-12-28 (live): `upvotes:` became free and `upvote:` stopped being (`d44425870`, `984422c8`), and the values of `status:`, `is:`, `parent:` and `child:` above began to count (`540eeb8c`).
 
 ## Posts the viewer cannot see
 

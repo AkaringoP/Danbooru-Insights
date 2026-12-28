@@ -31,6 +31,27 @@ describe('countSearchTerms — PostQuery#term_count', () => {
     expect(countSearchTerms('user:x tagcount:<10 Rating:s')).toBe(1);
   });
 
+  it('counts upvote:, a user name, and not upvotes:, a number', () => {
+    expect(countSearchTerms('user:x upvotes:>5 downvotes:0')).toBe(1);
+    expect(countSearchTerms('user:x upvote:y downvote:y')).toBe(3);
+  });
+
+  it('counts the values of status: and is: that need a subquery', () => {
+    expect(countSearchTerms('user:x status:appealed')).toBe(2);
+    expect(countSearchTerms('user:x -status:Unmoderated is:modqueue')).toBe(3);
+    expect(countSearchTerms('user:x is:wiki_image')).toBe(2);
+    expect(countSearchTerms('user:x status:any status:active is:sfw')).toBe(1);
+  });
+
+  it('counts parent: and child: with a status, not with a post', () => {
+    expect(countSearchTerms('user:x parent:deleted child:active')).toBe(3);
+    expect(countSearchTerms('user:x parent:none child:any parent:12')).toBe(1);
+  });
+
+  it('counts a repeated tag each time', () => {
+    expect(countSearchTerms('1girl 1girl solo')).toBe(3);
+  });
+
   it('a tag that only looks like a metatag still counts', () => {
     expect(countSearchTerms('re:zero_kara_hajimeru_isekai_seikatsu')).toBe(1);
   });

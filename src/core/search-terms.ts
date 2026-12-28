@@ -10,23 +10,20 @@
  */
 
 /**
- * Metatags that do not count toward the limit (`PostQuery::UNLIMITED_METATAGS`
- * in `app/logical/post_query.rb`). Every other metatag — `user:`, `order:`,
- * `has:`, `fav:`, `ordfav:`, `source:`, `gentags:` … — costs one term, like a
- * tag name.
+ * Metatags that never count toward the limit (`PostQuery::UNLIMITED_METATAGS`
+ * in `app/logical/post_query.rb`, danbooru `540eeb8c`). `status:`, `is:`,
+ * `parent:` and `child:` are free but for some values ({@link COUNTED_VALUES}).
+ * Every other metatag — `user:`, `order:`, `has:`, `fav:`, `ordfav:`,
+ * `source:`, `upvote:`, `gentags:` … — costs one term, like a tag name.
  */
 const UNLIMITED_METATAGS = new Set([
-  'status',
   'rating',
   'limit',
-  'is',
   'id',
   'date',
   'age',
   'filesize',
   'filetype',
-  'parent',
-  'child',
   'md5',
   'width',
   'height',
@@ -34,7 +31,7 @@ const UNLIMITED_METATAGS = new Set([
   'mpixels',
   'ratio',
   'score',
-  'upvote',
+  'upvotes',
   'downvotes',
   'favcount',
   'embedded',
@@ -43,17 +40,49 @@ const UNLIMITED_METATAGS = new Set([
   'pixiv',
 ]);
 
+/** `AutocompleteService::POST_STATUSES`. */
+const POST_STATUSES = new Set([
+  'active',
+  'deleted',
+  'pending',
+  'flagged',
+  'appealed',
+  'banned',
+  'modqueue',
+  'unmoderated',
+]);
+
 /**
- * Terms a query costs against the limit: one per tag name, wildcard, `~` OR
- * term, `-` negation and non-free metatag.
+ * Metatags free but for these values, which need a subquery and count
+ * (`PostQuery#is_free_metatag?`).
+ */
+const COUNTED_VALUES = new Map<string, ReadonlySet<string>>([
+  ['status', new Set(['appealed', 'modqueue', 'unmoderated'])],
+  ['is', new Set(['appealed', 'modqueue', 'unmoderated', 'wiki_image'])],
+  ['parent', POST_STATUSES],
+  ['child', POST_STATUSES],
+]);
+
+/** Whether a metatag costs nothing (`PostQuery#is_free_metatag?`). */
+function isFreeMetatag(name: string, value: string): boolean {
+  const counted = COUNTED_VALUES.get(name);
+  if (counted) return !counted.has(value.toLowerCase());
+  return UNLIMITED_METATAGS.has(name);
+}
+
+/**
+ * Terms a query costs against the limit: one per tag name (a repeated one
+ * again), wildcard, `~` OR term, `-` negation and non-free metatag.
  */
 export function countSearchTerms(query: string): number {
   let terms = 0;
   for (const raw of query.split(/\s+/)) {
     const token = raw.replace(/^[-~]+/, '');
     if (!token) continue;
-    const metatag = /^([a-z_]+):/i.exec(token)?.[1]?.toLowerCase();
-    if (metatag && UNLIMITED_METATAGS.has(metatag)) continue;
+    const metatag = /^([a-z_]+):(.*)$/i.exec(token);
+    if (metatag && isFreeMetatag(metatag[1].toLowerCase(), metatag[2])) {
+      continue;
+    }
     terms++;
   }
   return terms;
