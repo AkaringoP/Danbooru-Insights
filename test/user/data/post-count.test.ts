@@ -9,7 +9,7 @@ import Dexie from 'dexie';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AnalyticsDataManager} from '../../../src/core/analytics-data-manager';
 import {Database} from '../../../src/core/database';
-import {readSyncMeta} from '../../../src/core/sync-meta';
+import {patchSyncMeta, readSyncMeta} from '../../../src/core/sync-meta';
 import type {RateLimitedFetch} from '../../../src/core/rate-limiter';
 import type {DanbooruPost, TargetUser} from '../../../src/types';
 
@@ -236,6 +236,75 @@ describe('a counter that runs ahead of the posts', () => {
     await manager().quickSyncAllPosts(USER, vi.fn());
 
     expect((await readSyncMeta(db, UID))?.profileCountOver).toBeUndefined();
+  });
+
+  it('does not take an upload made as the sync ends for its error', async () => {
+    counted = 3;
+    const adm = manager();
+    // Two uploads after the last page is read, before the counter is.
+    const rowsIn = adm.recordFullSyncMeta.bind(adm);
+    vi.spyOn(adm, 'recordFullSyncMeta').mockImplementation(async (...args) => {
+      posts = uploads(5);
+      counter = 5;
+      await rowsIn(...args);
+    });
+
+    await adm.quickSyncAllPosts(USER, vi.fn());
+
+    expect(await db.posts.where('uploader_id').equals(UID).count()).toBe(3);
+    expect((await readSyncMeta(db, UID))?.profileCountOver).toBeUndefined();
+    // The count of the search is still the old one.
+    expect(await adm.getTotalPostCount(USER)).toBe(5);
+    expect(await total()).toBe(5);
+  });
+
+  it('is told from the uploads made as the sync ends', async () => {
+    const adm = manager();
+    await adm.quickSyncAllPosts(USER, vi.fn());
+    posts = uploads(5);
+    counter = 12;
+
+    await adm.noteProfileCount(USER, UID);
+
+    expect((await readSyncMeta(db, UID))?.profileCountOver).toBe(7);
+    expect(await total()).toBe(5);
+  });
+
+  it('is not learnt when the new uploads cannot be told', async () => {
+    const adm = manager();
+    await adm.quickSyncAllPosts(USER, vi.fn());
+    counter = 5;
+    vi.spyOn(limiter, 'fetch').mockImplementation(async url => {
+      const isList = String(url).startsWith('/posts.json');
+      return {
+        ok: !isList,
+        status: isList ? 500 : 200,
+        headers: new Headers(),
+        json: async () => answer(String(url)).body,
+      } as unknown as Response;
+    });
+
+    await adm.noteProfileCount(USER, UID);
+
+    expect((await readSyncMeta(db, UID))?.profileCountOver).toBeUndefined();
+  });
+
+  it('is kept no larger than the count of the search leaves it', async () => {
+    await manager().quickSyncAllPosts(USER, vi.fn());
+    // Two uploads an earlier version took for the counter's error.
+    await patchSyncMeta(db, UID, {profileCountOver: 2});
+    posts = uploads(5);
+    counter = 5;
+    expect(await total()).toBe(3);
+
+    // Five minutes later the count has them.
+    counted = 5;
+    expect(await total()).toBe(5);
+    expect((await readSyncMeta(db, UID))?.profileCountOver).toBeUndefined();
+
+    // The next upload shows at once.
+    counter = 6;
+    expect(await total()).toBe(6);
   });
 
   it('forgets the total it had, so the next reading is the new one', async () => {
