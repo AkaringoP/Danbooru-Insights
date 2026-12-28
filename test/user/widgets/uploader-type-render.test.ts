@@ -4,6 +4,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   countLevels,
+  crowdAround,
   drawDots,
   similarUploaders,
   typeAt,
@@ -952,6 +953,48 @@ describe('Uploader Type', () => {
       nameUploaders(host, new Map([[similar[1].id, 'near two']]));
       expect(links[1].textContent).toBe('near two');
     }
+  });
+
+  it('says under the list how many stand that near, against the usual', () => {
+    const crowd = crowdAround(WORKS, 1);
+    // Whatever their type, so never fewer than the listed ones.
+    expect(crowd.near).toBeGreaterThanOrEqual(
+      similarUploaders(WORKS, 1).length,
+    );
+    expect(crowd.usual).toBeGreaterThan(0);
+    const host = draw({kind: 'data', data: DATA});
+    const line = host.querySelector('.di-utype-similar .di-utype-crowd')!;
+    const against = {
+      high: `more than most (${crowd.usual})`,
+      low: `fewer than most (${crowd.usual})`,
+      middle: 'about as many as most',
+    }[crowd.side];
+    expect(line.textContent).toBe(
+      `${crowd.near} uploaders this near, ${against}.`,
+    );
+
+    // The plane's crowded corner and its emptiest one fall on either side.
+    const at = (focus: number, rare: number): TypePlane => ({
+      ...WORKS,
+      focus: {...WORKS.focus, place: focus},
+      rare: {...WORKS.rare, place: rare},
+    });
+    const spots = [];
+    for (let x = 0.05; x < 1; x += 0.1) {
+      for (let y = 0.05; y < 1; y += 0.1) spots.push(crowdAround(at(x, y), -1));
+    }
+    const sides = new Set(spots.map(spot => spot.side));
+    expect(sides).toEqual(new Set(['low', 'middle', 'high']));
+    for (const spot of spots) {
+      if (spot.side === 'high') expect(spot.near).toBeGreaterThan(spot.usual);
+      if (spot.side === 'low') expect(spot.near).toBeLessThan(spot.usual);
+    }
+    // The account itself is not one of those near it.
+    const dot = similarUploaders({...at(0.5, 0.5), type: 'Curator'}, -1)[0];
+    const there = at(dot.x, dot.y);
+    expect(crowdAround(there, dot.id).near).toBe(
+      crowdAround(there, -1).near - 1,
+    );
   });
 
   it('leaves the list out when nobody of the type is near', () => {

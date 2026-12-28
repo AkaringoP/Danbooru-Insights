@@ -8,6 +8,7 @@ import {
   UPLOAD_CARD_PANE_MS,
 } from './helpers/user-dashboard';
 import {betweenDots, dotsOf} from '../helpers/between-dots';
+import {SEED_NOW} from './fixtures/dashboard-seed';
 
 /**
  * Visual baseline for the whole user dashboard, drawn from a synced
@@ -1651,14 +1652,14 @@ test.describe('UserAnalyticsApp sync settings on a phone', () => {
 
 test.describe('UserAnalyticsApp update notice', () => {
   test('the ⚙ offers a newer version the author announced', async ({page}) => {
-    // What the daily check of the forum topic keeps: a version above the
+    // What the check of the forum topic keeps: a version above the
     // running one, and the post that announced it.
-    await page.addInitScript(() => {
+    await page.addInitScript(at => {
       localStorage.setItem(
         'di.update.check',
-        JSON.stringify({at: Date.now(), version: '99.1.0'}),
+        JSON.stringify({at, version: '99.1.0'}),
       );
-    });
+    }, Date.parse(SEED_NOW));
     const {mock, errors} = await openDashboard(page, {profile: true});
     const gear = page.getByRole('button', {
       name: 'Settings (version 99.1.0 is available)',
@@ -1668,7 +1669,6 @@ test.describe('UserAnalyticsApp update notice', () => {
     const version = page
       .getByRole('dialog', {name: 'Settings'})
       .getByRole('group', {name: 'Version'});
-    await expect(version).toContainText('Version 99.1.0 is available.');
     const install = version.getByRole('link', {name: 'Install 99.1.0'});
     await expect(install).toHaveAttribute(
       'href',
@@ -1678,8 +1678,21 @@ test.describe('UserAnalyticsApp update notice', () => {
     await expect(
       version.getByRole('link', {name: "What's new"}),
     ).toHaveAttribute('href', /\/blob\/main\/CHANGELOG\.md#v99\.1\.0$/);
-    // The notice asks nothing by itself: the check is the page's, once a day.
-    expect(mock.requests.filter(r => r.includes('/forum_posts'))).toEqual([]);
+    await expect(version.locator('.di-update-newest')).toHaveText('99.1.0');
+    // Checked just now, so the ⚙ asks nothing; "Check again" does.
+    const asked = () =>
+      mock.requests.filter(r => r.includes('/forum_posts/')).length;
+    expect(asked()).toBe(0);
+    const again = version.getByRole('button', {name: 'Check again'});
+    const place = await again.boundingBox();
+    await again.click();
+    // The post no longer names it: withdrawn, nothing to install. The
+    // buttons stay where they were, Install disabled.
+    await expect(version).toContainText('You have the newest version.');
+    await expect(version.getByRole('link')).toHaveText('Up to date');
+    await expect(version.getByRole('link')).not.toHaveAttribute('href');
+    expect(await again.boundingBox()).toEqual(place);
+    expect(asked()).toBe(1);
     expectCleanRun(mock, errors);
   });
 
@@ -1693,8 +1706,12 @@ test.describe('UserAnalyticsApp update notice', () => {
     const version = page
       .getByRole('dialog', {name: 'Settings'})
       .getByRole('group', {name: 'Version'});
-    await expect(version).toContainText(/Danbooru Insights \d+\.\d+\.\d+/);
-    await expect(version.getByRole('link')).toHaveCount(0);
+    // Opening the ⚙ asks, and both versions are written.
+    await expect(version).toContainText('You have the newest version.');
+    const mine = await version.locator('.di-update-current').innerText();
+    expect(mine).toMatch(/^\d+\.\d+\.\d+$/);
+    await expect(version.locator('.di-update-newest')).toHaveText(mine);
+    await expect(version.locator('a[href]')).toHaveCount(0);
     expectCleanRun(mock, errors);
   });
 });

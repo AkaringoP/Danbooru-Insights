@@ -10,10 +10,12 @@
  * release not written there is not noticed (the userscript manager's own
  * update check still installs it).
  *
- * One request a day for each browser (`di.update.check` in localStorage,
- * claimed before it is sent, so two tabs do not both ask). What is kept is
- * the version read, compared with the running one when shown: once the
- * update is installed the notice is gone without another request.
+ * One request every five minutes at most for each browser (`di.update.check`
+ * in localStorage, claimed before it is sent, so two tabs do not both ask),
+ * sent by a page that starts or a ⚙ that opens once the last answer is that
+ * old, and one more for each press on "Check again". What is kept is the
+ * version read, compared with the running one when shown: once the update
+ * is installed the notice is gone without another request.
  */
 import {createLogger} from './logger';
 import type {RateLimitedFetch} from './rate-limiter';
@@ -27,14 +29,15 @@ import {
 const log = createLogger('UpdateCheck');
 
 declare const __SCRIPT_URL__: string;
+/** False in a release: what it guards is left out of the bundle. */
+declare const __TEST_BUILD__: boolean;
 
 /** Where the userscript manager installs the script from. */
 export const SCRIPT_INSTALL_URL: string = __SCRIPT_URL__;
 
 const STORAGE_KEY = 'di.update.check';
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** A check that failed is tried again after an hour, not a day. */
-const RETRY_MS = 60 * 60 * 1000;
+/** The post is read again once the last check is this old. */
+const CHECK_MS = 5 * 60 * 1000;
 /** The page's own requests go first. */
 const START_DELAY_MS = 4000;
 /** The sections of the post that list releases, the one to read first. */
@@ -178,14 +181,29 @@ export function availableUpdate(): AvailableUpdate | null {
     : null;
 }
 
-/** Whether a check has ever come back (so "up to date" can be said). */
-export function updateCheckKnown(): boolean {
-  return readStored()?.version !== undefined;
+/**
+ * The newest version known: the listed one, or the running one when it is
+ * ahead of the list (a release the post does not name yet). Null while
+ * nothing was read.
+ */
+export function newestVersion(): string | null {
+  const listed = readStored()?.version;
+  if (!listed) return null;
+  return compareVersions(listed, APP_VERSION) > 0 ? listed : APP_VERSION;
+}
+
+/** The check under way, one at a time in a tab. */
+let running: Promise<void> | null = null;
+let failed = false;
+
+/** Whether the last check this page made did not come back with a post. */
+export function updateCheckFailed(): boolean {
+  return failed;
 }
 
 const listeners = new Set<() => void>();
 
-/** Calls `listener` each time a check comes back; returns its removal. */
+/** Calls `listener` each time a check ends; returns its removal. */
 export function onUpdateChecked(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -197,12 +215,23 @@ export function updateCheckUrl(): string {
 }
 
 /**
- * Reads the post now and keeps the answer. A failure keeps what was known
- * and lets the next page try again after an hour.
+ * Reads the post now and keeps the answer; a call while a check runs joins
+ * it. A failure keeps what was known.
  */
-export async function checkForUpdate(
+export function checkForUpdate(
   rateLimiter: RateLimitedFetch,
   now: number = Date.now(),
+): Promise<void> {
+  running ??= askForUpdate(rateLimiter, now).finally(() => {
+    running = null;
+    for (const listener of listeners) listener();
+  });
+  return running;
+}
+
+async function askForUpdate(
+  rateLimiter: RateLimitedFetch,
+  now: number,
 ): Promise<void> {
   const before = readStored();
   // Claimed first: another tab opened meanwhile does not ask too.
@@ -223,26 +252,46 @@ export async function checkForUpdate(
       log.warn('The release post lists no version');
       writeStored({at: now});
     }
-    for (const listener of listeners) listener();
+    failed = false;
   } catch (e) {
     log.warn('Update check failed', {error: e});
-    writeStored({...before, at: now - DAY_MS + RETRY_MS});
+    failed = true;
+    writeStored({...before, at: now});
   }
 }
 
-/** Whether the last check is a day old (or there was none). */
+/** Whether the last check is five minutes old (or there was none). */
 export function updateCheckDue(now: number = Date.now()): boolean {
   const stored = readStored();
   if (!stored) return true;
-  const age = now - stored.at;
-  return age < 0 || age >= DAY_MS;
+  const since = now - stored.at;
+  return since < 0 || since >= CHECK_MS;
 }
 
 /**
- * Checks once a day, a few seconds after the page's own requests started,
+ * The check a viewer opening a ⚙ waits for: the one under way, a new one
+ * when the last one is five minutes old or failed, else null.
+ */
+export function checkOnOpen(
+  rateLimiter: RateLimitedFetch,
+  now: number = Date.now(),
+): Promise<void> | null {
+  if (running) return running;
+  return failed || updateCheckDue(now)
+    ? checkForUpdate(rateLimiter, now)
+    : null;
+}
+
+/**
+ * Checks when the last check is five minutes old, a few seconds after the page's own requests started,
  * behind them in the limiter's queue.
  */
 export function scheduleUpdateCheck(rateLimiter: RateLimitedFetch): void {
+  // The notice can be tried on a phone, which has no console: a test build
+  // opened at this address takes a newer version as just listed.
+  if (__TEST_BUILD__ && window.location.hash === '#di_update_test') {
+    writeStored({at: Date.now(), version: '99.1.0'});
+  }
   if (!updateCheckDue()) return;
   setTimeout(() => {
     // Another tab may have asked meanwhile.
