@@ -506,19 +506,16 @@ function drawSimilar(
 }
 
 /**
- * How many uploaders stand as near as the listed ones, against how many
- * most have near them; short, for one line of the words' column (300px).
+ * How many uploaders stand as near as the listed ones, out of all compared
+ * (most of whom have no dot); short, for one line of the words' column.
  */
 function crowdWords(plane: TypePlane, own: number): string {
-  const {near, usual, side} = crowdAround(plane, own);
-  const who = near === 1 ? '1 uploader' : `${fmt(near)} uploaders`;
-  const against =
-    side === 'high'
-      ? `more than most (${fmt(usual)})`
-      : side === 'low'
-        ? `fewer than most (${fmt(usual)})`
-        : 'about as many as most';
-  return `${who} this near, ${against}.`;
+  const near = crowdAround(plane, own);
+  const {uploaders} = UPLOADER_TYPE_SAMPLE[plane.plane];
+  return (
+    `${fmt(near)} of ${fmt(uploaders)} uploaders ` +
+    `${near === 1 ? 'is' : 'are'} this near.`
+  );
 }
 
 /**
