@@ -262,7 +262,6 @@ export class RateLimitedFetch {
   private readonly burstSize: number | null;
   lastRefill: number;
   activeWorkers: number;
-  requestCounter: number;
   /** Waiting requests by lane key ({@link GENERAL} or a lane name). */
   private readonly queues = new Map<string, QueueTask[]>();
   /** Number of waiting requests across all queues. */
@@ -342,15 +341,10 @@ export class RateLimitedFetch {
     this.lastRefill = Date.now();
 
     this.activeWorkers = 0;
-    this.requestCounter = 0;
 
     // Global backoff
     this.backoffUntil = 0;
     this.onBackoff = null;
-  }
-
-  getRequestCount(): number {
-    return this.requestCounter;
   }
 
   /**
@@ -530,7 +524,6 @@ export class RateLimitedFetch {
     // Consume Token
     this.tokens -= 1;
     this.activeWorkers++;
-    this.requestCounter++;
     const sentAt = now;
     task.lane?.onSend(sentAt);
     this.logSend(sentAt);

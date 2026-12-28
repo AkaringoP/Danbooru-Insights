@@ -80,7 +80,6 @@ function makeRateLimiter(
   });
   return {
     fetch: vi.fn(fetchImpl ?? defaultFetch),
-    getRequestCount: vi.fn(() => 0),
     backoffRemainingMs: vi.fn(() => 0),
   };
 }

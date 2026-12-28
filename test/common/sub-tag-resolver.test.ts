@@ -23,7 +23,6 @@ function makeRateLimiter(
 ) {
   return {
     fetch: vi.fn(fetchImpl),
-    getRequestCount: vi.fn(() => 0),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;
 }

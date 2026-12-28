@@ -298,7 +298,6 @@ export interface DistributionItem {
    */
   thumbTerms?: string;
   isOther: boolean;
-  color?: string;
   /**
    * The count could not be had — a 422 (the query is over the viewer's
    * search tag limit), a `null` count, or a request lost after its retry.

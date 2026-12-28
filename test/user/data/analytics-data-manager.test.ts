@@ -533,7 +533,6 @@ function makeSyncRateLimiter(
     fetch: vi.fn<SyncFetch>(url =>
       asksProfileCounter(url) ? counter(url) : served(url),
     ),
-    getRequestCount: vi.fn(() => 0),
     backoffRemainingMs: vi.fn(() => 0),
     trafficSummary: vi.fn(() => ({
       edge429s: 0,

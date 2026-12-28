@@ -1,7 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {AnalyticsDataManager} from '../../../src/core/analytics-data-manager';
-
-const parse = AnalyticsDataManager.parseNewGeneralTags;
+import {parseNewGeneralTags as parse} from '../../../src/core/analytics/created-tags';
 
 describe('parseNewGeneralTags', () => {
   it('returns empty array for body without New General Tags section', () => {
