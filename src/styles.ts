@@ -1764,6 +1764,17 @@ const GLOBAL_CSS = `
         display: flex;
         gap: 6px;
     }
+    /* The note, and the switch that compares the years at its right. */
+    .di-taste-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 4px 14px;
+    }
+    .di-taste-top .di-switch-label {
+        flex: none;
+        padding: 0;
+    }
     .di-taste-sub, .di-taste-note {
         margin: 0 0 8px;
         font-size: var(--text-sm, 12px);
@@ -1812,6 +1823,11 @@ const GLOBAL_CSS = `
         fill: #fff;
         font-size: 11px;
         font-weight: 700;
+        pointer-events: none;
+    }
+    .di-taste-total {
+        fill: var(--di-text, #333);
+        font-size: 11px;
         pointer-events: none;
     }
     .di-taste-years {
@@ -2471,7 +2487,7 @@ const GLOBAL_CSS = `
         justify-content: flex-end;
         gap: 6px;
     }
-    .di-utype-all {
+    .di-switch-label {
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -2482,7 +2498,7 @@ const GLOBAL_CSS = `
         color: var(--di-text, #333);
         cursor: pointer;
     }
-    input.di-utype-switch {
+    input.di-switch {
         appearance: none;
         flex: none;
         position: relative;
@@ -2495,7 +2511,7 @@ const GLOBAL_CSS = `
         cursor: pointer;
         transition: background-color 200ms ease-out, border-color 200ms ease-out;
     }
-    input.di-utype-switch::before {
+    input.di-switch::before {
         content: "";
         position: absolute;
         top: 2px;
@@ -2506,11 +2522,11 @@ const GLOBAL_CSS = `
         background: var(--di-text-muted, #666);
         transition: transform 200ms ease-out, background-color 200ms ease-out;
     }
-    input.di-utype-switch:checked {
+    input.di-switch:checked {
         border-color: var(--di-btn-active-bg, #005ac3);
         background: var(--di-btn-active-bg, #005ac3);
     }
-    input.di-utype-switch:checked::before {
+    input.di-switch:checked::before {
         background: var(--di-btn-active-text, #fff);
         transform: translateX(14px);
     }
@@ -2809,7 +2825,7 @@ const GLOBAL_CSS = `
     }
     /* Danbooru draws its focus ring inside the control (outline-offset
        -2px), where a chosen one's blue hides it. */
-    input.di-utype-switch:focus-visible,
+    input.di-switch:focus-visible,
     button.di-utype-key-item:focus-visible,
     button.di-pie-tab:focus-visible {
         outline-offset: 2px;
@@ -5268,7 +5284,7 @@ const GLOBAL_CSS = `
       .di-taste-legend li {
         min-height: 32px;
       }
-      .di-utype-all {
+      .di-switch-label {
         min-height: 36px;
       }
       /* Room for a finger on the name, its numbers close under it. */
@@ -6651,17 +6667,17 @@ const GLOBAL_CSS = `
             color: HighlightText !important;
             border-color: Highlight !important;
         }
-        input.di-utype-switch {
+        input.di-switch {
             forced-color-adjust: none;
             border-color: ButtonText;
             background: Canvas;
         }
-        input.di-utype-switch::before { background: ButtonText; }
-        input.di-utype-switch:checked {
+        input.di-switch::before { background: ButtonText; }
+        input.di-switch:checked {
             border-color: Highlight;
             background: Highlight;
         }
-        input.di-utype-switch:checked::before { background: HighlightText; }
+        input.di-switch:checked::before { background: HighlightText; }
     }
 
     /* -- Seasonal backdrop (v10, ui/seasonal-backdrop.ts) --

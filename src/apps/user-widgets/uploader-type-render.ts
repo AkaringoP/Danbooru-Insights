@@ -30,6 +30,7 @@ import {
   tapAgainHint,
 } from '../../ui/two-step-tap';
 import {getLevelClass} from '../../utils';
+import {drawSwitch} from './shared/switch';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PLOT_HEIGHT = 340;
@@ -928,18 +929,6 @@ function drawTabs(
   return tabs;
 }
 
-/** The switch that colours all four quarters, or the account's alone. */
-function drawSwitch(on: boolean, change: (on: boolean) => void): HTMLElement {
-  const label = el('label', 'di-utype-all', 'Color all');
-  const input = el('input', 'di-utype-switch');
-  input.type = 'checkbox';
-  input.setAttribute('role', 'switch');
-  input.checked = on;
-  input.addEventListener('change', () => change(input.checked));
-  label.append(input);
-  return label;
-}
-
 /** A dot's numbers, a line each. */
 const dotNumbers = (dot: TypeDot, plane: TypePlaneName) => [
   `About ${fmt(dot.uploads)} uploads that year`,
@@ -1226,7 +1215,7 @@ export function renderUploaderType(
         ? drawTabs(data, plane, next => paint(next, true))
         : null;
     bar.append(
-      drawSwitch(seen.all, on => {
+      drawSwitch('Color all', seen.all, on => {
         seen.all = on;
         box.classList.toggle('di-utype-chart--all', on);
       }),

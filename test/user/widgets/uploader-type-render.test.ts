@@ -1046,7 +1046,7 @@ describe('Uploader Type', () => {
         tabs.nextElementSibling!.className,
       ];
     };
-    expect(place()).toEqual(['di-utype-bar', 'di-utype-all']);
+    expect(place()).toEqual(['di-utype-bar', 'di-switch-label']);
     // The window narrows: the same tabs move, nothing is drawn again.
     const chart = host.querySelector('.di-utype-chart');
     narrow = true;
@@ -1061,7 +1061,7 @@ describe('Uploader Type', () => {
       .click();
     expect(place()).toEqual(['di-utype-cols', 'di-utype-words']);
     expect(document.activeElement?.textContent).toContain('Original');
-    expect(host.querySelector('.di-utype-bar .di-utype-all')).not.toBeNull();
+    expect(host.querySelector('.di-utype-bar .di-switch-label')).not.toBeNull();
     // An account with one plane has no tabs to place.
     expect(
       draw({kind: 'data', data: DATA}).querySelector('.di-utype-tabs'),
