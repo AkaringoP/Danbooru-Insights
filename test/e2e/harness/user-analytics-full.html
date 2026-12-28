@@ -71,7 +71,10 @@
         const {RateLimitedFetch} = await import('/src/core/rate-limiter.ts');
         const {injectGlobalStyles} = await import('/src/styles.ts');
 
+        const {markPageTheme} = await import('/src/ui/theme-palette.ts');
+
         injectGlobalStyles();
+        markPageTheme();
 
         // The state a completed full sync leaves: every row at the current
         // fields version, a change watermark, the viewer's zone, and the

@@ -6450,7 +6450,7 @@ describe('Signature Characters (getSignatureTags)', () => {
     expect(copyright.signature).toEqual([]);
   });
 
-  it('asks the post counts once, for the tags with 20 uploads or more', async () => {
+  it('asks the post counts once, for the tags with 20 uploads or more and the next characters', async () => {
     const {adm, asked, urls, user} = setUp();
 
     await adm.getSignatureTags(user);
@@ -6461,6 +6461,8 @@ describe('Signature Characters (getSignatureTags)', () => {
       'hero',
       'other_work',
       'painter',
+      // 10 uploads: the map is filled up to ten characters.
+      'rare',
       'series',
       'side',
       'side_(swimsuit)',
@@ -6469,7 +6471,22 @@ describe('Signature Characters (getSignatureTags)', () => {
     ]);
     const tagUrl = urls.find(u => u.startsWith('/tags.json'))!;
     expect(tagUrl).toContain('only=name,post_count');
-    expect(tagUrl).toContain('limit=9');
+    expect(tagUrl).toContain('limit=10');
+  });
+
+  it('gives the map the next characters when none is listed', async () => {
+    // hero: 120 of 9,000 (1.3%), side: 60 of 9,000.
+    const {adm, user} = setUp({now: {hero: 9000, side: 9000, rare: 30}});
+
+    const character = (await adm.getSignatureTags(user))!.kinds.character!;
+
+    expect(character.signature).toEqual([]);
+    expect(character.others.map(t => [t.name, t.uploads, t.posts])).toEqual([
+      ['hero', 120, 9000],
+      ['side', 60, 9000],
+      ['extra', 25, 5000],
+      ['rare', 10, 30],
+    ]);
   });
 
   it('leaves out a tag that implies another, from the map too', async () => {
@@ -6539,7 +6556,11 @@ describe('Signature Characters (getSignatureTags)', () => {
 
   it('asks nothing while every count is saved and fresh', async () => {
     const {adm, asked, user} = setUp({
-      saved: {at: Date.now() - 3_600_000, sizes: {...SIZES, hero: 240}},
+      saved: {
+        at: Date.now() - 3_600_000,
+        sizes: {...SIZES, hero: 240},
+        none: ['rare'],
+      },
     });
 
     const data = await adm.getSignatureTags(user);
@@ -6555,7 +6576,9 @@ describe('Signature Characters (getSignatureTags)', () => {
   it('asks only the counts the saved ones lack, and keeps their day', async () => {
     const at = Date.now() - 3_600_000;
     const {hero: _hero, ...withoutHero} = SIZES;
-    const {adm, asked, db, user} = setUp({saved: {at, sizes: withoutHero}});
+    const {adm, asked, db, user} = setUp({
+      saved: {at, sizes: withoutHero, none: ['rare']},
+    });
 
     await adm.getSignatureTags(user);
 
@@ -6573,7 +6596,7 @@ describe('Signature Characters (getSignatureTags)', () => {
 
     await adm.getSignatureTags(user);
 
-    expect(asked[0]).toHaveLength(9);
+    expect(asked[0]).toHaveLength(10);
   });
 
   it('fails when Danbooru does not return the counts', async () => {
@@ -6621,13 +6644,17 @@ describe('Signature Characters (getSignatureTags)', () => {
       .find(r => r.key === 'signature_sizes')!;
     expect((put.data as {sizes: object}).sizes).not.toHaveProperty('hero');
     // It was asked: not again that day.
-    expect((put.data as {none: string[]}).none).toEqual(['hero']);
+    expect((put.data as {none: string[]}).none).toEqual(['hero', 'rare']);
   });
 
   it('does not ask again that day for a tag that got no count', async () => {
     const {hero: _hero, ...withoutHero} = SIZES;
     const {adm, asked, user} = setUp({
-      saved: {at: Date.now() - 3_600_000, sizes: withoutHero, none: ['hero']},
+      saved: {
+        at: Date.now() - 3_600_000,
+        sizes: withoutHero,
+        none: ['hero', 'rare'],
+      },
       // A request for it would fail the whole call.
       tagsStatus: 500,
     });
@@ -6715,7 +6742,11 @@ describe('Signature Characters (getSignatureTags)', () => {
 
   it('does not trust a saved count of 0', async () => {
     const {adm, asked, user} = setUp({
-      saved: {at: Date.now() - 3_600_000, sizes: {...SIZES, hero: 0}},
+      saved: {
+        at: Date.now() - 3_600_000,
+        sizes: {...SIZES, hero: 0},
+        none: ['rare'],
+      },
     });
 
     await adm.getSignatureTags(user);

@@ -8,6 +8,7 @@ import {
   NEARLY_ALL_MIN_SHARE,
   NEARLY_ALL_MIN_UPLOADS,
   SIGNATURE_KINDS,
+  MAP_FILL_MIN_UPLOADS,
   SIGNATURE_MAP_MIN_UPLOADS,
   SIGNATURE_EASES_FROM,
   SIGNATURE_MIN_SHARE,
@@ -32,7 +33,7 @@ const MOUSE_REACH = 12;
 const FINGER_REACH = 24;
 /** Rows a list shows in the widget; "Show all" opens the rest. */
 const ROWS_SHOWN = 3;
-/** The map is drawn from this many dots: fewer say nothing a list does not. */
+/** Beside a list the map is drawn from this many dots: fewer say nothing it does not. */
 const MAP_MIN_DOTS = 3;
 /** The frame's padding and border, both sides. */
 const FRAME_INSET = 30;
@@ -420,6 +421,20 @@ function showTip(
   tip.style.top = `${above >= 0 ? above : dot.y + 14}px`;
 }
 
+/** Which tags the map holds, and how they are placed. */
+function mapSubject(data: SignatureKindData, total: number): string {
+  const {one, many} = WORDS[data.kind];
+  if (total === 0) return `No ${one} with ${MAP_FILL_MIN_UPLOADS}+ uploads · `;
+  // Filled with tags of fewer uploads (`mapCandidates`).
+  const filled = data.others.some(t => t.uploads < SIGNATURE_MAP_MIN_UPLOADS);
+  const which = total > 1 && (data.capped || filled) ? 'most uploaded ' : '';
+  const least = filled ? MAP_FILL_MIN_UPLOADS : SIGNATURE_MAP_MIN_UPLOADS;
+  return (
+    `The ${fmt(total)} ${which}${total === 1 ? one : many} with ${least}+ uploads, ` +
+    'by their posts on Danbooru and the share uploaded here · '
+  );
+}
+
 /**
  * The map under the lists, and on a narrow screen the button that opens
  * it. Drawn at the frame's width, so again when that changes.
@@ -432,7 +447,8 @@ function drawMap(
   view.map = null;
   const total =
     data.signature.length + data.nearlyAll.length + data.others.length;
-  if (total < MAP_MIN_DOTS) return null;
+  const listed = !!leadTag(data);
+  if (listed && total < MAP_MIN_DOTS) return null;
   const section = el('section', 'di-sig-map');
   const words = WORDS[data.kind];
   const toggle = el('button', 'di-sig-map-toggle');
@@ -440,18 +456,22 @@ function drawMap(
   const key = el(
     'p',
     'di-sig-map-key',
-    `The ${fmt(total)} ${data.capped ? 'most uploaded ' : ''}${total === 1 ? words.one : words.many} with ${SIGNATURE_MAP_MIN_UPLOADS}+ uploads, by their posts on Danbooru ` +
-      `and the share uploaded here · ${numberedTags(data).length > 0 ? 'numbers are the rows above · ' : ''}`,
+    `${mapSubject(data, total)}${listed ? 'numbers are the rows above · ' : ''}`,
   );
   const swatch = (className: string, text: string) => {
     const item = el('span', 'di-sig-key');
     item.append(el('i', `di-sig-swatch ${className}`), text);
     return item;
   };
-  key.append(
-    swatch('di-sig-swatch--on', 'in a list'),
-    swatch('di-sig-swatch--off', 'not in one'),
-  );
+  if (listed) {
+    key.append(
+      swatch('di-sig-swatch--on', 'in a list'),
+      swatch('di-sig-swatch--off', 'not in one'),
+    );
+  } else {
+    // Every dot is a grey one: what the reader looks for is the area.
+    key.append(swatch('di-sig-swatch--area', `signature ${words.one}`));
+  }
   const box = el('div', 'di-sig-map-box');
   const tip = el('div', 'di-sig-tip');
   tip.hidden = true;

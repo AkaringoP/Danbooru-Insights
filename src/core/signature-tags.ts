@@ -39,6 +39,13 @@ export const NEARLY_ALL_MIN_UPLOADS = 50;
 export const NEARLY_ALL_MIN_SHARE = 0.5;
 /** A tag is drawn on the map, and its post count asked, from this many uploads. */
 export const SIGNATURE_MAP_MIN_UPLOADS = 20;
+/**
+ * With fewer such tags than this, the map of a kind with nothing listed is
+ * filled up to it with the next most uploaded ones, from
+ * {@link MAP_FILL_MIN_UPLOADS} uploads: the ones that could get there.
+ */
+const MAP_FILL_TAGS = 10;
+export const MAP_FILL_MIN_UPLOADS = 5;
 /** The most tags of a kind whose post counts are asked, by uploads. */
 export const SIGNATURE_MAX_TAGS = 250;
 /**
@@ -184,10 +191,23 @@ export function signatureCounts(
  * map, the most uploaded first, {@link SIGNATURE_MAX_TAGS} at most.
  */
 export function signatureCandidates(counts: Map<string, number>): string[] {
+  return mostUploaded(counts, SIGNATURE_MAP_MIN_UPLOADS).slice(
+    0,
+    SIGNATURE_MAX_TAGS,
+  );
+}
+
+/** {@link signatureCandidates}, filled up to {@link MAP_FILL_TAGS}. */
+export function mapCandidates(counts: Map<string, number>): string[] {
+  const names = signatureCandidates(counts);
+  if (names.length >= MAP_FILL_TAGS) return names;
+  return mostUploaded(counts, MAP_FILL_MIN_UPLOADS).slice(0, MAP_FILL_TAGS);
+}
+
+function mostUploaded(counts: Map<string, number>, least: number): string[] {
   return [...counts]
-    .filter(([, uploads]) => uploads >= SIGNATURE_MAP_MIN_UPLOADS)
+    .filter(([, uploads]) => uploads >= least)
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-    .slice(0, SIGNATURE_MAX_TAGS)
     .map(([name]) => name);
 }
 
@@ -210,7 +230,10 @@ export interface SignatureKindData {
   signature: SignatureTag[];
   /** {@link NEARLY_ALL_MIN_UPLOADS} and {@link NEARLY_ALL_MIN_SHARE}, not above. */
   nearlyAll: SignatureTag[];
-  /** The other tags with a known post count: the map's grey dots. */
+  /**
+   * The other tags with a known post count: the map's grey dots. Without a
+   * tag in either list, the ones it is filled with ({@link mapCandidates}) too.
+   */
   others: SignatureTag[];
   /** Uploads with at least one tag of the two lists. */
   covered: number;
@@ -435,7 +458,7 @@ export function buildSignatureKind(
     if (uploads >= SIGNATURE_MAP_MIN_UPLOADS) enough++;
   }
   const tags: SignatureTag[] = [];
-  for (const name of signatureCandidates(counts)) {
+  for (const name of mapCandidates(counts)) {
     // No count, or one of 0: a tag renamed since the rows were stored,
     // which Danbooru keeps emptied. Its share would read as 100%.
     const size = sizes.get(name);
@@ -457,7 +480,11 @@ export function buildSignatureKind(
     .filter(t => !isSignature(t) && isNearlyAll(t))
     .sort(byWeight);
   const listed = new Set([...signature, ...nearlyAll]);
-  const others = tags.filter(t => !listed.has(t));
+  const enoughUploads = (t: SignatureTag) =>
+    t.uploads >= SIGNATURE_MAP_MIN_UPLOADS;
+  const others = tags.filter(
+    t => !listed.has(t) && (listed.size === 0 || enoughUploads(t)),
+  );
 
   const chosen = new Set(
     [...signature, ...nearlyAll].map(t => rows.names.indexOf(t.name)),
@@ -486,10 +513,8 @@ export function buildSignatureKind(
     pictureIds: [],
   };
   if (!leadTag(data)) {
-    data.closest = others.reduce<SignatureTag | null>(
-      (best, t) => (!best || weight(t) > weight(best) ? t : best),
-      null,
-    );
+    const nearest = (of: SignatureTag[]) => [...of].sort(byWeight)[0] ?? null;
+    data.closest = nearest(others.filter(enoughUploads)) ?? nearest(others);
     if (kind === 'character') {
       data.main = others
         .filter(t => isMain(t.uploads, rows.postIds.length))

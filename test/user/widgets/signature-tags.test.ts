@@ -6,6 +6,7 @@ import {
   pickSignaturePictures,
   shareNeeded,
   signatureShare,
+  mapCandidates,
   signatureCandidates,
   signatureCounts,
   SIGNATURE_MAX_TAGS,
@@ -89,6 +90,35 @@ describe('the tags whose post counts are asked', () => {
       ['many', 300],
     ]);
     expect(signatureCandidates(counts)).toEqual(['many', 'some']);
+  });
+
+  it('are filled up to ten for the map, from 5 uploads', () => {
+    const counts = new Map([
+      ['many', 300],
+      ['four', 4],
+      ...Array.from({length: 12}, (_, i): [string, number] => [
+        `t${i}`,
+        19 - i,
+      ]),
+    ]);
+    const names = mapCandidates(counts);
+    expect(names).toHaveLength(10);
+    expect(names.slice(0, 3)).toEqual(['many', 't0', 't1']);
+    expect(
+      mapCandidates(
+        new Map([
+          ['five', 5],
+          ['four', 4],
+        ]),
+      ),
+    ).toEqual(['five']);
+    // Ten with 20 uploads and more need no filling.
+    const enough = new Map(
+      Array.from({length: 12}, (_, i): [string, number] => [`t${i}`, 11 + i]),
+    );
+    enough.set('a', 40).set('b', 40);
+    for (let i = 0; i < 9; i++) enough.set(`u${i}`, 30);
+    expect(mapCandidates(enough)).toEqual(signatureCandidates(enough));
   });
 
   it('are capped', () => {
@@ -280,6 +310,34 @@ describe('without a tag in either list', () => {
     expect(buildSignatureKind('copyright', rows, sizes, all).main).toBeNull();
     sizes.set('teto', 900);
     expect(main('')).toBeNull();
+  });
+
+  it('holds the next most uploaded tags, but beside a list', () => {
+    const few = [
+      ...rowsOf(12, {chr: 'next'}), // 12 / 12: a larger weight than thin's
+      ...rowsOf(6, {chr: 'last'}),
+    ];
+    const sizes = new Map([
+      ['thin', 8000],
+      ['next', 12],
+      ['last', 300],
+      ['sig', 200],
+    ]);
+    const names = (rows: PostRecord[]) => {
+      const data = buildSignatureKind('character', scan(rows), sizes, all);
+      return [data.others.map(t => t.name), data.closest?.name];
+    };
+    const thin = rowsOf(30, {chr: 'thin'});
+    expect(names([...thin, ...few])).toEqual([
+      ['thin', 'next', 'last'],
+      'thin',
+    ]);
+    // None with 20 uploads: the nearest of those there are.
+    expect(names(few)).toEqual([['next', 'last'], 'next']);
+    expect(names([...thin, ...few, ...rowsOf(100, {chr: 'sig'})])).toEqual([
+      ['thin'],
+      undefined,
+    ]);
   });
 
   it('has none to name when no tag has a post count', () => {

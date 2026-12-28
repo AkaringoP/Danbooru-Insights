@@ -99,4 +99,52 @@ test.describe('GraphRenderer.renderGraph', () => {
       .poll(async () => (await card.boundingBox())!.width)
       .toBe(before.width);
   });
+
+  test("on a phone, the last days' tooltip stays inside the screen", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: {width: 412, height: 800},
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await page.goto('/test/e2e/harness/grass-renderer.html');
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-harness-ready',
+      'grass-renderer',
+      {timeout: 15_000},
+    );
+    const days = page.locator('#cal-heatmap .ch-subdomain-bg');
+    const tooltip = page.locator('#danbooru-grass-tooltip');
+    // The cells take taps a moment after the graph is drawn.
+    await expect(tooltip).toHaveCSS('cursor', 'pointer');
+    // The last day, then the one before it: the tooltip is measured at the
+    // place the tap before left it. Only its place is read: headless
+    // Chromium follows a tap with a mouse move to the page's corner, which
+    // hides the tooltip and leaves it where it is.
+    for (const [fromEnd, day] of [
+      [-1, '2024-12-31'],
+      [-2, '2024-12-30'],
+    ] as const) {
+      const spot = await days.nth(fromEnd).evaluate(cell => {
+        const box = document.getElementById('cal-heatmap-scroll')!;
+        // The graph leaves a scroll alone once the viewer has touched it.
+        box.dispatchEvent(new Event('touchstart'));
+        box.scrollTo({left: box.scrollWidth, behavior: 'instant'});
+        const rect = cell.getBoundingClientRect();
+        return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+      });
+      // Nearer to the edge than half a tooltip: the case under test.
+      expect(spot.x).toBeGreaterThan(412 - 50);
+      await page.touchscreen.tap(spot.x, spot.y);
+      await expect(tooltip).toContainText(day);
+      const box = (await tooltip.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(5);
+      expect(box.x + box.width).toBeLessThanOrEqual(412 - 5 + 0.5);
+      // One line, not wrapped by the edge it was measured at.
+      expect(box.height).toBeLessThan(40);
+    }
+    await context.close();
+  });
 });

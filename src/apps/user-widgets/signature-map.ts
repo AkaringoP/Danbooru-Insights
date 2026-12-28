@@ -65,7 +65,11 @@ function label(
 /** The scales of a map `width` px wide over these tags. */
 function scales(tags: SignatureTag[], width: number) {
   const plotWidth = Math.max(60, width - LEFT - RIGHT);
-  const most = Math.max(1000, ...tags.map(t => t.posts));
+  // Without a tag, the sizes the conditions are asked of.
+  const most = Math.max(
+    tags.length > 0 ? 1000 : 1e5,
+    ...tags.map(t => t.posts),
+  );
   const least = Math.min(...tags.map(t => t.posts), 100);
   const lo = Math.floor(Math.log10(Math.max(1, least)));
   const hi = Math.log10(most * 1.15);

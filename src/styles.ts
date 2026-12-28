@@ -130,8 +130,9 @@ const GLOBAL_CSS = `
     /* The status lines' colours on Danbooru's page: synced green (green-6 on
        the light themes, green-4, Danbooru's dark success colour, on the
        dark), uploads still to sync orange (orange-6 / orange-3), a run under way blue (blue-6 / blue-3) and a failure red
-       (red-6 / red-3). The light ones are the fallbacks where they are used. */
-    body:is([data-current-user-theme="dark"], [data-current-user-theme="halloween_night"], [data-current-user-theme="christmas_night"])
+       (red-6 / red-3). The light ones are the fallbacks where they are used.
+       The mark is set by markPageTheme (ui/theme-palette.ts). */
+    body[data-di-page-theme="dark"]
         :is(#danbooru-grass-modal-header-status, #tag-analytics-status) {
       --di-status-ok: #00ab2c;
       --di-status-due: #fd9200;
@@ -156,6 +157,13 @@ const GLOBAL_CSS = `
         0%, 61% { transform: translateX(20px); opacity: 0; }
         66%, 95% { transform: translateX(0); opacity: 1; }
         100% { transform: translateX(-20px); opacity: 0; }
+    }
+
+    /* As wide as its words wherever it stands: near the window's edge an
+       absolute box wraps them, and would be measured narrower than it is
+       drawn (graph-renderer.ts, updateGrassTooltip). */
+    #danbooru-grass-tooltip {
+      width: max-content;
     }
 
     /* -- UserAnalyticsApp Modal & Button -- */
@@ -2309,6 +2317,13 @@ const GLOBAL_CSS = `
     .di-sig-swatch--off {
         background: var(--di-text-faint, #999);
         opacity: 0.85;
+    }
+    /* The area where a tag is listed (.di-sig-area, .di-sig-edge). */
+    .di-sig-swatch--area {
+        box-sizing: border-box;
+        width: 14px;
+        border: 1px dashed var(--di-link, #007bff);
+        border-radius: 0;
     }
     .di-sig-map-box {
         position: relative;

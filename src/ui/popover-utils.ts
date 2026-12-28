@@ -205,6 +205,36 @@ export function calcTooltipPositionAbove(
   };
 }
 
+/**
+ * Document-coordinate position for a tooltip beside a pointer (a mouse or a
+ * finger, whose `pageX` / `pageY` are document coordinates): to its right
+ * where there is room, otherwise above it and centred on it, kept 5px from
+ * either side of the window and from its top. The graph's right-most days
+ * are closer to a phone's edge than half a tooltip, so centring alone cut
+ * it off there.
+ */
+export function calcTooltipPositionByPointer(
+  pointer: {pageX: number; pageY: number},
+  width: number,
+  height: number,
+): {top: number; left: number} {
+  const viewportWidth =
+    document.documentElement.clientWidth || window.innerWidth;
+  const margin = 5;
+  const minTop = window.scrollY + margin;
+  const minLeft = window.scrollX + margin;
+  const right = window.scrollX + viewportWidth;
+  const beside = pointer.pageX + 10;
+  if (beside + width <= right - 20) {
+    return {top: Math.max(minTop, pointer.pageY - 28), left: beside};
+  }
+  const centred = pointer.pageX - width / 2;
+  return {
+    top: Math.max(minTop, pointer.pageY - height - 15),
+    left: Math.max(minLeft, Math.min(centred, right - width - margin)),
+  };
+}
+
 export interface ClickOutsideOptions {
   /**
    * Elements (in addition to `container`) whose clicks should NOT trigger
