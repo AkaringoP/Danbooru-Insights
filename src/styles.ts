@@ -158,6 +158,13 @@ const GLOBAL_CSS = `
         100% { transform: translateX(-20px); opacity: 0; }
     }
 
+    /* As wide as its words wherever it stands: near the window's edge an
+       absolute box wraps them, and would be measured narrower than it is
+       drawn (graph-renderer.ts, updateGrassTooltip). */
+    #danbooru-grass-tooltip {
+      width: max-content;
+    }
+
     /* -- UserAnalyticsApp Modal & Button -- */
     #danbooru-grass-modal-overlay {
       position: fixed;
