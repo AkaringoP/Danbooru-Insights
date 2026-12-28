@@ -2516,7 +2516,11 @@ export class TagAnalyticsDataService {
     return history;
   }
 
-  /** The tag's milestones up to `total` posts (`core/milestone-steps.ts`). */
+  /**
+   * The tag's milestones up to `total` posts (`core/milestone-steps.ts`).
+   * No menu of intervals as the user dashboard's: each milestone here is a
+   * request of its own, so every 1k of a tag of a million would be 1,000.
+   */
   getMilestoneTargets(total: number): number[] {
     return milestonesUpTo(total);
   }
