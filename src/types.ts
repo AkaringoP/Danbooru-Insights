@@ -615,8 +615,6 @@ export interface UserRanking {
 export interface MilestoneEntry {
   /** Milestone target number (e.g. 1, 100, 1000). */
   milestone: number;
-  /** Display label (e.g. "First", "1 k") — set by getMilestones, absent in tag milestones. */
-  type?: string;
   post: {
     id: number;
     created_at: string;

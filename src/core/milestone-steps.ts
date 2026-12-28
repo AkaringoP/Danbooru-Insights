@@ -45,3 +45,31 @@ export function milestoneAfter(total: number): number {
   const step = stepFor(total);
   return Math.floor(total / step) * step + step;
 }
+
+/**
+ * A milestone as its card names it: "1st", "500", "1.5k", "12k", "2.5M".
+ * One that two decimals cannot hold is written out ("1,111").
+ */
+export function milestoneLabel(n: number): string {
+  if (n === 1) return '1st';
+  if (n >= 1e6 && n % 1e4 === 0) return `${n / 1e6}M`;
+  if (n >= 1e3 && n < 1e6 && n % 10 === 0) return `${n / 1e3}k`;
+  return n.toLocaleString('en-US');
+}
+
+/** The widget's fixed intervals; the wide ones once a user has the uploads. */
+const INTERVALS: ReadonlyArray<readonly [step: number, above: number]> = [
+  [1000, 0],
+  [2500, 0],
+  [5000, 0],
+  [10000, 0],
+  [25000, 500000],
+  [50000, 1000000],
+];
+
+/** The intervals a user of `total` uploads can choose, narrowest first. */
+export function milestoneIntervals(total: number): number[] {
+  return INTERVALS.filter(([, above]) => above === 0 || total > above).map(
+    ([step]) => step,
+  );
+}

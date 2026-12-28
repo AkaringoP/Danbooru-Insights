@@ -9,13 +9,13 @@ import {
   tapAgainHint,
   type TwoStepTapController,
 } from '../ui/two-step-tap';
+import {milestoneLabel} from '../core/milestone-steps';
 import {accountDayOf} from '../core/monthly-report';
 import {
   characterLabel,
   escapeHtml,
   getLevelClass,
   getBestThumbnailUrl,
-  ordinal,
 } from '../utils';
 import {THUMB_FALLBACK_CLASS, installThumbFallback} from '../ui/thumb-fallback';
 
@@ -639,7 +639,7 @@ export class TagAnalyticsChartRenderer {
       const m = item.milestone;
       const p = item.post;
 
-      const label = ordinal(m);
+      const label = milestoneLabel(m);
       const dateStr = accountDayOf(p.created_at) ?? '';
       const thumbUrl = getBestThumbnailUrl(p);
       const uploaderName = p.uploader_name || `User ${p.uploader_id}`;
@@ -700,7 +700,7 @@ export class TagAnalyticsChartRenderer {
           ? Math.max(0, Math.min(100, ((total - lastReached) / span) * 100))
           : 0;
 
-      const nextLabel = ordinal(next);
+      const nextLabel = milestoneLabel(next);
 
       const nextCard = document.createElement('div');
       nextCard.className = 'di-tag-next-milestone';

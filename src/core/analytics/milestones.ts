@@ -3,7 +3,6 @@
  */
 import {createLogger} from '../logger';
 import {milestoneAfter, milestonesUpTo} from '../milestone-steps';
-import {ordinal} from '../../utils';
 import type {TargetUser, PostRecord, DanbooruPost} from '../../types';
 import type {MilestoneEntry} from './types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
@@ -206,7 +205,7 @@ export async function getMilestones(
     // Just push specific targets
     const p = map.get(t);
     if (p) {
-      results.push({type: ordinal(t), post: p, milestone: t});
+      results.push({post: p, milestone: t});
     }
   });
 

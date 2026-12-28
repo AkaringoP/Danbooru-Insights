@@ -1,5 +1,9 @@
 import {describe, expect, it} from 'vitest';
-import {milestoneAfter, milestonesUpTo} from '../../src/core/milestone-steps';
+import {
+  milestoneAfter,
+  milestoneLabel,
+  milestonesUpTo,
+} from '../../src/core/milestone-steps';
 import {
   buildMilestoneTargets,
   getNextMilestone,
@@ -62,6 +66,32 @@ describe('milestone steps', () => {
         milestonesUpTo(total),
       );
       expect(getNextMilestone(total, 'auto')).toBe(milestoneAfter(total));
+    }
+  });
+});
+
+describe('milestoneLabel', () => {
+  it.each([
+    [1, '1st'],
+    [100, '100'],
+    [500, '500'],
+    [1000, '1k'],
+    [1250, '1.25k'],
+    [12000, '12k'],
+    [111, '111'],
+    [1111, '1,111'],
+    [111111, '111,111'],
+    [975000, '975k'],
+    [1000000, '1M'],
+    [2250000, '2.25M'],
+  ])('writes %i as %s', (n, label) => {
+    expect(milestoneLabel(n)).toBe(label);
+  });
+
+  it('gives no two milestones of a list the same name', () => {
+    for (const total of [1499, 4999, 49999, 999999, 9999999]) {
+      const names = milestonesUpTo(total).map(milestoneLabel);
+      expect(new Set(names).size).toBe(names.length);
     }
   });
 });

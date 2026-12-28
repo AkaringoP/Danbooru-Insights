@@ -1,5 +1,6 @@
 import {AnalyticsDataManager} from '../../core/analytics-data-manager';
-import {getBestThumbnailUrl, ordinal} from '../../utils';
+import {milestoneIntervals, milestoneLabel} from '../../core/milestone-steps';
+import {getBestThumbnailUrl} from '../../utils';
 import type {MilestoneEntry} from '../../types';
 import type {ChartContext} from './shared/chart-context';
 
@@ -24,9 +25,6 @@ export async function renderMilestonesWidget(
   let currentMilestoneStep: 'auto' | 'repdigit' | number = 'auto';
   let isMilestoneExpanded = false;
 
-  // T-26 baseline: arrow complexity 26. Step modes (auto/repdigit/N) ×
-  // expand state × per-milestone post hydration × NSFW gating.
-  // eslint-disable-next-line complexity
   const renderMilestones = async () => {
     const milestones = await dataManager.getMilestones(
       context.targetUser,
@@ -46,14 +44,20 @@ export async function renderMilestonesWidget(
     msHtml += '<h3 class="di-milestones-title">🏆 Milestones</h3>';
     msHtml += '<div class="di-milestones-controls">';
 
-    msHtml += `<select id="analytics-milestone-step" class="di-milestones-step" aria-label="Milestone interval">
-      <option value="auto" ${currentMilestoneStep === 'auto' ? 'selected' : ''}>Auto</option>
-      <option value="1000" ${currentMilestoneStep === 1000 || String(currentMilestoneStep) === '1000' ? 'selected' : ''}>Every 1k</option>
-      <option value="2500" ${currentMilestoneStep === 2500 || String(currentMilestoneStep) === '2500' ? 'selected' : ''}>Every 2.5k</option>
-      <option value="5000" ${currentMilestoneStep === 5000 || String(currentMilestoneStep) === '5000' ? 'selected' : ''}>Every 5k</option>
-      <option value="10000" ${currentMilestoneStep === 10000 || String(currentMilestoneStep) === '10000' ? 'selected' : ''}>Every 10k</option>
-      <option value="repdigit" ${currentMilestoneStep === 'repdigit' ? 'selected' : ''}>Repdigit</option>
-    </select>`;
+    const steps: Array<[value: 'auto' | 'repdigit' | number, name: string]> = [
+      ['auto', 'Auto'],
+      ...milestoneIntervals(totalPosts).map((step): [number, string] => [
+        step,
+        `Every ${milestoneLabel(step)}`,
+      ]),
+      ['repdigit', 'Repdigit'],
+    ];
+    msHtml +=
+      '<select id="analytics-milestone-step" class="di-milestones-step" aria-label="Milestone interval">';
+    for (const [value, name] of steps) {
+      msHtml += `<option value="${value}"${value === currentMilestoneStep ? ' selected' : ''}>${name}</option>`;
+    }
+    msHtml += '</select>';
 
     msHtml +=
       '<button id="analytics-milestone-toggle" class="di-milestones-toggle" style="background:none; display:none;">Show More</button>';
@@ -90,7 +94,7 @@ export async function renderMilestonesWidget(
       <a href="/posts/${p.id}" target="_blank" class="di-hover-scale di-milestones-card">
          <div>
              <div class="di-milestones-id">#${p.id}</div>
-             <div class="di-milestones-type">${m.type}</div>
+             <div class="di-milestones-type">${milestoneLabel(m.milestone)}</div>
              <div class="di-milestones-date">${String(p.created_at).slice(0, 10)}</div>
              <div class="di-milestones-score">Score: ${p.score}</div>
          </div>
@@ -122,7 +126,7 @@ export async function renderMilestonesWidget(
         span > 0
           ? Math.max(0, Math.min(100, ((totalPosts - prevTarget) / span) * 100))
           : 0;
-      const nextLabel = ordinal(nextTarget);
+      const nextLabel = milestoneLabel(nextTarget);
 
       msHtml += `
       <div class="di-next-milestone-card di-milestones-next">
