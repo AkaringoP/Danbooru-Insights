@@ -515,6 +515,12 @@ describe('without a tag in either list', () => {
     );
   });
 
+  it('runs an empty map up to the sizes the condition eases at', async () => {
+    const host = draw(data({character: kind()}));
+    await settle();
+    expect(host.querySelectorAll('.di-sig-tick')).toHaveLength(3); // to 100,000
+  });
+
   it('has no map beside a list of one or two tags', () => {
     const host = draw(
       data({character: kind({signature: [tag('sig', 300, 1000)]})}),

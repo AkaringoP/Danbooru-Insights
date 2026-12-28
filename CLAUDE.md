@@ -77,7 +77,7 @@ If the choice is not obvious, note the reason briefly. This keeps the pipeline r
 - `npm run build` — `vitest run && tsc && vite build` → outputs `dist/danbooruinsights.user.js`
 - `npm run compile` — `tsc` alone (type check only, no bundle)
 - `npm run lint` / `npm run fix` — GTS lint / auto-fix
-- `npm run test` — Vitest unit tests (currently 2773 cases)
+- `npm run test` — Vitest unit tests (currently 2774 cases)
 - `npm run test:changed` — the tests related to the files changed since the last commit (by imports), then the guards; `npm run test:grass` / `test:user` / `test:tag` / `test:common` / `test:guards` — one folder of `test/` (below)
 - `npm run coverage` — the same tests with v8 coverage of `src/`; fails under the floors in `vitest.config.ts` (`coverage.thresholds`). CI runs it in place of the plain tests; it is Gate 9
 - `npm run check:dead` — knip dead-code detection (Phase 6 gate)
