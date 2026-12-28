@@ -343,7 +343,7 @@ describe('the update notice', () => {
       newest: APP_VERSION,
       state: 'You have the newest version.',
       links: [],
-      install: 'Install',
+      install: 'Up to date',
       hint: false,
     });
     expect(again(group).getAttribute('aria-disabled')).toBe('false');
@@ -395,10 +395,10 @@ describe('the update notice', () => {
       newest: APP_VERSION,
       state: 'You have the newest version.',
       links: [],
-      install: 'Install',
+      install: 'Up to date',
       hint: false,
     });
-    expect(state.classList).not.toContain('di-update-state--read');
+    expect(state.classList).toContain('di-update-state--read');
   });
 
   it('says a check failed, and keeps the version it knew', async () => {
@@ -406,6 +406,8 @@ describe('the update notice', () => {
     const group = updateNoticeGroup(limiter);
     await settled();
     expect(read(group).newest).toBe('Unknown');
+    expect(read(group).install).toBe('Install');
+    expect(group.querySelector('.di-update-state--read')).toBeNull();
     expect(read(group).state).toBe(
       'Could not check just now. Try again later.',
     );

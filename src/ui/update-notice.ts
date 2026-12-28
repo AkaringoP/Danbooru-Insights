@@ -48,6 +48,13 @@ function stateWords(checking: boolean): string {
   return newestVersion() ? 'You have the newest version.' : '';
 }
 
+/** What the Install button says: the version it installs, or why it cannot. */
+function installWords(): string {
+  const update = availableUpdate();
+  if (update) return `Install ${update.version}`;
+  return newestVersion() && !updateCheckFailed() ? 'Up to date' : 'Install';
+}
+
 /**
  * Makes `link` lead to `href` in a new tab, or, for null, one that is there
  * and cannot be used: a link without an address, said to be disabled.
@@ -69,8 +76,8 @@ function setLink(link: HTMLAnchorElement, href: string | null): void {
 /**
  * The popover's Version group, as the settings groups are built: the
  * running version and the newest one with its notes, "Install" (disabled
- * while there is nothing newer) and "Check again", and under them what the
- * check says. Building it asks when the last answer is more than five
+ * and "Up to date" while there is nothing newer) and "Check again", and
+ * under them a check that failed. Building it asks when the last answer is more than five
  * minutes old, and the answer is written in as it comes. The two buttons
  * stay where they are whatever it is.
  */
@@ -111,15 +118,15 @@ export function updateNoticeGroup(rateLimiter: RateLimitedFetch): HTMLElement {
       newestVersion() ?? (checking ? '…' : 'Unknown');
     notes.hidden = !update;
     setLink(notes, update && releaseNotesUrl(update.version));
-    install.textContent = update ? `Install ${update.version}` : 'Install';
+    install.textContent = installWords();
     setLink(install, update && SCRIPT_INSTALL_URL);
     // Not `disabled`, which would take the focus off it.
     again.setAttribute('aria-disabled', String(checking));
     state.textContent = stateWords(checking);
-    // The Install button says it already: read out, not drawn.
+    // The buttons show all but a failure already: read out, not drawn.
     state.classList.toggle(
       'di-update-state--read',
-      !!update && !updateCheckFailed(),
+      checking || !updateCheckFailed(),
     );
     hint.hidden = !update;
   };

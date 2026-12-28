@@ -3238,8 +3238,8 @@ const GLOBAL_CSS = `
     .di-update .di-setting-row + .di-setting-row {
         margin-top: 3px;
     }
-    /* "Install" and "Check again", equal halves of one row; what the check
-       says goes under them, so they stay put whatever it is. */
+    /* "Install" and "Check again", equal halves of one row; a check that
+       failed is said under them, so they stay put whatever it says. */
     .di-update-actions {
         display: flex;
         gap: 8px;

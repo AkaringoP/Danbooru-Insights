@@ -1689,7 +1689,7 @@ test.describe('UserAnalyticsApp update notice', () => {
     // The post no longer names it: withdrawn, nothing to install. The
     // buttons stay where they were, Install disabled.
     await expect(version).toContainText('You have the newest version.');
-    await expect(version.getByRole('link')).toHaveText('Install');
+    await expect(version.getByRole('link')).toHaveText('Up to date');
     await expect(version.getByRole('link')).not.toHaveAttribute('href');
     expect(await again.boundingBox()).toEqual(place);
     expect(asked()).toBe(1);
