@@ -28,6 +28,7 @@ const seen = vi.hoisted(() => ({
   shown: 0,
   captured: 0,
   themed: 0,
+  marked: 0,
 }));
 
 const app = (name: 'grass' | 'user' | 'tag') =>
@@ -59,6 +60,7 @@ vi.mock('../../src/dev/log-capture', () => ({
 }));
 vi.mock('../../src/ui/theme-palette', () => ({
   applyDashboardTheme: () => seen.themed++,
+  markPageTheme: () => seen.marked++,
 }));
 vi.mock('../../src/core/tab-coordinator', () => ({
   TabCoordinator: class {
@@ -127,6 +129,7 @@ describe('the start of the script', () => {
       shown: 0,
       captured: 0,
       themed: 0,
+      marked: 0,
     });
     localStorage.clear();
     document.head.innerHTML = '';
@@ -230,9 +233,12 @@ describe('the start of the script', () => {
     it("leaves a theme the viewer chose at Danbooru's change", async () => {
       localStorage.setItem(key, JSON.stringify({darkMode: 'light'}));
       await start('/users/42');
+      expect(seen.marked).toBe(1);
       document.body.setAttribute('data-current-user-theme', 'dark');
       await settle();
       expect(seen.themed).toBe(0);
+      // The status line stands on the page and follows it all the same.
+      expect(seen.marked).toBe(2);
     });
 
     it('follows a change of the settings in another tab', async () => {

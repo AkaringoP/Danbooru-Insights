@@ -4,6 +4,33 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.6.3"></a>
+
+## v10.6.3 — Who could get there
+
+### Changed
+
+- **Signature Characters keeps its map without a signature character.** The map
+  shows what one takes, as a tinted area, and which characters are on the way.
+  An account with few much-uploaded characters gets its next ones on the map
+  too, from 5 uploads. Until now an account with nothing listed and fewer than
+  three characters of 20 uploads had no map.
+
+### Fixed
+
+- **On a phone, the graph's tooltip was cut off at the screen's right edge**
+  when one of the last days was tapped. It now stays inside the screen.
+- **A theme Danbooru adds later is told light or dark by itself.** The
+  dashboards on **Auto** and the colours of the line beside 📊 follow what
+  Danbooru's page says of itself, where they went by a list of theme names.
+
+### Internal
+
+- Search terms are counted as Danbooru counts them since 2026-12-28, when a few
+  values such as `status:appealed` began to count toward a viewer's limit.
+
+---
+
 <a id="v10.6.2"></a>
 
 ## v10.6.2 — The upload count, at once

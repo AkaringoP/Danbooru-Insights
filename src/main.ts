@@ -2,7 +2,7 @@ import {CONFIG} from './config';
 import {injectGlobalStyles} from './styles';
 import {Database} from './core/database';
 import {SettingsManager, migrateNsfwKey} from './core/settings';
-import {applyDashboardTheme} from './ui/theme-palette';
+import {applyDashboardTheme, markPageTheme} from './ui/theme-palette';
 import {RateLimitedFetch} from './core/rate-limiter';
 import {TabCoordinator} from './core/tab-coordinator';
 import {GrassLoadGate} from './core/grass-load-gate';
@@ -62,11 +62,14 @@ export function detectCurrentTag(): string | null {
 }
 
 /**
- * Watches for Danbooru page theme changes (auto mode only).
- * Updates dashboard containers when Danbooru's theme toggles.
+ * Marks the page's theme, now and whenever Danbooru's toggles, for what
+ * stands on the page itself, and updates the dashboard containers with it
+ * (auto mode only).
  */
 function observeDanbooruTheme(settings: SettingsManager): void {
+  markPageTheme();
   const observer = new MutationObserver(() => {
+    markPageTheme();
     if (settings.getDarkMode() !== 'auto') return;
     applyDashboardTheme(settings);
   });

@@ -25,6 +25,7 @@ import {
   hideGrassMonthPopover,
   isGrassMonthPopoverVisible,
 } from './grass-month-popover';
+import {calcTooltipPositionByPointer} from './popover-utils';
 import {
   isTouchDevice,
   createTwoStepTap,
@@ -455,55 +456,19 @@ function injectGrassDayLabels(container: HTMLElement): void {
 }
 
 /**
- * Smart tooltip positioning: default position is right+below the cursor,
- * but if that would overflow the viewport on the right we flip to
- * top-centered above the cursor (with a 5px left guard). Shared with the
- * legend hover handler so both feel identical.
+ * Fills the graph's tooltip and puts it by the pointer, a mouse's or a
+ * finger's, inside the window.
  */
 function updateGrassTooltip(
   tooltip: D3GrassTooltip,
-  event: MouseEvent,
+  pointer: {pageX: number; pageY: number},
   content: string,
 ): void {
   tooltip.style('opacity', 1).html(content);
   const node = tooltip.node();
   if (!node) return;
-  const rect = (node as HTMLElement).getBoundingClientRect();
-  const viewportWidth = window.innerWidth;
-  let left = event.pageX + 10;
-  let top = event.pageY - 28;
-  if (left + rect.width > viewportWidth - 20) {
-    left = event.pageX - rect.width / 2;
-    top = event.pageY - rect.height - 15;
-    if (left < 5) left = 5;
-  }
-  tooltip.style('left', left + 'px').style('top', top + 'px');
-}
-
-/**
- * Touch-compatible variant of updateGrassTooltip. Same overflow logic
- * but with an extra "keep above viewport top" guard so a tap near the
- * top of the screen doesn't push the tooltip out of view.
- */
-function updateGrassTooltipTouch(
-  tooltip: D3GrassTooltip,
-  touch: Touch,
-  content: string,
-): void {
-  tooltip.style('opacity', 1).html(content);
-  const node = tooltip.node();
-  if (!node) return;
-  const rect = (node as HTMLElement).getBoundingClientRect();
-  const viewportWidth = window.innerWidth;
-  const scrollY = window.scrollY || window.pageYOffset;
-  let left = touch.pageX + 10;
-  let top = touch.pageY - 28;
-  if (left + rect.width > viewportWidth - 20) {
-    left = touch.pageX - rect.width / 2;
-    top = touch.pageY - rect.height - 15;
-    if (left < 5) left = 5;
-  }
-  if (top < scrollY + 5) top = scrollY + 5;
+  const {width, height} = (node as HTMLElement).getBoundingClientRect();
+  const {top, left} = calcTooltipPositionByPointer(pointer, width, height);
   tooltip.style('left', left + 'px').style('top', top + 'px');
 }
 
@@ -1556,7 +1521,8 @@ export class GraphRenderer {
     const tooltipRect = tooltip.getBoundingClientRect();
     const scrollX = window.scrollX;
     const scrollY = window.scrollY;
-    const viewportWidth = window.innerWidth;
+    const viewportWidth =
+      document.documentElement.clientWidth || window.innerWidth;
 
     let left =
       cellRect.left + scrollX + cellRect.width / 2 - tooltipRect.width / 2;
@@ -2219,14 +2185,12 @@ export class GraphRenderer {
           calTap.tap(datum);
           const count = datum.v ?? 0;
           const dateStr = new Date(datum.t).toISOString().split('T')[0];
-          updateGrassTooltipTouch(
+          updateGrassTooltip(
             tooltip,
             {
               pageX: touchStartX + window.scrollX,
               pageY: touchStartY + window.scrollY,
-              clientX: touchStartX,
-              clientY: touchStartY,
-            } as Touch,
+            },
             `<strong>${dateStr}</strong>, ${count} ${metric}`,
           );
         });

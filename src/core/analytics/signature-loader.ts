@@ -9,6 +9,7 @@ import {getTopLevelFlags} from '../top-level-tags';
 import {
   buildSignatureKind,
   leadTag,
+  mapCandidates,
   pickSignaturePictures,
   signatureCandidates,
   signatureCounts,
@@ -98,10 +99,16 @@ export async function getSignatureTags(
   const withArtists = !!(await manager.getLocalSourceCounts(uploaderId));
   const {signature: rows} = await manager.getRowSnapshot(uploaderId);
   const kinds = SIGNATURE_KINDS.filter(k => k !== 'artist' || withArtists);
-  const candidates = kinds.map(kind => ({
-    kind,
-    names: signatureCandidates(signatureCounts(rows, kind)),
-  }));
+  // The characters are shown whether or not one is listed, with the map of
+  // who could get there; another kind only when it has a listed tag.
+  const candidates = kinds.map(kind => {
+    const counts = signatureCounts(rows, kind);
+    const names =
+      kind === 'character'
+        ? mapCandidates(counts)
+        : signatureCandidates(counts);
+    return {kind, names};
+  });
   const sizes = await manager.tagSizes(
     SIGNATURE_SIZES_KEY,
     uploaderId,

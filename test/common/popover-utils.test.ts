@@ -4,6 +4,7 @@ import {afterEach, describe, it, expect, vi} from 'vitest';
 import {
   bodyOffset,
   calcTooltipPositionAbove,
+  calcTooltipPositionByPointer,
   placePopoverBeside,
 } from '../../src/ui/popover-utils';
 
@@ -41,6 +42,45 @@ describe('calcTooltipPositionAbove', () => {
     expect(calcTooltipPositionAbove(left, 100, 30).left).toBe(8);
     const right = anchorWithRect({left: 1015, top: 100, width: 10});
     expect(calcTooltipPositionAbove(right, 100, 30).left).toBe(1024 - 108);
+  });
+});
+
+// The graph's tooltip: on a phone, a tap on the last week's days left half
+// of it past the screen's right edge.
+describe('calcTooltipPositionByPointer', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('stands to the right of the pointer where there is room', () => {
+    expect(
+      calcTooltipPositionByPointer({pageX: 100, pageY: 200}, 90, 50),
+    ).toEqual({left: 110, top: 172});
+  });
+
+  it('goes above and centred when the right side is short', () => {
+    // jsdom window.innerWidth defaults to 1024.
+    expect(
+      calcTooltipPositionByPointer({pageX: 960, pageY: 200}, 90, 50),
+    ).toEqual({left: 915, top: 135});
+  });
+
+  it('keeps 5px from the right edge, the left edge and the top', () => {
+    expect(
+      calcTooltipPositionByPointer({pageX: 1015, pageY: 200}, 90, 50).left,
+    ).toBe(1024 - 90 - 5);
+    expect(
+      calcTooltipPositionByPointer({pageX: 20, pageY: 200}, 1200, 50).left,
+    ).toBe(5);
+    expect(
+      calcTooltipPositionByPointer({pageX: 100, pageY: 10}, 90, 50).top,
+    ).toBe(5);
+  });
+
+  it('counts the page scroll on both axes', () => {
+    vi.stubGlobal('scrollX', 300);
+    vi.stubGlobal('scrollY', 1000);
+    expect(
+      calcTooltipPositionByPointer({pageX: 1315, pageY: 1010}, 90, 50),
+    ).toEqual({left: 300 + 1024 - 90 - 5, top: 1005});
   });
 });
 

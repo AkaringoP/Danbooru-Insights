@@ -128,19 +128,40 @@ const DASHBOARD_CONTAINERS = [
 ];
 
 /**
- * The values of `<body data-current-user-theme>` that Danbooru draws with
- * its dark palette (`040_colors.css`, danbooru `5d95121`). The others
- * (`light`, `pumpkin_spice`, `candy_cane`) are light. An account on `auto`
- * never keeps that value: Danbooru's own script replaces it with `dark` /
- * `light`, on 31 October with `halloween_night` / `pumpkin_spice`, and on
- * 24 and 25 December with `christmas_night` / `candy_cane`. The status
- * lines' rule in `styles.ts` names the same dark themes.
+ * The values of `<body data-current-user-theme>` that Danbooru drew with its
+ * dark palette in December 2026, asked only of a page that does not set
+ * `--theme-background` ({@link isPageDark}). A theme Danbooru adds later
+ * need not be named here.
  */
 const DANBOORU_DARK_THEMES: ReadonlySet<string> = new Set([
   'dark',
   'halloween_night',
   'christmas_night',
 ]);
+
+/**
+ * Whether Danbooru draws the page dark. Each of its themes says so itself,
+ * `--theme-background: light` or `dark` on `<body>` (`040_colors.css`), which
+ * its own `CurrentUser.darkMode()` reads too (danbooru `957c3be`).
+ */
+function isPageDark(): boolean {
+  const background = getComputedStyle(document.body)
+    .getPropertyValue('--theme-background')
+    .trim();
+  if (background) return background === 'dark';
+  const theme = document.body.getAttribute('data-current-user-theme');
+  return theme !== null && DANBOORU_DARK_THEMES.has(theme);
+}
+
+/**
+ * Marks `<body>` with `data-di-page-theme="dark"` on a dark page, for the
+ * rules of what stands on Danbooru's page itself (the status lines), which
+ * follow the page and not the dashboards' own theme.
+ */
+export function markPageTheme(): void {
+  if (isPageDark()) document.body.setAttribute('data-di-page-theme', 'dark');
+  else document.body.removeAttribute('data-di-page-theme');
+}
 
 /**
  * Resolves the effective dashboard theme from the user preference and
@@ -150,10 +171,7 @@ export function resolveEffectiveDashboardTheme(
   pref: DarkModePreference,
 ): 'light' | 'dark' {
   if (pref === 'light' || pref === 'dark') return pref;
-  const pageTheme = document.body.getAttribute('data-current-user-theme');
-  return pageTheme !== null && DANBOORU_DARK_THEMES.has(pageTheme)
-    ? 'dark'
-    : 'light';
+  return isPageDark() ? 'dark' : 'light';
 }
 
 /**
