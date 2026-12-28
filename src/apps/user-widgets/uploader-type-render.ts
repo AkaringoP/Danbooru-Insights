@@ -30,6 +30,7 @@ import {
   tapAgainHint,
 } from '../../ui/two-step-tap';
 import {getLevelClass} from '../../utils';
+import {drawSwitch} from './shared/switch';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PLOT_HEIGHT = 340;
@@ -505,19 +506,16 @@ function drawSimilar(
 }
 
 /**
- * How many uploaders stand as near as the listed ones, against how many
- * most have near them; short, for one line of the words' column (300px).
+ * How many uploaders stand as near as the listed ones, out of all compared
+ * (most of whom have no dot); short, for one line of the words' column.
  */
 function crowdWords(plane: TypePlane, own: number): string {
-  const {near, usual, side} = crowdAround(plane, own);
-  const who = near === 1 ? '1 uploader' : `${fmt(near)} uploaders`;
-  const against =
-    side === 'high'
-      ? `more than most (${fmt(usual)})`
-      : side === 'low'
-        ? `fewer than most (${fmt(usual)})`
-        : 'about as many as most';
-  return `${who} this near, ${against}.`;
+  const near = crowdAround(plane, own);
+  const {uploaders} = UPLOADER_TYPE_SAMPLE[plane.plane];
+  return (
+    `${fmt(near)} of ${fmt(uploaders)} uploaders ` +
+    `${near === 1 ? 'is' : 'are'} this near.`
+  );
 }
 
 /**
@@ -928,18 +926,6 @@ function drawTabs(
   return tabs;
 }
 
-/** The switch that colours all four quarters, or the account's alone. */
-function drawSwitch(on: boolean, change: (on: boolean) => void): HTMLElement {
-  const label = el('label', 'di-utype-all', 'Color all');
-  const input = el('input', 'di-utype-switch');
-  input.type = 'checkbox';
-  input.setAttribute('role', 'switch');
-  input.checked = on;
-  input.addEventListener('change', () => change(input.checked));
-  label.append(input);
-  return label;
-}
-
 /** A dot's numbers, a line each. */
 const dotNumbers = (dot: TypeDot, plane: TypePlaneName) => [
   `About ${fmt(dot.uploads)} uploads that year`,
@@ -1226,7 +1212,7 @@ export function renderUploaderType(
         ? drawTabs(data, plane, next => paint(next, true))
         : null;
     bar.append(
-      drawSwitch(seen.all, on => {
+      drawSwitch('Color all', seen.all, on => {
         seen.all = on;
         box.classList.toggle('di-utype-chart--all', on);
       }),

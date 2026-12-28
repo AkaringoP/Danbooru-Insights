@@ -86,7 +86,6 @@ const limiter = {
       json: async () => body,
     };
   },
-  getRequestCount: () => 0,
   backoffRemainingMs: () => 0,
   trafficSummary: () => ({
     edge429s: 0,

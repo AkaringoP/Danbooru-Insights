@@ -748,14 +748,6 @@ export class AnalyticsDataManager extends DataManager {
     return tagCloud.getTagCloudData(this, userInfo, categoryId, forceRefresh);
   }
 
-  static parseNewGeneralTags(
-    body: string,
-    targetUser: string,
-    reportDate: string,
-  ): {tagName: string; reportDate: string}[] {
-    return createdTags.parseNewGeneralTags(body, targetUser, reportDate);
-  }
-
   getCreatedTags(
     userInfo: TargetUser,
     onProgress?: (message: string) => void,

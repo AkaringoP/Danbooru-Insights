@@ -462,6 +462,36 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test('Taste Timeline compares the years, each as tall as its uploads', async ({
+    page,
+  }) => {
+    await page.setViewportSize({width: 1280, height: 4600});
+    const {mock, errors} = await openDashboard(page);
+    const widget = page.locator('[data-widget="tasteTimeline"]');
+    const toggle = widget.getByRole('switch', {name: 'Compare years'});
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeFocused();
+    await expect(widget.locator('.di-taste-total')).toHaveCount(5);
+    await toggle.blur();
+    await page.waitForTimeout(1200);
+    await expect.soft(widget).toHaveScreenshot('taste-compared.png', EXACT);
+
+    // A legend item gives its uploads of each year, in the totals' place.
+    await widget.locator('.di-taste-legend li').nth(1).hover();
+    await expect(
+      widget.locator('.di-taste-marked-count.di-taste-on'),
+    ).toHaveCount(5);
+    await page.waitForTimeout(400);
+    await expect(widget.locator('.di-taste-total').first()).toHaveCSS(
+      'opacity',
+      '0',
+    );
+    await expect.soft(widget).toHaveScreenshot('taste-marked.png', EXACT);
+    expectCleanRun(mock, errors);
+  });
+
   test("Uploader Type offers the account itself Danbooru's DMail form", async ({
     page,
   }) => {

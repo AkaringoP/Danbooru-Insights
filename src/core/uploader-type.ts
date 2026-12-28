@@ -460,52 +460,17 @@ export function similarUploaders(plane: TypePlane, own: number): TypeDot[] {
     .slice(0, SIMILAR_MOST);
 }
 
-/** How many uploaders stand near a place on a plane, against the usual. */
-export interface TypeCrowd {
-  /** The compared uploaders within `SIMILAR_REACH`, of any type. */
-  near: number;
-  /** As many as the middle uploader of the plane has near them. */
-  usual: number;
-  /** Against the middle half of the plane's uploaders. */
-  side: MeasureSide;
-}
-
-/** The plane's uploaders' own crowds, sorted: the sample never changes. */
-const crowdsOf = new Map<TypePlaneName, number[]>();
-
-function planeCrowds(plane: TypePlaneName): number[] {
-  let crowds = crowdsOf.get(plane);
-  if (!crowds) {
-    const all = everybody(plane, -1);
-    crowds = all
-      .map(
-        a =>
-          all.filter(
-            b => b !== a && Math.hypot(a.x - b.x, a.y - b.y) <= SIMILAR_REACH,
-          ).length,
-      )
-      .sort((a, b) => a - b);
-    crowdsOf.set(plane, crowds);
-  }
-  return crowds;
-}
-
 /**
- * How crowded the account's place on its plane is: the compared uploaders
- * as near as a similar one, whatever their type (the line between two types
- * cuts no crowd), and whether that is more or fewer than around the middle
- * half of them. From everybody, as the similar uploaders are.
+ * How many of the compared uploaders are as near the account's place on its
+ * plane as a similar one, whatever their type (the line between two types
+ * cuts no crowd). From everybody, as the similar uploaders are.
  */
-export function crowdAround(plane: TypePlane, own: number): TypeCrowd {
-  const near = everybody(plane.plane, own).filter(
+export function crowdAround(plane: TypePlane, own: number): number {
+  return everybody(plane.plane, own).filter(
     dot =>
       Math.hypot(dot.x - plane.focus.place, dot.y - plane.rare.place) <=
       SIMILAR_REACH,
   ).length;
-  const crowds = planeCrowds(plane.plane);
-  const at = (part: number) => crowds[Math.floor(part * (crowds.length - 1))];
-  const side = near < at(0.25) ? 'low' : near > at(0.75) ? 'high' : 'middle';
-  return {near, usual: at(0.5), side};
 }
 
 /**

@@ -133,7 +133,7 @@ test.describe('accessibility of the user dashboard', () => {
       const utype = page.locator('[data-widget="uploaderType"]');
       await expect(utype.locator('.di-utype-dot').first()).toBeVisible();
       await utype.locator('.di-utype-tabs button').nth(1).click();
-      await utype.locator('input.di-utype-switch').check();
+      await utype.locator('input.di-switch').check();
       await utype.locator('button.di-utype-key-item').first().click();
       await expect(utype.locator('.di-utype-dot--pick').first()).toBeVisible();
       await utype.locator('.di-utype-similar-user').first().hover();
@@ -142,6 +142,15 @@ test.describe('accessibility of the user dashboard', () => {
       expectBaseline(
         name('uploader-type-opened'),
         await scan(page, '[data-widget="uploaderType"]'),
+      );
+
+      const taste = page.locator('[data-widget="tasteTimeline"]');
+      await taste.getByRole('switch', {name: 'Compare years'}).check();
+      await expect(taste.locator('.di-taste-total').first()).toBeVisible();
+      await page.waitForTimeout(1200);
+      expectBaseline(
+        name('taste-compared'),
+        await scan(page, '[data-widget="tasteTimeline"]'),
       );
 
       const menu = page.locator('button.di-ps-detail-btn');

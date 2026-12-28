@@ -18,13 +18,6 @@ afterEach(() => {
 });
 
 describe('RateLimitedFetch', () => {
-  describe('getRequestCount()', () => {
-    it('starts at 0', () => {
-      const rl = new RateLimitedFetch();
-      expect(rl.getRequestCount()).toBe(0);
-    });
-  });
-
   describe('refillTokens()', () => {
     it('does not refill when elapsed time < refillRate', () => {
       const rl = new RateLimitedFetch(6, [0, 0], 5); // refillRate = 200ms
@@ -185,7 +178,7 @@ describe('RateLimitedFetch', () => {
         '/reports/something',
         undefined,
       );
-      expect(rl.getRequestCount()).toBe(1);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
     it('routes general URLs to the token bucket queue', async () => {
@@ -194,7 +187,7 @@ describe('RateLimitedFetch', () => {
       await vi.runAllTimersAsync();
       await p;
       expect(global.fetch).toHaveBeenCalledWith('/posts.json', undefined);
-      expect(rl.getRequestCount()).toBe(1);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
     });
   });
 });
@@ -784,7 +777,6 @@ describe('turns of waiting requests', () => {
     for (let i = 0; i < 30; i++) void (i % 2 ? a : rl).fetch(`/${i}.json`);
     await vi.advanceTimersByTimeAsync(1000);
     expect(sent.length).toBeLessThanOrEqual(11);
-    expect(a.getRequestCount()).toBe(rl.getRequestCount());
   });
 
   it('says when it starts sending and when it has nothing left', async () => {

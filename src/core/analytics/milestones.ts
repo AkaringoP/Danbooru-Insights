@@ -2,7 +2,7 @@
  * The upload milestones: which ones there are, the posts at them, and the next.
  */
 import {createLogger} from '../logger';
-import {ordinal} from '../../utils';
+import {milestoneAfter, milestonesUpTo} from '../milestone-steps';
 import type {TargetUser, PostRecord, DanbooruPost} from '../../types';
 import type {MilestoneEntry} from './types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
@@ -15,9 +15,6 @@ const log = createLogger('Analytics');
  * cached posts at those target positions) and `getNextMilestone` (to find
  * the smallest target above the current total). Pure / no DB access.
  */
-// T-26 baseline: complexity 24. Step modes auto/repdigit/N + spacing
-// tables + total-magnitude branches. Stable, well-tested.
-// eslint-disable-next-line complexity
 export function buildMilestoneTargets(
   total: number,
   customStep: 'auto' | 'repdigit' | number,
@@ -41,47 +38,7 @@ export function buildMilestoneTargets(
       targets.push(i);
     }
   } else {
-    // Case 1: Small (< 1,500) -> 1, 100, 200...
-    if (total < 1500) {
-      targets.push(1);
-      for (let i = 100; i <= total; i += 100) {
-        targets.push(i);
-      }
-    }
-    // Case 2: Medium (1,500 ~ 10,000) -> 1, 100, 500, 1000, 1500, 2000...
-    else if (total <= 10000) {
-      targets.push(1);
-      if (total >= 100) targets.push(100);
-      for (let i = 500; i <= total; i += 500) {
-        targets.push(i);
-      }
-    }
-    // Case 4: Huge (> 100,000) -> 1, 100, 1000, 5000, 10000, ... (Step 5000)
-    else if (total > 100000) {
-      targets.push(1);
-      if (total >= 100) targets.push(100);
-      if (total >= 1000) targets.push(1000);
-      for (let i = 5000; i <= total; i += 5000) {
-        targets.push(i);
-      }
-    }
-    // Case 3: Very Large (> 50,000) -> 1, 100, 1000, 2500, 5000, ... (Step 2500)
-    else if (total > 50000) {
-      targets.push(1);
-      if (total >= 100) targets.push(100);
-      if (total >= 1000) targets.push(1000);
-      for (let i = 2500; i <= total; i += 2500) {
-        targets.push(i);
-      }
-    }
-    // Case 2: Large (> 10,000) -> 1, 100, 1000, 2000...
-    else {
-      targets.push(1);
-      if (total >= 100) targets.push(100);
-      for (let i = 1000; i <= total; i += 1000) {
-        targets.push(i);
-      }
-    }
+    return milestonesUpTo(total);
   }
 
   return [...new Set(targets)].sort((a, b) => a - b);
@@ -92,9 +49,6 @@ export function buildMilestoneTargets(
  * the placeholder card at the end of the milestones grid. Returns null if
  * the mode genuinely has no next value (it shouldn't, but kept defensive).
  */
-// T-26 baseline: complexity 16. Mirrors buildMilestoneTargets' branching
-// for the "what comes after `total`" question.
-// eslint-disable-next-line complexity
 export function getNextMilestone(
   total: number,
   customStep: 'auto' | 'repdigit' | number,
@@ -119,17 +73,7 @@ export function getNextMilestone(
     return Math.floor(total / step) * step + step;
   }
 
-  // Auto mode — pick the step the same way buildMilestoneTargets would
-  // for the *next* count and find the smallest milestone > total.
-  if (total < 1) return 1;
-  if (total < 100) return 100;
-  let step: number;
-  if (total < 1500) step = 100;
-  else if (total <= 10000) step = 500;
-  else if (total <= 50000) step = 1000;
-  else if (total <= 100000) step = 2500;
-  else step = 5000;
-  return Math.floor(total / step) * step + step;
+  return milestoneAfter(total);
 }
 
 /**
@@ -197,7 +141,7 @@ export async function getMilestones(
   //
   // Count-stamped: the milestone list is a pure function of (post count,
   // step, nsfw), so a changed post count invalidates it. A sidecar
-  // `__count` key records the count the entries were computed for; on read
+  // `__count2` key records the count the entries were computed for; on read
   // a mismatch (or a missing/legacy stamp) forces a recompute. This is
   // required because the widget's default 'auto' step is never warmed by a
   // sync (refreshCriticalStats/SWR only warm step=1000) and getStats has no TTL —
@@ -212,7 +156,9 @@ export async function getMilestones(
   // is rare and self-heals on the next count change; a {count, maxId} stamp
   // would close it but adds a query to every cache-hit path — not worth it.
   const cacheKey = `milestones_${customStep}_${isNsfwEnabled ? '1' : '0'}`;
-  const stampKey = `${cacheKey}__count`;
+  // `__count2` since Auto counts in the tag dashboard's steps: a list of the
+  // earlier steps has the old key's stamp only, and is made again.
+  const stampKey = `${cacheKey}__count2`;
   if (!forceRefresh) {
     const [cached, stamp] = await Promise.all([
       manager.getStats(cacheKey, uploaderId),
@@ -259,7 +205,7 @@ export async function getMilestones(
     // Just push specific targets
     const p = map.get(t);
     if (p) {
-      results.push({type: ordinal(t), post: p, milestone: t});
+      results.push({post: p, milestone: t});
     }
   });
 

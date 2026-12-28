@@ -955,46 +955,26 @@ describe('Uploader Type', () => {
     }
   });
 
-  it('says under the list how many stand that near, against the usual', () => {
-    const crowd = crowdAround(WORKS, 1);
+  it('says under the list how many of the compared stand that near', () => {
+    const near = crowdAround(WORKS, 1);
     // Whatever their type, so never fewer than the listed ones.
-    expect(crowd.near).toBeGreaterThanOrEqual(
-      similarUploaders(WORKS, 1).length,
-    );
-    expect(crowd.usual).toBeGreaterThan(0);
+    expect(near).toBeGreaterThan(1);
+    expect(near).toBeGreaterThanOrEqual(similarUploaders(WORKS, 1).length);
     const host = draw({kind: 'data', data: DATA});
     const line = host.querySelector('.di-utype-similar .di-utype-crowd')!;
-    const against = {
-      high: `more than most (${crowd.usual})`,
-      low: `fewer than most (${crowd.usual})`,
-      middle: 'about as many as most',
-    }[crowd.side];
     expect(line.textContent).toBe(
-      `${crowd.near} uploaders this near, ${against}.`,
+      `${near} of ${UPLOADER_TYPE_SAMPLE.works.uploaders} uploaders are this near.`,
     );
 
-    // The plane's crowded corner and its emptiest one fall on either side.
+    // The account itself is not one of those near it.
     const at = (focus: number, rare: number): TypePlane => ({
       ...WORKS,
       focus: {...WORKS.focus, place: focus},
       rare: {...WORKS.rare, place: rare},
     });
-    const spots = [];
-    for (let x = 0.05; x < 1; x += 0.1) {
-      for (let y = 0.05; y < 1; y += 0.1) spots.push(crowdAround(at(x, y), -1));
-    }
-    const sides = new Set(spots.map(spot => spot.side));
-    expect(sides).toEqual(new Set(['low', 'middle', 'high']));
-    for (const spot of spots) {
-      if (spot.side === 'high') expect(spot.near).toBeGreaterThan(spot.usual);
-      if (spot.side === 'low') expect(spot.near).toBeLessThan(spot.usual);
-    }
-    // The account itself is not one of those near it.
     const dot = similarUploaders({...at(0.5, 0.5), type: 'Curator'}, -1)[0];
     const there = at(dot.x, dot.y);
-    expect(crowdAround(there, dot.id).near).toBe(
-      crowdAround(there, -1).near - 1,
-    );
+    expect(crowdAround(there, dot.id)).toBe(crowdAround(there, -1) - 1);
   });
 
   it('leaves the list out when nobody of the type is near', () => {
@@ -1046,7 +1026,7 @@ describe('Uploader Type', () => {
         tabs.nextElementSibling!.className,
       ];
     };
-    expect(place()).toEqual(['di-utype-bar', 'di-utype-all']);
+    expect(place()).toEqual(['di-utype-bar', 'di-switch-label']);
     // The window narrows: the same tabs move, nothing is drawn again.
     const chart = host.querySelector('.di-utype-chart');
     narrow = true;
@@ -1061,7 +1041,7 @@ describe('Uploader Type', () => {
       .click();
     expect(place()).toEqual(['di-utype-cols', 'di-utype-words']);
     expect(document.activeElement?.textContent).toContain('Original');
-    expect(host.querySelector('.di-utype-bar .di-utype-all')).not.toBeNull();
+    expect(host.querySelector('.di-utype-bar .di-switch-label')).not.toBeNull();
     // An account with one plane has no tabs to place.
     expect(
       draw({kind: 'data', data: DATA}).querySelector('.di-utype-tabs'),

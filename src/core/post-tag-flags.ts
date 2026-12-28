@@ -105,13 +105,3 @@ export function tagFlagsOf(
   }
   return [...found].sort((a, b) => a - b);
 }
-
-/** The tag names of stored flags (unknown indices are skipped). */
-export function tagFlagNames(flags: readonly number[]): string[] {
-  const names: string[] = [];
-  for (const i of flags) {
-    const name = TAG_FLAG_NAMES[i];
-    if (name !== undefined) names.push(name);
-  }
-  return names;
-}

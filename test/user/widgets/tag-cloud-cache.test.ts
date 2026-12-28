@@ -66,7 +66,6 @@ function makeRateLimiter() {
       status: 200,
       json: async () => FRESH_API_RESPONSE,
     })),
-    getRequestCount: vi.fn(() => 0),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;
 }

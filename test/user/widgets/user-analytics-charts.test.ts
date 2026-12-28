@@ -23,11 +23,11 @@ import {
   renderPieLegend,
   renderPieWidget,
 } from '../../../src/apps/user-widgets/pie-render';
+import {renderHistoryChart} from '../../../src/apps/user-widgets/monthly-render';
 import {
   compactCount,
-  renderHistoryChart,
   totalAxisMax,
-} from '../../../src/apps/user-widgets/monthly-render';
+} from '../../../src/apps/user-widgets/shared/axis';
 import type {AnalyticsDataManager} from '../../../src/core/analytics-data-manager';
 import type {MilestoneEntry, TargetUser} from '../../../src/types';
 
