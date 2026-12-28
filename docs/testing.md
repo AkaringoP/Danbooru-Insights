@@ -42,7 +42,7 @@ test left outside these folders.
 | Folder | What is tested | Files | Tests |
 |---|---|---|---|
 | `test/guards/` | The repository's rules, checked on the sources as text: dependency direction and the other architecture rules, the inline style and file length budgets, where the tests are | 4 | 27 |
-| `test/common/` | What every app stands on: the rate limiter and its lanes, the database and its migrations, storage quota, settings, the entry point, time zones, seasons, the update check, shared UI parts (modal, toast, popovers, taps) | 40 | 533 |
+| `test/common/` | What every app stands on: the rate limiter and its lanes, the database and its migrations, storage quota, settings, the entry point, time zones, seasons, the milestones' steps, the update check, shared UI parts (modal, toast, popovers, taps) | 41 | 584 |
 | `test/grass/` | GrassApp: the contribution graph, its data and integrity checks, thresholds and their tuning, the month popover, the graph's settings popover | 15 | 305 |
 | `test/tag/` | TagAnalyticsApp: the monthly history and reports, rankings, milestones, pies, lost counts, the cache, Top Artists and Popular Posts | 18 | 274 |
 | `test/user/data/` | `AnalyticsDataManager`: the syncs and their repair, the stored rows, what is counted from them | 11 | 348 |
