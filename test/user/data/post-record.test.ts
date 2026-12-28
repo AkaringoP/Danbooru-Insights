@@ -5,7 +5,8 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../../../src/core/database';
 import type {DanbooruPost} from '../../../src/types';
 import {SYNC_POST_FIELDS, toPostRecord} from '../../../src/core/post-record';
-import {tagFlagNames, tagFlagsOf} from '../../../src/core/post-tag-flags';
+import {tagFlagsOf} from '../../../src/core/post-tag-flags';
+import {tagFlagNames} from '../../helpers/tag-flag-names';
 import {
   patchSyncMeta,
   responseServerTime,

@@ -8,7 +8,6 @@ import type {MilestoneEntry, TargetUser} from '../../../src/types';
 
 const milestone = (n: number, rating = 'g', thumb = true) =>
   ({
-    type: `${n}th`,
     milestone: n,
     post: {
       id: n * 10,
@@ -64,7 +63,7 @@ describe('the milestones widget', () => {
       '/posts/1000',
     ]);
     expect(cards[1].querySelector('.di-milestones-type')!.textContent).toBe(
-      '100th',
+      '100',
     );
     expect(cards[1].querySelector('.di-milestones-date')!.textContent).toBe(
       '2020-05-06',
@@ -79,7 +78,7 @@ describe('the milestones widget', () => {
 
   it('shows how far the next one is, from the last reached', async () => {
     const {$} = await setUp({total: 175, next: 200});
-    expect($('.di-milestones-next-value')!.textContent).toBe('200th');
+    expect($('.di-milestones-next-value')!.textContent).toBe('200');
     expect($('.di-milestones-next-remaining')!.textContent).toBe(
       '25 remaining',
     );
@@ -129,6 +128,29 @@ describe('the milestones widget', () => {
       expect(manager.getNextMilestone).toHaveBeenLastCalledWith(150, step);
       expect(($('select') as HTMLSelectElement).value).toBe(value);
     }
+  });
+
+  it('offers the wide intervals once the uploads are there', async () => {
+    const offered = async (total: number) => {
+      const {host} = await setUp({total});
+      return [...host.querySelectorAll('option')].map(o => o.textContent);
+    };
+    const always = ['Every 1k', 'Every 2.5k', 'Every 5k', 'Every 10k'];
+    expect(await offered(150)).toEqual(['Auto', ...always, 'Repdigit']);
+    expect(await offered(500000)).toEqual(['Auto', ...always, 'Repdigit']);
+    expect(await offered(500001)).toEqual([
+      'Auto',
+      ...always,
+      'Every 25k',
+      'Repdigit',
+    ]);
+    expect(await offered(1000001)).toEqual([
+      'Auto',
+      ...always,
+      'Every 25k',
+      'Every 50k',
+      'Repdigit',
+    ]);
   });
 
   it('says so when there are none, the interval still a choice', async () => {

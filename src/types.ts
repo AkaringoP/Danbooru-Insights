@@ -298,7 +298,6 @@ export interface DistributionItem {
    */
   thumbTerms?: string;
   isOther: boolean;
-  color?: string;
   /**
    * The count could not be had — a 422 (the query is over the viewer's
    * search tag limit), a `null` count, or a request lost after its retry.
@@ -615,8 +614,6 @@ export interface UserRanking {
 export interface MilestoneEntry {
   /** Milestone target number (e.g. 1, 100, 1000). */
   milestone: number;
-  /** Display label (e.g. "First", "1 k") — set by getMilestones, absent in tag milestones. */
-  type?: string;
   post: {
     id: number;
     created_at: string;

@@ -533,7 +533,6 @@ function makeSyncRateLimiter(
     fetch: vi.fn<SyncFetch>(url =>
       asksProfileCounter(url) ? counter(url) : served(url),
     ),
-    getRequestCount: vi.fn(() => 0),
     backoffRemainingMs: vi.fn(() => 0),
     trafficSummary: vi.fn(() => ({
       edge429s: 0,
@@ -3281,7 +3280,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
     return makeSyncDb(postsTable);
   }
 
-  /** Seed piestats so the entries key and the sidecar `__count` key resolve. */
+  /** Seed piestats so the entries key and the sidecar `__count2` key resolve. */
   function seedCache(
     db: ReturnType<typeof makeSyncDb>,
     entries: unknown,
@@ -3289,7 +3288,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
   ) {
     db.piestats.get = vi.fn(async ({key}: {key: string}) => {
       if (key === 'milestones_auto_0') return {data: entries};
-      if (key === 'milestones_auto_0__count') {
+      if (key === 'milestones_auto_0__count2') {
         return stamp === null ? null : {data: stamp};
       }
       return null;
@@ -3316,7 +3315,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
     expect(rl.fetch).not.toHaveBeenCalled();
     // Sidecar stamp rewritten with the fresh count.
     expect(db.piestats.put).toHaveBeenCalledWith(
-      expect.objectContaining({key: 'milestones_auto_0__count', data: 200}),
+      expect.objectContaining({key: 'milestones_auto_0__count2', data: 200}),
     );
   });
 
@@ -3338,7 +3337,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
 
   it('treats a legacy stampless cache as a miss and recomputes', async () => {
     const db = makeMilestoneDb(200);
-    // Pre-stamp cache: entries present, no `__count` sidecar.
+    // Pre-stamp cache: entries present, no `__count2` sidecar.
     seedCache(db, [{type: '#OLD', post: {id: 5, no: 1}, milestone: 1}], null);
     const rl = makeSyncRateLimiter();
     const adm = new AnalyticsDataManager(db as never, rl as never);
@@ -3347,7 +3346,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
 
     expect(result).toHaveLength(3);
     expect(db.piestats.put).toHaveBeenCalledWith(
-      expect.objectContaining({key: 'milestones_auto_0__count', data: 200}),
+      expect.objectContaining({key: 'milestones_auto_0__count2', data: 200}),
     );
   });
 

@@ -353,6 +353,143 @@ describe('renderTasteTimeline', () => {
     ]);
   });
 
+  describe('the years compared', () => {
+    const toggle = (host: HTMLElement) => {
+      const input = host.querySelector<HTMLInputElement>('input.di-switch')!;
+      input.click();
+      return input;
+    };
+    const texts = (host: HTMLElement, of: string) =>
+      [...host.querySelectorAll(of)].map(e => e.textContent);
+    /** Each column's top and height, its segments together. */
+    const columns = (host: HTMLElement) =>
+      [...host.querySelectorAll('.di-taste-column')].map(g => {
+        const rects = [...g.querySelectorAll('.di-taste-seg')];
+        const of = (name: string) =>
+          rects.map(r => Number(r.getAttribute(name)));
+        return [
+          Math.round(Math.min(...of('y'))),
+          Math.round(of('height').reduce((a, b) => a + b, 0)),
+        ];
+      });
+    const settled = () => new Promise(r => setTimeout(r, 1000));
+
+    it('gives each column the height of its uploads, written on it', async () => {
+      const host = draw(timeline());
+      expect(columns(host)).toEqual([
+        [8, 200],
+        [8, 200],
+      ]);
+      expect(texts(host, '.di-taste-total')).toEqual([]);
+
+      const input = toggle(host);
+      // It starts from the full columns.
+      expect(columns(host)).toEqual([
+        [8, 200],
+        [8, 200],
+      ]);
+      expect(texts(host, '.di-taste-axis')).toEqual([
+        '0',
+        '5',
+        '10',
+        '15',
+        '20',
+        '25',
+      ]);
+      await settled();
+      // 10 and 20 uploads of 25.
+      expect(columns(host)).toEqual([
+        [128, 80],
+        [48, 160],
+      ]);
+      expect(texts(host, '.di-taste-total')).toEqual(['10', '20']);
+      // The shares are still of the year.
+      expect(texts(host, '[data-year="2025"] .di-taste-share')).toEqual([
+        '20%',
+        '60%',
+      ]);
+      // The same switch, so it keeps the focus.
+      expect(host.querySelector('input.di-switch')).toBe(input);
+
+      toggle(host);
+      await settled();
+      expect(columns(host)).toEqual([
+        [8, 200],
+        [8, 200],
+      ]);
+      expect(texts(host, '.di-taste-axis')).toEqual([
+        '0%',
+        '25%',
+        '50%',
+        '75%',
+        '100%',
+      ]);
+    });
+
+    it("gives a marked series' uploads of each year, over its segment", () => {
+      vi.stubGlobal('matchMedia', (q: string) => ({
+        matches: false,
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+      const host = draw(timeline());
+      const mark = (key: string) =>
+        host
+          .querySelector(`.di-taste-legend li[data-series="${key}"]`)!
+          .dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      const shown = () => texts(host, '.di-taste-marked-count.di-taste-on');
+      // With every column full there is nothing to compare.
+      mark('1');
+      expect(texts(host, '.di-taste-marked-count')).toEqual([]);
+      host
+        .querySelector('.di-taste-legend')!
+        .dispatchEvent(new MouseEvent('mouseleave'));
+
+      toggle(host);
+      expect(shown()).toEqual([]);
+      // A year without any says so.
+      mark('1');
+      expect(shown()).toEqual(['0', '12']);
+      mark('0');
+      expect(shown()).toEqual(['6', '4']);
+      mark('others');
+      expect(shown()).toEqual(['4', '4']);
+      host
+        .querySelector('.di-taste-legend')!
+        .dispatchEvent(new MouseEvent('mouseleave'));
+      expect(shown()).toEqual([]);
+      vi.unstubAllGlobals();
+    });
+
+    it('stays on over a change of kind, and a year can be chosen', async () => {
+      const host = draw(timeline());
+      toggle(host);
+      [...host.querySelectorAll<HTMLButtonElement>('button.di-pie-tab')]
+        .find(b => b.textContent === 'Character')!
+        .click();
+      expect(
+        host.querySelector<HTMLInputElement>('input.di-switch')?.checked,
+      ).toBe(true);
+      await settled();
+      expect(columns(host)).toEqual([
+        [128, 80],
+        [48, 160],
+      ]);
+      host
+        .querySelector('.di-taste-column')!
+        .dispatchEvent(new MouseEvent('click', {bubbles: true}));
+      expect(
+        host
+          .querySelector('.di-taste-column--active')
+          ?.getAttribute('data-year'),
+      ).toBe('2024');
+      expect(host.querySelector('.di-taste-detail-key')?.textContent).toBe(
+        '2024',
+      );
+    });
+  });
+
   it('switches at once under reduced motion', () => {
     window.matchMedia = ((q: string) => ({
       matches: q.includes('reduce'),

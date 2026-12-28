@@ -2,7 +2,8 @@
  * Taste Timeline's drawing: one column a year, filled to 100% with the
  * shares of the copyrights (or characters) that led some year, Others on top;
  * the years as buttons under the columns, a legend, and the chosen year's
- * detail.
+ * detail. A switch gives each column its year's uploads for a height, so
+ * that the years can be compared too.
  */
 import {
   TASTE_TOP_PER_YEAR,
@@ -18,6 +19,8 @@ import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {TwoStepTapController} from '../../ui/two-step-tap';
 import type {D3Any} from '../../types';
 import * as d3 from 'd3';
+import {compactCount, totalAxisMax} from './shared/axis';
+import {drawSwitch} from './shared/switch';
 
 type Kind = 'copyright' | 'character';
 
@@ -48,8 +51,15 @@ const PLOT_HEIGHT = 200;
 const PLOT_TOP = 8;
 /** Room under the 0% line for its label. */
 const PLOT_BOTTOM = 6;
-/** A share is written on its segment from this share up. */
-const LABEL_MIN_SHARE = 0.08;
+/** The axis' steps for the shares: a line of the grid every 25%. */
+const SHARE_STEPS = 4;
+/** A share is written on a segment from this height up. */
+const LABEL_MIN_HEIGHT = 16;
+/**
+ * Room over the tallest year for the uploads written on it, as a share of
+ * its height.
+ */
+const TOTAL_ROOM = 0.06;
 /** A bar from this width up has room for a share's decimal ("26.4%"). */
 const DECIMAL_MIN_BAR = 38;
 
@@ -146,16 +156,46 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
   return el;
 }
 
+/** A marked series' uploads stand this far over its segment's top. */
+const COUNT_GAP = 4;
+/** Two numbers of a column closer than this would run into each other. */
+const NUMBER_ROOM = 13;
+
+/** What the columns show. */
+interface View {
+  kind: TasteKind;
+  /** Each as tall as its year's uploads, not all of them full. */
+  compare: boolean;
+}
+
+/**
+ * The uploads' axis while the years are compared: of 3 to 5 round steps,
+ * those that leave the least room over the tallest year.
+ */
+function uploadsAxis(posts: readonly number[]): {max: number; steps: number} {
+  const tallest = Math.max(...posts) * (1 + TOTAL_ROOM);
+  return [4, 5, 3]
+    .map(steps => ({max: totalAxisMax(tallest, steps), steps}))
+    .reduce((best, axis) => (axis.max < best.max ? axis : best));
+}
+
+/** The height of year `i`'s column. */
+function columnHeight(data: TasteTimeline, view: View, i: number): number {
+  if (!view.compare) return PLOT_HEIGHT;
+  return (PLOT_HEIGHT * data.posts[i]) / uploadsAxis(data.posts).max;
+}
+
 /** The plot: the axis, then one column per year. */
 function drawPlot(
   data: TasteTimeline,
-  kind: TasteKind,
+  view: View,
   column: number,
   selected: number,
   onPick: (i: number) => void,
 ): SVGSVGElement {
   const width = AXIS_WIDTH + column * data.years.length;
   const height = PLOT_TOP + PLOT_HEIGHT + PLOT_BOTTOM;
+  const {kind, compare} = view;
   const name = kind === data.character ? 'character' : 'copyright';
   const svg = svgEl('svg', {
     class: 'di-taste-svg',
@@ -164,8 +204,11 @@ function drawPlot(
     viewBox: `0 0 ${width} ${height}`,
     'aria-hidden': 'true',
   });
-  for (const p of [0, 25, 50, 75, 100]) {
-    const y = PLOT_TOP + PLOT_HEIGHT * (1 - p / 100);
+  const axis = uploadsAxis(data.posts);
+  const steps = compare ? axis.steps : SHARE_STEPS;
+  for (let step = 0; step <= steps; step++) {
+    const part = step / steps;
+    const y = PLOT_TOP + PLOT_HEIGHT * (1 - part);
     svg.append(
       svgEl('line', {
         class: 'di-taste-grid',
@@ -181,7 +224,9 @@ function drawPlot(
       y: y + 4,
       'text-anchor': 'end',
     });
-    label.textContent = `${p}%`;
+    label.textContent = compare
+      ? compactCount((axis.max / steps) * step)
+      : `${part * 100}%`;
     svg.append(label);
   }
   const bar = Math.min(column * 0.64, 72);
@@ -198,12 +243,26 @@ function drawPlot(
       data.posts[i],
       segments.reduce((n, s) => n + s.count, 0),
     );
+    const full = columnHeight(data, view, i);
     let top = PLOT_TOP + PLOT_HEIGHT;
+    const counts: SVGTextElement[] = [];
     for (const [j, s] of segments.entries()) {
-      if (s.count <= 0 || fill <= 0) continue;
       const key = seriesKey(s.tag === null ? null : j);
-      const h = (PLOT_HEIGHT * s.count) / fill;
+      const h = fill > 0 ? (full * s.count) / fill : 0;
       top -= h;
+      // Seen while the series is marked; a year without it says 0.
+      if (compare) {
+        const count = svgEl('text', {
+          class: 'di-taste-marked-count',
+          x: x + bar / 2,
+          y: top - COUNT_GAP,
+          'text-anchor': 'middle',
+          'data-series': key,
+        });
+        count.textContent = s.count.toLocaleString();
+        counts.push(count);
+      }
+      if (h <= 0) continue;
       const rect = svgEl('rect', {
         class: 'di-taste-seg',
         x,
@@ -218,7 +277,7 @@ function drawPlot(
       title.textContent = `${s.tag ? tagLabel(s.tag, name) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${sharePercent(s.count, data.posts[i])})`;
       rect.append(title);
       g.append(rect);
-      if (s.tag && s.count / fill >= LABEL_MIN_SHARE && bar >= 26) {
+      if (s.tag && h >= LABEL_MIN_HEIGHT && bar >= 26) {
         const text = svgEl('text', {
           class: 'di-taste-share',
           x: x + bar / 2,
@@ -230,41 +289,54 @@ function drawPlot(
         g.append(text);
       }
     }
+    if (compare) {
+      const total = svgEl('text', {
+        class: 'di-taste-total',
+        x: x + bar / 2,
+        y: PLOT_TOP + PLOT_HEIGHT - full - 4,
+        'text-anchor': 'middle',
+      });
+      total.textContent = data.posts[i].toLocaleString();
+      // Last, over the segments above the one they count.
+      g.append(total, ...counts);
+    }
     svg.append(g);
   });
   return svg;
 }
 
-/** How long the columns take to move to the other kind's shares. */
+/** How long the columns take to move to another view. */
 const MORPH_MS = 450;
 /** Each column starts this much after the one before it. */
 const MORPH_STAGGER_MS = 40;
 
-/** The height the series of `kind` fill in year `i`'s column. */
-function seriesHeight(data: TasteTimeline, kind: TasteKind, i: number): number {
-  const sum = kind.series.reduce((n, s) => n + (s.counts[i] ?? 0), 0);
+/** The height the series fill in year `i`'s column. */
+function seriesHeight(data: TasteTimeline, view: View, i: number): number {
+  const sum = view.kind.series.reduce((n, s) => n + (s.counts[i] ?? 0), 0);
   const fill = Math.max(data.posts[i], sum);
-  return fill > 0 ? (PLOT_HEIGHT * sum) / fill : 0;
+  return fill > 0 ? (columnHeight(data, view, i) * sum) / fill : 0;
 }
 
 /**
- * Moves the columns just drawn for the other kind from where the previous
- * kind's left them: in each column the series start squeezed (or
- * stretched) into the height the previous kind's series filled, Others
- * above them, and grow (or shrink) to their own while Others follows, the
- * columns one after another; the shares written on them fade in after.
- * Nothing moves under reduced motion.
+ * Moves the columns just drawn from where the previous view (the other
+ * kind, or the other heights) left them: in each column the series start
+ * squeezed (or stretched) into the height the previous view's series
+ * filled, Others above them to that column's top, and grow (or shrink) to
+ * their own while Others follows, the columns one after another; the
+ * numbers written on them fade in after. Nothing moves under reduced
+ * motion.
  */
 function morphColumns(
   svg: SVGSVGElement,
   data: TasteTimeline,
-  from: TasteKind,
-  to: TasteKind,
+  from: View,
+  to: View,
 ): void {
   const ms = motionMs(MORPH_MS);
   if (ms <= 0) return;
   const base = PLOT_TOP + PLOT_HEIGHT;
   svg.querySelectorAll<SVGGElement>('.di-taste-column').forEach((g, i) => {
+    const column = columnHeight(data, from, i);
     const was = seriesHeight(data, from, i);
     const now = seriesHeight(data, to, i);
     const scale = now > 0 ? was / now : 0;
@@ -272,9 +344,9 @@ function morphColumns(
     for (const rect of g.querySelectorAll<SVGRectElement>('.di-taste-seg')) {
       const y = Number(rect.getAttribute('y'));
       const h = Number(rect.getAttribute('height'));
-      // Others, above the series: from the top down to where they end.
+      // Others, above the series: from the column's top down to their end.
       const start = rect.hasAttribute('data-others')
-        ? {y: PLOT_TOP, h: PLOT_HEIGHT - was}
+        ? {y: base - column, h: column - was}
         : {y: base - (base - y) * scale, h: h * scale};
       rect.setAttribute('y', String(start.y));
       rect.setAttribute('height', String(Math.max(0, start.h)));
@@ -286,7 +358,9 @@ function morphColumns(
         .attr('y', y)
         .attr('height', h);
     }
-    for (const text of g.querySelectorAll<SVGTextElement>('.di-taste-share')) {
+    for (const text of g.querySelectorAll<SVGTextElement>(
+      '.di-taste-share, .di-taste-total',
+    )) {
       text.setAttribute('opacity', '0');
       (d3.select(text) as D3Any)
         .transition('morph')
@@ -415,8 +489,32 @@ function legendItem(
 }
 
 /**
+ * Makes room in each column for the marked series' uploads, written over its
+ * segment while the years are compared: another series' share there is
+ * hidden. (The years' totals are away while a series is marked.)
+ */
+function makeRoomForCounts(plot: SVGSVGElement, key: string | null): void {
+  const yOf = (el: Element) => Number(el.getAttribute('y'));
+  for (const g of plot.querySelectorAll('.di-taste-column')) {
+    const count = [...g.querySelectorAll('.di-taste-marked-count')].find(
+      el => el.getAttribute('data-series') === key,
+    );
+    for (const share of g.querySelectorAll('.di-taste-share')) {
+      share.classList.toggle(
+        'di-taste-share--under',
+        count !== undefined &&
+          share.getAttribute('data-series') !== key &&
+          Math.abs(yOf(share) - yOf(count)) < NUMBER_ROOM,
+      );
+    }
+  }
+}
+
+/**
  * Marks one series in the plot, the others dimmed (`null` for none): its
- * legend item under a mouse, a keyboard focus or a tap.
+ * legend item under a mouse, a keyboard focus or a tap. While the years are
+ * compared, each column gives the series' uploads of that year in place of
+ * its total.
  */
 function highlightSeries(
   plot: SVGSVGElement,
@@ -428,6 +526,7 @@ function highlightSeries(
   for (const el of plot.querySelectorAll('[data-series]')) {
     el.classList.toggle('di-taste-on', el.getAttribute('data-series') === key);
   }
+  makeRoomForCounts(plot, key);
   for (const li of legend.querySelectorAll<HTMLElement>('li')) {
     li.classList.toggle('di-taste-on', li.dataset.series === key);
   }
@@ -675,6 +774,7 @@ export function renderTasteTimeline(
   }
 
   let kind: Kind = 'copyright';
+  let compare = false;
   let selected = data.years.length - 1;
 
   // The old content is measured and replaced in one step: a layout with
@@ -690,7 +790,7 @@ export function renderTasteTimeline(
     const avail = Math.max(0, host.clientWidth - FRAME_INSET - AXIS_WIDTH);
     hidePostHoverCard();
     const column = Math.max(MIN_COLUMN, avail / data.years.length);
-    const series = data[kind];
+    const view = (): View => ({kind: data[kind], compare});
     const pick = (i: number) => {
       if (i !== selected) {
         hidePostHoverCard();
@@ -712,15 +812,29 @@ export function renderTasteTimeline(
     frame.className = 'di-taste-frame';
     const sub = document.createElement('p');
     sub.className = 'di-taste-sub';
-    sub.textContent = `Share of each year's uploads · a ${kind} is drawn when it was in some year's top ${TASTE_TOP_PER_YEAR}`;
+    sub.textContent = `Uploads by ${kind} · any year's top ${TASTE_TOP_PER_YEAR}`;
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
-    const plot = drawPlot(data, series, column, selected, pick);
-    const legend = drawLegend(series, kind, options.userName);
+    const plot = drawPlot(data, view(), column, selected, pick);
+    const legend = drawLegend(data[kind], kind, options.userName);
     legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));
-    frame.append(
+    const top = document.createElement('div');
+    top.className = 'di-taste-top';
+    top.append(
       sub,
+      // Only what is in the plot is drawn again: the switch keeps the
+      // focus and slides, and the legend stays wired to the same plot.
+      drawSwitch('Compare years', compare, on => {
+        const from = view();
+        compare = on;
+        const next = drawPlot(data, view(), column, selected, pick);
+        plot.replaceChildren(...next.childNodes);
+        morphColumns(plot, data, from, view());
+      }),
+    );
+    frame.append(
+      top,
       scroll,
       legend,
       drawDetail(data, kind, selected, options),
@@ -729,7 +843,9 @@ export function renderTasteTimeline(
     // The latest years in view on a narrow screen, then where the viewer
     // left them.
     scroll.scrollLeft = keepScroll ?? scroll.scrollWidth;
-    if (morphFrom) morphColumns(plot, data, data[morphFrom], series);
+    if (morphFrom) {
+      morphColumns(plot, data, {kind: data[morphFrom], compare}, view());
+    }
   };
 
   draw();

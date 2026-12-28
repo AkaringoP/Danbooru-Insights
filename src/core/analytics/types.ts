@@ -35,7 +35,6 @@ export interface SummaryStats {
 
 /** A milestone post entry. */
 export interface MilestoneEntry {
-  type: string;
   post: PostRecord;
   milestone: number;
 }

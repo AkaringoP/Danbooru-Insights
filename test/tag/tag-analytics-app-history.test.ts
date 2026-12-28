@@ -520,6 +520,6 @@ describe('milestone cards', () => {
     const text = document.body.textContent!;
     expect(text).toContain('2024-12-31');
     expect(text).not.toContain('2025-01-01');
-    expect(text).toContain('1,000th');
+    expect(text).toContain('1k');
   });
 });

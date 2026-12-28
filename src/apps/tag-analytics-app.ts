@@ -315,7 +315,6 @@ export class TagAnalyticsApp {
 
       // 2. Fetch initial stats + validate category
       const t0 = performance.now();
-      this.rateLimiter.requestCounter = 0;
       const initialStats = await this.dataService.fetchInitialStats(
         tagName,
         baseData,

@@ -4,6 +4,37 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.6.1"></a>
+
+## v10.6.1 — Years side by side
+
+### Added
+
+- **Taste Timeline can compare the years.** With the new **Compare years**
+  switch on, each column is as tall as its year's uploads, whose number stands
+  over it. Point at a copyright or a character under the chart (a tap on a
+  phone) and each year shows how many uploads it had in place of the total.
+- **Wider steps in the Milestones menu** for an account with many uploads:
+  every 25k above 500,000 uploads, and every 50k above a million.
+
+### Changed
+
+- **A user's milestones count as a tag's do.** With **Auto**, the Milestones
+  widget and the profile card's next milestone now take the tag dashboard's
+  steps, which keep growing with the number of uploads: 10,000 from 100,000
+  uploads on, 50,000 from 500,000. They stopped at 5,000 before.
+- **Milestone cards name their number short again** on both dashboards: "5k",
+  "12.5k", "1M" in place of "5,000th".
+- **Uploader Type's line under Similar uploaders** says how many of all the
+  compared uploaders are near: "45 of 943 uploaders are this near." The number
+  it was set against before read as a count of the dots on the chart.
+
+### Internal
+
+- Code that only the tests used is gone.
+
+---
+
 <a id="v10.6.0"></a>
 
 ## v10.6.0 — Updates at a glance

@@ -2,11 +2,8 @@
  * The secondary pies' tag flags on a sync row (T-703).
  */
 import {describe, expect, it} from 'vitest';
-import {
-  TAG_FLAG_NAMES,
-  tagFlagNames,
-  tagFlagsOf,
-} from '../../../src/core/post-tag-flags';
+import {TAG_FLAG_NAMES, tagFlagsOf} from '../../../src/core/post-tag-flags';
+import {tagFlagNames} from '../../helpers/tag-flag-names';
 import {
   POST_FIELDS_VERSION,
   TAG_FLAGS_FIELDS_VERSION,

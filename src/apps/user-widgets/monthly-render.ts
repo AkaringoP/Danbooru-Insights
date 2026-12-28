@@ -11,6 +11,7 @@ import {
   isTouchDevice,
   tapAgainHint,
 } from '../../ui/two-step-tap';
+import {compactCount, totalAxisMax} from './shared/axis';
 import type {ChartContext} from './shared/chart-context';
 import * as d3 from 'd3';
 import {actAsButton} from '../../ui/keyboard-button';
@@ -82,28 +83,6 @@ function runningTotals(monthly: MonthlyStatEntry[]): RunningTotal[] {
     RATING_KEYS.forEach((k, i) => (byRating[i] += m.ratings[k]));
     return {all, byRating: [...byRating]};
   });
-}
-
-/**
- * The top of an axis: a round number cut in `steps` round steps. The
- * running total's has as many as the bars' grid has lines, so each of its
- * labels sits on a line.
- */
-export function totalAxisMax(total: number, steps: number): number {
-  const raw = Math.max(total, 1) / steps;
-  let pow = 10 ** Math.floor(Math.log10(raw));
-  if (pow * 10 <= raw) pow *= 10;
-  // 2.5 only where it stays whole: uploads are counted in whole numbers.
-  const mults = pow >= 10 ? [1, 2, 2.5, 5, 10] : [1, 2, 5, 10];
-  const mult = mults.find(m => m * pow >= raw) ?? 10;
-  return Math.max(1, mult * pow) * steps;
-}
-
-/** "950", "2.5k", "12k", "1.2M": a running total on its axis. */
-export function compactCount(n: number): string {
-  if (n >= 1e6) return `${+(n / 1e6).toFixed(2)}M`;
-  if (n >= 1e3) return `${+(n / 1e3).toFixed(2)}k`;
-  return String(n);
 }
 
 /** The running total's axis, fixed at the chart's right. */
