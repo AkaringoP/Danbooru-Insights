@@ -490,6 +490,35 @@ describe('without a tag in either list', () => {
   it('names none when no tag has a post count', () => {
     const host = draw(data({character: kind()}));
     expect(host.querySelector('.di-sig-none-closest')).toBeNull();
+  });
+
+  it('keeps the map whatever it holds: what it takes, and who is on the way', async () => {
+    const mapOf = async (others: SignatureTag[]) => {
+      const host = draw(data({character: kind({others})}));
+      await settle();
+      expect(host.querySelector('.di-sig-map-toggle')).not.toBeNull();
+      expect(host.querySelector('.di-sig-area')).not.toBeNull();
+      expect(host.querySelectorAll('.di-sig-dot')).toHaveLength(others.length);
+      return text(host, '.di-sig-map-key');
+    };
+    expect(await mapOf([])).toBe(
+      'No character with 5+ uploads · signature character',
+    );
+    expect(await mapOf([tag('near', 41, 68)])).toBe(
+      'The 1 character with 20+ uploads, by their posts on Danbooru and the share uploaded here · signature character',
+    );
+    expect(await mapOf([tag('next', 9, 68)])).toBe(
+      'The 1 character with 5+ uploads, by their posts on Danbooru and the share uploaded here · signature character',
+    );
+    expect(await mapOf([tag('near', 41, 68), tag('next', 9, 68)])).toBe(
+      'The 2 most uploaded characters with 5+ uploads, by their posts on Danbooru and the share uploaded here · signature character',
+    );
+  });
+
+  it('has no map beside a list of one or two tags', () => {
+    const host = draw(
+      data({character: kind({signature: [tag('sig', 300, 1000)]})}),
+    );
     expect(host.querySelector('.di-sig-map')).toBeNull();
   });
 });

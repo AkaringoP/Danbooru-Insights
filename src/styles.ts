@@ -2318,6 +2318,13 @@ const GLOBAL_CSS = `
         background: var(--di-text-faint, #999);
         opacity: 0.85;
     }
+    /* The area where a tag is listed (.di-sig-area, .di-sig-edge). */
+    .di-sig-swatch--area {
+        box-sizing: border-box;
+        width: 14px;
+        border: 1px dashed var(--di-link, #007bff);
+        border-radius: 0;
+    }
     .di-sig-map-box {
         position: relative;
     }
