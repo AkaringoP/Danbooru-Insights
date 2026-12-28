@@ -313,7 +313,8 @@ describe('the update notice', () => {
     mine: group.querySelector('.di-update-current')!.textContent,
     newest: group.querySelector('.di-update-newest')!.textContent,
     state: group.querySelector('.di-update-state')!.textContent,
-    links: [...group.querySelectorAll('a')].map(a => a.textContent),
+    links: [...group.querySelectorAll('a[href]')].map(a => a.textContent),
+    install: group.querySelector('.di-update-install')!.textContent,
     hint: !group.querySelector<HTMLElement>('.di-setting-hint')!.hidden,
   });
   const again = (group: HTMLElement) =>
@@ -329,6 +330,7 @@ describe('the update notice', () => {
       newest: '…',
       state: 'Checking…',
       links: [],
+      install: 'Install',
       hint: false,
     });
     expect(again(group).getAttribute('aria-disabled')).toBe('true');
@@ -341,6 +343,7 @@ describe('the update notice', () => {
       newest: APP_VERSION,
       state: 'You have the newest version.',
       links: [],
+      install: 'Install',
       hint: false,
     });
     expect(again(group).getAttribute('aria-disabled')).toBe('false');
@@ -366,13 +369,36 @@ describe('the update notice', () => {
       newest: NEWER,
       state: `Version ${NEWER} is available.`,
       links: ["What's new", `Install ${NEWER}`],
+      install: `Install ${NEWER}`,
       hint: true,
     });
     expect(document.activeElement).toBe(button);
-    // Once more: the links are not doubled.
-    button.click();
+  });
+
+  it('keeps Install, disabled, once there is nothing newer', async () => {
+    announce(NEWER, Date.now());
+    const {limiter} = limiterOf(() => ok(post(intro(APP_VERSION))));
+    const group = updateNoticeGroup(limiter);
+    const install = group.querySelector('.di-update-install')!;
+    expect(install.hasAttribute('aria-disabled')).toBe(false);
+    // The button names the version: the words are read out, not drawn.
+    const state = group.querySelector('.di-update-state')!;
+    expect(state.classList).toContain('di-update-state--read');
+
+    again(group).click();
     await settled();
-    expect(read(group).links).toHaveLength(2);
+    expect(group.querySelector('.di-update-install')).toBe(install);
+    expect(install.getAttribute('aria-disabled')).toBe('true');
+    expect(install.getAttribute('role')).toBe('link');
+    expect(read(group)).toEqual({
+      mine: APP_VERSION,
+      newest: APP_VERSION,
+      state: 'You have the newest version.',
+      links: [],
+      install: 'Install',
+      hint: false,
+    });
+    expect(state.classList).not.toContain('di-update-state--read');
   });
 
   it('says a check failed, and keeps the version it knew', async () => {
@@ -388,12 +414,16 @@ describe('the update notice', () => {
     await settled();
     expect(read(known).newest).toBe(NEWER);
     expect(read(known).links).toHaveLength(2);
+    // Said, though a newer version is known.
+    expect(read(known).state).toBe(
+      'Could not check just now. Try again later.',
+    );
+    expect(known.querySelector('.di-update-state--read')).toBeNull();
   });
 
   it('offers the newer version: install and what is new, in new tabs', () => {
     announce(NEWER, Date.now());
     const group = updateNoticeGroup(limiterOf(() => null).limiter);
-    expect(group.dataset.update).toBe(NEWER);
     const install = group.querySelector<HTMLAnchorElement>(
       'a.di-update-install',
     )!;

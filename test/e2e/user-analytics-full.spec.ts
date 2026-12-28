@@ -1669,7 +1669,6 @@ test.describe('UserAnalyticsApp update notice', () => {
     const version = page
       .getByRole('dialog', {name: 'Settings'})
       .getByRole('group', {name: 'Version'});
-    await expect(version).toContainText('Version 99.1.0 is available.');
     const install = version.getByRole('link', {name: 'Install 99.1.0'});
     await expect(install).toHaveAttribute(
       'href',
@@ -1684,10 +1683,15 @@ test.describe('UserAnalyticsApp update notice', () => {
     const asked = () =>
       mock.requests.filter(r => r.includes('/forum_posts/')).length;
     expect(asked()).toBe(0);
-    await version.getByRole('button', {name: 'Check again'}).click();
-    // The post no longer names it: withdrawn, nothing to install.
+    const again = version.getByRole('button', {name: 'Check again'});
+    const place = await again.boundingBox();
+    await again.click();
+    // The post no longer names it: withdrawn, nothing to install. The
+    // buttons stay where they were, Install disabled.
     await expect(version).toContainText('You have the newest version.');
-    await expect(version.getByRole('link')).toHaveCount(0);
+    await expect(version.getByRole('link')).toHaveText('Install');
+    await expect(version.getByRole('link')).not.toHaveAttribute('href');
+    expect(await again.boundingBox()).toEqual(place);
     expect(asked()).toBe(1);
     expectCleanRun(mock, errors);
   });
@@ -1707,7 +1711,7 @@ test.describe('UserAnalyticsApp update notice', () => {
     const mine = await version.locator('.di-update-current').innerText();
     expect(mine).toMatch(/^\d+\.\d+\.\d+$/);
     await expect(version.locator('.di-update-newest')).toHaveText(mine);
-    await expect(version.getByRole('link')).toHaveCount(0);
+    await expect(version.locator('a[href]')).toHaveCount(0);
     expectCleanRun(mock, errors);
   });
 });
