@@ -365,7 +365,7 @@ describe('the update notice', () => {
       mine: APP_VERSION,
       newest: NEWER,
       state: `Version ${NEWER} is available.`,
-      links: [`Install ${NEWER}`, "What's new"],
+      links: ["What's new", `Install ${NEWER}`],
       hint: true,
     });
     expect(document.activeElement).toBe(button);

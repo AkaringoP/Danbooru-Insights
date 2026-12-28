@@ -3238,22 +3238,45 @@ const GLOBAL_CSS = `
     .di-update .di-setting-row + .di-setting-row {
         margin-top: 3px;
     }
-    /* As tall while it is still asking, so the buttons stay put. */
-    .di-update-state {
+    /* What the check says, and at the line's end the newer version's notes.
+       As tall while it is still asking, so the buttons stay put. */
+    .di-update-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0 8px;
         min-height: 16px;
         margin-top: 6px;
         line-height: 16px;
+    }
+    .di-update-state {
         color: var(--di-text-muted, #757575);
     }
-    [data-update] > .di-update-state {
+    [data-update] .di-update-state {
         color: inherit;
     }
     .di-update-actions {
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px 12px;
+        gap: 8px;
         margin-top: 6px;
+    }
+    .di-update-actions + .di-setting-hint {
+        margin-top: 8px;
+    }
+    /* Beside "Install" the two are one row of equal halves. */
+    [data-update] .di-update-actions > * {
+        flex: 1 1 0;
+    }
+    button.di-update-again,
+    a.di-update-install {
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 26px;
+        line-height: 16px;
+        white-space: nowrap;
     }
     button.di-update-again {
         background: none;
@@ -3273,11 +3296,9 @@ const GLOBAL_CSS = `
     a.di-update-install:visited,
     a.di-update-install:hover,
     a.di-update-install:active {
-        padding: 4px 12px;
-        border-radius: 4px;
         background: var(--di-btn-active-bg, #005ac3);
+        border: 1px solid var(--di-btn-active-bg, #005ac3);
         color: var(--di-btn-active-text, #ffffff);
-        font-weight: 600;
         text-decoration: none;
     }
     a.di-update-install:hover {
@@ -3289,7 +3310,6 @@ const GLOBAL_CSS = `
     a.di-update-notes:active {
         color: var(--di-link, #0075f8);
     }
-    /* The ⚙'s dot while a newer version is announced. */
     .di-update-host {
         position: relative;
     }
@@ -5180,11 +5200,13 @@ const GLOBAL_CSS = `
         right: 2px;
       }
       a.di-update-install,
-      a.di-update-notes {
-        display: inline-flex;
-        align-items: center;
-        box-sizing: border-box;
+      button.di-update-again {
         min-height: 36px;
+      }
+      /* The room to touch reaches over the lines around it. */
+      a.di-update-notes {
+        padding: 10px 0;
+        margin: -10px 0;
       }
       .di-scatter-rating,
       .di-monthly-rating {

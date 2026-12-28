@@ -55,14 +55,6 @@ function stateWords(checking: boolean): string {
   return newestVersion() ? 'You have the newest version.' : '';
 }
 
-/** The newer version's links: install it, and what it brought. */
-function updateLinks(version: string): HTMLElement[] {
-  return [
-    newTabLink('di-update-install', SCRIPT_INSTALL_URL, `Install ${version}`),
-    newTabLink('di-update-notes', releaseNotesUrl(version), "What's new"),
-  ];
-}
-
 /**
  * The popover's Version group, as the settings groups are built: the
  * running version and the newest one, whether they are the same, the newer
@@ -78,6 +70,8 @@ export function updateNoticeGroup(rateLimiter: RateLimitedFetch): HTMLElement {
   const newest = versionRow('Newest version', 'di-update-newest', '');
   const state = el('div', 'di-update-state');
   state.setAttribute('role', 'status');
+  const line = el('div', 'di-update-line');
+  line.append(state);
   const actions = el('div', 'di-update-actions');
   // One button throughout: drawn anew it would drop the focus.
   const again = el('button', 'di-popover-btn di-update-again', 'Check again');
@@ -92,7 +86,7 @@ export function updateNoticeGroup(rateLimiter: RateLimitedFetch): HTMLElement {
     heading,
     versionRow('Your version', 'di-update-current', APP_VERSION),
     newest,
-    state,
+    line,
     actions,
     hint,
   );
@@ -106,8 +100,20 @@ export function updateNoticeGroup(rateLimiter: RateLimitedFetch): HTMLElement {
     // Not `disabled`, which would take the focus off it.
     again.setAttribute('aria-disabled', String(checking));
     if (group.dataset.update !== update?.version) {
-      actions.querySelectorAll('a').forEach(link => link.remove());
-      if (update) again.before(...updateLinks(update.version));
+      group.querySelectorAll('a').forEach(link => link.remove());
+      if (update) {
+        const {version} = update;
+        line.append(
+          newTabLink('di-update-notes', releaseNotesUrl(version), "What's new"),
+        );
+        again.before(
+          newTabLink(
+            'di-popover-btn di-update-install',
+            SCRIPT_INSTALL_URL,
+            `Install ${version}`,
+          ),
+        );
+      }
     }
     if (update) group.dataset.update = update.version;
     else delete group.dataset.update;
