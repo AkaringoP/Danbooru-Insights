@@ -315,7 +315,6 @@ describe('the update notice', () => {
     state: group.querySelector('.di-update-state')!.textContent,
     links: [...group.querySelectorAll('a[href]')].map(a => a.textContent),
     install: group.querySelector('.di-update-install')!.textContent,
-    hint: !group.querySelector<HTMLElement>('.di-setting-hint')!.hidden,
   });
   const again = (group: HTMLElement) =>
     group.querySelector<HTMLButtonElement>('button.di-update-again')!;
@@ -331,7 +330,6 @@ describe('the update notice', () => {
       state: 'Checking…',
       links: [],
       install: 'Install',
-      hint: false,
     });
     expect(again(group).getAttribute('aria-disabled')).toBe('true');
     // A press meanwhile asks nothing more.
@@ -344,7 +342,6 @@ describe('the update notice', () => {
       state: 'You have the newest version.',
       links: [],
       install: 'Up to date',
-      hint: false,
     });
     expect(again(group).getAttribute('aria-disabled')).toBe('false');
 
@@ -370,7 +367,6 @@ describe('the update notice', () => {
       state: `Version ${NEWER} is available.`,
       links: ["What's new", `Install ${NEWER}`],
       install: `Install ${NEWER}`,
-      hint: true,
     });
     expect(document.activeElement).toBe(button);
   });
@@ -396,7 +392,6 @@ describe('the update notice', () => {
       state: 'You have the newest version.',
       links: [],
       install: 'Up to date',
-      hint: false,
     });
     expect(state.classList).toContain('di-update-state--read');
   });

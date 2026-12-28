@@ -3262,9 +3262,6 @@ const GLOBAL_CSS = `
         clip-path: inset(50%);
         white-space: nowrap;
     }
-    .di-update > .di-setting-hint {
-        margin-top: 8px;
-    }
     button.di-update-again,
     a.di-update-install {
         box-sizing: border-box;

@@ -97,18 +97,12 @@ export function updateNoticeGroup(rateLimiter: RateLimitedFetch): HTMLElement {
   actions.append(install, again);
   const state = el('div', 'di-update-state');
   state.setAttribute('role', 'status');
-  const hint = el(
-    'div',
-    'di-setting-hint',
-    'Your userscript manager asks to install it in a new tab. Reload this page afterwards.',
-  );
   group.append(
     heading,
     versionRow('Your version', 'di-update-current', APP_VERSION),
     newest,
     actions,
     state,
-    hint,
   );
 
   let checking = false;
@@ -128,7 +122,6 @@ export function updateNoticeGroup(rateLimiter: RateLimitedFetch): HTMLElement {
       'di-update-state--read',
       checking || !updateCheckFailed(),
     );
-    hint.hidden = !update;
   };
   const follow = async (check: Promise<void> | null) => {
     checking = check !== null;
