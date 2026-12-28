@@ -130,8 +130,9 @@ const GLOBAL_CSS = `
     /* The status lines' colours on Danbooru's page: synced green (green-6 on
        the light themes, green-4, Danbooru's dark success colour, on the
        dark), uploads still to sync orange (orange-6 / orange-3), a run under way blue (blue-6 / blue-3) and a failure red
-       (red-6 / red-3). The light ones are the fallbacks where they are used. */
-    body:is([data-current-user-theme="dark"], [data-current-user-theme="halloween_night"], [data-current-user-theme="christmas_night"])
+       (red-6 / red-3). The light ones are the fallbacks where they are used.
+       The mark is set by markPageTheme (ui/theme-palette.ts). */
+    body[data-di-page-theme="dark"]
         :is(#danbooru-grass-modal-header-status, #tag-analytics-status) {
       --di-status-ok: #00ab2c;
       --di-status-due: #fd9200;
