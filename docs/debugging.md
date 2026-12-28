@@ -240,6 +240,10 @@ After a full reset (or on a first visit), Status, Rating, Copyright and Characte
 
 ---
 
+### "Does the update notice work?"
+
+In the test build (**Danbooru Insights (dev)**, not in a release), open `https://danbooru.donmai.us/profile#di_update_test`: version 99.1.0 is taken as just listed, so the ⚙ has its red dot and its **Version** group offers the update. **Check again** reads the author's forum post and puts the real answer back.
+
 ## 5. Reporting Issues
 
 1. Open the Diagnostic Panel on the affected page

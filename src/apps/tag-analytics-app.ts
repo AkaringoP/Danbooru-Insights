@@ -1600,7 +1600,9 @@ export class TagAnalyticsApp {
     <button id="popover-save-btn" class="di-popover-btn di-popover-btn-save" disabled>Save</button>
   </div>
 `;
-    popover.querySelector('.di-popover-actions')?.before(updateNoticeGroup());
+    popover
+      .querySelector('.di-popover-actions')
+      ?.before(updateNoticeGroup(this.rateLimiter));
 
     document.body.appendChild(popover);
     placePopoverBeside(popover, target);

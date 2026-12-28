@@ -4,6 +4,38 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.6.0"></a>
+
+## v10.6.0 — Updates at a glance
+
+### Added
+
+- **Uploader Type says how many uploaders stand near the user.** A line under
+  Similar uploaders counts the uploaders of any type about as close on the
+  chart, and says whether that is more or fewer than most have: "31 uploaders
+  this near, more than most (20)."
+
+### Changed
+
+- **The ⚙'s Version section compares two versions**, yours and the newest one,
+  with **Install** and **Check again** beside each other under them. Install
+  is there all the time and reads "Up to date" while there is nothing newer.
+  **What's new** stands beside the newest version.
+- **A new version is noticed much sooner.** The script looked for one once a
+  day. It now looks when you open a profile, a tag page or the ⚙, if the last
+  look was five minutes ago or more, and whenever you press **Check again**. A
+  look is one small request to Danbooru.
+- **Uploader Type compares with newer uploads**, those of 2025-12-21 to
+  2026-12-20. A user near a line between two types may change type.
+
+### Internal
+
+- A test build opened at `/profile#di_update_test` shows the update notice, to
+  try it on a phone ([docs/debugging.md](docs/debugging.md)). A release has no
+  such address.
+
+---
+
 <a id="v10.5.3"></a>
 
 ## v10.5.3 — The card and the dashboard agree

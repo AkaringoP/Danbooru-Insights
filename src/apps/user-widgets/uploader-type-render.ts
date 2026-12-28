@@ -5,6 +5,7 @@
  * kinds of uploads has two planes, and tabs over the chart to change them.
  */
 import {
+  crowdAround,
   sideOf,
   similarUploaders,
   spreadCircles,
@@ -495,8 +496,28 @@ function drawSimilar(
       `the nearest ${plane.type}${similar.length === 1 ? '' : 's'} on the chart`,
     ),
   );
-  box.append(title, list);
+  box.append(
+    title,
+    list,
+    el('p', 'di-utype-note di-utype-crowd', crowdWords(plane, options.userId)),
+  );
   return box;
+}
+
+/**
+ * How many uploaders stand as near as the listed ones, against how many
+ * most have near them; short, for one line of the words' column (300px).
+ */
+function crowdWords(plane: TypePlane, own: number): string {
+  const {near, usual, side} = crowdAround(plane, own);
+  const who = near === 1 ? '1 uploader' : `${fmt(near)} uploaders`;
+  const against =
+    side === 'high'
+      ? `more than most (${fmt(usual)})`
+      : side === 'low'
+        ? `fewer than most (${fmt(usual)})`
+        : 'about as many as most';
+  return `${who} this near, ${against}.`;
 }
 
 /**

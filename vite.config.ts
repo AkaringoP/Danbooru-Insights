@@ -23,6 +23,7 @@ export default defineConfig({
     __PERF_ENABLED__: JSON.stringify(perfEnabled),
     __DEBUG_ENABLED__: JSON.stringify(debugEnabled),
     __SCRIPT_URL__: JSON.stringify(scriptURL),
+    __TEST_BUILD__: JSON.stringify(isDev),
   },
   plugins: [
     monkey({

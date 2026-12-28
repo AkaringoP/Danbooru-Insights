@@ -88,7 +88,9 @@ export function showSyncSettingsPopover(
     </div>
   `;
 
-  popover.querySelector('.di-popover-actions')?.before(updateNoticeGroup());
+  popover
+    .querySelector('.di-popover-actions')
+    ?.before(updateNoticeGroup(app.rateLimiter));
 
   document.body.appendChild(popover);
   placePopoverBeside(popover, target);

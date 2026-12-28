@@ -2630,6 +2630,12 @@ const GLOBAL_CSS = `
         color: var(--di-text-muted, #666);
         font-size: var(--text-xs, 11px);
     }
+    /* How many stand as near as the listed ones, under the list. */
+    .di-utype-crowd {
+        margin: 8px 0 0;
+        font-size: var(--text-sm, 12px);
+        line-height: 17px;
+    }
     /* Where the account stands among the others, the middle marked. */
     .di-utype-track {
         position: relative;
@@ -3225,34 +3231,84 @@ const GLOBAL_CSS = `
         line-height: 1.4;
     }
     /* The popovers' Version group (ui/update-notice.ts). */
-    .di-update-current {
+    .di-update-current,
+    .di-update-newest {
         font-weight: bold;
     }
-    .di-update-state {
-        color: var(--di-text-muted, #757575);
+    .di-update .di-setting-row + .di-setting-row {
+        margin-top: 3px;
     }
-    .di-update-new {
-        margin-top: 6px;
-    }
+    /* "Install" and "Check again", equal halves of one row; a check that
+       failed is said under them, so they stay put whatever it says. */
     .di-update-actions {
         display: flex;
+        gap: 8px;
+        margin-top: 8px;
+    }
+    .di-update-actions > * {
+        flex: 1 1 0;
+    }
+    .di-update-state {
+        margin-top: 8px;
+        line-height: 16px;
+        color: var(--di-text-muted, #757575);
+    }
+    .di-update-state--read {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    button.di-update-again,
+    a.di-update-install {
+        box-sizing: border-box;
+        display: inline-flex;
         align-items: center;
-        gap: 12px;
-        margin-top: 6px;
+        justify-content: center;
+        min-height: 26px;
+        line-height: 16px;
+        white-space: nowrap;
+    }
+    button.di-update-again {
+        background: none;
+        border: 1px solid var(--di-border-input, #dddddd);
+        color: var(--di-text, #333333);
+    }
+    /* Danbooru's own hover for a button is of the site's theme. */
+    button.di-update-again:not(:disabled):hover {
+        background: var(--di-bg-tertiary, #f0f0f0);
+        box-shadow: none;
+    }
+    button.di-update-again[aria-disabled="true"] {
+        opacity: 0.5;
+        cursor: default;
     }
     a.di-update-install,
     a.di-update-install:visited,
     a.di-update-install:hover,
     a.di-update-install:active {
-        padding: 4px 12px;
-        border-radius: 4px;
         background: var(--di-btn-active-bg, #005ac3);
+        border: 1px solid var(--di-btn-active-bg, #005ac3);
         color: var(--di-btn-active-text, #ffffff);
-        font-weight: 600;
         text-decoration: none;
     }
-    a.di-update-install:hover {
+    a.di-update-install[href]:hover {
         filter: brightness(1.1);
+    }
+    /* Nothing newer to install: as Save while nothing is changed. */
+    a.di-update-install:not([href]) {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+    .di-update-notes {
+        display: inline-block;
+        margin-left: 4px;
+    }
+    .di-update-notes[hidden] {
+        display: none;
     }
     a.di-update-notes,
     a.di-update-notes:visited,
@@ -3260,7 +3316,6 @@ const GLOBAL_CSS = `
     a.di-update-notes:active {
         color: var(--di-link, #0075f8);
     }
-    /* The ⚙'s dot while a newer version is announced. */
     .di-update-host {
         position: relative;
     }
@@ -5151,11 +5206,13 @@ const GLOBAL_CSS = `
         right: 2px;
       }
       a.di-update-install,
-      a.di-update-notes {
-        display: inline-flex;
-        align-items: center;
-        box-sizing: border-box;
+      button.di-update-again {
         min-height: 36px;
+      }
+      /* The room to touch reaches over the lines around it. */
+      a.di-update-notes {
+        padding: 10px 0;
+        margin: -10px 0 -10px 4px;
       }
       .di-scatter-rating,
       .di-monthly-rating {
