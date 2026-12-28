@@ -477,6 +477,14 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await toggle.blur();
     await page.waitForTimeout(1200);
     await expect.soft(widget).toHaveScreenshot('taste-compared.png', EXACT);
+
+    // A legend item gives its uploads of each year too.
+    await widget.locator('.di-taste-legend li').nth(1).hover();
+    await expect(
+      widget.locator('.di-taste-marked-count.di-taste-on'),
+    ).toHaveCount(5);
+    await page.waitForTimeout(400);
+    await expect.soft(widget).toHaveScreenshot('taste-marked.png', EXACT);
     expectCleanRun(mock, errors);
   });
 

@@ -156,6 +156,11 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
   return el;
 }
 
+/** A marked series' uploads stand this far over its segment's top. */
+const COUNT_GAP = 4;
+/** Two numbers of a column closer than this would run into each other. */
+const NUMBER_ROOM = 13;
+
 /** What the columns show. */
 interface View {
   kind: TasteKind;
@@ -240,11 +245,24 @@ function drawPlot(
     );
     const full = columnHeight(data, view, i);
     let top = PLOT_TOP + PLOT_HEIGHT;
+    const counts: SVGTextElement[] = [];
     for (const [j, s] of segments.entries()) {
-      if (s.count <= 0 || fill <= 0) continue;
       const key = seriesKey(s.tag === null ? null : j);
-      const h = (full * s.count) / fill;
+      const h = fill > 0 ? (full * s.count) / fill : 0;
       top -= h;
+      // Seen while the series is marked; a year without it says 0.
+      if (compare) {
+        const count = svgEl('text', {
+          class: 'di-taste-marked-count',
+          x: x + bar / 2,
+          y: top - COUNT_GAP,
+          'text-anchor': 'middle',
+          'data-series': key,
+        });
+        count.textContent = s.count.toLocaleString();
+        counts.push(count);
+      }
+      if (h <= 0) continue;
       const rect = svgEl('rect', {
         class: 'di-taste-seg',
         x,
@@ -279,7 +297,8 @@ function drawPlot(
         'text-anchor': 'middle',
       });
       total.textContent = data.posts[i].toLocaleString();
-      g.append(total);
+      // Last, over the segments above the one they count.
+      g.append(total, ...counts);
     }
     svg.append(g);
   });
@@ -470,8 +489,36 @@ function legendItem(
 }
 
 /**
+ * Makes room in each column for the marked series' uploads, written over its
+ * segment while the years are compared: the year's total moves up when they
+ * would run into it, and another series' share there is hidden.
+ */
+function makeRoomForCounts(plot: SVGSVGElement, key: string | null): void {
+  const yOf = (el: Element) => Number(el.getAttribute('y'));
+  for (const g of plot.querySelectorAll('.di-taste-column')) {
+    const count = [...g.querySelectorAll('.di-taste-marked-count')].find(
+      el => el.getAttribute('data-series') === key,
+    );
+    const total = g.querySelector<SVGTextElement>('.di-taste-total');
+    if (total) {
+      const up = count ? yOf(total) - (yOf(count) - NUMBER_ROOM) : 0;
+      total.style.transform = up > 0 ? `translateY(${-up}px)` : '';
+    }
+    for (const share of g.querySelectorAll('.di-taste-share')) {
+      share.classList.toggle(
+        'di-taste-share--under',
+        count !== undefined &&
+          share.getAttribute('data-series') !== key &&
+          Math.abs(yOf(share) - yOf(count)) < NUMBER_ROOM,
+      );
+    }
+  }
+}
+
+/**
  * Marks one series in the plot, the others dimmed (`null` for none): its
- * legend item under a mouse, a keyboard focus or a tap.
+ * legend item under a mouse, a keyboard focus or a tap. While the years are
+ * compared, each column gives the series' uploads of that year too.
  */
 function highlightSeries(
   plot: SVGSVGElement,
@@ -483,6 +530,7 @@ function highlightSeries(
   for (const el of plot.querySelectorAll('[data-series]')) {
     el.classList.toggle('di-taste-on', el.getAttribute('data-series') === key);
   }
+  makeRoomForCounts(plot, key);
   for (const li of legend.querySelectorAll<HTMLElement>('li')) {
     li.classList.toggle('di-taste-on', li.dataset.series === key);
   }

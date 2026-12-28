@@ -47,12 +47,12 @@ test left outside these folders.
 | `test/tag/` | TagAnalyticsApp: the monthly history and reports, rankings, milestones, pies, lost counts, the cache, Top Artists and Popular Posts | 18 | 274 |
 | `test/user/data/` | `AnalyticsDataManager`: the syncs and their repair, the stored rows, what is counted from them | 11 | 348 |
 | `test/user/dashboard/` | The dashboard around its widgets: the app, the header, the status line, the sync views, resources, the layout and its editor | 14 | 256 |
-| `test/user/widgets/` | One widget each, its rules in `core/` and its drawing | 35 | 517 |
+| `test/user/widgets/` | One widget each, its rules in `core/` and its drawing | 35 | 518 |
 | `test/user/preview/` | The preview popover: the profile card and its badges, At a glance, the tag rank card | 19 | 350 |
 | `test/dev/` | The diagnostic panel and the log capture | 4 | 29 |
 | `test/scripts/` | The upload archive's collector and the sample script | 3 | 38 |
 | `test/helpers/` | Shared by tests (the model of Danbooru's rate limits, deferred promises) | | |
-| `test/e2e/` | Playwright: see below | 10 | 79 |
+| `test/e2e/` | Playwright: see below | 10 | 80 |
 
 A test that needs the DOM starts with `// @vitest-environment jsdom`; the rest
 run in Node. Tests on a real IndexedDB import `fake-indexeddb/auto`.

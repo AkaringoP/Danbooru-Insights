@@ -1770,6 +1770,9 @@ const GLOBAL_CSS = `
         align-items: flex-start;
         justify-content: space-between;
         gap: 4px 14px;
+        /* Over the plot's room above it, which would take the clicks. */
+        position: relative;
+        z-index: 1;
     }
     .di-taste-top .di-switch-label {
         flex: none;
@@ -1780,12 +1783,16 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
         color: var(--di-text-muted, #666);
     }
+    /* The padding is room for a total moved up over the plot's top. */
     .di-taste-scroll {
+        margin-top: -8px;
+        padding-top: 8px;
         overflow-x: auto;
         overflow-y: hidden;
     }
     .di-taste-svg {
         display: block;
+        overflow: visible;
     }
     .di-taste-grid {
         stroke: var(--di-border-light, #eee);
@@ -1812,6 +1819,9 @@ const GLOBAL_CSS = `
     .di-taste-svg--focus .di-taste-share:not(.di-taste-on) {
         opacity: 0.2;
     }
+    .di-taste-svg--focus .di-taste-share.di-taste-share--under {
+        opacity: 0;
+    }
     /* A tapped item's link opens with the next tap. */
     @media (hover: none) {
         .di-taste-legend li.di-taste-on a::after { content: ' ↗'; }
@@ -1829,6 +1839,23 @@ const GLOBAL_CSS = `
         fill: var(--di-text, #333);
         font-size: 11px;
         pointer-events: none;
+        transition: transform 0.15s;
+    }
+    /* A marked series' uploads of the year, over its segment. */
+    .di-taste-marked-count {
+        fill: var(--di-text, #333);
+        stroke: var(--di-chart-bg, #fff);
+        stroke-width: 3px;
+        stroke-linejoin: round;
+        paint-order: stroke;
+        font-size: 11px;
+        font-weight: 700;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s;
+    }
+    .di-taste-marked-count.di-taste-on {
+        opacity: 1;
     }
     .di-taste-years {
         display: flex;
