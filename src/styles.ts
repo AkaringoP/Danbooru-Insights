@@ -1008,6 +1008,11 @@ const GLOBAL_CSS = `
         line-height: 16px;
         margin-bottom: 2px;
     }
+    /* One row's own chart is shown: it is the row the chart is of. */
+    .di-pie-legend:has(.di-pie-legend-row--shown)
+      .di-pie-legend-row:not(.di-pie-legend-row--shown) {
+        opacity: 0.35;
+    }
     .di-pie-legend-swatch {
         width: 12px;
         height: 12px;
@@ -4100,11 +4105,40 @@ const GLOBAL_CSS = `
         font-size: var(--text-xs, 11px);
         transition: all 0.2s;
     }
-    button.di-scatter-reset {
-        position: absolute;
-        bottom: 10px;
-        left: 15px;
+    /* Lies in the canvas's blank bottom, under the years, and leaves the
+       clicks on those to the canvas. */
+    .di-scatter-foot {
+        position: relative;
         z-index: 5;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        min-height: 17px;
+        margin-top: -26px;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text-muted, #666);
+        pointer-events: none;
+    }
+    .di-scatter-lines {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin-left: auto;
+    }
+    .di-scatter-line-key {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .di-scatter-line-mark {
+        height: 12px;
+        border-left: 2px dashed;
+        forced-color-adjust: none;
+    }
+    button.di-scatter-reset {
+        margin: -3px 0;
+        pointer-events: auto;
         border: 1px solid var(--di-border-input, #ddd);
         color: var(--di-text, #333);
         border-radius: 4px;
@@ -4113,14 +4147,8 @@ const GLOBAL_CSS = `
         font-size: var(--text-xs, 11px);
     }
     .di-scatter-year {
-        position: absolute;
-        bottom: 40px;
-        left: 15px;
-        z-index: 4;
-        font-size: var(--text-lg, 16px);
         font-weight: bold;
         color: var(--di-text, #333);
-        pointer-events: none;
     }
     .di-scatter-filter-bar {
         position: absolute;
@@ -5810,6 +5838,10 @@ const GLOBAL_CSS = `
     .di-subtag-tooltip-item--other {
       color: var(--di-text-muted, #888888);
       cursor: default;
+    }
+    .di-subtag-tooltip-swatch {
+      flex: 0 0 auto;
+      margin-right: 0;
     }
     .di-subtag-tooltip-item-name {
       flex: 1 1 auto;

@@ -23,6 +23,7 @@ import {
   allRatings,
   isAllRatings,
   nextRatingSelection,
+  ratingSwitchTitle,
   RATING_COLORS,
   RATING_KEYS,
   RATING_LABELS,
@@ -362,7 +363,7 @@ function buildMonthlyHead(
     dot.className = 'di-monthly-rating-dot';
     dot.style.setProperty('--di-rating-color', RATING_COLORS[k]);
     b.append(label, dot);
-    b.title = RATING_LABELS[k];
+    b.title = ratingSwitchTitle(k);
     actAsButton(b, `${k.toUpperCase()}: ${RATING_LABELS[k]}`);
     return b;
   });

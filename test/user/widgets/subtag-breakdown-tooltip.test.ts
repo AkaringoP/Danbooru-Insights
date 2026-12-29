@@ -29,6 +29,7 @@ function items(): SubtagTooltipItem[] {
     {
       tagName: 'deremas',
       displayName: 'deremas',
+      color: '#c2185b',
       count: 60,
       share: 0.6,
       href: '/posts?tags=user%3Aalice+deremas',
@@ -37,6 +38,7 @@ function items(): SubtagTooltipItem[] {
     {
       tagName: 'milimas',
       displayName: 'milimas',
+      color: '#c2185b',
       count: 30,
       share: 0.3,
       href: '/posts?tags=user%3Aalice+milimas',
@@ -45,6 +47,7 @@ function items(): SubtagTooltipItem[] {
     {
       tagName: 'Others',
       displayName: 'Others',
+      color: '#c2185b',
       count: 10,
       share: 0.1,
       href: '',
@@ -63,6 +66,21 @@ afterEach(() => {
 });
 
 describe('showSubtagTooltip', () => {
+  it("gives each name its slice's colour", () => {
+    const [first, second] = items();
+    showSubtagTooltip({
+      parentDisplayName: 'idolmaster',
+      items: [first, {...second, color: '#1565c0'}],
+      anchor: makeAnchor(),
+    });
+    expect(
+      Array.from(
+        document.querySelectorAll<HTMLElement>('.di-subtag-tooltip-swatch'),
+        swatch => swatch.style.background,
+      ),
+    ).toEqual(['rgb(194, 24, 91)', 'rgb(21, 101, 192)']);
+  });
+
   it('follows its row when the dashboard scrolls inside its own window', () => {
     vi.useFakeTimers();
     try {
@@ -162,6 +180,7 @@ describe('showSubtagTooltip', () => {
         {
           tagName: 'deremas',
           displayName: 'deremas',
+          color: '#c2185b',
           count: 12345,
           share: 0.6234,
           href: '/posts?tags=user%3Aalice+deremas',
@@ -192,6 +211,7 @@ describe('showSubtagTooltip', () => {
         {
           tagName: 'a<b>',
           displayName: 'a<b>',
+          color: '#c2185b',
           count: 1,
           share: 1.0,
           href: '/posts?tags=foo',
@@ -219,6 +239,7 @@ describe('showSubtagTooltip', () => {
         {
           tagName: 'antonio_salieri_(second_ascension)',
           displayName: 'antonio salieri (second ascension)',
+          color: '#c2185b',
           count: 156,
           share: 0.761,
           href: '/posts?tags=foo',
@@ -244,6 +265,7 @@ describe('showSubtagTooltip', () => {
         {
           tagName: 'gundam_seed',
           displayName: 'gundam seed',
+          color: '#c2185b',
           count: 5,
           share: 1.0,
           href: '/posts?tags=user%3Aalice+gundam_seed',

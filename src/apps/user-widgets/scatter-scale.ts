@@ -3,6 +3,7 @@
  * shown, the score thresholds and the searches they open.
  */
 import type {ScatterDataPoint} from '../../types';
+import {counted, formatCount} from '../../utils';
 import {type RatingSelection, ratingTerm} from './shared/ratings';
 import type {
   ScatterMode,
@@ -117,6 +118,23 @@ export function filterVisiblePoints(
     }
     return true;
   });
+}
+
+/**
+ * The count beside the ratings: "950 of 8,000 uploads" while a filter or a
+ * marked threshold leaves some out of those in the years shown.
+ */
+export function shownCount(
+  shown: number,
+  scatterData: ScatterDataPoint[],
+  scale: ScatterScale,
+): string {
+  const all = scatterData.filter(
+    ({d}) => d >= scale.minDate && d <= scale.maxDate,
+  ).length;
+  return shown === all
+    ? counted(all, 'upload')
+    : `${formatCount(shown)} of ${counted(all, 'upload')}`;
 }
 
 /**

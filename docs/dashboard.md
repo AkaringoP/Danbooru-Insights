@@ -255,6 +255,10 @@ The slices turn into the new tab's, as the tag dashboard's pie does (500 ms): on
 - A slice that is closing (`closeSlices`, `pie-sweep.ts`) is no slice to the code that looks for them (it loses `danbooru-grass-pie-path`) and takes no pointer: a hover on it would start a transition of its own and leave it on the chart.
 - A tab opened for the first time shows "Loading…" and then opens every slice from the top.
 
+### A copyright's or a character's own parts
+
+A mouse on a legend row (a first tap on a touch screen) turns the pie into that tag's own parts, and a box beside it names them with their slices' colours. The other rows of the legend dim, since their colours are not the pie's now.
+
 ## Popular Posts
 
 The card (`popular-render.ts`) shows one post at a time: Popular this week (the first shown), Most popular of all, or a Random post.
@@ -395,6 +399,12 @@ The tags this user uploads more often than Danbooru as a whole does, larger the 
 ## Post Performance
 
 Every upload as a dot by date and score (or general tag count), coloured by rating, with rating and downvote filters (`scatter.ts` and the `scatter-*.ts` files). It is locked under 300 uploads. It starts the fields backfill and shows its progress.
+
+### Under the plot
+
+A line in the canvas's blank bottom (`.di-scatter-foot`) says what the plot answers to ("Drag to list uploads. Click a year to zoom in."; on a touch screen, where a finger scrolls the page, "Tap a year to zoom in.") and names the dashed lines drawn: Joined, Level change, and the day votes were opened to everyone, each only when it is in view. With a year opened the way back and the year stand before the hint.
+
+The count beside the ratings is of what is shown. While a rating, a downvote filter or a marked threshold leaves some out, it says out of how many: "950 of 8,000 uploads" (`shownCount`).
 
 ### The line at ten tags
 

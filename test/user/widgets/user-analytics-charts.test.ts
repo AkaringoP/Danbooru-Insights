@@ -734,6 +734,58 @@ describe('pie legend: unknown slices', () => {
   });
 });
 
+describe('pie legend: a row under the mouse', () => {
+  const sub = (tagName: string, count: number) => ({
+    name: tagName,
+    tagName,
+    count,
+    frequency: 0.1,
+    thumb: null,
+    isOther: false,
+  });
+
+  it('stands out of the others while its own chart is shown', () => {
+    vi.useFakeTimers();
+    const legendDiv = document.createElement('div');
+    document.body.append(legendDiv);
+    renderPieLegend({
+      legendDiv,
+      processedData: processSlices(
+        [
+          {
+            ...sub('fate', 300),
+            subTags: [
+              {...sub('fate/a', 200), share: 0.67},
+              {...sub('fate/b', 90), share: 0.3},
+            ],
+          },
+          sub('touhou', 200),
+        ],
+        'copyright',
+      ),
+      currentPieTab: 'copyright',
+      pctFor: () => '50.0%',
+      normalizedName: 'fixture_user',
+    });
+    const shown = () =>
+      Array.from(legendDiv.querySelectorAll('.di-pie-legend-row'), row =>
+        row.classList.contains('di-pie-legend-row--shown'),
+      );
+    const rows = legendDiv.querySelectorAll('.di-pie-legend-row');
+    rows[0].dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(200);
+    expect(shown()).toEqual([true, false]);
+    rows[1].dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(200);
+    expect(shown()).toEqual([false, true]);
+    legendDiv.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(200);
+    expect(shown()).toEqual([false, false]);
+    legendDiv.remove();
+    vi.useRealTimers();
+  });
+});
+
 describe('pie legend: Fav_Copy estimated slices (v10)', () => {
   const DATA = [
     {name: 'fate', tagName: 'fate', count: 300},

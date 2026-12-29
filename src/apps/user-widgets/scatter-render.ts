@@ -21,9 +21,9 @@ import {
   filterVisiblePoints,
   getEligibleYThresholds,
   buildPostsUrlForThreshold,
+  shownCount,
   shownFilters,
 } from './scatter-scale';
-import {counted} from '../../utils';
 import {
   drawScatterGrid,
   drawY10Emphasis,
@@ -134,6 +134,12 @@ function regenerateYGridHits(
   }
 }
 
+/** What the plot answers to. A finger scrolls the page, so it has no drag. */
+function plotHint(zoomed: boolean): string {
+  if (isTouchDevice()) return zoomed ? '' : 'Tap a year to zoom in.';
+  return `Drag to list uploads.${zoomed ? '' : ' Click a year to zoom in.'}`;
+}
+
 function renderScatterCanvas(
   state: ScatterState,
   dom: ScatterDom,
@@ -189,20 +195,23 @@ function renderScatterCanvas(
     dom.yearLabel.style.display = 'none';
   }
 
+  dom.hint.textContent = plotHint(state.selectedYear !== null);
+
   const visiblePoints = filterVisiblePoints(state, scatterData, state.scale);
 
-  // Count label: when a Y-grid threshold is active, show only the matching
-  // count (e.g. "123 uploads") so the badge reflects the highlighted subset.
-  if (state.activeYThreshold !== null) {
-    const t = state.activeYThreshold;
-    const matched = visiblePoints.reduce((acc, d) => {
-      const yVal = state.mode === 'tags' ? d.t || 0 : d.s;
-      return yVal >= t ? acc + 1 : acc;
-    }, 0);
-    dom.countLabel.textContent = counted(matched, 'upload');
-  } else {
-    dom.countLabel.textContent = counted(visiblePoints.length, 'upload');
-  }
+  // While a Y-grid threshold is marked, only what reaches it is counted.
+  const t = state.activeYThreshold;
+  const matched =
+    t === null
+      ? visiblePoints
+      : visiblePoints.filter(
+          d => (state.mode === 'tags' ? d.t || 0 : d.s) >= t,
+        );
+  dom.countLabel.textContent = shownCount(
+    matched.length,
+    scatterData,
+    state.scale,
+  );
 
   // Draw grid + Y=10 emphasis (tag mode only)
   const {y10Pos} = drawScatterGrid(ctx, state.scale, w, canvas);
@@ -236,7 +245,13 @@ function renderScatterCanvas(
   }
 
   // Draw overlay lines (join date, level changes, score era marker)
-  drawScatterOverlays(overlayDiv, state.scale, context, levelChanges);
+  drawScatterOverlays(
+    overlayDiv,
+    dom.linesKey,
+    state.scale,
+    context,
+    levelChanges,
+  );
 }
 
 /**

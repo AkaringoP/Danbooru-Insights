@@ -469,6 +469,7 @@ export function subSlicesToTooltipItems(
     return {
       tagName,
       displayName: s.label,
+      color: s.color,
       count: s.value,
       share: base > 0 ? s.value / base : 0,
       href: isOther
@@ -1245,8 +1246,18 @@ function wireSubtagTooltipHandlers(
     pendingExit = setTimeout(() => {
       pendingExit = null;
       hideSubtagTooltip();
-      chartModeControl?.exit();
+      leaveChart();
     }, EXIT_GRACE_MS);
+  };
+  // The row whose sub-chart is shown keeps its strength, the others dim.
+  const markRow = (shown: Element | null) => {
+    for (const row of legendDiv.querySelectorAll('.di-pie-legend-row')) {
+      row.classList.toggle('di-pie-legend-row--shown', row === shown);
+    }
+  };
+  const leaveChart = () => {
+    markRow(null);
+    chartModeControl?.exit();
   };
 
   // Container-scope listeners: the legend rectangle (not individual rows)
@@ -1290,7 +1301,7 @@ function wireSubtagTooltipHandlers(
         cancelPendingExit();
         cancelPendingEnter();
         hideSubtagTooltip();
-        chartModeControl?.exit();
+        leaveChart();
       });
       return;
     }
@@ -1338,6 +1349,7 @@ function wireSubtagTooltipHandlers(
     let touchUsed = false;
 
     const showTooltipAndChart = () => {
+      markRow(row);
       if (hasBreakdown) {
         showSubtagTooltip({
           parentDisplayName: parentName,

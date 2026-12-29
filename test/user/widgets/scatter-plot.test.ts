@@ -286,17 +286,17 @@ describe('the scatter plot', () => {
       const {button, dots, count} = plot();
       button('S').click();
       expect(dots().map(d => d.fill)).toEqual([RATING_COLORS.s]);
-      expect(count()).toBe('1 upload');
+      expect(count()).toBe('1 of 4 uploads');
       button('E').click();
-      expect(count()).toBe('2 uploads');
+      expect(count()).toBe('2 of 4 uploads');
     });
 
     it('the downvotes keep the uploads with more than that many', () => {
       const {button, count} = plot();
       button('>2').click();
-      expect(count()).toBe('2 uploads');
+      expect(count()).toBe('2 of 4 uploads');
       button('>10').click();
-      expect(count()).toBe('1 upload');
+      expect(count()).toBe('1 of 4 uploads');
       button('>10').click();
       expect(count()).toBe('4 uploads');
       button('>2').click();
@@ -319,7 +319,9 @@ describe('the scatter plot', () => {
 
   describe('a year', () => {
     it('zooms in by its label, and out by the button', () => {
-      const {canvas, mouse, texts, count, button} = plot();
+      const {host, canvas, mouse, texts, count, button} = plot();
+      const hint = () => host.querySelector('.di-scatter-hint')!.textContent;
+      expect(hint()).toBe('Drag to list uploads. Click a year to zoom in.');
       mouse(canvas, 'mousemove', 200, 270);
       expect(canvas.style.cursor).toBe('pointer');
       mouse(canvas, 'mousemove', 200, 200);
@@ -329,6 +331,7 @@ describe('the scatter plot', () => {
       mouse(canvas, 'click', 200, 270);
       expect(texts()).toContain('Jan');
       expect(count()).toBe('2 uploads');
+      expect(hint()).toBe('Drag to list uploads.');
       // Zoomed in, a click on the months is nothing.
       mouse(canvas, 'mousemove', 200, 270);
       expect(canvas.style.cursor).toBe('crosshair');
@@ -336,6 +339,30 @@ describe('the scatter plot', () => {
       expect(texts()).toContain('2023');
       expect(count()).toBe('4 uploads');
     });
+  });
+
+  it('names the lines drawn of the days in view', () => {
+    const named = (options: Parameters<typeof plot>[2]) =>
+      Array.from(
+        plot(FOUR(), {}, options).host.querySelectorAll('.di-scatter-line-key'),
+        key => key.textContent,
+      );
+    expect(named({})).toEqual([]);
+    const change = (year: number) => ({
+      date: new Date(year, 5, 1),
+      fromLevel: 'Member',
+      toLevel: 'Builder',
+    });
+    expect(
+      named({
+        joinDate: new Date(2023, 1, 1).toISOString(),
+        levelChanges: [change(2023), change(2024)] as LevelChangeEvent[],
+      }),
+    ).toEqual(['Joined', 'Level change']);
+    // A day before the first upload is out of view, and so is its line.
+    expect(named({levelChanges: [change(2020)] as LevelChangeEvent[]})).toEqual(
+      [],
+    );
   });
 
   describe('a score on the axis', () => {
@@ -346,7 +373,7 @@ describe('the scatter plot', () => {
       const {host, dots, last, count} = plot();
       hit(host, 30).dispatchEvent(new MouseEvent('mouseenter'));
       expect(dots().map(d => d.alpha)).toEqual([0.2, 1, 0.2, 1]);
-      expect(count()).toBe('2 uploads');
+      expect(count()).toBe('2 of 4 uploads');
       expect(last().some(d => d.dash.join() === '4,4')).toBe(true);
       hit(host, 30).dispatchEvent(new MouseEvent('mouseleave'));
       expect(dots().map(d => d.alpha)).toEqual([1, 1, 1, 1]);
@@ -594,7 +621,7 @@ describe('the scatter plot', () => {
       expect(host.textContent).not.toContain('25%');
       expect(count()).toBe('5 uploads');
       button('>2').click();
-      expect(count()).toBe('2 uploads');
+      expect(count()).toBe('2 of 5 uploads');
     });
 
     it('rows that hold the downvotes need no wait', () => {
