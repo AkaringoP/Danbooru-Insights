@@ -1661,7 +1661,7 @@ test.describe('UserAnalyticsApp status line moved by another script', () => {
 });
 
 test.describe('UserAnalyticsApp sync from the status line', () => {
-  test('📊 syncs first: the line says each stage and keeps its buttons', async ({
+  test('📊 syncs first: the line says each stage, its buttons away meanwhile', async ({
     page,
   }) => {
     await page.setViewportSize({width: 1280, height: 4600});
@@ -1681,16 +1681,12 @@ test.describe('UserAnalyticsApp sync from the status line', () => {
     await expect(line).toContainText('Not synced yet');
 
     await page.locator('.di-analytics-entry-btn').click();
-    await expect(line).toContainText(/Syncing · [\d,]+ \/ 8,000 \(\d+%\)/);
+    await expect(line).toContainText(
+      /Syncing uploads · [\d,]+ \/ 8,000 \(\d+%\)/,
+    );
     await expect(line).toContainText('Fetching posts…');
-    // The buttons are still there, and work.
     const gear = page.getByRole('button', {name: 'Settings', exact: true});
-    await gear.click();
-    const settings = page.getByRole('dialog', {name: 'Settings'});
-    await expect(settings).toBeVisible();
-    await gear.click();
-    await expect(settings).toHaveCount(0);
-    await expect(line).toContainText('Syncing');
+    await expect(gear).toBeHidden();
 
     await expect(line).toContainText('Preparing the dashboard', {
       timeout: 30_000,
@@ -1698,9 +1694,7 @@ test.describe('UserAnalyticsApp sync from the status line', () => {
     // The report opens whole, and the line ends on the count.
     await dashboardDrawn(page);
     await expect(line).toContainText('Synced: 8,000 / 8,000');
-    await expect(
-      page.getByRole('button', {name: 'Settings', exact: true}),
-    ).toBeVisible();
+    await expect(gear).toBeVisible();
     expectCleanRun(mock, errors);
   });
 });

@@ -326,6 +326,10 @@ const GLOBAL_CSS = `
     .di-status-note-sub {
         font-weight: normal;
     }
+    /* A running sync has the line to itself. */
+    .di-status-running .di-status-btn {
+        display: none;
+    }
     /* The status line's ⚙, 🧩 and 📋. */
     .di-status-btn {
         margin-left: 6px;

@@ -52,16 +52,15 @@ One set of words for the status line, the Quick Sync's view and the view that as
 
 | Stage | First row | Second row |
 |---|---|---|
-| The total is asked | `Syncing` | `Counting uploads…` |
-| Posts are fetched | `Syncing · 1,000 / 8,000 (12%)` | `Fetching posts…` |
+| The total is asked | `Syncing uploads` | `Counting uploads…` |
+| Posts are fetched | `Syncing uploads · 1,000 / 8,000 (12%)` | `Fetching posts…` |
 | A page is tried again | the same | `A page did not come, trying again (2 of 5)…`, for as long as any page is (`fetchNotes`, `sync-full.ts`) |
 | A 429 has the requests paused | the same, in `--di-status-due` | `Waiting for Danbooru's rate limit…` |
 | The posts are in | `Preparing the dashboard` | `Counting statuses and ratings…` (`refreshCriticalStats`) |
 | The fetch ended short | `Sync stopped at 2,400 / 8,000`, in `--di-status-error` | the same |
 
 - The sync's `message` is `PREPARING` once the posts are in, else what the fetch says of itself; the stage and the numbers are worked out from `current` and `total`.
-- On the status line the stage is `Syncing`, in a view's title `Syncing uploads`: a phone's line has no room for more.
-- The line's texts change in place (`updateHeaderStatus` with a `StatusProgress`), so ⚙ 🧩 📋 stay and work during a sync. Its hover text says that the sync stops if the page is closed.
+- The line's texts change in place (`updateHeaderStatus` with a `StatusProgress`), and ⚙ 🧩 📋 are away while it runs (`running`, the class `di-status-running`). Its hover text says that the sync stops if the page is closed.
 - A sync that ended short is kept in `app.syncShort` (`failed`, or `elsewhere` when another tab was running it) until a whole one. The idle line then reads `Sync stopped at N / M` and `Click 📊 to resume` (`Sync failed` with nothing stored), and the view that asks for a sync has that as its title. No toast: the fact stays true, so it is written where it applies.
 - While a sync runs, the view that asks for one is only its progress: the title is the stage, the button and the count of before are hidden, and the bar turns amber during a pause.
 

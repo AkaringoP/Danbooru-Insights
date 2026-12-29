@@ -13,7 +13,7 @@ made twice by accident. A new one is a row here, with its reason. "Account" and
 | 2026-12-29 | The dashboard still opens only when everything is ready, all at once; the status line says in finer steps what the sync is doing. | An early window with widgets filling in was turned down. |
 | 2026-12-29 | A sync says counts and a percent, never the time left. | The owner's choice. An estimate would also jump each time the rate limit pauses the fetch. |
 | 2026-12-29 | A sync that stopped short is said on the status line and in the view that asks for a sync, not by a toast. | The toast was gone in 8 s and said the sync would resume by itself, while the view asked for a click. |
-| 2026-12-29 | ⚙ 🧩 📋 stay on the status line during a sync. | A sync of a large account runs for minutes, and 📋 is a phone's only way to the preview. |
+| 2026-12-29 | ⚙ 🧩 📋 are away from the status line during a sync, and back at its end, a failed one too. | The owner's choice, after a try with them kept: the line is then the progress alone. |
 | 2026-12-29 | The month in progress is compared with other months by its daily average ("▼ 5% a day vs November"), and the profile card's monthly line ends at the last whole month. | Its total against a whole month's read as a fall on every day but the last. |
 | 2026-12-29 | Folded, the milestones show their first row at its own height, and Show More is there whenever a card is hidden. | A fixed height and a count of cards cut cards on a phone and hid a second row on a narrow window. |
 | 2026-12-29 | The interface carries an emoji only where it is a button or a state. | Emoji before titles, labels and list items decorate and say nothing. |

@@ -172,36 +172,34 @@ describe("the profile's status line", () => {
 
   describe('while a sync writes on it', () => {
     const progress = {
-      head: 'Syncing · 50 / 100 (50%)',
+      head: 'Syncing uploads · 50 / 100 (50%)',
       sub: 'Fetching posts…',
       color: 'var(--di-status-busy, #005ac3)',
+      running: true,
     };
-    afterEach(() => {
-      AnalyticsDataManager.isGlobalSyncing = false;
-    });
 
-    it('keeps its buttons, which go on working', async () => {
-      const {app, button, status} = await setUp();
-      const gear = button('⚙');
-      AnalyticsDataManager.isGlobalSyncing = true;
+    it('is the progress alone, its buttons back at the end', async () => {
+      const {app, status} = await setUp();
+      const running = () => status().classList.contains('di-status-running');
+      expect(running()).toBe(false);
       await app.updateHeaderStatus(progress);
-      expect(gear.isConnected).toBe(true);
+      expect(running()).toBe(true);
       expect(status().textContent).toContain(progress.head);
       expect(status().lastElementChild!.textContent).toBe(progress.sub);
       expect(status().style.color).toContain('--di-status-busy');
       expect(status().title).toBe('The sync stops if this page is closed.');
-      gear.click();
-      expect(
-        document.getElementById('danbooru-grass-sync-settings'),
-      ).not.toBeNull();
-      gear.click();
+      await app.updateHeaderStatus({...progress, running: false});
+      expect(running()).toBe(false);
+      expect(status().title).toBe('');
+      await app.updateHeaderStatus(progress);
+      await app.updateHeaderStatus();
+      expect(running()).toBe(false);
     });
 
     it('keeps the height of its second row when that is empty', async () => {
       const {app, status} = await setUp();
       await app.updateHeaderStatus({...progress, sub: ''});
       expect(status().lastElementChild!.textContent).toBe('\u00a0');
-      expect(status().title).toBe('');
     });
 
     it('takes the line back from a note that held it', async () => {

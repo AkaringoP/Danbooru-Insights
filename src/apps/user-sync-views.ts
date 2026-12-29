@@ -53,9 +53,6 @@ interface SyncProgress {
 /** The message of a sync whose posts are in and whose counts are refreshed. */
 const PREPARING = 'PREPARING';
 
-/** The stage that fetches the posts, as the line and the views name it. */
-const FETCH_STAGE = 'Syncing uploads';
-
 /** `1,000 / 8,000`. */
 function reach(current: number, total: number): string {
   return `${current.toLocaleString()} / ${total.toLocaleString()}`;
@@ -63,10 +60,7 @@ function reach(current: number, total: number): string {
 
 /** A running sync in words, the same on the status line and in the window. */
 interface SyncTexts {
-  /** The stage, as a view's title has it. */
   stage: string;
-  /** The stage on the status line, where a phone has little room. */
-  brief: string;
   /** How far the fetch is, `1,000 / 8,000 (12%)`; empty outside it. */
   count: string;
   /** What the stage is doing now. */
@@ -89,13 +83,12 @@ function syncTexts(progress: SyncProgress, waiting: boolean): SyncTexts {
       : `Sync stopped at ${reach(current, total)}`;
     return {
       stage,
-      brief: stage,
       count: '',
       sub: 'Counting statuses and ratings…',
       short: !fetched,
     };
   }
-  const fetching = {stage: FETCH_STAGE, brief: 'Syncing', short: false};
+  const fetching = {stage: 'Syncing uploads', short: false};
   if (total === 0) return {...fetching, count: '', sub: 'Counting uploads…'};
   const percent = Math.floor((current / total) * 100);
   return {
@@ -468,8 +461,8 @@ export async function performPartialSync(
       : waiting
         ? STATUS_DUE
         : STATUS_BUSY;
-    const head = withCount(texts.brief, texts.count);
-    void app.updateHeaderStatus({head, sub: texts.sub, color});
+    const head = withCount(texts.stage, texts.count);
+    void app.updateHeaderStatus({head, sub: texts.sub, color, running: true});
   };
   render();
   const timer = setInterval(render, 500);

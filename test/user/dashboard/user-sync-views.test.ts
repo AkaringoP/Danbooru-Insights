@@ -130,16 +130,17 @@ describe('the sync a 📊 click starts', () => {
     const {app, typed, sync, btn, settle, status} = setUp();
     const done = performPartialSync(typed, btn, true);
     expect(status()).toEqual({
-      head: 'Syncing',
+      head: 'Syncing uploads',
       sub: 'Counting uploads…',
       color: expect.stringContaining('--di-status-busy'),
+      running: true,
     });
     await settle();
     expect(btn.disabled).toBe(true);
     sync.progress(1000, 5000, 'Fetching posts');
     vi.advanceTimersByTime(500);
     expect(status()).toMatchObject({
-      head: 'Syncing · 1,000 / 5,000 (20%)',
+      head: 'Syncing uploads · 1,000 / 5,000 (20%)',
       sub: 'Fetching posts…',
     });
     sync.progress(1200, 5000, 'A page did not come, trying again (2 of 5)');
@@ -149,7 +150,7 @@ describe('the sync a 📊 click starts', () => {
     app.rateLimiter.backoffRemainingMs.mockReturnValue(3000);
     vi.advanceTimersByTime(500);
     expect(status()).toMatchObject({
-      head: 'Syncing · 1,200 / 5,000 (24%)',
+      head: 'Syncing uploads · 1,200 / 5,000 (24%)',
       sub: "Waiting for Danbooru's rate limit…",
       color: expect.stringContaining('--di-status-due'),
     });
@@ -160,6 +161,7 @@ describe('the sync a 📊 click starts', () => {
       head: 'Preparing the dashboard',
       sub: 'Counting statuses and ratings…',
       color: expect.stringContaining('--di-status-busy'),
+      running: true,
     });
     sync.progress(4000, 5000, 'PREPARING');
     vi.advanceTimersByTime(500);

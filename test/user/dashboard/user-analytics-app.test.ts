@@ -971,7 +971,7 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
 
     expect(status).toHaveBeenCalledWith(
       expect.objectContaining({
-        head: 'Syncing',
+        head: 'Syncing uploads',
         color: 'var(--di-status-due, #8d4f00)',
       }),
     );
@@ -987,7 +987,7 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
 
     expect(status).toHaveBeenCalledWith(
       expect.objectContaining({
-        head: 'Syncing',
+        head: 'Syncing uploads',
         color: 'var(--di-status-busy, #005ac3)',
       }),
     );

@@ -377,13 +377,15 @@ export function injectButton(app: UserAnalyticsApp): void {
   }
 }
 
-/** What a running sync writes on the status line. */
+/** What a sync writes on the status line, while it runs and at its end. */
 export interface StatusProgress {
   /** The first row, beside the buttons: the stage and how far it is. */
   head: string;
   /** The second row: what the stage is doing now. */
   sub: string;
   color: string;
+  /** The sync still runs: the line is its progress alone, without buttons. */
+  running?: boolean;
 }
 
 /** The line's two texts. Its buttons sit between them. */
@@ -449,12 +451,13 @@ function writeStatus(
   line.style.color = status.color;
   // Danbooru colours a heading's children itself: the first text is told.
   texts.head.style.color = status.color;
+  line.classList.toggle('di-status-running', !!status.running);
 }
 
 /**
  * Writes the status line beside the profile's name. With `progress`, a
- * running sync's two texts, in place: the buttons stay where they are and
- * keep working. Without, how the stored posts stand, on a line drawn anew.
+ * sync's two texts, in place; the buttons are away while it runs. Without,
+ * how the stored posts stand, on a line drawn anew.
  */
 export async function updateHeaderStatus(
   app: UserAnalyticsApp,
@@ -465,7 +468,7 @@ export async function updateHeaderStatus(
 
   if (progress) {
     writeStatus(line, statusTexts(app, line), progress);
-    line.title = AnalyticsDataManager.isGlobalSyncing ? SYNC_RUNNING_TITLE : '';
+    line.title = progress.running ? SYNC_RUNNING_TITLE : '';
     return;
   }
 
