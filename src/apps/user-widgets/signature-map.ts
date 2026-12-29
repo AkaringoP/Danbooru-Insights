@@ -10,8 +10,8 @@ import {
   type SignatureKindData,
   type SignatureTag,
 } from '../../core/signature-tags';
+import {svgEl} from '../../ui/dom';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEIGHT = 300;
 /** Room for the share labels, left of the plot. */
 const LEFT = 40;
@@ -41,23 +41,12 @@ export interface SignatureMap {
   dots: MapDot[];
 }
 
-function node<K extends keyof SVGElementTagNameMap>(
-  name: K,
-  attrs: Record<string, string | number>,
-  className?: string,
-): SVGElementTagNameMap[K] {
-  const el = document.createElementNS(SVG_NS, name);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  if (className) el.setAttribute('class', className);
-  return el;
-}
-
 function label(
   text: string,
   attrs: Record<string, string | number>,
   className = 'di-sig-axis',
 ): SVGTextElement {
-  const el = node('text', attrs, className);
+  const el = svgEl('text', attrs, className);
   el.textContent = text;
   return el;
 }
@@ -89,7 +78,7 @@ function drawAxes(svg: SVGSVGElement, s: ReturnType<typeof scales>): void {
   for (const share of SHARE_TICKS) {
     const y = s.y(share);
     svg.append(
-      node(
+      svgEl(
         'line',
         {x1: LEFT, x2: LEFT + s.plotWidth, y1: y, y2: y},
         'di-sig-grid',
@@ -102,7 +91,7 @@ function drawAxes(svg: SVGSVGElement, s: ReturnType<typeof scales>): void {
   for (let power = s.lo + 1; power <= s.hi; power++) {
     const x = s.x(10 ** power);
     svg.append(
-      node(
+      svgEl(
         'line',
         {x1: x, x2: x, y1: TOP + HEIGHT, y2: TOP + HEIGHT + 4},
         'di-sig-tick',
@@ -126,7 +115,7 @@ function drawAxes(svg: SVGSVGElement, s: ReturnType<typeof scales>): void {
     );
   }
   svg.append(
-    node(
+    svgEl(
       'rect',
       {x: LEFT, y: TOP, width: s.plotWidth, height: HEIGHT},
       'di-sig-plot',
@@ -148,12 +137,12 @@ function drawBoundary(svg: SVGSVGElement, s: ReturnType<typeof scales>): void {
   }
   const right = LEFT + s.plotWidth;
   svg.append(
-    node(
+    svgEl(
       'polygon',
       {points: `${LEFT},${TOP} ${edge.join(' ')} ${right},${TOP}`},
       'di-sig-area',
     ),
-    node('polyline', {points: edge.join(' ')}, 'di-sig-edge'),
+    svgEl('polyline', {points: edge.join(' ')}, 'di-sig-edge'),
   );
 }
 
@@ -169,7 +158,7 @@ export function drawSignatureMap(
   const listed = [...data.signature, ...data.nearlyAll];
   const all = [...data.others, ...listed];
   const s = scales(all, width);
-  const svg = node(
+  const svg = svgEl(
     'svg',
     {width, height: TOP + HEIGHT + BOTTOM, 'aria-hidden': 'true'},
     'di-sig-svg',
@@ -196,7 +185,7 @@ export function drawSignatureMap(
     };
     dots.push(dot);
     svg.append(
-      node(
+      svgEl(
         'circle',
         {cx: dot.x, cy: dot.y, r: dot.r, 'data-dot': i},
         'di-sig-dot' + (on ? ' di-sig-dot--on' : ''),

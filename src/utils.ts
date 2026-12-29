@@ -165,6 +165,16 @@ export function characterLabel(tag: string): string {
   );
 }
 
+/** A tag as read: `fate_(series)` → `fate (series)`. */
+export const tagText = (tag: string): string => tag.replace(/_/g, ' ');
+
+/** A tag as read, a character's name with capitals. */
+export const tagLabel = (tag: string, category: string): string =>
+  category === 'character' ? characterLabel(tag) : tagText(tag);
+
+/** 12345 → "12,345", whatever the browser's language. */
+export const formatCount = (n: number): string => n.toLocaleString('en-US');
+
 /**
  * A share as a percentage: whole from 10%, one decimal below, never rounded
  * up, so 100% is all of it.

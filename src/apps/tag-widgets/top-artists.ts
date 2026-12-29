@@ -1,3 +1,4 @@
+import {el} from '../../ui/dom';
 /**
  * Top Artists (tag dashboard, v10): the artists who drew a copyright or
  * character tag most, as rank / artist / posts (share of the tag). The list
@@ -27,17 +28,6 @@ const ESTIMATE_NOTE =
   "≈ Estimated from Danbooru's sample of the tag. Counting each artist…";
 const PARTIAL_NOTE =
   '≈ Some counts are estimates: Danbooru did not return them. They are counted again on the next analysis.';
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 function shareText(count: number, total: number): string {
   if (total <= 0) return '';

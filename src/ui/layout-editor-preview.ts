@@ -21,6 +21,7 @@
  * window has room, else over the list next to the row.
  */
 import {isTouchDevice} from './two-step-tap';
+import {el} from './dom';
 
 /** What the card shows for one row. */
 export interface WidgetPreviewContent {
@@ -43,17 +44,6 @@ const MARGIN = 8;
 /** The card's width (the stylesheet's), and the narrowest kept beside. */
 const CARD_WIDTH = 422;
 const MIN_SIDE_WIDTH = 300;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 /**
  * The card's width: its full width, or the widest room beside the editor

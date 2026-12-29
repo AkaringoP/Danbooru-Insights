@@ -13,11 +13,10 @@ import type {
 import {drawSignatureMap} from '../../../src/apps/user-widgets/signature-map';
 import {
   renderSignature,
-  tagLabel,
   type SignatureState,
   type SignatureViewOptions,
 } from '../../../src/apps/user-widgets/signature-render';
-import {sharePercent} from '../../../src/utils';
+import {sharePercent, tagLabel} from '../../../src/utils';
 
 const tag = (name: string, uploads: number, posts: number): SignatureTag => ({
   name,

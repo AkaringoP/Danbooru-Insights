@@ -1,4 +1,4 @@
-import {characterLabel, getBestThumbnailUrl} from '../utils';
+import {characterLabel, escapeHtml, getBestThumbnailUrl} from '../utils';
 import type {PostVariant} from '../types';
 import {bodyOffset} from './popover-utils';
 import {isTouchDevice} from './two-step-tap';
@@ -68,21 +68,6 @@ const ensureCard = (): HTMLElement => {
   document.body.appendChild(el);
   return el;
 };
-
-const escapeHtml = (s: string): string =>
-  s.replace(
-    /[&<>"']/g,
-    ch =>
-      (
-        ({
-          '&': '&amp;',
-          '<': '&lt;',
-          '>': '&gt;',
-          '"': '&quot;',
-          "'": '&#39;',
-        }) as Record<string, string>
-      )[ch]!,
-  );
 
 const firstTag = (tagString?: string): string => {
   if (!tagString) return '';

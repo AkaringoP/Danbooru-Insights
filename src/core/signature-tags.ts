@@ -191,7 +191,7 @@ export function signatureCounts(
  * map, the most uploaded first, {@link SIGNATURE_MAX_TAGS} at most.
  */
 export function signatureCandidates(counts: Map<string, number>): string[] {
-  return mostUploaded(counts, SIGNATURE_MAP_MIN_UPLOADS).slice(
+  return namesByUploads(counts, SIGNATURE_MAP_MIN_UPLOADS).slice(
     0,
     SIGNATURE_MAX_TAGS,
   );
@@ -201,10 +201,10 @@ export function signatureCandidates(counts: Map<string, number>): string[] {
 export function mapCandidates(counts: Map<string, number>): string[] {
   const names = signatureCandidates(counts);
   if (names.length >= MAP_FILL_TAGS) return names;
-  return mostUploaded(counts, MAP_FILL_MIN_UPLOADS).slice(0, MAP_FILL_TAGS);
+  return namesByUploads(counts, MAP_FILL_MIN_UPLOADS).slice(0, MAP_FILL_TAGS);
 }
 
-function mostUploaded(counts: Map<string, number>, least: number): string[] {
+function namesByUploads(counts: Map<string, number>, least: number): string[] {
   return [...counts]
     .filter(([, uploads]) => uploads >= least)
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))

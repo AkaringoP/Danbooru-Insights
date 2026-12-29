@@ -9,7 +9,7 @@ import {
   TASTE_COLORS,
   renderTasteTimeline,
   segmentLabel,
-  sharePercent,
+  yearShare,
   yearSegments,
 } from '../../../src/apps/user-widgets/taste-timeline-render';
 
@@ -78,18 +78,18 @@ describe('yearSegments', () => {
   });
 });
 
-describe('sharePercent', () => {
+describe('yearShare', () => {
   it('keeps one decimal, a whole number only when it is exact', () => {
-    expect(sharePercent(1, 66)).toBe('1.5%');
-    expect(sharePercent(12, 20)).toBe('60%');
-    expect(sharePercent(66, 66)).toBe('100%');
+    expect(yearShare(1, 66)).toBe('1.5%');
+    expect(yearShare(12, 20)).toBe('60%');
+    expect(yearShare(66, 66)).toBe('100%');
   });
 
   it('never rounds up to all or down to none', () => {
-    expect(sharePercent(3999, 4000)).toBe('99.9%');
-    expect(sharePercent(1, 4000)).toBe('<0.1%');
-    expect(sharePercent(0, 4000)).toBe('0%');
-    expect(sharePercent(0, 0)).toBe('0%');
+    expect(yearShare(3999, 4000)).toBe('99.9%');
+    expect(yearShare(1, 4000)).toBe('<0.1%');
+    expect(yearShare(0, 4000)).toBe('0%');
+    expect(yearShare(0, 0)).toBe('0%');
   });
 
   it('drops the decimal on a narrow bar, still never to 100', () => {

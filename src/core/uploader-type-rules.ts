@@ -16,7 +16,7 @@ export const RARE_ARTIST_POSTS = 50;
 export const PLANE_MIN_UPLOADS = 100;
 
 /** A character tag without its qualifiers: `x_(swimsuit)_(fate)` → `x`. */
-const baseName = (tag: string) => tag.split('_(')[0];
+export const baseName = (tag: string) => tag.split('_(')[0];
 
 /**
  * Whether an upload has a rare character. A costume of a character that is

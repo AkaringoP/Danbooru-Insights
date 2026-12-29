@@ -16,6 +16,7 @@ import {
   type PopularPostRating,
 } from '../tag-analytics-data';
 import type {DanbooruPost} from '../../types';
+import {el} from '../../ui/dom';
 
 /** The card's choices, kept by the app across redraws of the dashboard. */
 export interface PopularPostsState {
@@ -52,17 +53,6 @@ const RATING_LABELS: Record<string, string> = {
   q: 'Questionable',
   e: 'Explicit',
 };
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 function tagLine(
   icon: string,

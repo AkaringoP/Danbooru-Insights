@@ -20,6 +20,7 @@ import {
   tapAgainHint,
 } from '../ui/two-step-tap';
 import type {D3Any, HistoryEntry, MilestoneEntry} from '../types';
+import {el, svgEl} from '../ui/dom';
 
 /** What the dashboard keeps of a drawn chart, to take it down. */
 export interface TagHistoryChart {
@@ -36,7 +37,6 @@ export interface TagHistoryView {
 /** On the chart while its running total is switched off. */
 const NO_TOTAL = 'di-history--no-total';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const BAR_STEP = 20;
 const HEIGHT = 300;
 const MARGIN = {top: 20, right: 10, bottom: 40, left: 10};
@@ -62,17 +62,6 @@ interface Scales {
 /** The middle of a month's bar, in the plot's coordinates. */
 function centre(s: Scales, date: string): number {
   return (s.x(date) ?? 0) + s.x.bandwidth() / 2;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 /**
@@ -314,17 +303,6 @@ function drawYearAxis(svg: D3Any, s: Scales): void {
         .tickValues(s.x.domain().filter((d: string) => d.slice(5, 7) === '01'))
         .tickFormat((d: string) => d.slice(0, 4)),
     );
-}
-
-function svgEl<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | number>,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    node.setAttribute(name, String(value));
-  }
-  return node;
 }
 
 /**

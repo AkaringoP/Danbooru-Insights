@@ -9,7 +9,7 @@
  * recent trend.
  */
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
+import {svgEl} from './dom';
 
 /** The viewBox's width; the drawing is scaled to the box. */
 const VIEW_WIDTH = 1000;
@@ -45,26 +45,32 @@ export function createSparkline(
   values: readonly number[],
   opts: SparklineOptions,
 ): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', 'di-sparkline');
-  svg.setAttribute('viewBox', `0 0 ${VIEW_WIDTH} ${opts.height}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('height', String(opts.height));
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', opts.label);
+  const svg = svgEl(
+    'svg',
+    {
+      viewBox: `0 0 ${VIEW_WIDTH} ${opts.height}`,
+      preserveAspectRatio: 'none',
+      height: opts.height,
+      role: 'img',
+      'aria-label': opts.label,
+    },
+    'di-sparkline',
+  );
   const pts = sparklinePoints(values, opts.height);
   if (!pts.length) return svg;
   const line = pts.map(([x, y]) => `${round(x)},${round(y)}`).join(' L');
-  const area = document.createElementNS(SVG_NS, 'path');
-  area.setAttribute('class', 'di-sparkline-area');
-  area.setAttribute(
-    'd',
-    `M${round(pts[0][0])},${opts.height} L${line} L${round(pts[pts.length - 1][0])},${opts.height} Z`,
+  const area = svgEl(
+    'path',
+    {
+      d: `M${round(pts[0][0])},${opts.height} L${line} L${round(pts[pts.length - 1][0])},${opts.height} Z`,
+    },
+    'di-sparkline-area',
   );
-  const stroke = document.createElementNS(SVG_NS, 'path');
-  stroke.setAttribute('class', 'di-sparkline-line');
-  stroke.setAttribute('d', `M${line}`);
-  stroke.setAttribute('vector-effect', 'non-scaling-stroke');
+  const stroke = svgEl(
+    'path',
+    {d: `M${line}`, 'vector-effect': 'non-scaling-stroke'},
+    'di-sparkline-line',
+  );
   svg.append(area, stroke);
   return svg;
 }

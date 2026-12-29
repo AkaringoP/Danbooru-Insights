@@ -38,7 +38,7 @@ import {
   MINTAG_MAX,
   SUSPICIOUS_SCORE_MAX,
 } from './dashboard-preview';
-import {characterLabel, numericExtent} from '../utils';
+import {numericExtent, tagLabel, tagText} from '../utils';
 import {siteSearchTerms, sourceHostOf, tallySources} from './source-sites';
 
 const DAY = 86_400_000;
@@ -129,10 +129,6 @@ const dayKey = periodLookup(ts => {
     value: `${year}-${month}-${day}`,
   };
 });
-
-function displayTag(tag: string): string {
-  return tag.replace(/_/g, ' ');
-}
 
 /** `/posts?tags=user:<name> <query>` search link. */
 export function userSearchUrl(userName: string, query: string): string {
@@ -932,7 +928,7 @@ function breadthParts(
   if (top && input.total > 0) {
     parts.push(
       {text: ', most often by '},
-      {text: displayTag(top.tag), href: userSearchUrl(input.userName, top.tag)},
+      {text: tagText(top.tag), href: userSearchUrl(input.userName, top.tag)},
       {text: ` (${formatPct(top.count / input.total)})`},
     );
   }
@@ -1185,7 +1181,7 @@ function focusLink(
   category: SummaryTagCategory = 'copyright',
 ): SummaryPart {
   return {
-    text: category === 'character' ? characterLabel(tag) : displayTag(tag),
+    text: tagLabel(tag, category),
     href: userSearchUrl(name, tag),
     category,
     tag,

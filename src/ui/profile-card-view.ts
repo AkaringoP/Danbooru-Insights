@@ -16,7 +16,7 @@ import {
   type ProfileCardData,
 } from '../core/profile-card';
 import {createBadges} from './card-badges';
-import {characterLabel, ordinal, sharePercent} from '../utils';
+import {characterLabel, ordinal, sharePercent, tagText} from '../utils';
 import {createSparkline} from './sparkline';
 
 const RATING_NAMES: Record<CardRating, string> = {
@@ -59,11 +59,6 @@ function searchLink(tags: string, text: string): HTMLAnchorElement {
   a.rel = 'noopener';
   a.textContent = text;
   return a;
-}
-
-/** A tag as read: underscores as spaces. */
-function tagText(tag: string): string {
-  return tag.replace(/_/g, ' ');
 }
 
 /** A share in percent: one decimal under 10%, whole above. */

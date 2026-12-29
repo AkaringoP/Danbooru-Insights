@@ -26,6 +26,7 @@ import {
   markLayoutMap,
   type MapWidth,
 } from './layout-editor-map';
+import {el} from './dom';
 
 /** One widget as the editor shows it, in the code's default order. */
 export interface LayoutEditorItem {
@@ -174,17 +175,6 @@ function watchActiveRow(
   groups.addEventListener('focusout', e => {
     if (!groups.contains(e.relatedTarget as Node | null)) onChange(null);
   });
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 /**
