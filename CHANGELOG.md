@@ -4,6 +4,79 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.7.0"></a>
+
+## v10.7.0: A second look at everything
+
+A review of every screen: what a failure says, one look for both dashboards,
+and a phone's screen.
+
+### Added
+
+- **Both dashboards**
+  - The tag dashboard has the user dashboard's look, and a **🔄** that analyzes
+    the tag from its newest posts at once. The report stays on screen meanwhile.
+  - Popular Posts writes the artist, copyright and character in their category's
+    colour, each a link to the search for that tag.
+  - The settings say what is wrong with a number right under its field.
+  - A tab's new content fades in, and the pie's slices turn into the new tab's.
+- **User dashboard**
+  - **A copyright or character has one colour** in the pie and in Taste Timeline.
+  - **Others can be opened**: the posts with none of the tags drawn, in the
+    Copyright and Character pies and in Taste Timeline. The search has more tags
+    than an account below Gold may use, so it is a plain name there.
+  - **Monthly Activity** shows its whole period in a strip above the bars when
+    they scroll. Press or drag on it to go to another time.
+  - **Uploader Type** says what each type is, and **Post Performance** names its
+    dashed lines and says how many uploads a filter leaves.
+  - The layout editor can undo **Reset to default**.
+- **Contribution graph**
+  - On a dark Danbooru page the graph is dark until you pick a theme. If you had
+    picked Light on such a page, pick it once more.
+  - Its buttons, themes and colours can be reached with the keyboard.
+  - The settings say whether the levels are shared by every profile or this
+    profile's own, with a way back to the shared ones.
+
+### Changed
+
+- **A sync says what it is doing**, in the same words on the line beside 📊 and in
+  the window: how many uploads of how many, a page tried again, a wait for
+  Danbooru's rate limit. One that stopped short is said there until it is
+  resumed, in place of a message that went away.
+- **Taste Timeline stacks each year by its own uploads**, the most uploaded at the
+  bottom.
+- **Pie legends** give each slice's share, and its count is in the tooltip.
+- "Almost all theirs" in Signature Characters is **Mostly theirs**: the list
+  begins at half of a character's posts.
+- Titles, spacing, dates, numbers and terms follow one rule on both dashboards,
+  and a post status has one colour everywhere.
+
+### Fixed
+
+- **What did not load is no longer shown as nothing.** The preview's uploads and
+  activity, level changes, a tag's last 24 hours and first 100 posts, and slices
+  of the Gender, Breasts and Hair color pies say that Danbooru did not answer.
+  A popular post that failed to load has a **Try again**.
+- **The month in progress is compared by its daily average.** On the 26th, the
+  month card read "▼ 38%" against a whole month. The profile card's monthly line
+  ends at the last whole month.
+- The hourly panel's legend names the ranges of its colours, a touched hour keeps
+  its colour, and the panel fits a narrow phone.
+- A click on the pie's Others searched a tag named "others", and one on a day
+  without approvals opened the same profile in a new tab.
+- **Show more** comes whenever a milestone card is hidden.
+- With a year open in Post Performance, the box at the line of ten tags counts and
+  searches that year.
+- **On a phone**: controls are a finger high, the dashboard's header no longer
+  wraps beside its title, the close button can be seen over the content, and
+  cards stay inside a 360px screen.
+- **On the dark theme**: Created Tags' marks, the Tag Cloud's words and the tag
+  dashboard's button have dark colours.
+- Names in legends, rankings and Similar uploaders are cut only where there is no
+  room.
+
+---
+
 <a id="v10.6.3"></a>
 
 ## v10.6.3: Who could get there
