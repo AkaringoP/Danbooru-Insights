@@ -63,12 +63,13 @@ Each is by rating, as the user dashboard's card:
 - On a narrow card the tabs go under the menu.
 - Active posts only (`rating:<r> status:active`).
 - The post's artist, copyright and character tags are links to `/posts` for that tag, in their category's colour, as on the user dashboard's card (`ui/post-tag-lines.ts`).
+- The uploader's name is under the date, in their level's colour, a link to their profile.
 
 A rating without a post says so ("No Questionable posts in the last month.").
 
 ### Data and requests
 
-There is one `/posts.json` per choice (`popularPostQuery`: two counted terms), kept for the open.
+There is one `/posts.json` per choice (`popularPostQuery`: two counted terms), kept for the open. The uploader's name and level come in the same answer (`only=…,uploader[id,name,level_string]`).
 
 ### Traps
 

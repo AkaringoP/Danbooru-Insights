@@ -4023,6 +4023,14 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666);
         line-height: 1.5;
     }
+    a.di-popular-uploader {
+        font-weight: bold;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+    }
+    a.di-popular-uploader:hover {
+        text-decoration: underline;
+    }
     .di-popular-tags {
         margin-top: 8px;
         border-top: 1px solid var(--di-border-light, #eee);

@@ -743,6 +743,9 @@ export interface DanbooruPost {
   /** Where the post came from, as the uploader gave it (`''` for none). */
   source?: string;
 
+  /** The account, when asked with `only=…,uploader[id,name,level_string]`. */
+  uploader?: {id: number; name: string; level_string: string};
+
   // Backfilled by this project AFTER fetching (not from the API)
   uploader_name?: string;
   uploader_level?: string;

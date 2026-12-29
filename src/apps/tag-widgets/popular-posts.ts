@@ -8,7 +8,7 @@
  * kept by the app for the open; 🔄 asks for another random post.
  */
 import {accountDayOf} from '../../core/monthly-report';
-import {getBestThumbnailUrl} from '../../utils';
+import {getBestThumbnailUrl, getLevelClass} from '../../utils';
 import {THUMB_FALLBACK_CLASS} from '../../ui/thumb-fallback';
 import {
   popularPostsSearch,
@@ -60,6 +60,18 @@ function detailLine(label: string, value: string): HTMLElement {
   const line = el('div', '');
   line.append(`${label}: `, el('strong', '', value));
   return line;
+}
+
+/** Who uploaded the post, in their level's colour, a link to their profile. */
+function uploaderLine(post: DanbooruPost): HTMLElement[] {
+  if (!post.uploader) return [];
+  const {id, name, level_string: level} = post.uploader;
+  const link = el('a', `di-popular-uploader ${getLevelClass(level)}`, name);
+  link.href = `/users/${id}`;
+  link.target = '_blank';
+  const line = el('div', '');
+  line.append('Uploader: ', link);
+  return [line];
 }
 
 /** The ratings in the tabs' order; the last two show with NSFW on. */
@@ -116,6 +128,7 @@ function drawPost(
   const details = el('div', 'di-popular-details');
   details.append(
     el('div', '', accountDayOf(post.created_at) ?? ''),
+    ...uploaderLine(post),
     detailLine('Score', String(post.score ?? 0)),
     detailLine('Favs', String(post.fav_count ?? '?')),
     detailLine('Rating', RATING_LABELS[post.rating] ?? post.rating),

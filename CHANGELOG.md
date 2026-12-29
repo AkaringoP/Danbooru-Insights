@@ -17,7 +17,8 @@ and a phone's screen.
   - The tag dashboard has the user dashboard's look, and a **🔄** that analyzes
     the tag from its newest posts at once. The report stays on screen meanwhile.
   - Popular Posts writes the artist, copyright and character in their category's
-    colour, each a link to the search for that tag.
+    colour, each a link to the search for that tag. The tag dashboard's names the
+    uploader too.
   - The settings say what is wrong with a number right under its field.
   - A tab's new content fades in, and the pie's slices turn into the new tab's.
 - **User dashboard**

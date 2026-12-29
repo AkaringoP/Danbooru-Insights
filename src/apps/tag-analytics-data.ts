@@ -1681,7 +1681,7 @@ export class TagAnalyticsDataService {
     rating: PopularPostRating,
   ): Promise<DanbooruPost | null> {
     const tags = popularPostQuery(tagName, mode, rating);
-    const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,created_at,media_asset[variants],rating,score,fav_count,preview_file_url,tag_string_artist,tag_string_copyright,tag_string_character`;
+    const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,created_at,media_asset[variants],rating,score,fav_count,preview_file_url,tag_string_artist,tag_string_copyright,tag_string_character,uploader[id,name,level_string]`;
     try {
       const resp = await this.rateLimiter.fetch(url);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);

@@ -256,6 +256,24 @@ describe('mountPopularPosts', () => {
     expect(link.getAttribute('href')).toBe('/posts?tags=zun');
   });
 
+  it('names the uploader in their level, and nobody when none came', async () => {
+    const {host, fetch, refresh} = setUp();
+    await tick();
+    expect(host.textContent).not.toContain('Uploader');
+    fetch.mockResolvedValueOnce({
+      ...post(2),
+      uploader: {id: 7, name: '<b>maker</b>', level_string: 'Gold'},
+    });
+    refresh.click();
+    await tick();
+    const link = host.querySelector<HTMLAnchorElement>(
+      'a.di-popular-uploader',
+    )!;
+    expect(link.parentElement!.textContent).toBe('Uploader: <b>maker</b>');
+    expect(link.getAttribute('href')).toBe('/users/7');
+    expect(link.classList).toContain('user-gold');
+  });
+
   it('says a post could not be loaded, keeps the month and lets 🔄 retry', async () => {
     const host = document.createElement('div');
     const state: PopularPostsState = {mode: 'month', rating: 'g'};
@@ -543,3 +561,6 @@ describe('fetchPopularPost', () => {
     await expect(odd.fetchPopularPost('touhou', 'all', 'g')).rejects.toThrow();
   });
 });
+    // The uploader's name comes with the post, not by a second request.
+    expect(some.urls()).toHaveLength(1);
+    expect(some.urls()[0]).toContain('uploader[id,name,level_string]');
