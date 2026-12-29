@@ -60,6 +60,8 @@ function recorder() {
     ctx[op] = note(op);
   }
   ctx.setLineDash = (d: number[]) => (dash = d);
+  // Six pixels a letter: enough to place a label, which is all it is for.
+  ctx.measureText = (text: string) => ({width: text.length * 6});
   ctx.restore = () => {
     dash = [];
     ctx.globalAlpha = 1;
@@ -210,6 +212,19 @@ describe('the scatter plot', () => {
     const {dots, count} = plot([]);
     expect(dots()).toEqual([]);
     expect(count()).toBe('0 uploads');
+  });
+
+  it('writes the last year whole when its middle is at the edge', () => {
+    // The uploads end in June 2026: the label, centred on the year, would
+    // be cut in half by the canvas's edge.
+    const {last} = plot([
+      point(1, at(2024, 2, 1), 5),
+      point(2, at(2026, 5, 25), 5),
+    ]);
+    const label = last().find(d => d.op === 'fillText' && d.text === '2026');
+    expect(label).toBeDefined();
+    // (660 wide; the label is centred on its x, 24 wide by the stand-in.)
+    expect(label!.args[0] + 12).toBeLessThanOrEqual(660);
   });
 
   it('writes the years short where they would run together', () => {

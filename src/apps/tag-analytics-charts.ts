@@ -688,7 +688,7 @@ export class TagAnalyticsChartRenderer {
             <a href="/posts/${p.id}" target="_blank" class="di-milestone-link" style="font-weight: bold; font-size: 1.1em; color: var(--di-link, #007bff); text-decoration: none; display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${label}</a>
             <div style="font-size: 0.8em; color: var(--di-text-secondary, #666); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${dateStr}</div>
             <div style="font-size: 0.75em; color: var(--di-text-muted, #888); margin-top: 4px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                <a href="/users/${p.uploader_id}" target="_blank" class="${getLevelClass(p.uploader_level ?? null)}" style="text-decoration: none;">${escapeHtml(uploaderName)}</a>
+                <a href="/users/${p.uploader_id}" target="_blank" class="${getLevelClass(p.uploader_level ?? null)}" style="text-decoration: none;" title="${escapeHtml(uploaderName)}">${escapeHtml(uploaderName)}</a>
             </div>
             <a href="/posts/${p.id}" target="_blank" style="position: absolute; top: 10px; right: 10px; width: 60px; height: 60px; border-radius: 4px; overflow: hidden; background: var(--di-bg-tertiary, #f0f0f0); display: block;">
                 <img src="${thumbUrl}" class="${THUMB_FALLBACK_CLASS}" style="width: 100%; height: 100%; object-fit: cover;">
@@ -862,7 +862,7 @@ export class TagAnalyticsChartRenderer {
 
         return `
           <div style="display: flex; justify-content: space-between; font-size: 0.85em; padding: 3px 5px; border-bottom: 1px solid var(--di-border-light, #f5f5f5); background: linear-gradient(90deg, var(--di-ranking-row-fill, rgba(0,0,0,0.06)) ${percentage}%, transparent ${percentage}%);">
-              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px;" title="${safeName}">${i + 1}. ${nameHtml}</span>
+              <span class="di-ranking-name" title="${safeName}">${i + 1}. ${nameHtml}</span>
               <span style="color: var(--di-chart-axis-secondary, #666); font-weight: bold;">${count.toLocaleString()}</span>
           </div>`;
       })

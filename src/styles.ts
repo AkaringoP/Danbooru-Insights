@@ -983,9 +983,13 @@ const GLOBAL_CSS = `
         border: 1px solid var(--di-shadow-light, rgba(0,0,0,0.1));
         flex-shrink: 0;
     }
+    /* As wide as the longest name of the list, between the old fixed column
+       and a cap that keeps the legend beside the pie. */
     .di-pie-legend-name {
         color: var(--di-text-secondary, #666);
-        width: 90px;
+        min-width: 90px;
+        max-width: 170px;
+        margin-right: 10px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -996,7 +1000,9 @@ const GLOBAL_CSS = `
     a.di-pie-legend-link:hover,
     a.di-pie-legend-link:active {
         color: var(--di-text-secondary, #666);
-        width: 90px;
+        min-width: 90px;
+        max-width: 170px;
+        margin-right: 10px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1063,6 +1069,16 @@ const GLOBAL_CSS = `
 
     /* -- User Rankings (Tag Analytics) -- */
     .di-ranking-username:hover { font-weight: bold; }
+    /* A name of a ranking row: all the row but the count, cut only when it
+       is longer than that. */
+    .di-ranking-name {
+        flex: 1;
+        min-width: 0;
+        margin-right: 8px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
     .user-admin { color: var(--di-level-admin, #ed2426); } .user-admin:hover { color: #ff5a5b; }
     .user-moderator { color: var(--di-level-moderator, #00ab2c); } .user-moderator:hover { color: #35c64a; }
     .user-builder { color: #a800aa; } .user-builder:hover { color: #d700d9; }
@@ -2646,6 +2662,7 @@ const GLOBAL_CSS = `
         column-gap: 6px;
         padding: 2px 0;
     }
+    /* The name has the line but for its level: the numbers are under it. */
     .di-utype-similar-who {
         display: flex;
         align-items: baseline;
@@ -2653,18 +2670,15 @@ const GLOBAL_CSS = `
         min-width: 0;
         line-height: 20px;
     }
-    /* Its uploads of the year, at the line's end. */
-    .di-utype-similar-count {
-        flex: none;
-        margin-left: auto;
-        color: var(--di-text-muted, #666);
-        font-size: var(--text-xs, 11px);
-    }
     .di-utype-similar-nums {
         grid-column: 2;
         color: var(--di-text-muted, #666);
         font-size: var(--text-xs, 11px);
         line-height: 15px;
+    }
+    .di-utype-similar-num {
+        display: inline-block;
+        white-space: pre;
     }
     a.di-utype-similar-user {
         min-width: 0;

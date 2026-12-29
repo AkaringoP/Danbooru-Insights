@@ -182,7 +182,11 @@ export function drawScatterAxis(
           const label = useShortYear
             ? String(y % 100).padStart(2, '0')
             : String(y);
-          ctx.fillText(label, xCenter, scale.padT + scale.drawH + 15);
+          // The last year may be a sliver at the right edge: its label
+          // is drawn whole, inside the canvas.
+          const half = ctx.measureText(label).width / 2;
+          const labelX = Math.min(xCenter, w - half - 2);
+          ctx.fillText(label, labelX, scale.padT + scale.drawH + 15);
         }
 
         ctx.beginPath();

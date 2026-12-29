@@ -77,8 +77,8 @@ These are the compared uploaders nearest to the account on the plane (`similarUp
 
 They stand under a line and a heading of the widget's text size, each on two lines:
 
-- A swatch in its level's colour, its name in Danbooru's level colour as a link to the profile in a new tab, its level and, at the line's end, its uploads of the year ("≈2,800 uploads that year"; "about" in place of "≈" left a name of ten letters half its room).
-- Its two measures, to read against the account's own ("21% one copyright · 2% rare characters"; "… one artist · … little-known artists" on the original plane).
+- A swatch in its level's colour, its name in Danbooru's level colour as a link to the profile in a new tab, and its level. The name has the line to itself but for the level: beside the year's uploads a name of ten letters was cut short.
+- Under the name, its uploads of the year and its two measures, to read against the account's own ("≈2,800 uploads · 21% one copyright · 2% rare characters"; "… one artist · … little-known artists" on the original plane).
 
 On a touch screen the name's line is 28px high. Each has a dot on the chart, drawn at random or not (`dotsOn`), and a mouse on a name or a keyboard's focus shows that dot's tip. Their names come in the one names request (`nameUploaders` writes those that arrive later).
 

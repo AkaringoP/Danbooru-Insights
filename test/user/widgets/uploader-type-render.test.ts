@@ -921,7 +921,7 @@ describe('Uploader Type', () => {
     const share = (n: number) => `${Math.round(n * 100)}%`;
     expect(rows[0].textContent).toBe(
       `near one${similar[0].level}` +
-        `≈${similar[0].uploads.toLocaleString('en-US')} uploads that year` +
+        `≈${similar[0].uploads.toLocaleString('en-US')} uploads · ` +
         `${share(similar[0].focusShare)} one copyright · ` +
         `${share(similar[0].rareShare)} rare characters`,
     );

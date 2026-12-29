@@ -442,21 +442,28 @@ function drawSimilar(
     });
     const words = WORDS[plane.plane];
     const who = el('div', 'di-utype-similar-who');
-    who.append(
-      user,
-      el('span', 'di-utype-similar-level', dot.level),
+    who.append(user, el('span', 'di-utype-similar-level', dot.level));
+    // Its uploads of the year, then its two measures, to read against the
+    // account's own above.
+    // Each number is one piece: a narrow column breaks between two of
+    // them, never inside one.
+    const numbers = el('div', 'di-utype-similar-nums');
+    numbers.append(
       el(
         'span',
-        'di-utype-similar-count',
-        `≈${formatCount(dot.uploads)} uploads that year`,
+        'di-utype-similar-num',
+        `≈${formatCount(dot.uploads)} uploads · `,
       ),
-    );
-    // Its two measures, to read against the account's own above.
-    const numbers = el(
-      'div',
-      'di-utype-similar-nums',
-      `${percent(dot.focusShare)} ${words.focusEnds[1].toLowerCase()} · ` +
+      el(
+        'span',
+        'di-utype-similar-num',
+        `${percent(dot.focusShare)} ${words.focusEnds[1].toLowerCase()} · `,
+      ),
+      el(
+        'span',
+        'di-utype-similar-num',
         `${percent(dot.rareShare)} ${words.leanRare}`,
+      ),
     );
     row.append(
       el('i', `di-utype-similar-dot ${levelClasses(dot.level)}`),
