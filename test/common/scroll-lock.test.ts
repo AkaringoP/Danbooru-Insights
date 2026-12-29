@@ -79,12 +79,12 @@ describe('scroll-lock', () => {
     lockBodyScroll();
     expect(document.body.style.top).toBe(topAfterFirst);
 
-    // First inner unlock — body still locked.
+    // First inner unlock: body still locked.
     unlockBodyScroll();
     expect(document.body.style.position).toBe('fixed');
     expect(window.scrollTo).not.toHaveBeenCalled();
 
-    // Outer unlock — fully restored, scroll restored to original.
+    // Outer unlock: fully restored, scroll restored to original.
     unlockBodyScroll();
     expect(document.body.style.position).toBe('');
     expect(window.scrollTo).toHaveBeenCalledWith(0, 100);

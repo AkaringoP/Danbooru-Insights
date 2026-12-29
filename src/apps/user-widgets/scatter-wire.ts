@@ -69,7 +69,7 @@ export function wireModeToggle(
         updateDownvoteButtonStyles(state, dom);
       }
       updateDownvoteVisibility(state, dom);
-      // Y-grid threshold's stepY/maxVal differ between modes — drop it.
+      // Y-grid threshold's stepY/maxVal differ between modes: drop it.
       clearYThreshold();
       rerender();
     };

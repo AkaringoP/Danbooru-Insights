@@ -34,7 +34,7 @@ export class GrassApp {
   settings: SettingsManager;
   context: ProfileContext;
   rateLimiter: RateLimitedFetch;
-  /** On while the current view loads; holds the report button (G-7). */
+  /** On while the current view loads; holds the report button. */
   readonly loadGate: GrassLoadGate;
 
   /**
@@ -80,8 +80,8 @@ export class GrassApp {
       return;
     }
 
-    // This visit, then — once a day, after the first paint has had its
-    // turn — other users' Grass caches unopened for 90 days (T-606, G-6).
+    // This visit, then (once a day, after the first paint has had its
+    // turn) other users' Grass caches unopened for 90 days.
     void dataManager.noteGrassVisit(targetUser);
     setTimeout(() => {
       void dataManager.sweepGrassCache(userId);
@@ -99,10 +99,10 @@ export class GrassApp {
     // Supersede token for updateView (issue #4). Every run captures its
     // generation up front; selecting another metric/year starts a fresh
     // run with a higher one. A run that resumes from an await and finds
-    // itself superseded stops touching the DOM — without this, the slower
-    // fetch repainted the grass with the previous selection's data under
-    // the new dropdown labels, and the post-render auto-tune prompt fired
-    // once per stacked run. The superseded fetch is deliberately not
+    // itself superseded stops touching the DOM. Without this, the slower
+    // fetch would repaint the grass with the previous selection's data
+    // under the new dropdown labels, and the post-render auto-tune prompt
+    // would fire once per stacked run. The superseded fetch is deliberately not
     // aborted: its pages keep flowing into the IndexedDB cache, so
     // returning to that metric/year later paints instantly.
     let viewGeneration = 0;
@@ -110,7 +110,7 @@ export class GrassApp {
     const updateView = async () => {
       const gen = ++viewGeneration;
       const isCurrent = () => gen === viewGeneration;
-      // Snapshot the selection this run serves — the shared bindings are
+      // Snapshot the selection this run serves: the shared bindings are
       // mutated by the dropdown handlers while this run is awaiting.
       const metric = currentMetric;
       let year = currentYear;
@@ -143,7 +143,7 @@ export class GrassApp {
       // the cache, but the report button must not wait for it).
       this.loadGate.set(true);
       try {
-        // Initial render for layout (skeleton — scroll deferred to final render)
+        // Initial render for layout (skeleton: scroll deferred to final render)
         await renderer.renderGraph(
           {},
           year,
@@ -329,9 +329,9 @@ export class GrassApp {
 
   /**
    * Periodic-cadence auto-tune sweep. When the user has enabled the
-   * scheduler, this checks all three metrics for the current profile and
-   * — if the active period boundary has passed without a recorded
-   * decision — collects the metrics whose proposed values would actually
+   * scheduler, this checks all three metrics for the current profile and,
+   * if the active period boundary has passed without a recorded
+   * decision, collects the metrics whose proposed values would actually
    * change. If any candidates remain, shows a single notice under the graph
    * that applies (or skips) all of them in one go.
    *
@@ -469,7 +469,7 @@ export class GrassApp {
               } else {
                 this.settings.clearProfileThreshold(userId, c.metric);
               }
-              // Tune time stays — period remains "handled" so we don't
+              // Tune time stays: the period remains "handled" so we don't
               // immediately re-prompt the user who just walked it back.
             }
             dismissSuggestion(userId);

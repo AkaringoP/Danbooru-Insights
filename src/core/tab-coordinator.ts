@@ -2,8 +2,8 @@ import {CONFIG} from '../config';
 
 /**
  * Messages exchanged between tabs via BroadcastChannel. `busy`: the sender
- * has requests to send; a copy of the script from before v10 leaves it out
- * and counts as busy.
+ * has requests to send; an older copy of the script leaves it out and counts
+ * as busy.
  */
 type TabMessage =
   | {type: 'join'; id: string; busy?: boolean}
@@ -16,8 +16,8 @@ type TabMessage =
  * Coordinates rate limiting across browser tabs via BroadcastChannel.
  * Tracks which tabs are sending requests and notifies listeners on changes
  * so that each can adjust its share of the global rate budget. A tab with
- * nothing to send takes no share: a profile left open in another tab used to
- * halve the speed of a sync for as long as it stood there.
+ * nothing to send takes no share: counted, a profile left open in another tab
+ * would halve the speed of a sync for as long as it stood there.
  */
 export class TabCoordinator {
   private channel: BroadcastChannel | null = null;
@@ -52,7 +52,7 @@ export class TabCoordinator {
     try {
       this.channel = new BroadcastChannel(cfg.channelName);
     } catch {
-      return; // Cannot create channel — stay in single-tab mode
+      return; // Cannot create channel: stay in single-tab mode
     }
 
     this.channel.onmessage = (e: MessageEvent<TabMessage>) =>
@@ -135,7 +135,7 @@ export class TabCoordinator {
     try {
       this.channel?.postMessage(msg);
     } catch {
-      // Channel may be closed — ignore
+      // The channel is closed: this tab is leaving and has no one to tell.
     }
   }
 

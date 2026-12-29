@@ -16,8 +16,9 @@ import type {
  * pass. Pure function: takes the current state + data + canvas dimensions
  * and returns a fresh scale object.
  */
-// T-26 baseline: complexity 20. Axis-domain / padding / step calculations
-// across log/linear modes and per-year filters. Pure, well-tested.
+// Over the limit since before the rule: complexity 20. Axis-domain /
+// padding / step calculations across log/linear modes and per-year
+// filters. Pure, well-tested.
 // eslint-disable-next-line complexity
 export function computeScatterScale(
   state: ScatterState,
@@ -65,7 +66,7 @@ export function computeScatterScale(
 
   // Y-axis step.
   // Tag mode keeps tiered steps tuned to integer gentag counts (the "10"
-  // threshold is a domain landmark — see drawY10Emphasis).
+  // threshold is a domain landmark, see drawY10Emphasis).
   // Score mode targets ~6 sections via a nice-step rounding so small and
   // large score ranges both render at a consistent grid density.
   let stepY: number;
@@ -125,7 +126,7 @@ export function filterVisiblePoints(
  * small-range and large-range users both see ~6 grid sections instead of
  * 3 vs 10 from a hard-tiered switch.
  *
- * The 2.5 multiplier is excluded when the magnitude base is `< 10` —
+ * The 2.5 multiplier is excluded when the magnitude base is `< 10`:
  * `2.5 × 1 = 2.5` is not a valid step for an integer-valued axis.
  *
  * @internal exported for tests

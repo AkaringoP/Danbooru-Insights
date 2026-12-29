@@ -112,10 +112,10 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// 1. Integrity check — remote vs local count comparison
+// 1. Integrity check: remote vs local count comparison
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — integrity check', () => {
+describe('getMetricData: integrity check', () => {
   it('triggers full refetch when remote count != local count (past year uploads)', async () => {
     // Arrange: local has 5 uploads, remote says 10
     const localRows = [
@@ -287,15 +287,15 @@ describe('getMetricData — integrity check', () => {
 
     const dm = new DataManager(db, rl as never);
 
-    // Should not throw — integrity check failure is non-fatal
+    // Should not throw: an integrity check failure is non-fatal
     await expect(
       dm.getMetricData('uploads', makeUser(), 2023),
     ).resolves.toBeDefined();
   });
 
-  it('keeps the year when the remote count comes back null (DA-20)', async () => {
-    // A null count used to read as 0, differ from the local sum, and wipe
-    // the whole year's rows for a refetch. It means "unknown": skip.
+  it('keeps the year when the remote count comes back null', async () => {
+    // A null count means "unknown": skip. Read as 0 it would differ from the
+    // local sum and wipe the whole year's rows for a refetch.
     const localRows = [
       {id: '42_2023-03-15', userId: '42', date: '2023-03-15', count: 5},
     ];
@@ -329,7 +329,7 @@ describe('getMetricData — integrity check', () => {
 // 2. User ID validation during aggregation
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — user ID validation', () => {
+describe('getMetricData: user ID validation', () => {
   it('filters out items with mismatched user IDs during aggregation', async () => {
     const uploadsTable = makeTable();
     const completedYears = makeTable();
@@ -381,15 +381,14 @@ describe('getMetricData — user ID validation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3. Hourly stats delta merge — no double counting
+// 3. Hourly stats delta merge: no double counting
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — hourly stats delta merge', () => {
+describe('getMetricData: hourly stats delta merge', () => {
   it('does not double-count hours for data in the overlap buffer period', async () => {
     const currentYear = new Date().getFullYear();
 
-    // The hour as written in the timestamp, whatever the runner's time zone
-    // (T-702).
+    // The hour as written in the timestamp, whatever the runner's time zone.
     const overlapTimestamp = `${currentYear}-05-10T12:30:00Z`;
     const newTimestamp = `${currentYear}-05-11T14:00:00Z`;
     const overlapLocalHour = 12;
@@ -435,9 +434,9 @@ describe('getMetricData — hourly stats delta merge', () => {
             ok: true,
             status: 200,
             json: async () => [
-              // Overlapping: same date as lastEntry — should NOT increment hourly
+              // Overlapping: same date as lastEntry, must NOT increment hourly
               {uploader_id: 42, created_at: overlapTimestamp},
-              // New data: after lastEntry date — SHOULD increment hourly
+              // New data: after lastEntry date, SHOULD increment hourly
               {uploader_id: 42, created_at: newTimestamp},
             ],
           };
@@ -470,7 +469,7 @@ describe('getMetricData — hourly stats delta merge', () => {
 // 4. Year completion marking
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — year completion', () => {
+describe('getMetricData: year completion', () => {
   it('marks past year as complete after successful fetch', async () => {
     const uploadsTable = makeTable();
     const completedYears = makeTable();
@@ -542,7 +541,7 @@ describe('getMetricData — year completion', () => {
 // 5. 3-day safety buffer
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — 3-day safety buffer', () => {
+describe('getMetricData: 3-day safety buffer', () => {
   it('applies 3-day rollback when fetching incrementally for current year', async () => {
     const currentYear = new Date().getFullYear();
     // Cached data up to May 15
@@ -825,7 +824,7 @@ describe('fetchRemoteCount', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 10. fetchAllPages — pagination and stop conditions
+// 10. fetchAllPages: pagination and stop conditions
 // ---------------------------------------------------------------------------
 
 describe('fetchAllPages', () => {
@@ -862,13 +861,13 @@ describe('fetchAllPages', () => {
     const dm = new DataManager(makeDb(), rl as never);
     const items = await dm.fetchAllPages('/posts.json', {limit: 200}, null);
 
-    // Page 1 alone first (T-604): 2 items < limit 200, so it was the last.
-    // A full fetch used to ask 5 pages at once here.
+    // Page 1 alone first: 2 items < limit 200, so it was the last. Five
+    // pages at once would ask for four empty ones.
     expect(items).toHaveLength(2);
     expect(rl.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('asks 5 pages at a time after a full first page (T-604)', async () => {
+  it('asks 5 pages at a time after a full first page', async () => {
     const full = Array.from({length: 200}, () => ({created_at: 'x'}));
     const rl = makeRateLimiter(async (url: string) => {
       const page = Number(new URLSearchParams(url.split('?')[1]).get('page'));
@@ -945,10 +944,10 @@ describe('fetchAllPages', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 11. getMetricData — returns correct structure
+// 11. getMetricData: returns correct structure
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — return value structure', () => {
+describe('getMetricData: return value structure', () => {
   it('returns { daily, hourly } with correct types', async () => {
     const currentYear = new Date().getFullYear();
     const uploadsTable = makeTable();
@@ -992,10 +991,10 @@ describe('getMetricData — return value structure', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 12. getMetricData — metric routing (approvals & notes endpoints)
+// 12. getMetricData: metric routing (approvals & notes endpoints)
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — metric routing', () => {
+describe('getMetricData: metric routing', () => {
   it('approvals: fetches /post_approvals.json with search[user_id]', async () => {
     const approvalsTable = makeTable();
     const completedYears = makeTable();
@@ -1116,10 +1115,10 @@ describe('getMetricData — metric routing', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 13. getMetricData — onProgress callback
+// 13. getMetricData: onProgress callback
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — onProgress callback', () => {
+describe('getMetricData: onProgress callback', () => {
   it('invokes onProgress with monotonically increasing counts across pages', async () => {
     const currentYear = new Date().getFullYear();
     const uploadsTable = makeTable();
@@ -1180,10 +1179,10 @@ describe('getMetricData — onProgress callback', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 14. getMetricData — bulkPut into the correct table
+// 14. getMetricData: bulkPut into the correct table
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — bulkPut target table', () => {
+describe('getMetricData: bulkPut target table', () => {
   it('writes aggregated daily rows to uploads table for metric=uploads', async () => {
     const currentYear = new Date().getFullYear();
     const uploadsTable = makeTable();
@@ -1287,10 +1286,10 @@ describe('getMetricData — bulkPut target table', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 15. getMetricData — fetchRemoteCount=0 for past year (no-op path)
+// 15. getMetricData: fetchRemoteCount=0 for past year (no-op path)
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — fetchRemoteCount returns 0', () => {
+describe('getMetricData: fetchRemoteCount returns 0', () => {
   it('does not delete rows when both remote and local counts are 0', async () => {
     const uploadsTable = makeTable(); // empty local
     const completedYears = makeTable();
@@ -1325,10 +1324,10 @@ describe('getMetricData — fetchRemoteCount returns 0', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 16. getMetricData — multiple pages, same date summed
+// 16. getMetricData: multiple pages, same date summed
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — multi-page aggregation', () => {
+describe('getMetricData: multi-page aggregation', () => {
   it('sums counts across two pages for the same date', async () => {
     const currentYear = new Date().getFullYear();
     const uploadsTable = makeTable();
@@ -1348,7 +1347,7 @@ describe('getMetricData — multi-page aggregation', () => {
       if (url.includes('/posts.json')) {
         pageCallCount++;
         if (pageCallCount === 1) {
-          // 200 items (full page) — triggers a second batch
+          // 200 items (full page): triggers a second batch
           return {
             ok: true,
             status: 200,
@@ -1401,10 +1400,10 @@ describe('getMetricData — multi-page aggregation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 17. getMetricData — hourly accumulation
+// 17. getMetricData: hourly accumulation
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — hourly stats accumulation', () => {
+describe('getMetricData: hourly stats accumulation', () => {
   it('accumulates multiple items in the same hour into the same index', async () => {
     const currentYear = new Date().getFullYear();
     const uploadsTable = makeTable();
@@ -1417,7 +1416,7 @@ describe('getMetricData — hourly stats accumulation', () => {
       hourly_stats: hourlyStats,
     });
 
-    // All items at 10:xx (the hour as written, T-702)
+    // All items at 10:xx (the hour as written)
     const ts1 = `${currentYear}-11-10T10:00:00Z`;
     const ts2 = `${currentYear}-11-10T10:30:00Z`;
     const ts3 = `${currentYear}-11-10T10:45:00Z`;
@@ -1464,7 +1463,7 @@ describe('getMetricData — hourly stats accumulation', () => {
     expect(slot15?.count).toBe(1);
   });
 
-  it('counts the hour as written, not on the browser clock (T-702)', async () => {
+  it('counts the hour as written, not on the browser clock', async () => {
     const currentYear = new Date().getFullYear();
     const hourlyStats = makeTable();
     const db = makeDb({
@@ -1545,10 +1544,10 @@ describe('getMetricData — hourly stats accumulation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// v9.6: getStats(key, userId, maxAgeMs?) — count-cache TTL behaviour
+// v9.6: getStats(key, userId, maxAgeMs?), count-cache TTL behaviour
 // ---------------------------------------------------------------------------
 
-describe('getStats — maxAgeMs TTL guard (v9.6)', () => {
+describe('getStats: maxAgeMs TTL guard (v9.6)', () => {
   function buildDm(record: Record<string, unknown> | null) {
     const piestats = makeTable();
     piestats.get.mockResolvedValue(record as never);
@@ -1622,18 +1621,18 @@ describe('getStats — maxAgeMs TTL guard (v9.6)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// sumDailyCounts — the range read behind January's month-over-month
+// sumDailyCounts: the range read behind January's month-over-month
 // ---------------------------------------------------------------------------
 //
 // grass-prev-month resolves last December from this, and its own spec stubs
-// it out — so nothing exercised the key arithmetic. Daily rows are keyed
+// it out, so nothing exercised the key arithmetic. Daily rows are keyed
 // `${userId}_${date}`, which makes a date range a *string* prefix scan; the
 // tests below use a range mock that really compares keys rather than
 // recording the call, because the failure modes here are all off-by-a-
 // character.
 
 /** A daily table whose range read rejects, for the fail-soft path. Lives at
- *  module scope so the nested-callback depth stays inside the T-26 cap. */
+ *  module scope so the nested-callback depth stays inside the lint cap. */
 function makeFailingRangeTable() {
   const toArray = async () => {
     throw new Error('IDB unavailable');
@@ -1676,11 +1675,11 @@ describe('sumDailyCounts', () => {
 
   it('sums the rows inside an inclusive date range', async () => {
     const table = makeRangeTable([
-      {id: '42_2025-11-30', count: 100}, // day before — excluded
-      {id: '42_2025-12-01', count: 1}, // lower bound — included
+      {id: '42_2025-11-30', count: 100}, // day before: excluded
+      {id: '42_2025-12-01', count: 1}, // lower bound: included
       {id: '42_2025-12-15', count: 2},
-      {id: '42_2025-12-31', count: 4}, // upper bound — included
-      {id: '42_2026-01-01', count: 200}, // day after — excluded
+      {id: '42_2025-12-31', count: 4}, // upper bound: included
+      {id: '42_2026-01-01', count: 200}, // day after: excluded
     ]);
 
     const total = await managerFor(table).sumDailyCounts(
@@ -1798,10 +1797,10 @@ describe('sumDailyCounts', () => {
 });
 
 // ---------------------------------------------------------------------------
-// T-601: a year with nothing cached comes from the synced posts rows
+// A year with nothing cached comes from the synced posts rows
 // ---------------------------------------------------------------------------
 
-describe('getMetricData — uploads from the synced posts (T-601)', () => {
+describe('getMetricData: uploads from the synced posts', () => {
   let storage: Map<string, string>;
 
   beforeEach(() => {
@@ -2003,10 +2002,10 @@ describe('getMetricData — uploads from the synced posts (T-601)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// T-603: Grass pages retry like the full sync's
+// Grass pages retry like the full sync's
 // ---------------------------------------------------------------------------
 
-describe('fetchAllPages — retries like the full sync (T-603)', () => {
+describe('fetchAllPages: retries like the full sync', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -2023,7 +2022,7 @@ describe('fetchAllPages — retries like the full sync (T-603)', () => {
       true,
     );
 
-  it('keeps asking through a run of 429s that used to fail the year', async () => {
+  it('keeps asking through a long run of 429s without failing the year', async () => {
     vi.useFakeTimers();
     let attempts = 0;
     const rl = makeRateLimiter(async () => {

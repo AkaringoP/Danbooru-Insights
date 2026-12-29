@@ -10,7 +10,7 @@ const tapTooltipClosers = new WeakMap<Element, () => void>();
  * Touch behaviour for a tooltip of the preview popover: a "?" or a badge (desktop reveals it on hover/focus in
  * CSS, gated to `(hover: hover)` so a phone's sticky hover / tap focus can't
  * pin it open). A tap on `icon` toggles `openClass` on `wrap`; while open, a
- * tap anywhere else — the note itself, the rest of the popover, the page —
+ * tap anywhere else (the note itself, the rest of the popover, the page)
  * closes it. The outside-tap listener is attached only while open, in the
  * capture phase so taps whose handlers stop propagation still close it, and
  * it drops itself once `wrap` has been re-rendered away.

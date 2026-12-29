@@ -1,19 +1,18 @@
 /**
- * Sub-tag resolution for the Copy / Char pie chart tooltips
- * (v9.6.0).
+ * Sub-tag resolution for the Copy / Char pie chart tooltips.
  *
  * Two responsibilities:
  *
- *  1. `fetchSubTagsForParents` — given a set of top-level parent tags
+ *  1. `fetchSubTagsForParents`: given a set of top-level parent tags
  *     (e.g. `idolmaster`, `fate_(series)`, `gundam`), returns each
  *     parent's set of sub-tag candidates (`antecedent_name`) by querying
  *     `/tag_implications.json` with the `consequent_name_comma` batched
  *     filter. Cached in `tag_implications_cache` with key prefix
  *     `consequent:` to coexist with the existing `tagName`-keyed
- *     top-level-tags cache. 180d TTL — `tag_implications` is near-
+ *     top-level-tags cache. 180d TTL: `tag_implications` is near-
  *     immutable.
  *
- *  2. `applySubTagBreakdown` — pure function. Given a parent's sub-tag
+ *  2. `applySubTagBreakdown`: a pure function. Given a parent's sub-tag
  *     candidate set + the user's per-tag counts, returns the breakdown
  *     entries with share-of-sum percentages. Trims to top-N and folds
  *     the long tail into an "Others" bucket once cumulative share
@@ -43,7 +42,7 @@ export type {SubTagBreakdownEntry};
 
 const log = createLogger('SubTagResolver');
 
-/** 180-day TTL — same as the antecedent-keyed isTopLevel cache. */
+/** 180-day TTL, the same as the antecedent-keyed isTopLevel cache. */
 const CACHE_TTL_MS = IMPLICATIONS_CACHE_TTL_MS;
 
 /**
@@ -65,7 +64,7 @@ const CHUNK_SIZE = 30;
 /** Per-parent map shape for the fetcher result. */
 export type SubTagsByParent = Map<string, Set<string>>;
 
-// Minimal Dexie row shape — avoids importing the Database class (which
+// Minimal Dexie row shape: avoids importing the Database class (which
 // would pull in Dexie types for a pure-typing-only need).
 interface ImplicationCacheTable {
   bulkGet(
@@ -83,7 +82,7 @@ interface DbWithImplicationCache {
  * sets are cached too (so we never re-query a parent we already know
  * has no implications).
  *
- * Defensive on every failure path — a broken sub-tag fetch must NOT
+ * Defensive on every failure path: a broken sub-tag fetch must NOT
  * block the pie distribution from rendering. Returns whatever could be
  * gathered.
  */
@@ -136,7 +135,7 @@ export async function fetchSubTagsForParents(
   if (table && answered.length > 0) {
     const records: TagImplicationCacheRecord[] = answered.map(parent => ({
       tagName: KEY_PREFIX + parent,
-      // Placeholder — consequent-keyed records carry `subs`; readers of
+      // Placeholder: consequent-keyed records carry `subs`; readers of
       // this shape never inspect `isTopLevel`. Required-field constraint
       // from the shared interface.
       isTopLevel: false,
@@ -227,7 +226,7 @@ async function fetchChunk(
  *
  * Caveat (documented elsewhere): post-coverage and tag-usage share are
  * different when a single post has multiple sub-tags. This function
- * reports tag-usage share — sum of shares is always 1.0.
+ * reports tag-usage share: the sum of shares is always 1.0.
  *
  * Returns an empty array if the user has no overlap with the parent's
  * sub-tag candidates (UI then skips the tooltip).
@@ -260,11 +259,9 @@ export function applySubTagBreakdown(
   //
   // Rule: emit individual rows while cumulative <= threshold. Once
   // cumulative *exceeds* threshold (after the last emitted row), bucket
-  // remaining rows into "Others" — even if only one row is left. The
-  // earlier "single trailing emit" exemption produced subtag tooltips
-  // with no Others row when the tail happened to be one item (gundam
-  // case: 9 visible subs covered 96% so the 10th was emitted directly,
-  // leaving no Others bucket). Users expected the chart's max-N + Others
+  // remaining rows into "Others", even if only one row is left. Emitting a
+  // single trailing item directly would leave no Others row (gundam case: 9
+  // visible subs cover 96%), and users expect the chart's max-N + Others
   // pattern to hold here too.
   //
   // maxItems guard: if the next row would be the last slot but there

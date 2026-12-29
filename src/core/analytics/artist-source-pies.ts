@@ -121,7 +121,7 @@ export async function getArtistDistribution(
     });
     const items = pieOf({total: N, candidates});
 
-    // Reuse unchanged thumbs before this write replaces the cache (L-2).
+    // Reuse unchanged thumbs before this write replaces the cache.
     await manager.carryOverThumbs(cacheKey, uploaderId, items);
     const shown = await manager.cacheUnlessPartial(
       cacheKey,
@@ -227,7 +227,7 @@ export async function prepareLocalPieTabs(
 
 /**
  * The Source pie: the user's uploads by the site of their source
- * (`core/source-sites`), from the local rows only — the ten sites with
+ * (`core/source-sites`), from the local rows only: the ten sites with
  * the most posts, then Others (an unknown site, a shared CDN, a source
  * that is not a URL, and the sites past the ten) and No source. Empty,
  * and not cached, while the rows do not hold the sources

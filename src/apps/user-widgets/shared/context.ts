@@ -1,7 +1,6 @@
 /**
- * What a user dashboard widget is given (v10 stage 1), and what it declares
- * it reads (stage 2: `needs`, the open's resources it reads with
- * `ctx.resource`).
+ * What a user dashboard widget is given, and what it declares it reads
+ * (`needs`, the open's resources it reads with `ctx.resource`).
  */
 import type {AnalyticsDataManager} from '../../../core/analytics-data-manager';
 import type {TargetUser} from '../../../types';
@@ -9,7 +8,7 @@ import type {WidgetContextBase, WidgetDef} from '../../dashboard-widget';
 import type {UserResourceKey, UserResources} from '../../user-analytics-data';
 
 /**
- * The fields backfill (T-403) of one dashboard open. The first `run` starts
+ * The fields backfill of one dashboard open. The first `run` starts
  * it; later calls join the same run, and each `onProgress` hears every
  * progress report from then on. The scatter plot shows the progress when it
  * is drawn; the dashboard runs it either way.
@@ -99,7 +98,7 @@ export interface UserWidgetContext extends WidgetContextBase {
    */
   resource<K extends UserResourceKey>(key: K): UserResources[K];
   /**
-   * This open's manager: it holds the one scan of the rows (T-501), which
+   * This open's manager: it holds the one scan of the rows, which
    * the catch-up and a backfill drop when they change them.
    */
   readonly dataManager: AnalyticsDataManager;

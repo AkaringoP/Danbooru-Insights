@@ -297,10 +297,10 @@ describe('releaseNotesUrl', () => {
     const anchor = releaseNotesUrl(APP_VERSION).split('#')[1];
     // The newest section, its anchor right above its heading: a copy of the
     // script released before it links there.
-    const first = /^<a id="([^"]+)"><\/a>\n\n## (\S+)/m.exec(changelog);
+    const first = /^<a id="([^"]+)"><\/a>\n\n## (\S+):/m.exec(changelog);
     expect(first?.[1]).toBe(anchor);
     expect(first?.[2]).toBe(anchor);
-    expect(/^## (\S+)/m.exec(changelog)?.[1]).toBe(anchor);
+    expect(/^## (\S+):/m.exec(changelog)?.[1]).toBe(anchor);
   });
 });
 

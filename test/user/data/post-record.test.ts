@@ -1,5 +1,5 @@
 /**
- * The sync's `posts` row (T-402) and the sync_meta helpers.
+ * The sync's `posts` row and the sync_meta helpers.
  */
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../../../src/core/database';
@@ -35,7 +35,7 @@ describe('toPostRecord', () => {
     preview_file_url: 'p.jpg',
   };
 
-  it('keeps the old fields and adds version 2 under short names', () => {
+  it('keeps the basic fields and adds version 2 under short names', () => {
     expect(toPostRecord(post, 9)).toEqual({
       id: 5,
       uploader_id: 42,
@@ -48,7 +48,7 @@ describe('toPostRecord', () => {
       is_banned: false,
       rating: 'g',
       tag_count_general: 18,
-      // No thumbnail in the row (T-506): the milestone lookup fetches it.
+      // No thumbnail in the row: the milestone lookup fetches it.
       upd: Date.parse('2026-11-02T00:00:00.000Z'),
       pend: false,
       flag: true,

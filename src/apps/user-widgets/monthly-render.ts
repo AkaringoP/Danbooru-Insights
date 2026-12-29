@@ -271,7 +271,7 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   head.className = 'di-monthly-head';
   const title = document.createElement('h3');
   title.className = 'di-monthly-title';
-  title.textContent = '📅 Monthly Activity';
+  title.textContent = 'Monthly Activity';
 
   const key = buildTotalKey(chartDiv);
 
@@ -537,7 +537,7 @@ export async function renderHistoryChart(
   monthly.forEach((mo: MonthlyStatEntry, idx: number) => {
     const mKey = mo.date;
     // The month as written in `created_at` (the viewer's account time zone),
-    // as the bars count it — not the browser's calendar (T-702).
+    // as the bars count it, not the browser's calendar.
     const stars = milestones1k.filter(
       (m: MilestoneEntry) => String(m.post.created_at).slice(0, 7) === mKey,
     );
@@ -670,7 +670,7 @@ function wireMonthColumns(
     strong.textContent = column.getAttribute('data-label') ?? '';
     tooltip.replaceChildren(
       strong,
-      ` — ${column.getAttribute('data-posts') ?? ''}`,
+      `: ${column.getAttribute('data-posts') ?? ''}`,
     );
     const sel = ratingsShown();
     const split = document.createElement('div');

@@ -2,9 +2,9 @@
  * Dashboard preview popover (ui primitive).
  *
  * Renders the popover anchored under the analytics icon. Two sections:
- * - **A — recent uploads**: a grid of the user's newest posts (thumbnail +
+ * - **A, recent uploads**: a grid of the user's newest posts (thumbnail +
  *   score/tag label + status border).
- * - **B — activity distribution** (optional): a colour-coded strip of the
+ * - **B, activity distribution** (optional): a colour-coded strip of the
  *   user's most-recent 100 activities across feed types, plus a legend.
  *   Loaded in the background so it never blocks section A's render.
  *
@@ -72,7 +72,8 @@ import {
 
 const POPOVER_WIDTH = 440; // 5 cols × ~80px cells (was 355 → ~63px, too dense)
 // Transient dismiss is two-phase: linger fully visible for HIDE_GRACE_MS after
-// the cursor leaves (a deliberate grace, not the old 200ms icon→popover bridge),
+// the cursor leaves (a deliberate grace, longer than it takes to cross from
+// the icon to the popover),
 // then fade out over FADE_MS before display:none. FADE_MS must match the
 // `.di-preview-popover` opacity transition in styles.ts.
 const HIDE_GRACE_MS = 1000;
@@ -84,7 +85,7 @@ export const RECENT_POSTS_LIMIT = 10;
 /**
  * Section B: activity segments fetched per type and merged for the strip.
  * 200 aligns with the `/posts.json` limit cap that the commentary
- * upload-coupling lookup uses — so even an all-commentary window resolves its
+ * upload-coupling lookup uses, so even an all-commentary window resolves its
  * post ids in one request, never truncating the filter.
  */
 export const ACTIVITY_SEGMENT_LIMIT = 200;
@@ -118,16 +119,16 @@ interface PopoverRefs {
   el: HTMLElement;
   caret: HTMLElement;
   grid: HTMLElement;
-  /** Section A's NSFW checkbox — re-synced on each open (shared flag, R-11). */
+  /** Section A's NSFW checkbox, re-synced on each open (shared flag). */
   nsfwToggle: HTMLInputElement;
-  /** Section B strip/legend — null when no `fetchActivity` was provided. */
+  /** Section B strip/legend; null when no `fetchActivity` was provided. */
   strip: HTMLElement | null;
   legend: HTMLElement | null;
-  /** Touch legend two-step controller (document listeners) — for disposal. */
+  /** Touch legend two-step controller (document listeners), for disposal. */
   legendTap: TwoStepTapController<string> | null;
-  /** "At a glance" text — null when no `fetchSummary` was provided. */
+  /** "At a glance" text; null when no `fetchSummary` was provided. */
   summary: HTMLElement | null;
-  /** The profile card's place — null when no `profileCard` was provided. */
+  /** The profile card's place; null when no `profileCard` was provided. */
   card: HTMLElement | null;
 }
 
@@ -166,7 +167,7 @@ function makeCell(post: PostPreview): HTMLElement {
   cell.dataset.postId = String(post.id); // for the abandoned upgrade pass
 
   // Label severity: a heavily-downvoted post (red) outranks a merely
-  // under-tagged one (orange). A post can be both — red wins.
+  // under-tagged one (orange). A post can be both: red wins.
   const suspicious = isSuspiciousUpload(post);
   const mintagged = !suspicious && isMintagged(post);
   const titleParts: string[] = [];
@@ -196,7 +197,7 @@ function makeCell(post: PostPreview): HTMLElement {
   label.className = 'di-preview-label';
   if (suspicious) label.classList.add('di-preview-label--flag');
   else if (mintagged) label.classList.add('di-preview-label--mintag');
-  // rating may be '' and generalTags undefined (API omitted the field) — guard
+  // rating may be '' and generalTags undefined (API omitted the field): guard
   // both so the cell renders cleanly instead of 'UNDEFINED'/'◫undefined'.
   const ratingPart = post.rating ? `${post.rating.toUpperCase()} ` : '';
   label.textContent = `${ratingPart}▲${post.score} ◫${post.generalTags ?? '?'}`;
@@ -266,7 +267,7 @@ function upgradeAbandonedCells(
   });
 }
 
-/** Post ids that are mintagged (orange) and not already downvoted (red) — the
+/** Post ids that are mintagged (orange) and not already downvoted (red): the
  *  candidates the abandoned pass inspects. */
 function mintaggedPostIds(posts: PostPreview[]): number[] {
   return posts
@@ -300,7 +301,7 @@ function runAbandonedPass(
 /**
  * Blurs q/e thumbnails when the unified NSFW preference is off (the default).
  * Reads {@link getNsfwEnabled} live, so it reflects the current setting on
- * every render and on every toggle. Only the thumbnail blurs — the label stays
+ * every render and on every toggle. Only the thumbnail blurs; the label stays
  * readable.
  */
 function applyNsfwBlur(grid: HTMLElement): void {
@@ -316,7 +317,7 @@ function applyNsfwBlur(grid: HTMLElement): void {
 
 /**
  * The "NSFW" checkbox for section A's header. Checked ⇔ NSFW shown ⇔ the
- * unified NSFW flag is *on* — the same "Enable NSFW" polarity used by
+ * unified NSFW flag is *on*, the same "Enable NSFW" polarity used by
  * UserAnalyticsApp / TagAnalyticsApp, so it's the familiar behaviour. Unchecked
  * (the default) blurs q/e. Toggling re-runs the blur pass over `grid` and
  * persists the shared flag.
@@ -359,7 +360,7 @@ function borderSwatch(status: PostPreviewStatus): HTMLElement {
   return s;
 }
 
-/** Swatch for a label colour — a ■ wearing the label class (reuses its CSS). */
+/** Swatch for a label colour: a ■ in the label class (reuses its CSS). */
 function labelSwatch(cls: string): HTMLElement {
   const s = document.createElement('span');
   s.className = cls;
@@ -393,7 +394,7 @@ function makeColorLegend(): HTMLElement {
   pop.appendChild(
     legendRow(
       labelSwatch('di-preview-label--mintag'),
-      'Mintagged — uploader added few tags',
+      'Mintagged: uploader added few tags',
     ),
   );
   pop.appendChild(
@@ -409,7 +410,7 @@ function makeColorLegend(): HTMLElement {
 }
 
 /**
- * Section B: the "?" next to the Suspicious legend entry — a short note on
+ * Section B: the "?" next to the Suspicious legend entry, a short note on
  * what gets re-typed as suspicious (users kept asking). Desktop reveals it on
  * hover/focus (CSS); touch has no hover, so a tap on the "?" toggles it and a
  * tap anywhere else closes it ({@link attachTapTooltip}).
@@ -439,7 +440,7 @@ function makeSuspiciousHelp(): HTMLElement {
   const tags = SUSPICIOUS_UPLOAD_TAGS.join(', ');
   note.appendChild(
     document.createTextNode(
-      ` — uploads that are deleted, flagged, tagged ${tags}, or scored ` +
+      `: uploads that are deleted, flagged, tagged ${tags}, or scored ` +
         `${SUSPICIOUS_SCORE_MAX} or lower, and comments scored ` +
         `${SUSPICIOUS_SCORE_MAX} or lower. Counted here instead of under ` +
         `Uploads / Comments. ${touch ? 'Tap the label twice' : 'Click the label'} ` +
@@ -534,7 +535,7 @@ function renderActivity(
     swatch.style.background = ACTIVITY_COLORS[type];
     item.appendChild(swatch);
     // Text wrapped so the row can reserve its bold width (data-text ghost in
-    // CSS) — the peer-highlight bold then never reflows the legend.
+    // CSS): the peer-highlight bold then never reflows the legend.
     const labelText = `${ACTIVITY_LABELS[type]} ${count}`;
     const text = document.createElement('span');
     text.className = 'di-activity-legend-item__text';
@@ -545,7 +546,7 @@ function renderActivity(
     item.appendChild(text);
     // Opens the full Danbooru list for this type (new tab). Desktop: direct
     // click. Touch: the second tap of the legend two-step (attachLegendTwoStep)
-    // reads this data-href — so a single tap can't navigate by accident.
+    // reads this data-href, so a single tap can't navigate by accident.
     const href = activityHref?.(type, dist);
     if (href) {
       item.classList.add('di-activity-legend-item--link');
@@ -561,7 +562,7 @@ function renderActivity(
   }
 }
 
-/** Section A: render a settled posts fetch — the grid, or a load-error row. */
+/** Section A: render a settled posts fetch, the grid or a load-error row. */
 function renderPostsResult(
   grid: HTMLElement,
   result: PromiseSettledResult<PostPreview[]>,
@@ -570,7 +571,7 @@ function renderPostsResult(
   else renderMessage(grid, 'Could not load the recent uploads.');
 }
 
-/** Section B: render a settled activity fetch — the strip, or an error row. */
+/** Section B: render a settled activity fetch, the strip or an error row. */
 function renderActivityResult(
   strip: HTMLElement,
   legend: HTMLElement,
@@ -627,7 +628,7 @@ function applyPeerHighlight(
  * `onClear` runs alongside the leave-clear. On a hybrid device (touch + mouse)
  * a mouse pointerleave must also reset the touch two-step controller, else its
  * `active` datum survives the visual clear and the next tap reads as the
- * "second tap" and navigates unexpectedly (R-09).
+ * "second tap" and navigates unexpectedly.
  */
 function attachPeerHighlight(
   strip: HTMLElement,
@@ -635,7 +636,7 @@ function attachPeerHighlight(
   onClear?: () => void,
 ): void {
   // Strip is tiled with ~1px gaps, so it only *sets* on a segment (clearing on
-  // those gaps would flicker the dim during a sweep) — pointerleave clears it.
+  // those gaps would flicker the dim during a sweep); pointerleave clears it.
   strip.addEventListener('pointerover', e => {
     if (e.pointerType === 'touch') return;
     const seg = (e.target as HTMLElement).closest<HTMLElement>(
@@ -660,7 +661,7 @@ function attachPeerHighlight(
   const clear = (e: PointerEvent) => {
     if (e.pointerType === 'touch') return;
     applyPeerHighlight(strip, legend, null);
-    onClear?.(); // reset the touch two-step too (hybrid devices — R-09)
+    onClear?.(); // reset the touch two-step too (hybrid devices)
   };
   strip.addEventListener('pointerleave', clear);
   legend.addEventListener('pointerleave', clear);
@@ -714,8 +715,8 @@ function attachLegendTwoStep(
 
 /**
  * Mirrors the dashboard's effective theme onto the popover element. It's
- * appended to `document.body` — outside the dashboard containers that carry
- * `data-di-theme` — so without this it would fall back to light vars on a dark
+ * appended to `document.body`, outside the dashboard containers that carry
+ * `data-di-theme`, so without this it would fall back to light vars on a dark
  * theme. Re-evaluated on every open so a mid-session theme switch is picked up.
  */
 function syncPopoverTheme(el: HTMLElement): void {
@@ -790,7 +791,7 @@ function buildPopoverDom(opts: {
     // Highlight interaction, delegated so it survives re-renders. Mouse/pen
     // hover is always wired (pointer events ignore touch by type); touch
     // additionally gets the two-step tap. Both coexist on hybrid devices, so a
-    // mouse leave-clear also resets the two-step controller (R-09); legendTap
+    // mouse leave-clear also resets the two-step controller; legendTap
     // is captured by closure since it's assigned just below.
     attachPeerHighlight(strip, legend, () => legendTap?.reset());
     if (isTouchDevice()) {
@@ -861,7 +862,7 @@ export interface DashboardPreviewPopoverOptions {
    */
   loadTagRank?: (tag: string) => Promise<TagRankCardData>;
   /**
-   * Optional: the profile card at the top (v10 stage 4) — what the page
+   * Optional: the profile card at the top: what the page
    * says, drawn at once, and the rest, loaded.
    */
   profileCard?: {
@@ -904,7 +905,7 @@ export interface DashboardPreviewPopover {
    * Cancel a pending hide/fade and un-dim. Called when the cursor returns to
    * the *anchor* (the popover element wires this itself) so a re-hover during
    * the grace/fade window keeps the open popover alive instead of letting it
-   * close and re-load (R-04).
+   * close and re-load.
    */
   keepOpen(): void;
   /** Remove the popover element and detach all listeners. */
@@ -912,9 +913,9 @@ export interface DashboardPreviewPopover {
 }
 
 /**
- * Top "At a glance" section — independent of the A/B load strategy (it is
+ * Top "At a glance" section, independent of the A/B load strategy (it is
  * just text). A fresh cache renders synchronously; otherwise a placeholder
- * until the summary resolves, dropped if this open is no longer current.
+ * until the summary resolves, dropped if this open is not current by then.
  */
 function loadSummary(
   fetcher: CachedFetcher<ProfileSummary>,
@@ -965,7 +966,7 @@ function loadCard(
 
 /**
  * The two sections above the grid: the profile card and At a glance, each
- * from its own cached fetcher, dropped if the open is no longer current.
+ * from its own cached fetcher, dropped if the open is not current by then.
  */
 function loadTopSections(
   refs: PopoverRefs,
@@ -1103,7 +1104,7 @@ function loadSections(
 
 /**
  * The popover's per-section cached fetchers. An empty result is never cached
- * (an error degrades to one — see createCachedFetcher); a real empty just
+ * (an error degrades to one, see createCachedFetcher); a real empty just
  * re-fetches cheaply on the next open.
  */
 function createPopoverFetchers(options: DashboardPreviewPopoverOptions) {
@@ -1341,7 +1342,7 @@ export function createDashboardPreviewPopover(
   }
 
   // Background abandoned pass, bound to this open's generation (see
-  // runAbandonedPass) — stale resolves after a close/reopen are dropped.
+  // runAbandonedPass): stale resolves after a close/reopen are dropped.
   const enhanceAbandoned = (gen: number, posts: PostPreview[]) =>
     runAbandonedPass(posts, fetchAbandoned, {
       isCurrent: () => gen === generation && visible,
@@ -1355,7 +1356,7 @@ export function createDashboardPreviewPopover(
       renderPostsResult(grid, result);
       if (result.status === 'fulfilled') enhanceAbandoned(gen, result.value);
     };
-    // Serve a fresh cache synchronously — avoids a skeleton flash on rapid
+    // Serve a fresh cache synchronously: avoids a skeleton flash on rapid
     // re-hover. The popover only ever shows one user, so a single slot.
     const known = knownResult(postsFetcher, ready);
     if (known) {
@@ -1436,7 +1437,7 @@ export function createDashboardPreviewPopover(
     syncPopoverTheme(refs.el);
     // The NSFW flag is shared, so another component may have flipped it since
     // this popover was built. The blur itself is already live (applyNsfwBlur
-    // reads the flag per render), but the checkbox could be stale (R-11).
+    // reads the flag per render), but the checkbox could be stale.
     refs.nsfwToggle.checked = getNsfwEnabled();
     refs.el.style.display = 'block';
     visible = true;

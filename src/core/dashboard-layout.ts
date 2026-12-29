@@ -1,5 +1,5 @@
 /**
- * The viewer's dashboard layout (v10 stage 3): which widgets are shown and in
+ * The viewer's dashboard layout: which widgets are shown and in
  * what order, saved once for every profile the viewer opens.
  *
  * A viewer who never edited the layout has nothing saved and gets the code's
@@ -39,7 +39,7 @@ export interface ResolvedDashboardLayout {
   hidden: Set<string>;
   /**
    * Ids the viewer has not seen in the layout editor: widgets a release
-   * added since they last saved. Empty when nothing is saved — a viewer who
+   * added since they last saved. Empty when nothing is saved: a viewer who
    * never edited has never seen the editor.
    */
   fresh: Set<string>;

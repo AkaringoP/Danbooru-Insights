@@ -108,7 +108,7 @@ jobs:
           git push --quiet origin "$ARCHIVE_BRANCH"
 
       # The sample Uploader Type compares with is part of the script, so a
-      # release renews it (CLAUDE.md, "Uploader Type's sample"). Without a
+      # release renews it (docs/uploader-type.md). Without a
       # release it would stay as it is: once the archive is SAMPLE_MAX_DAYS
       # ahead, an issue asks for one. One issue a sample: closing it without
       # a release is not asked about again.

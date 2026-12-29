@@ -99,7 +99,7 @@ function observeCrossTabSettings(settings: SettingsManager): void {
  * Initializes context, database, settings, and applications.
  */
 async function main(): Promise<void> {
-  // Diagnostic panel — defer opening until the first app sync + render
+  // Diagnostic panel: defer opening until the first app sync + render
   // completes, so the panel's DB reads reflect post-sync state rather
   // than a stale pre-sync snapshot. GrassApp dispatches
   // `di:sync-complete` on successful initial render; a timeout fallback
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
   // and unusually slow syncs.
   if (shouldRunDiagnostic()) {
     // Mirror console output into the panel's Logs section. Installed before
-    // any app starts so a sync failure later in the session is captured —
+    // any app starts so a sync failure later in the session is captured:
     // mobile browsers have no DevTools to read it from otherwise.
     installLogCapture();
     let fired = false;
@@ -128,7 +128,7 @@ async function main(): Promise<void> {
   // Inject styles only on valid Danbooru pages
   injectGlobalStyles();
 
-  // One-time NSFW localStorage key migration (F-DUP-9). Idempotent.
+  // One-time NSFW localStorage key migration. Idempotent.
   migrateNsfwKey();
 
   // Shared Singletons
@@ -139,7 +139,7 @@ async function main(): Promise<void> {
   observeDanbooruTheme(settings);
   observeCrossTabSettings(settings);
 
-  // Shared rate limiter — one per tab, coordinated across tabs
+  // Shared rate limiter: one per tab, coordinated across tabs
   const rl = CONFIG.RATE_LIMITER;
   const rateLimiter = new RateLimitedFetch(
     rl.concurrency,
@@ -188,7 +188,7 @@ async function main(): Promise<void> {
     }
     scheduleUpdateCheck(rateLimiter);
 
-    // Grass first (G-7): the report button waits while the graph loads.
+    // Grass first: the report button waits while the graph loads.
     const grassGate = new GrassLoadGate();
     const grass = new GrassApp(db, settings, context, rateLimiter, grassGate);
     const userAnalytics = new UserAnalyticsApp(
@@ -199,7 +199,7 @@ async function main(): Promise<void> {
       grassGate,
     );
 
-    // Execution — fire-and-forget: top-level app entries.
+    // Execution (fire-and-forget): top-level app entries.
     void grass.run();
     void userAnalytics.run();
   }

@@ -43,24 +43,24 @@ interface HourlyStatEntry {
   count: number;
   /**
    * The newest timestamp (ms) the year's hours include; the next delta
-   * counts what came after it. Missing on rows written before v10, which
-   * left out everything after the first visit of a day.
+   * counts what came after it. Missing on older rows, which can leave out
+   * everything after the first visit of a day.
    */
   until?: number;
 }
 
 /**
- * The rule a past year is marked complete under. Before v10 (no `rule`) a
- * year with anything cached was marked without fetching what followed the
- * last visit, and an uploads year even when its count could not be had, so
- * those marks no longer stand and the year is checked once more.
+ * The rule a past year is marked complete under. A mark without `rule` is
+ * not trusted and the year is checked once more: it may have been set
+ * without fetching what followed the last visit, and for uploads even when
+ * the count could not be had.
  */
 const YEAR_COMPLETION_RULE = 2;
 
 /** What the uploads count said about a past year's cached days. */
 type YearCheck = 'match' | 'mismatch' | 'unknown';
 
-/** The tables a user's Grass cache lives in (`clearCache`, T-606). */
+/** The tables a user's Grass cache lives in (`clearCache`). */
 const GRASS_TABLES = [
   'uploads',
   'approvals',
@@ -71,13 +71,13 @@ const GRASS_TABLES = [
 ] as const;
 
 /**
- * A Grass cache not opened for this long is dropped (decision G-6): 90
- * days. Written out rather than from `DAY_MS`, which a module-load
+ * A Grass cache not opened for this long is dropped: 90 days.
+ * Written out rather than from `DAY_MS`, which a module-load
  * constant would read before a test's `config` mock could supply it.
  */
 export const GRASS_CACHE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
-/** localStorage: when the Grass cache sweep last ran (T-606). */
+/** localStorage: when the Grass cache sweep last ran. */
 const GRASS_SWEEP_KEY = 'di.grassCache.sweptAt';
 
 /**
@@ -85,7 +85,7 @@ const GRASS_SWEEP_KEY = 'di.grassCache.sweptAt';
  * stamp is written before the sweep, so a sweep that fails does not run
  * again on every open, and a second tab opened at the same time usually
  * skips it. Due when the stamp cannot be read. Shared by the tag pages'
- * cache sweep (T-309) and Grass's (T-606).
+ * cache sweep and Grass's.
  */
 export function claimDailySweep(key: string, now: number): boolean {
   try {
@@ -103,8 +103,8 @@ export function claimDailySweep(key: string, now: number): boolean {
  * The hour of a Danbooru timestamp as written (`YYYY-MM-DDTHH:MM:SS…±hh:mm`).
  * Danbooru writes timestamps in the viewer's account time zone, the zone a
  * Grass day is read in (the first ten characters), so a post's hour and its
- * day agree; `Date#getHours` would read the hour in the browser's zone
- * (T-702). NaN when the string has no hour.
+ * day agree; `Date#getHours` would read the hour in the browser's zone.
+ * NaN when the string has no hour.
  */
 function timestampHour(timestamp: string): number {
   const match = /^\d{4}-\d{2}-\d{2}T(\d{2})/.exec(timestamp);
@@ -122,7 +122,7 @@ function accountYear(): number {
 }
 
 /**
- * Up to when hours without an `until` (written before v10) were counted,
+ * Up to when hours without an `until` (older rows) were counted,
  * read from a refetch of the last cached day: that day held `last.count`
  * items then, so its oldest ones that many are the counted ones.
  */
@@ -145,7 +145,7 @@ function countedUntil(items: ApiItem[], dateKey: string, last: ApiItem) {
 export type ApiItem = Record<string, any>;
 
 /**
- * `/counts/posts.json` answered without a number — `{"counts":{"posts":null}}`
+ * `/counts/posts.json` answered without a number: `{"counts":{"posts":null}}`
  * with HTTP 200 when Danbooru could not finish the count in time. It is not
  * a 0, and asking again soon does not help: the server caches that `null`
  * for 5 minutes (`app/logical/post_query.rb`).
@@ -217,7 +217,7 @@ export class DataManager {
     this.db = db;
     // Always the tab's one limiter (main.ts). A manager with a bucket of its
     // own would ignore the multi-tab split and the 429 pause, and double
-    // the tab's rate alongside the shared one (G-1).
+    // the tab's rate alongside the shared one.
     this.rateLimiter = rateLimiter;
   }
 
@@ -250,12 +250,12 @@ export class DataManager {
 
   /**
    * Whether a user's rows are numbered without a gap: their count equals
-   * the highest `no` (T-404, audit DA-07). Index reads only — a count on
-   * `uploader_id` and the last key of `[uploader_id+no]`. A user without
-   * rows is intact. A gap means rows went missing below the newest one
-   * (a ghost prune, an old bug): the local pies would undercount, the
-   * Grass would miss days (T-601), and only a sync from the start can
-   * fill it. Here rather than on AnalyticsDataManager so Grass can ask.
+   * the highest `no`. Index reads only: a count on `uploader_id` and the
+   * last key of `[uploader_id+no]`. A user without rows is intact. A gap
+   * means rows went missing below the newest one (a ghost prune, an earlier
+   * bug): the local pies would undercount, Grass would miss days, and only
+   * a sync from the start can fill it. Here rather than on
+   * AnalyticsDataManager so Grass can ask.
    */
   async rowNumberingIntact(uploaderId: number): Promise<boolean> {
     const count = await this.rowCount(uploaderId);
@@ -268,10 +268,10 @@ export class DataManager {
   }
 
   /**
-   * Whether this user's synced `posts` rows can stand for their uploads
-   * (T-601): a completed sync on record and none under way or marked for a
+   * Whether this user's synced `posts` rows can stand for their uploads:
+   * a completed sync on record and none under way or marked for a
    * full one, no gap in the numbering, and rows written in the time zone
-   * the page uses now — `created_at` carries the viewer's Danbooru zone,
+   * the page uses now: `created_at` carries the viewer's Danbooru zone,
    * and Grass keys a day by its first ten characters. Throws when the page
    * has no `localStorage` (the caller treats that as "no").
    */
@@ -290,10 +290,10 @@ export class DataManager {
 
   /**
    * Fills a year of the uploads Grass from the synced `posts` rows instead
-   * of paging `/posts.json` (T-601, audit DA-25): only for a year with
+   * of paging `/posts.json`: only for a year with
    * nothing cached, and only when {@link syncedPostsUsable}. The rows are
-   * the user's with `created_at` in [startDate, endDate) by its date part —
-   * the posts `date:<startDate>...<endDate>` finds in the viewer's zone —
+   * the user's with `created_at` in [startDate, endDate) by its date part,
+   * the posts `date:<startDate>...<endDate>` finds in the viewer's zone,
    * keyed and hour-counted as {@link fetchAndPersistYear} does the API's
    * items, and written to the same tables in one transaction. What follows
    * is the usual path: a past year's integrity count checks the sum (a
@@ -399,11 +399,10 @@ export class DataManager {
    * Retrieves cached statistics for a given user and key.
    *
    * When `maxAgeMs` is provided, records older than that age (relative to
-   * `record.updated_at`) are treated as cache misses and return null —
+   * `record.updated_at`) are treated as cache misses and return null;
    * callers then refetch and overwrite. This is the count-cache TTL path
-   * used by /counts/posts.json-derived distributions (v9.6); pre-v9.6
-   * callers pass nothing and get the original "trust cache until reset"
-   * behaviour.
+   * used by /counts/posts.json-derived distributions. Without it
+   * the cache is trusted until reset.
    *
    * @param {string} key The unique key for the stats (e.g., 'rating_dist').
    * @param {string|number} userId The user's ID.
@@ -521,7 +520,7 @@ export class DataManager {
    *
    * Rows are keyed `${userId}_${date}`, so a range read is a prefix scan on
    * the primary key. Callers must decide for themselves whether the cache is
-   * trustworthy for the range — a 0 here means "no rows", which is only the
+   * trustworthy for the range: a 0 here means "no rows", which is only the
    * same as "no activity" once the year is known complete.
    *
    * @param {Metric} metric Which daily table to read.
@@ -636,7 +635,7 @@ export class DataManager {
   /**
    * Fetches metric data for a specific year, leveraging caching and
    * efficient fetching strategies. Supports 'uploads', 'approvals', and
-   * 'notes' metrics. Orchestrator only — the five private helpers below
+   * 'notes' metrics. Orchestrator only: the five private helpers below
    * (resolveMetricFetchConfig → runUploadsIntegrityCheck →
    * loadCachedYearState → fetchAndPersistYear → loadYearResultFromCache)
    * carry the actual logic.
@@ -668,7 +667,7 @@ export class DataManager {
       }
 
       // A year with nothing cached comes from the synced posts when they can
-      // stand for it (T-601); the integrity count below then checks a past
+      // stand for it; the integrity count below then checks a past
       // year, and the current year fetches only what followed.
       if (metric === 'uploads' && !isYearCompleteCache) {
         await this.fillUploadsYearFromPosts({
@@ -787,7 +786,7 @@ export class DataManager {
       default:
         // Unknown metric: signal "no config, return empty MetricData".
         // Preserves the original getMetricData contract of swallowing
-        // unsupported metrics rather than throwing — older callers may
+        // unsupported metrics rather than throwing: older callers may
         // pass synthetic metric strings during onboarding.
         return null;
     }
@@ -810,10 +809,10 @@ export class DataManager {
    * (via `/counts/posts.json`) against the local Dexie sum. On mismatch,
    * delete this year's local rows, so the year is fetched whole
    * downstream. `'unknown'` when there is nothing to check or the count
-   * cannot be had — a network error, or a `null` count
-   * ({@link CountUnavailableError}, which used to read as 0 and wipe the
-   * year) — the cache is still usable, just possibly stale, and the year
-   * is not marked complete over it.
+   * cannot be had: a network error, or a `null` count
+   * ({@link CountUnavailableError}; read as 0 it would wipe the year). The
+   * cache is still usable, just possibly stale, and the year is not marked
+   * complete over it.
    */
   private async runUploadsIntegrityCheck(args: {
     metric: Metric;
@@ -893,10 +892,10 @@ export class DataManager {
   }
 
   /**
-   * Drops a year's cached days when its hours were counted before v10 and
-   * miss some of them (the hours froze at the first visit of each day), so
-   * the year is filled or fetched whole again. Such hours carry no `until`
-   * and add up to less than the days; hours that add up are kept.
+   * Drops a year's cached days when its hours carry no `until` (older rows,
+   * whose hours could freeze at the first visit of each day) and add up to
+   * less than the days, so the year is filled or fetched whole again. Hours
+   * that add up are kept.
    */
   private async dropYearWithLostHours(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1034,7 +1033,7 @@ export class DataManager {
    * hourly_stats. Marks a past year complete once its days are whole: the
    * count agreed, or everything it can lack was just fetched.
    *
-   * Mutates `state.hourlyCounts` in place — the orchestrator's final
+   * Mutates `state.hourlyCounts` in place: the orchestrator's final
    * cache read picks up the merged values.
    */
   private async fetchAndPersistYear(args: {
@@ -1076,8 +1075,8 @@ export class DataManager {
     } = cfg;
     const {fetchFromDate, lastEntry, hourlyCounts, hourlyUntil} = state;
 
-    // [Strategy B] Server-side range filtering. Narrow endDate when we
-    // have cached data for the current year — fetching to Jan 1 of NEXT
+    // Server-side range filtering. Narrow endDate when we
+    // have cached data for the current year: fetching to Jan 1 of NEXT
     // year forces the API to scan months of empty range.
     //
     // Symmetric ±3-day window around today:
@@ -1085,11 +1084,11 @@ export class DataManager {
     //     loadCachedYearState) catches mis-aligned rows near the cache
     //     boundary.
     //   - Forward: +3 days catches (1) any future-dated posts (rare
-    //     but possible — backend queueing / clock skew / rating
+    //     but possible: backend queueing / clock skew / rating
     //     review) and (2) any browser↔Danbooru timezone offset.
     //     Danbooru's `date:A...B` is upper-bound-exclusive AND
     //     evaluated in the user's configured TZ, while
-    //     `toISOString()` serializes in UTC — so when the Danbooru TZ
+    //     `toISOString()` serializes in UTC, so when the Danbooru TZ
     //     is ahead of UTC (e.g. KST = UTC+9), a +1 UTC cutoff falls on
     //     the very day the user is uploading and silently excludes
     //     today's posts. +3 days absorbs both concerns.
@@ -1113,7 +1112,7 @@ export class DataManager {
     // return empty pages.
     const isDeltaFetch = !!lastEntry;
     // A past year whose count agrees asks from Jan 1 of the next year to that same day,
-    // an empty range (`a...b` excludes b): nothing to fetch (T-601 — a year
+    // an empty range (`a...b` excludes b): nothing to fetch (a year
     // filled from the synced posts lands here after its integrity count).
     const items =
       rangeStart >= effectiveEndDate
@@ -1168,7 +1167,7 @@ export class DataManager {
       const isNewData = !lastEntry || at > seenUntil;
       until = Math.max(until, at);
 
-      // The hour as written, in the zone the day above is read in (T-702).
+      // The hour as written, in the zone the day above is read in.
       const hour = timestampHour(String(rawDate));
       if (isNewData && hour >= 0 && hour < 24) {
         hourlyCounts[hour]++;
@@ -1311,7 +1310,7 @@ export class DataManager {
   }
 
   /**
-   * Records that this user's Grass was opened (T-606): the cache sweep
+   * Records that this user's Grass was opened: the cache sweep
    * drops a Grass cache {@link GRASS_CACHE_RETENTION_MS} after the last
    * visit. Kept in `sync_meta`, so only for a numeric id.
    */
@@ -1322,10 +1321,10 @@ export class DataManager {
 
   /**
    * Once a day, drops the Grass cache of users not opened for
-   * {@link GRASS_CACHE_RETENTION_MS} (T-606, decision G-6; audit DA-10's
-   * Grass part): the six tables {@link clearCache} empties, so their past
-   * years are fetched again on the next visit. Never `currentUserIdVal`. A
-   * user cached before visits were recorded gets one now, which starts
+   * {@link GRASS_CACHE_RETENTION_MS}: the six tables {@link clearCache}
+   * empties, so their past years are fetched again on the next visit. Never
+   * `currentUserIdVal`. A user
+   * cached before visits were recorded gets one now, which starts
    * their 90 days; a user known only by name (no numeric id, so no
    * `sync_meta` row) is left alone. Failures are logged, never thrown.
    * @return how many users' caches were dropped
@@ -1392,12 +1391,12 @@ export class DataManager {
   }
 
   /**
-   * One page, retried like the full sync's (T-603, audit DA-22): a 429, a
-   * 5xx, a network failure or an unreadable body is asked again up to
+   * One page, retried like the full sync's: a 429, a 5xx, a network failure
+   * or an unreadable body is asked again up to
    * {@link SYNC_PAGE_MAX_ATTEMPTS} times, each wait covering what is left
-   * of the shared limiter's pause ({@link syncRetryDelayMs}). Before, four
-   * 429s in a row — 1, 2 and 4 s apart, shorter than a long pause — failed
-   * the year, and a network error failed it at once.
+   * of the shared limiter's pause ({@link syncRetryDelayMs}). Short waits
+   * (1, 2 and 4 s) would fail the year on four 429s in a row, being shorter
+   * than a long pause.
    */
   private async fetchPageWithRetry(
     url: string,
@@ -1441,11 +1440,11 @@ export class DataManager {
    * @param {Function|null} [onProgress=null] Optional callback for reporting fetch progress (count).
    * @return {Promise<ApiItem[]>} List of all fetched items up to the stop condition.
    */
-  // T-26 baseline: complexity 30. Page loop × stop-condition (date /
-  // cursor / empty) × ascending vs descending direction (the per-page retry
-  // is fetchPageWithRetry since T-603). Critical path used by every metric
-  // fetch. Depth-7 nesting in the stopDate inner loop has a separate
-  // per-line disable below.
+  // Over the limit since before the rule: complexity 30. Page loop ×
+  // stop-condition (date / cursor / empty) × ascending vs descending
+  // direction (the per-page retry is fetchPageWithRetry). Critical path used
+  // by every metric fetch. Depth-7 nesting in the stopDate inner loop has a
+  // separate per-line disable below.
   // eslint-disable-next-line complexity
   async fetchAllPages(
     endpoint: string,
@@ -1459,10 +1458,10 @@ export class DataManager {
     let allItems: ApiItem[] = [];
     let page = 1;
 
-    // Adaptive Batch Size: page 1 alone, then — only when it came back
-    // full — 5 pages at a time for a full fetch, 3 for a delta (narrow
-    // range, usually under a page). A full fetch used to ask 5 at once, so
-    // a year under 200 uploads cost 4 empty answers (T-604, audit DA-12).
+    // Adaptive Batch Size: page 1 alone, then, only when it came back full,
+    // 5 pages at a time for a full fetch, 3 for a delta (narrow range,
+    // usually under a page). Five at once from the start would cost a year
+    // under 200 uploads 4 empty answers.
     const FULL_BATCH = 5;
     const DELTA_SCALE_UP = 3;
     let batchSize = 1;
@@ -1483,7 +1482,7 @@ export class DataManager {
         } as unknown as Record<string, string>);
         const url = `${this.baseUrl}${endpoint}?${q.toString()}`;
 
-        // [New] Fetch Task with Limit, Random Delay & Retry for Approvals
+        // Fetch Task with Limit, Random Delay & Retry for Approvals
         const fetchTask = async (): Promise<{
           page: number;
           data: ApiItem[];
@@ -1494,7 +1493,7 @@ export class DataManager {
             await new Promise(r => setTimeout(r, delay));
           }
 
-          // 2. Retries as the full sync's (T-603)
+          // 2. Retries as the full sync's
           return {
             page: currentPage,
             data: await this.fetchPageWithRetry(url, currentPage),
@@ -1535,7 +1534,7 @@ export class DataManager {
 
             if (itemDate) {
               let shouldStop = false;
-              // T-26 baseline: max-depth 7. The asc/desc direction split sits
+              // Over the limit: max-depth 7. The asc/desc direction split sits
               // at the deepest level of the per-item stopDate inner loop;
               // hoisting it out would require duplicating the loop or
               // building a comparator just to satisfy the linter.
@@ -1576,7 +1575,7 @@ export class DataManager {
       // not the potentially updated one.
       const fetchedBatch = batchSize;
 
-      // Adaptive scale-up: page 1 came back full, so there is more — ask
+      // Adaptive scale-up: page 1 came back full, so there is more: ask
       // the rest in parallel batches.
       if (page === 1) {
         const limit = params['limit'] as number;

@@ -7,7 +7,6 @@ import {
 
 /**
  * Tests for the Untagged translation inclusion-exclusion formula.
- * See PLAN.md §9 for derivation and TASK.md Phase 2 (TC-A~H) for scenarios.
  *
  * Formula: Untagged = max(0, t − a − b − c + ab + ac)
  * where:
@@ -20,8 +19,8 @@ import {
  *
  * Assumption-1: |R ∩ TR| ≈ 0 (mutually exclusive states).
  */
-describe('computeUntaggedTranslation — inclusion-exclusion formula', () => {
-  it('TC-A: complete disjoint sets (no overlaps)', () => {
+describe('computeUntaggedTranslation: inclusion-exclusion formula', () => {
+  it('complete disjoint sets (no overlaps)', () => {
     // t=100, a=10, b=20, c=30, ab=0, ac=0
     // Expected: 100 − 10 − 20 − 30 + 0 + 0 = 40
     // (Naive subtraction happens to match in this degenerate case.)
@@ -36,7 +35,7 @@ describe('computeUntaggedTranslation — inclusion-exclusion formula', () => {
     expect(computeUntaggedTranslation(counts)).toBe(40);
   });
 
-  it('TC-B: english_text ∩ translated overlap (realistic scenario)', () => {
+  it('english_text ∩ translated overlap (realistic scenario)', () => {
     // Posts with English source text that have been translated into another
     // language have both `english_text` AND `translated` tags.
     // t=100, a=30, b=10, c=50, ab=0, ac=25
@@ -59,7 +58,7 @@ describe('computeUntaggedTranslation — inclusion-exclusion formula', () => {
     );
   });
 
-  it('TC-C: translation_request with text (no TR∩E overlap, realistic)', () => {
+  it('translation_request with text (no TR∩E overlap, realistic)', () => {
     // Typical case: some english-text posts also have translation_request.
     // t=100, a=10, b=20, c=30, ab=0, ac=5
     // Formula: 100 − 10 − 20 − 30 + 0 + 5 = 45
@@ -74,7 +73,7 @@ describe('computeUntaggedTranslation — inclusion-exclusion formula', () => {
     expect(computeUntaggedTranslation(counts)).toBe(45);
   });
 
-  it('TC-D: clips negative values to 0', () => {
+  it('clips negative values to 0', () => {
     // Pathological: subtotals exceed t (shouldn't happen in practice but must not return negative)
     // t=50, a=30, b=10, c=30, ab=5, ac=15
     // Formula: 50 − 30 − 10 − 30 + 5 + 15 = 0 (exactly at boundary)
@@ -89,7 +88,7 @@ describe('computeUntaggedTranslation — inclusion-exclusion formula', () => {
     expect(computeUntaggedTranslation(counts)).toBe(0);
   });
 
-  it('TC-D2: truly negative result also clips to 0', () => {
+  it('truly negative result also clips to 0', () => {
     // Even more degenerate: negative result clips
     // t=10, a=20, b=5, c=5, ab=0, ac=0 → 10 − 20 − 5 − 5 + 0 + 0 = −20 → 0
     const counts: UntaggedTranslationCounts = {
@@ -103,7 +102,7 @@ describe('computeUntaggedTranslation — inclusion-exclusion formula', () => {
     expect(computeUntaggedTranslation(counts)).toBe(0);
   });
 
-  it('TC-E: all zero counts returns 0', () => {
+  it('all zero counts returns 0', () => {
     const counts: UntaggedTranslationCounts = {
       t: 0,
       a: 0,
@@ -115,13 +114,13 @@ describe('computeUntaggedTranslation — inclusion-exclusion formula', () => {
     expect(computeUntaggedTranslation(counts)).toBe(0);
   });
 
-  it('TC-F: one subcount is 0 (simulates fetch failure — graceful degradation)', () => {
+  it('one subcount is 0 (simulates fetch failure, graceful degradation)', () => {
     // If the ab subquery fails and returns 0 (fetchCount fallback), the formula
     // still produces a sensible (though possibly under-counted) result.
     // t=100, a=30, b=10, c=50, ab=0 (should have been 5), ac=25
     // Actual: 100 − 30 − 10 − 50 + 0 + 25 = 35
     // Ground truth with ab=5: 100 − 30 − 10 − 50 + 5 + 25 = 40
-    // Degradation: 5 undercounted — acceptable
+    // Degradation: 5 undercounted, acceptable
     const counts: UntaggedTranslationCounts = {
       t: 100,
       a: 30,
@@ -147,8 +146,8 @@ describe('computeUntaggedTranslation — inclusion-exclusion formula', () => {
   });
 });
 
-describe('buildUntaggedTranslationQueries — query string construction', () => {
-  it('TC-H: builds all 7 queries with correct tag structure (user prefix)', () => {
+describe('buildUntaggedTranslationQueries: query string construction', () => {
+  it('builds all 7 queries with correct tag structure (user prefix)', () => {
     const q = buildUntaggedTranslationQueries('user:testuser');
     expect(q.t).toBe('user:testuser *_text');
     expect(q.a).toBe('user:testuser english_text');
@@ -160,7 +159,7 @@ describe('buildUntaggedTranslationQueries — query string construction', () => 
     expect(q.bc).toBe('user:testuser translation_request translated');
   });
 
-  it('each query uses at most 2 real (non-meta) tags — Member(Blue) compatibility', () => {
+  it('each query uses at most 2 real (non-meta) tags, for Member(Blue) compatibility', () => {
     const q = buildUntaggedTranslationQueries('user:testuser');
     // Count non-meta tags: strip `user:...` and count remaining whitespace-separated tokens
     const countRealTags = (query: string): number => {

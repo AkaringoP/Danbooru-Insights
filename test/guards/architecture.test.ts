@@ -26,7 +26,7 @@ function collectTsFiles(dir: string): {path: string; content: string}[] {
 /**
  * Path of `filePath` relative to src/, always forward-slashed. `path.relative`
  * emits backslashes on Windows, which silently breaks `'apps/'`-style prefix
- * checks — a skipped filter reads as a passing test.
+ * checks: a skipped filter reads as a passing test.
  */
 function relFromSrc(filePath: string): string {
   return path.relative(SRC_DIR, filePath).replace(/\\/g, '/');
@@ -167,7 +167,7 @@ describe('Architecture constraints', () => {
     ).toEqual([]);
   });
 
-  it('should not use raw fetch() — use RateLimitedFetch instead', () => {
+  it('should not use raw fetch(): use RateLimitedFetch instead', () => {
     const violations: string[] = [];
     // Exclude: page-context.ts sends for rate-limiter.ts (whose own method
     // is named fetch), dev/ uses raw IDB+fetch
@@ -203,7 +203,7 @@ describe('Architecture constraints', () => {
     ).toEqual([]);
   });
 
-  it('should not use raw console.* — use createLogger instead', () => {
+  it('should not use raw console.*: use createLogger instead', () => {
     const violations: string[] = [];
     // Allowed: logger.ts (defines the abstraction), perf-logger.ts (separate perf system),
     // dev/ (diagnostic module uses console-free panel, but may need console internally)
@@ -235,14 +235,13 @@ describe('Architecture constraints', () => {
     ).toEqual([]);
   });
 
-  // ─── T-27 — pattern guards against re-duplication of audit findings ───
+  // ─── Pattern guards against duplicating shared helpers again ───
 
-  it('legacy NSFW localStorage keys must only appear in core/settings.ts (T-11 migration code)', () => {
-    // F-DUP-9 recurrence guard. The migration code in core/settings.ts is
-    // the only place that should still reference the pre-T-11 keys; any
-    // other occurrence means new code is bypassing getNsfwEnabled() /
-    // setNsfwEnabled() and risks the same split-key problem that audit
-    // found between user-analytics and tag-analytics.
+  it('legacy NSFW localStorage keys must only appear in core/settings.ts (migration code)', () => {
+    // The migration code in core/settings.ts is the only place that should
+    // still reference the legacy keys; any other occurrence means new code is
+    // bypassing getNsfwEnabled() / setNsfwEnabled() and risks splitting the
+    // keys between user-analytics and tag-analytics.
     const LEGACY_KEYS = [
       'danbooru_grass_nsfw_enabled',
       'tag_analytics_nsfw_enabled',
@@ -272,10 +271,10 @@ describe('Architecture constraints', () => {
   });
 
   it('"/counts/posts.json" URL must be built by core/data-manager.ts fetchRemoteCount() helper', () => {
-    // F-DUP-5 recurrence guard. 25 sites duplicated the same
+    // fetchRemoteCount() is the one home of the
     // `${baseUrl}/counts/posts.json?tags=${encodeURIComponent(...)}`
-    // pattern; T-05 consolidated them into fetchRemoteCount(). Any new
-    // raw URL string (outside JSDoc) means someone re-rolled the helper.
+    // pattern. Any new raw URL string (outside JSDoc) means someone
+    // re-rolled the helper.
     const violations: string[] = [];
 
     for (const file of allFiles) {
@@ -313,11 +312,11 @@ describe('Architecture constraints', () => {
   });
 
   it('"/wiki_pages/" hrefs must encode the interpolated tag name', () => {
-    // M-1 recurrence guard. Unlike the many `/posts/${id}` links (numeric ids,
-    // inherently safe), a wiki-page path carries a TAG NAME — third-party text
+    // Unlike the many `/posts/${id}` links (numeric ids, inherently safe), a
+    // wiki-page path carries a TAG NAME, third-party text
     // that really does contain `/` (fate/grand_order) and angle brackets
     // (`>_<`, `<o>_<o>`). Unencoded, those break the link and the surrounding
-    // markup. Two sites shipped that way before this rule existed.
+    // markup.
     const violations: string[] = [];
     const hrefRe = /\/wiki_pages\/\$\{([^}]*)\}/g;
 
@@ -347,15 +346,15 @@ describe('Architecture constraints', () => {
     ).toEqual([]);
   });
 
-  it('only main.ts constructs a RateLimitedFetch — one bucket per tab', () => {
-    // H-1 / G-1 recurrence guard. Every request of a tab must go through the
+  it('only main.ts constructs a RateLimitedFetch: one bucket per tab', () => {
+    // Every request of a tab must go through the
     // one limiter main.ts builds: a second bucket ignores TabCoordinator's
     // multi-tab split and the shared 429 pause, and adds its own full rate on
     // top. The constructors of DataManager, AnalyticsDataManager, the three
     // apps and UserAnalyticsDataService take the limiter as a required
     // argument (the type checker enforces passing one); this rule stops a
-    // new bucket being built anywhere else to satisfy them — which is what
-    // the old `rateLimiter ?? new RateLimitedFetch(…)` fallbacks did.
+    // new bucket being built anywhere else to satisfy them, as a
+    // `rateLimiter ?? new RateLimitedFetch(…)` fallback would.
     const ctorRe = /new\s+RateLimitedFetch\s*\(/;
     const violations: string[] = [];
     let mainHits = 0;
@@ -392,17 +391,15 @@ describe('Architecture constraints', () => {
   });
 
   it('popover position formula (getBoundingClientRect + pageYOffset/pageXOffset) belongs to ui/popover-utils.ts', () => {
-    // F-UNDER-4 recurrence guard. Four sites originally hand-rolled the
-    // "target.getBoundingClientRect() + window.pageYOffset" combo for
-    // popover anchoring; T-07 extracted calcPopoverPosition(). A new
-    // occurrence outside the allowlist means someone reinvented it.
+    // Popover anchoring ("target.getBoundingClientRect() +
+    // window.pageYOffset") belongs to calcPopoverPosition(). A new occurrence
+    // outside the allowlist means someone reinvented it.
     //
     // Allowlist rationale:
-    // - ui/popover-utils.ts — owns the helper.
-    // - ui/approval-detail-popover.ts — kept its own anchored-card math
-    //   because its anchor semantics differ from the generic helper
-    //   (T-07 archive explicitly did not unify it).
-    // - ui/graph-renderer.ts — heatmap cell tooltip positioning relative
+    // - ui/popover-utils.ts: owns the helper.
+    // - ui/approval-detail-popover.ts: keeps its own anchored-card math
+    //   because its anchor semantics differ from the generic helper.
+    // - ui/graph-renderer.ts: heatmap cell tooltip positioning relative
     //   to dynamic CalHeatmap cells; not a popover anchor.
     const ALLOWLIST = [
       '/ui/popover-utils.ts',
@@ -432,11 +429,11 @@ describe('Architecture constraints', () => {
   });
 
   it('no inline event handlers or javascript: URLs in markup (Danbooru CSP)', () => {
-    // N-01 recurrence guard. Danbooru enforces a Content-Security-Policy
-    // without 'unsafe-inline' in script-src since 2026-11-11 (danbooru
-    // commit e0f459e). An `onclick="…"` / `onerror="…"` attribute in HTML we
-    // inject silently does nothing: the monthly-bar link and the thumbnail
-    // favicon fallback broke that way. Attach a listener instead (see
+    // Danbooru enforces a Content-Security-Policy without 'unsafe-inline' in
+    // script-src since 2026-11-11 (danbooru commit e0f459e). An
+    // `onclick="…"` / `onerror="…"` attribute in HTML we inject does
+    // nothing (a monthly-bar link or a thumbnail favicon fallback would
+    // break that way). Attach a listener instead (see
     // ui/thumb-fallback.ts and renderHistoryChart's delegated click).
     const violations: string[] = [];
 

@@ -20,11 +20,10 @@ import {
   type CardBadge,
 } from '../core/signature-badges';
 import {SIGNATURE_RULE_WORDS} from '../core/signature-tags';
-import {characterLabel, sharePercent} from '../utils';
+import {characterLabel, formatCount, sharePercent} from '../utils';
+import {svgEl} from './dom';
 import {attachTapTooltip} from './tap-tooltip';
 import {isTouchDevice} from './two-step-tap';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Each badge's icon, on a 24 × 24 grid. */
 const ICONS: Record<CardBadge['kind'], string> = {
@@ -38,17 +37,11 @@ const ICONS: Record<CardBadge['kind'], string> = {
     'M8.5 3.3a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4zM1 21c0-5 3.2-7.6 7.5-7.6S16 16 16 21zM14.5 3.7a4.2 4.2 0 1 1 .8 7.5 7 7 0 0 0-.8-7.5zM18 21c0-3-.9-5.5-2.6-7.2 4.3-.6 7.6 2 7.6 7.2z',
 };
 function svg(cls: string, viewBox: string, path: string): SVGSVGElement {
-  const el = document.createElementNS(SVG_NS, 'svg');
-  el.setAttribute('class', cls);
-  el.setAttribute('viewBox', viewBox);
-  el.setAttribute('aria-hidden', 'true');
-  const shape = document.createElementNS(SVG_NS, 'path');
-  shape.setAttribute('d', path);
-  el.append(shape);
+  const el = svgEl('svg', {viewBox, 'aria-hidden': 'true'}, cls);
+  el.append(svgEl('path', {d: path}));
   return el;
 }
 
-const fmt = (n: number) => n.toLocaleString('en-US');
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1);
 
 /** What a chip says: a tier by what it takes, "500+", "10K+". */
@@ -61,7 +54,7 @@ function chipText(badge: CardBadge): string {
 
 function originalNote({uploads, total}: BadgeOriginal): string {
   const share = `${ORIGINAL_MIN_SHARE * 100}%+`;
-  return `Original: ${fmt(ORIGINAL_MIN_UPLOADS)}+ uploads of original works, ${share} of all uploads. ${fmt(uploads)} of ${fmt(total)} (${sharePercent(uploads / total)}).`;
+  return `Original: ${formatCount(ORIGINAL_MIN_UPLOADS)}+ uploads of original works, ${share} of all uploads. ${formatCount(uploads)} of ${formatCount(total)} (${sharePercent(uploads / total)}).`;
 }
 
 function signatureNote(
@@ -72,17 +65,19 @@ function signatureNote(
   const name = characterLabel(character);
   if (badge.kind === 'major' && badge.selfMade) {
     const half = `${SELF_MADE_SHARE * 100}%+`;
-    return `Self-made Major: ${half} of the posts of a character with ${fmt(MAJOR_MIN_POSTS)}+. ${name}: ${fmt(uploads)} of ${fmt(posts)} (${sharePercent(uploads / posts)}).`;
+    return `Self-made Major: ${half} of the posts of a character with ${formatCount(MAJOR_MIN_POSTS)}+. ${name}: ${formatCount(uploads)} of ${formatCount(posts)} (${sharePercent(uploads / posts)}).`;
   }
   if (badge.kind === 'major') {
-    return `Major: a character with ${fmt(MAJOR_MIN_POSTS)}+ posts on Danbooru. ${name} has ${fmt(posts)}.`;
+    return `Major: a character with ${formatCount(MAJOR_MIN_POSTS)}+ posts on Danbooru. ${name} has ${formatCount(posts)}.`;
   }
   const {kind, tier, count, next} = badge;
   const what =
     kind === 'uploads'
-      ? `${fmt(count)} uploads of ${name}.`
-      : `${fmt(count)} candidates for signature character (${SIGNATURE_RULE_WORDS}).`;
-  const above = next ? ` ${capital(next.tier)} from ${fmt(next.from)}.` : '';
+      ? `${formatCount(count)} uploads of ${name}.`
+      : `${formatCount(count)} candidates for signature character (${SIGNATURE_RULE_WORDS}).`;
+  const above = next
+    ? ` ${capital(next.tier)} from ${formatCount(next.from)}.`
+    : '';
   return `${capital(tier)}: ${what}${above}`;
 }
 

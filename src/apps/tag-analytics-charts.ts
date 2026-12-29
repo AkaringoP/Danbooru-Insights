@@ -48,7 +48,7 @@ const COMMENTARY_UNTAGGED = 'has:commentary -commentary -commentary_request';
 const TRANSLATION_UNTAGGED =
   '*_text -english_text -translation_request -translated';
 
-/** Legend tooltip of a slice whose count could not be had (T-308). */
+/** Legend tooltip of a slice whose count could not be had. */
 const UNKNOWN_COUNT_TITLE = 'Unknown: Danbooru did not return this count.';
 /** Legend tooltip of a slice the viewer's search tag limit keeps from being counted. */
 const LOCKED_COUNT_TITLE =
@@ -96,7 +96,7 @@ const SLICES_BY_COUNT: Record<string, Record<string, string[]>> = {
 export interface PieSlice {
   key: string;
   name: string;
-  /** `null`: the count could not be had (T-308) — listed, not drawn. */
+  /** `null`: the count could not be had: listed, not drawn. */
   count: number | null;
   /** The viewer's search tag limit kept the count from being asked. */
   locked: boolean;
@@ -151,7 +151,7 @@ function sliceQuery(type: string, tagName: string, key: string): string {
 /**
  * Whether a pie's counts are still `/related_tag.json`'s estimates: the
  * Copyright and Character pies until their tab was opened and every count
- * came back (`relatedCountsExact`, T-307).
+ * came back (`relatedCountsExact`).
  */
 function isEstimatedPie(type: string, tagData: TagAnalyticsMeta): boolean {
   if (type !== 'copyright' && type !== 'character') return false;
@@ -180,7 +180,7 @@ function sliceName(type: string, key: string): string {
 
 /**
  * The slices of a tag-page pie: known counts above 0 by size, then the
- * unknown ones (T-308: listed with "—", or "🔒" when the viewer's tag limit
+ * unknown ones (listed with "—", or "🔒" when the viewer's tag limit
  * kept them from being asked, and drawn with no share), then "others".
  * Null when the report has no counts for this pie.
  */
@@ -284,10 +284,10 @@ export class TagAnalyticsChartRenderer {
    * @param {string} type - The type of data to render ('status', 'rating', 'copyright', 'character', 'commentary').
    * @param {Object} tagData - The full tag data object containing counts and other metadata.
    */
-  // T-26 baseline: 258 LOC. D3 arc + label + tooltip + legend + click
-  // sub-flows in one method (the count preparation moved out to
-  // `buildPieSlices`, T-308). Decomposition candidate; parallel to
-  // user-side renderPieWidget (T-23).
+  // Over the limit since before the rule: 258 LOC. D3 arc + label +
+  // tooltip + legend + click sub-flows in one method (the count preparation
+  // is in `buildPieSlices`). Decomposition candidate; parallel to
+  // user-side renderPieWidget.
   // eslint-disable-next-line max-lines-per-function
   renderPieChart(type: string, tagData: TagAnalyticsMeta): void {
     const container = document.getElementById('status-pie-chart');
@@ -299,7 +299,7 @@ export class TagAnalyticsChartRenderer {
 
     const slices = buildPieSlices(type, tagData);
     if (!slices) return;
-    // Only known counts are drawn; unknown ones are listed (T-308).
+    // Only known counts are drawn; unknown ones are listed.
     const data = slices.filter(
       (s): s is PieSlice & {count: number} => s.count !== null,
     );
@@ -683,7 +683,7 @@ export class TagAnalyticsChartRenderer {
     // **Option C** (alternative, not used): compute lastReached as "the
     // milestone immediately before next in the theoretical sequence" via a
     // pure helper. The two options produce identical results in every
-    // realistic case — they only diverge in pathological cases where a
+    // realistic case: they only diverge in pathological cases where a
     // milestone post failed to fetch. Switch to option C only if we ever
     // decouple the progress card from the fetched post list.
     if (nextMilestone && nextMilestone.nextTarget > nextMilestone.totalPosts) {
@@ -781,7 +781,7 @@ export class TagAnalyticsChartRenderer {
     failed = false,
   ): string {
     if (!data || data.length === 0) {
-      // A report Danbooru did not return is not "nobody" (T-205 follow-up).
+      // A report Danbooru did not return is not "nobody".
       const empty = failed
         ? isAnonymousViewer()
           ? RANKING_FAILED_ANONYMOUS

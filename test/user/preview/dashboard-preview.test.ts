@@ -161,7 +161,7 @@ describe('toPostPreview', () => {
     );
     expect(preview.score).toBe(7);
     // tag_count_general absent → undefined (NOT coerced to 0), so the
-    // under-tagged heuristic can tell "no data" from a real 0 (R-02).
+    // under-tagged heuristic can tell "no data" from a real 0.
     expect(preview.generalTags).toBeUndefined();
     expect(preview.status).toBe('active');
   });
@@ -169,7 +169,7 @@ describe('toPostPreview', () => {
   it('falls back to rating "" and undefined tags when the API omits them', () => {
     // A malformed/restricted status:any row can drop rating + tag_count_general.
     // toPostPreview must normalise rather than let undefined reach the grid
-    // (rating.toUpperCase() would crash; see R-01/R-03).
+    // (rating.toUpperCase() would crash).
     const preview = toPostPreview(
       {id: 9, created_at: '2024-01-01', uploader_id: 1} as never,
       new Set(),
@@ -188,7 +188,7 @@ describe('buildPreviewPostUrls', () => {
     expect(PREVIEW_POST_FIELDS).toContain('is_pending');
     expect(PREVIEW_POST_FIELDS).toContain('is_deleted');
     // 180px cells: the preview is the thumbnail; `variants` is not a post
-    // field (T-506).
+    // field.
     expect(PREVIEW_POST_FIELDS).toContain('preview_file_url');
     expect(PREVIEW_POST_FIELDS).not.toContain('variants');
     expect(PREVIEW_POST_FIELDS).toContain('rating');
@@ -315,7 +315,7 @@ describe('mergeRecentActivity', () => {
     expect(oldestAnchorByType.wiki).toBeUndefined();
   });
 
-  it('breaks same-ts ties by id (higher = newer) deterministically (R-12)', () => {
+  it('breaks same-ts ties by id (higher = newer) deterministically', () => {
     const a = (ts: number, anchorId: number): ActivitySegment => ({
       type: 'note',
       ts,
@@ -457,7 +457,7 @@ describe('isMintagged', () => {
   });
 
   it('does not flag when the uploader tag count is unknown (fail-open)', () => {
-    // The post_versions lookup missed — don't mass-flag on missing data.
+    // The post_versions lookup missed: don't mass-flag on missing data.
     expect(isMintagged({uploaderTagCount: undefined})).toBe(false);
   });
 });
@@ -596,7 +596,7 @@ describe('activityTypeIndexUrl', () => {
 
   it('appends a #-scroll anchor for the oldest in-window id', () => {
     // post gallery + comments use an underscore; *_versions use dashes
-    // (both measured live — see ANCHOR_PREFIX).
+    // (both measured live, see ANCHOR_PREFIX).
     expect(activityTypeIndexUrl('upload', user, 555)).toBe(
       `/posts?tags=${encodeURIComponent('user:Akari_P')}&limit=200#post_555`,
     );

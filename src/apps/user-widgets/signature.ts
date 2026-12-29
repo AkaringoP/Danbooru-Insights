@@ -42,7 +42,6 @@ async function rankOf(
 export const signatureWidget: UserWidgetDef = {
   id: 'signature',
   title: 'Signature Characters',
-  icon: '✍️',
   description:
     "The characters, copyrights and artists whose posts on Danbooru are in large part this user's uploads: the share of each, and a map of every tag with 20 or more uploads.",
   preview: {light: signatureLight, dark: signatureDark},

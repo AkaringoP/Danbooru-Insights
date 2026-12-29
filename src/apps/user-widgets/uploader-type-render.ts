@@ -29,10 +29,10 @@ import {
   isTouchDevice,
   tapAgainHint,
 } from '../../ui/two-step-tap';
-import {getLevelClass} from '../../utils';
+import {formatCount, getLevelClass} from '../../utils';
 import {drawSwitch} from './shared/switch';
+import {el, svgEl} from '../../ui/dom';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const PLOT_HEIGHT = 340;
 /** Room for the vertical axis' name, and for the type names. */
 const LEFT = 22;
@@ -176,33 +176,8 @@ const LEVELS = [
   'Member',
 ];
 
-const fmt = (n: number) => n.toLocaleString('en-US');
 const percent = (share: number) =>
   share > 0 && share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  name: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const e = document.createElement(name);
-  e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-function svgNode<K extends keyof SVGElementTagNameMap>(
-  name: K,
-  attrs: Record<string, string | number>,
-  className: string,
-  text?: string,
-): SVGElementTagNameMap[K] {
-  const e = document.createElementNS(SVG_NS, name);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  e.setAttribute('class', className);
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 
 /** "higher than 8 in 10 uploaders", from a place among them. */
 export function placeWords(place: number): string {
@@ -472,7 +447,7 @@ function drawSimilar(
       el(
         'span',
         'di-utype-similar-count',
-        `≈${fmt(dot.uploads)} uploads that year`,
+        `≈${formatCount(dot.uploads)} uploads that year`,
       ),
     );
     // Its two measures, to read against the account's own above.
@@ -513,7 +488,7 @@ function crowdWords(plane: TypePlane, own: number): string {
   const near = crowdAround(plane, own);
   const {uploaders} = UPLOADER_TYPE_SAMPLE[plane.plane];
   return (
-    `${fmt(near)} of ${fmt(uploaders)} uploaders ` +
+    `${formatCount(near)} of ${formatCount(uploaders)} uploaders ` +
     `${near === 1 ? 'is' : 'are'} this near.`
   );
 }
@@ -542,7 +517,7 @@ function drawPlane(
   const w = width - LEFT - RIGHT;
   const x = (place: number) => LEFT + place * w;
   const y = (place: number) => TOP + (1 - place) * PLOT_HEIGHT;
-  const svg = svgNode(
+  const svg = svgEl(
     'svg',
     {width, height: TOP + PLOT_HEIGHT + BOTTOM, 'aria-hidden': 'true'},
     'di-utype-svg',
@@ -556,7 +531,7 @@ function drawPlane(
   // The account's own quarter is filled; the switch fills the others.
   for (const [name, cx, cy] of corners) {
     svg.append(
-      svgNode(
+      svgEl(
         'rect',
         {
           x: x(cx / 2),
@@ -570,17 +545,17 @@ function drawPlane(
     );
   }
   svg.append(
-    svgNode(
+    svgEl(
       'rect',
       {x: LEFT, y: TOP, width: w, height: PLOT_HEIGHT},
       'di-utype-plot',
     ),
-    svgNode('path', {d: `M${x(0.5)} ${TOP}v${PLOT_HEIGHT}`}, 'di-utype-mid'),
-    svgNode('path', {d: `M${LEFT} ${y(0.5)}h${w}`}, 'di-utype-mid'),
+    svgEl('path', {d: `M${x(0.5)} ${TOP}v${PLOT_HEIGHT}`}, 'di-utype-mid'),
+    svgEl('path', {d: `M${LEFT} ${y(0.5)}h${w}`}, 'di-utype-mid'),
   );
   for (const [name, cx, cy] of corners) {
     svg.append(
-      svgNode(
+      svgEl(
         'text',
         {
           x: x(cx),
@@ -594,13 +569,13 @@ function drawPlane(
   }
   const midY = TOP + PLOT_HEIGHT / 2;
   svg.append(
-    svgNode(
+    svgEl(
       'text',
       {x: x(0.5), y: TOP + PLOT_HEIGHT + 34, 'text-anchor': 'middle'},
       'di-utype-label',
       WORDS[data.plane].across,
     ),
-    svgNode(
+    svgEl(
       'text',
       {
         transform: `translate(${LEFT - 9} ${midY}) rotate(-90)`,
@@ -625,7 +600,7 @@ function drawPlane(
     return {...dot, cx: x(dot.x), cy: y(dot.y), box};
   });
   const dots = spreadCircles(placed, {cx, cy, r: r + 5}, SPREAD).map(dot => {
-    const circle = svgNode(
+    const circle = svgEl(
       'circle',
       {cx: dot.cx.toFixed(1), cy: dot.cy.toFixed(1), r: dot.r},
       `di-utype-dot ${levelClasses(dot.level)}` +
@@ -642,9 +617,9 @@ function drawPlane(
         ? 'start'
         : 'middle';
   svg.append(
-    svgNode('circle', {cx, cy, r: r + 4}, 'di-utype-ring'),
-    svgNode('circle', {cx, cy, r}, 'di-utype-you'),
-    svgNode(
+    svgEl('circle', {cx, cy, r: r + 4}, 'di-utype-ring'),
+    svgEl('circle', {cx, cy, r}, 'di-utype-you'),
+    svgEl(
       'text',
       {
         x: cx,
@@ -738,7 +713,7 @@ function drawKey(
     tip.hidden = !told;
     if (!told || level === null) return;
     const total = Math.max(totals.get(level) ?? 0, drawn.get(level) ?? 0);
-    tip.textContent = `${level}: ${fmt(drawn.get(level) ?? 0)} of ${fmt(total)} shown on this chart`;
+    tip.textContent = `${level}: ${formatCount(drawn.get(level) ?? 0)} of ${formatCount(total)} shown on this chart`;
     told.setAttribute('aria-describedby', tip.id);
     // Measured at the left (its rule's place): where it stood may have left
     // it less room.
@@ -839,7 +814,7 @@ function dotsNote(
   const year = data.period === 'year';
   return (
     `${label}'s uploads ${year ? days : 'of all time'}, placed among the ` +
-    `${fmt(uploaders)} uploaders with ${minUploads} or more uploads ` +
+    `${formatCount(uploaders)} uploaders with ${minUploads} or more uploads ` +
     `${year ? 'in that time' : days}, at least ` +
     `${PLANE_MIN_UPLOADS} of them ${kind} uploads. Each dot is one of ` +
     `${options.dots[plane].length} of these, picked at random each time${listed}; a bigger dot has more ` +
@@ -928,7 +903,7 @@ function drawTabs(
 
 /** A dot's numbers, a line each. */
 const dotNumbers = (dot: TypeDot, plane: TypePlaneName) => [
-  `About ${fmt(dot.uploads)} uploads that year`,
+  `About ${formatCount(dot.uploads)} uploads that year`,
   `${percent(dot.focusShare)} ${WORDS[plane].tipFocus}`,
   `${percent(dot.rareShare)} ${WORDS[plane].tipRare}`,
 ];
@@ -1161,7 +1136,7 @@ export function renderUploaderType(
   state: UploaderTypeState,
   options: UploaderTypeOptions,
 ): void {
-  const title = el('h3', 'di-utype-title', '🧭 Uploader Type');
+  const title = el('h3', 'di-utype-title', 'Uploader Type');
   const frame = el('div', 'di-utype-frame');
   host.replaceChildren(title, frame);
   // The listeners of the drawing this one replaces end here, and with the

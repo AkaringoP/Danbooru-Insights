@@ -25,8 +25,9 @@ import {loadFailedView} from '../../ui/load-failed';
 import {openListDialog} from '../../ui/list-dialog';
 import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
 import {isFingerClick} from '../../ui/two-step-tap';
-import {characterLabel, sharePercent} from '../../utils';
+import {formatCount, sharePercent, tagLabel} from '../../utils';
 import {drawSignatureMap, type MapDot} from './signature-map';
+import {el} from '../../ui/dom';
 
 /** How far from a dot's edge a mouse and a finger still mean it, in px. */
 const MOUSE_REACH = 12;
@@ -69,23 +70,6 @@ export type SignatureState =
   | {kind: 'failed'; retry: () => void}
   | {kind: 'data'; data: SignatureData};
 
-const fmt = (n: number) => n.toLocaleString('en-US');
-/** A tag as read: a character's with capitals, others as Danbooru has them. */
-export function tagLabel(tag: string, kind: SignatureKind): string {
-  return kind === 'character' ? characterLabel(tag) : tag.replace(/_/g, ' ');
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  name: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const e = document.createElement(name);
-  e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
 /** A link to the user's uploads of `tag`, which opens the uploader ranking. */
 function tagLink(
   tag: string,
@@ -115,7 +99,7 @@ function drawHeader(
   onKind: (k: SignatureKind) => void,
 ): HTMLElement {
   const head = el('div', 'di-sig-head');
-  head.append(el('h3', 'di-sig-title', '✍️ Signature Characters'));
+  head.append(el('h3', 'di-sig-title', 'Signature Characters'));
   if (tabs.length === 0 || (tabs.length === 1 && tabs[0] === 'character')) {
     return head;
   }
@@ -213,8 +197,10 @@ function drawHero(
   }
   const facts = el('p', 'di-sig-facts');
   facts.append(
-    el('b', 'di-sig-strong', fmt(lead.uploads)),
-    mainOf ? ` of ${fmt(mainOf)} uploads` : ` of ${fmt(lead.posts)} posts`,
+    el('b', 'di-sig-strong', formatCount(lead.uploads)),
+    mainOf
+      ? ` of ${formatCount(mainOf)} uploads`
+      : ` of ${formatCount(lead.posts)} posts`,
   );
   if (lead.first) facts.append(` · first one ${lead.first}`);
   void options
@@ -222,7 +208,9 @@ function drawHero(
     .catch(() => null)
     .then(rank => {
       if (rank === null || options.signal.aborted || !facts.isConnected) return;
-      facts.append(` · #${fmt(rank)} uploader of the ${WORDS[data.kind].one}`);
+      facts.append(
+        ` · #${formatCount(rank)} uploader of the ${WORDS[data.kind].one}`,
+      );
     });
   text.append(
     el('div', 'di-sig-big', sharePercent(share)),
@@ -243,7 +231,7 @@ const neededPercent = (share: number) =>
 const EASED_SHARES = [10_000, 100_000, 1_000_000]
   .map(
     (posts, i) =>
-      `${i === 2 ? 'and ' : ''}${neededPercent(signatureShare(posts))} at ${fmt(posts)}${i === 0 ? ' posts' : ''}`,
+      `${i === 2 ? 'and ' : ''}${neededPercent(signatureShare(posts))} at ${formatCount(posts)}${i === 0 ? ' posts' : ''}`,
   )
   .join(', ');
 const NEARLY_ALL_RULE = `${NEARLY_ALL_MIN_UPLOADS}+ uploads, ${percentOf(NEARLY_ALL_MIN_SHARE)}+ of the posts`;
@@ -264,16 +252,20 @@ function drawTotals(data: SignatureKindData, uploads: number): HTMLElement {
   const count = (n: number) => (n === 1 ? words.one : words.many);
   if (data.signature.length > 0) {
     total(
-      fmt(data.signature.length),
+      formatCount(data.signature.length),
       `signature ${count(data.signature.length)}`,
       SIGNATURE_RULE,
     );
   }
   if (data.nearlyAll.length > 0) {
-    total(fmt(data.nearlyAll.length), 'almost all theirs', NEARLY_ALL_RULE);
+    total(
+      formatCount(data.nearlyAll.length),
+      'almost all theirs',
+      NEARLY_ALL_RULE,
+    );
   }
   total(
-    fmt(data.covered),
+    formatCount(data.covered),
     'uploads with one of them',
     uploads > 0 ? `${sharePercent(data.covered / uploads)} of all uploads` : '',
   );
@@ -281,7 +273,7 @@ function drawTotals(data: SignatureKindData, uploads: number): HTMLElement {
 }
 
 const countsText = (tag: SignatureTag) =>
-  `${fmt(tag.uploads)} of ${fmt(tag.posts)}`;
+  `${formatCount(tag.uploads)} of ${formatCount(tag.posts)}`;
 
 /**
  * The width of the rows' last column on a narrow screen, one for both
@@ -291,7 +283,7 @@ const countsText = (tag: SignatureTag) =>
  */
 function countsWidth(tags: SignatureTag[]): string {
   const widths = tags.map(tag => {
-    const text = `${fmt(tag.uploads)}${fmt(tag.posts)}`;
+    const text = `${formatCount(tag.uploads)}${formatCount(tag.posts)}`;
     const commas = text.split(',').length - 1;
     return text.length - commas + commas * 0.6 + 3;
   });
@@ -313,7 +305,9 @@ interface TagList {
 /** A list's name and count, and what puts a tag in it. */
 function listHead(list: TagList): HTMLElement {
   const title = el('h4', 'di-sig-list-title', list.title);
-  title.append(el('span', 'di-sig-list-count', ` · ${fmt(list.tags.length)}`));
+  title.append(
+    el('span', 'di-sig-list-count', ` · ${formatCount(list.tags.length)}`),
+  );
   const head = el('div', 'di-sig-list-head');
   head.append(
     title,
@@ -368,7 +362,11 @@ function drawList(
     ),
   );
   if (tags.length > ROWS_SHOWN) {
-    const all = el('button', 'di-sig-more', `Show all ${fmt(tags.length)}`);
+    const all = el(
+      'button',
+      'di-sig-more',
+      `Show all ${formatCount(tags.length)}`,
+    );
     all.type = 'button';
     all.setAttribute('aria-haspopup', 'dialog');
     all.addEventListener('click', () =>
@@ -408,7 +406,7 @@ function showTip(
     el(
       'span',
       'di-sig-tip-value',
-      `${fmt(tag.uploads)} of ${fmt(tag.posts)} posts · ${sharePercent(tag.share)}`,
+      `${formatCount(tag.uploads)} of ${formatCount(tag.posts)} posts · ${sharePercent(tag.share)}`,
     ),
   );
   tip.hidden = false;
@@ -430,7 +428,7 @@ function mapSubject(data: SignatureKindData, total: number): string {
   const which = total > 1 && (data.capped || filled) ? 'most uploaded ' : '';
   const least = filled ? MAP_FILL_MIN_UPLOADS : SIGNATURE_MAP_MIN_UPLOADS;
   return (
-    `The ${fmt(total)} ${which}${total === 1 ? one : many} with ${least}+ uploads, ` +
+    `The ${formatCount(total)} ${which}${total === 1 ? one : many} with ${least}+ uploads, ` +
     'by their posts on Danbooru and the share uploaded here · '
   );
 }
@@ -560,7 +558,7 @@ function drawNone(
       `A ${words.one} becomes one at ${SIGNATURE_MIN_UPLOADS} uploads that are ` +
         `${percentOf(SIGNATURE_MIN_SHARE)} or more of its posts on Danbooru, or at ` +
         `${NEARLY_ALL_MIN_UPLOADS} uploads that are ${percentOf(NEARLY_ALL_MIN_SHARE)} or more. ` +
-        `A ${words.one} of more than ${fmt(SIGNATURE_EASES_FROM)} posts needs less than ` +
+        `A ${words.one} of more than ${formatCount(SIGNATURE_EASES_FROM)} posts needs less than ` +
         `${percentOf(SIGNATURE_MIN_SHARE)}: ${EASED_SHARES}.`,
     ),
   );
@@ -570,7 +568,7 @@ function drawNone(
     closest.append(
       'The closest is ',
       tagLink(t.name, data.kind, options.userName),
-      `: ${fmt(t.uploads)} of ${fmt(t.posts)} posts (${sharePercent(t.share)}).`,
+      `: ${formatCount(t.uploads)} of ${formatCount(t.posts)} posts (${sharePercent(t.share)}).`,
     );
     box.append(closest);
   }
@@ -586,7 +584,7 @@ function drawMainNote(main: SignatureTag): HTMLElement {
       'p',
       'di-sig-none-rule',
       `${MAIN_MIN_UPLOADS}+ uploads, ${percentOf(MAIN_MIN_SHARE)}+ of all their uploads. ` +
-        `A signature character of ${fmt(main.posts)} posts on Danbooru takes ` +
+        `A signature character of ${formatCount(main.posts)} posts on Danbooru takes ` +
         `${neededPercent(signatureShare(main.posts))} of them; here it is ${sharePercent(main.share)}.`,
     ),
   );

@@ -10,7 +10,6 @@ import scatterLight from './shared/previews/scatter-light.webp?inline';
 export const scatterWidget: UserWidgetDef = {
   id: 'scatter',
   title: 'Post Performance',
-  icon: '📊',
   description:
     "Every upload as a dot by date and score (or general tag count), coloured by rating, with each month's median and middle half as a band, and rating and downvote filters.",
   preview: {light: scatterLight, dark: scatterDark},

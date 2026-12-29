@@ -265,7 +265,7 @@ describe('session dismiss memory', () => {
   });
 });
 
-describe('fetchActiveDayCounts (T-605)', () => {
+describe('fetchActiveDayCounts', () => {
   /** `YYYY-MM-DD` of `days` days ago (UTC), as the window computes it. */
   const ago = (days: number) => {
     const d = new Date();

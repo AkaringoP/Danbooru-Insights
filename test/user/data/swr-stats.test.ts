@@ -1,5 +1,5 @@
 /**
- * Unit tests for the `swrStats` helper (T-42 / v9.6.0 partial-sync count
+ * Unit tests for the `swrStats` helper (v9.6.0 partial-sync count
  * refresh).
  *
  * Critical behaviour gated here:
@@ -36,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('swrStats — no uploaderId (uid=0)', () => {
+describe('swrStats: no uploaderId (uid=0)', () => {
   it('always runs freshFetch when uploaderId is 0 (no cache key)', async () => {
     const fresh = vi.fn(async () => ({rows: 'fresh-data'}));
     const dm = makeDataManager(async () => null);
@@ -48,7 +48,7 @@ describe('swrStats — no uploaderId (uid=0)', () => {
   });
 });
 
-describe('swrStats — legacy mode (no maxAgeMs)', () => {
+describe('swrStats: legacy mode (no maxAgeMs)', () => {
   it('returns cached + startRevalidate on cache hit', async () => {
     const fresh = vi.fn(async () => ({rows: 'fresh'}));
     const dm = makeDataManager(async () => ({rows: 'cached'}));
@@ -86,10 +86,10 @@ describe('swrStats — legacy mode (no maxAgeMs)', () => {
   });
 });
 
-describe('swrStats — TTL gate (with maxAgeMs)', () => {
+describe('swrStats: TTL gate (with maxAgeMs)', () => {
   it('fresh cache (age < TTL): returns data, NO revalidate', async () => {
     const fresh = vi.fn(async () => ({rows: 'never-fetched'}));
-    // First call (with maxAgeMs) succeeds — record is fresh.
+    // First call (with maxAgeMs) succeeds: record is fresh.
     const dm = makeDataManager(async (_key, _uid, maxAgeMs) => {
       if (maxAgeMs !== undefined) return {rows: 'fresh-cached'};
       return null;

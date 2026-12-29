@@ -1,12 +1,12 @@
 /**
  * "The contribution graph (Grass) is loading", shared between GrassApp and
- * UserAnalyticsApp on a profile page (decision G-7).
+ * UserAnalyticsApp on a profile page.
  *
  * Both apps share one rate limiter, so a report sync started while Grass is
  * still fetching makes both slow. Grass goes first: the report button
  * refuses to start a sync while this gate is on. The gate follows Grass's
- * own spinner — on when the current view starts loading, off when it ends
- * (painted, failed or errored) — and a view superseded by a newer one does
+ * own spinner: on when the current view starts loading, off when it ends
+ * (painted, failed or errored), and a view superseded by a newer one does
  * not touch it.
  */
 export class GrassLoadGate {

@@ -17,17 +17,7 @@ import {
   updateCheckFailed,
 } from '../core/update-check';
 import {APP_VERSION} from '../version';
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+import {el} from './dom';
 
 /** A name and its version on one line. */
 function versionRow(name: string, className: string, version: string) {

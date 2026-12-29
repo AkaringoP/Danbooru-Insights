@@ -107,7 +107,7 @@ describe('getEligibleYThresholds', () => {
 });
 
 describe('niceStepForCount (Score-mode adaptive stepY)', () => {
-  // Targets ~6 sections — actual count varies 5-8 because "nice" steps
+  // Targets ~6 sections: the actual count varies 5-8 because "nice" steps
   // (1, 2, 2.5, 5, 10 × 10^N) don't divide every maxVal evenly. The point
   // is consistent grid density across score ranges, not exactly 6 every time.
   it('returns 5 for maxVal=30 (target 6 sections)', () => {

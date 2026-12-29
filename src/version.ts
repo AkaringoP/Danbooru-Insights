@@ -3,7 +3,7 @@
  * `vite.config.ts` (to fill the `@version` field in the userscript header)
  * and the runtime UI (the dashboard footer credit line).
  *
- * Bump this when releasing a new version — nothing else needs to change.
+ * Bump this when releasing a new version: nothing else needs to change.
  */
 export const APP_VERSION = '10.6.3';
 

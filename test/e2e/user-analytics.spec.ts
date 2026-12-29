@@ -4,13 +4,13 @@ import {expect, test} from '@playwright/test';
  * Visual regression baseline for UserAnalyticsApp.renderDashboard
  * (src/apps/user-analytics-app.ts).
  *
- * Scope: the zero-uploads early-exit branch (lines 751-774). That branch
- * is a self-contained ~30 LOC sub-flow that paints a header + empty-state
+ * Scope: the zero-uploads early-exit branch. That branch is a
+ * self-contained ~30 LOC sub-flow that paints a header + empty-state
  * message + footer without loading the dashboard's resources or any of the
- * nine widget renderers — so it produces a deterministic screenshot
- * without needing Dexie seed data or API intercept gymnastics. The
- * full-data render is left to T-18 (pie) / T-19 (grass) where each
- * widget has its own baseline.
+ * widget renderers, so it produces a deterministic screenshot without
+ * needing Dexie seed data or API intercept gymnastics. The full-data
+ * render is left to the pie and grass specs, where each widget has its own
+ * baseline.
  */
 test.describe('UserAnalyticsApp.renderDashboard', () => {
   test('zero-uploads view matches baseline screenshot', async ({page}) => {
@@ -43,7 +43,7 @@ test.describe('UserAnalyticsApp.renderDashboard', () => {
     const content = page.locator('#danbooru-grass-modal-content');
     await expect(content).toBeVisible();
 
-    // Structural sanity — cheap pre-screenshot guard.
+    // Structural sanity: cheap pre-screenshot guard.
     await expect(content.locator('h2')).toContainText('Analytics Dashboard');
     await expect(content).toContainText('No uploads to analyze');
     await expect(content.locator('.di-dashboard-footer')).toHaveCount(1);

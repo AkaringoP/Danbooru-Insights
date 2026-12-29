@@ -89,10 +89,9 @@ import * as cardRows from './analytics/card-rows';
  */
 export class AnalyticsDataManager extends DataManager {
   /**
-   * Narrows the inherited `db: any` field on DataManager. The base class
-   * declares `db: any` (will be tightened in sub-task 7.6); this declare
-   * statement gives AnalyticsDataManager methods proper Dexie types
-   * without changing runtime behavior.
+   * Narrows the inherited `db: any` field on DataManager: this declare
+   * statement gives AnalyticsDataManager methods proper Dexie types without
+   * changing runtime behavior.
    */
   declare db: Database;
 
@@ -191,7 +190,7 @@ export class AnalyticsDataManager extends DataManager {
       while (index < items.length) {
         const i = index++;
         results[i] = await fn(items[i]);
-        // Minimal stagger delay — RateLimitedFetch handles actual rate limiting
+        // Minimal stagger delay: RateLimitedFetch handles actual rate limiting
         if (delayMs > 0) await new Promise(r => setTimeout(r, delayMs));
       }
     };

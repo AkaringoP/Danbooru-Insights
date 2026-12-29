@@ -200,8 +200,9 @@ export async function getUserNames(
  * keeps the old name, emptied), and its callers leave such a tag out.
  * The names asked that got no count are saved beside the counts (`none`)
  * and not asked again that day: asked at every open, one lost request
- * for them failed a call whose counts were all at hand. A 0 saved among
- * the counts (before the list was kept) is still asked for.
+ * for them would fail a call whose counts are all at hand. A 0 saved
+ * among the counts (by an older version, without the list) is still asked
+ * for.
  *
  * A batch lost to a 429, a 5xx or the network is asked once more. When it
  * is lost again nothing more is sent, what did arrive is saved, so that

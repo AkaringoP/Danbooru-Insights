@@ -2,15 +2,15 @@
  * Globally-shared, user-agnostic tag statistics.
  *
  * Two values are cached here:
- *  1. `globalTotal` — total Danbooru post count (`status:any`).
- *  2. `globalTop50General` — the 50 most-frequent General-category tags
+ *  1. `globalTotal`: total Danbooru post count (`status:any`).
+ *  2. `globalTop50General`: the 50 most-frequent General-category tags
  *     site-wide, with each tag's global post count.
  *
  * Both are used by the Tag Cloud General-tab Lift filter
  * ([src/core/analytics-data-manager.ts] `getTagCloudData`) to decide which
  * globally-common tags to keep as user signatures vs. drop as noise.
  *
- * Cached in localStorage with a 24h TTL — these values change very slowly
+ * Cached in localStorage with a 24h TTL: these values change very slowly
  * site-wide, and the cache is intentionally shared across all users (not
  * per-uploader) because the underlying data has no per-user component.
  */
@@ -84,7 +84,7 @@ export async function getGlobalTotalPosts(
  * Cached for 24h. The map is serialized as `[name, count][]` in storage
  * since `Map` is not directly JSON-serializable.
  *
- * Returns an empty map on fetch/parse failure — callers should treat that
+ * Returns an empty map on fetch/parse failure; callers should treat that
  * as "no filter applied" rather than blocking the Tag Cloud render.
  */
 export async function getGlobalTopGeneralTags(
@@ -129,7 +129,7 @@ export function _clearGlobalTagStatsCache(): void {
 }
 
 /**
- * Tag Cloud General-tab Lift filter thresholds (v9.6.0 constants).
+ * Tag Cloud General-tab Lift filter thresholds.
  */
 export const LIFT_THRESHOLD = 2.0;
 export const USER_COUNT_FLOOR = 3;
@@ -149,7 +149,7 @@ export interface TagCloudFilterEntry {
  * (`lift >= LIFT_THRESHOLD`) and has at least `USER_COUNT_FLOOR` posts
  * with it.
  *
- * Pure function — no I/O, no globals. Callers fetch the global inputs
+ * Pure function: no I/O, no globals. Callers fetch the global inputs
  * via `getGlobalTotalPosts` / `getGlobalTopGeneralTags` and pass them in.
  *
  * Defensive fallbacks: if `globalTotal <= 0` or `topGlobalTags` is empty

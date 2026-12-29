@@ -1,6 +1,6 @@
 /**
  * The tags the user dashboard's secondary pies count, kept on each sync row
- * as flags (T-703, audit DA-24 stage 2). A sync page brings the post's
+ * as flags. A sync page brings the post's
  * general and meta tag strings; storing them would cost hundreds of bytes a
  * row, so a row keeps only which of these tags it has: `PostRecord.tf`, the
  * sorted indices into {@link TAG_FLAG_NAMES}.

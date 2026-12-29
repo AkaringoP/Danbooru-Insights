@@ -37,7 +37,7 @@ import {loadFailedView} from '../../ui/load-failed';
 
 /**
  * Union type for pie chart tab data. The `status` and `rating` tabs return
- * different shapes from getStatusDistribution/getRatingDistribution —
+ * different shapes from getStatusDistribution/getRatingDistribution:
  * those don't include `frequency`, `thumb`, or `isOther`. All other tabs
  * return full `DistributionItem`s.
  */
@@ -70,7 +70,7 @@ const PIE_SVG_SIZE = 220;
 const PIE_RADIUS = 70;
 
 // ============================================================
-// PIE WIDGET — MODULE-LEVEL CONSTANTS
+// PIE WIDGET: MODULE-LEVEL CONSTANTS
 // ============================================================
 
 /** Default 16-color palette used when the source data does not provide a
@@ -154,7 +154,7 @@ const UNKNOWN_COUNT_TITLE =
 const ESTIMATED_COUNT_TITLE =
   "Estimated from a sample: Danbooru's exact count is not back yet, or was " +
   'not returned and is asked again on a later open.';
-/** Legend tooltip of a slice not counted for the viewer's tag limit (T-408). */
+/** Legend tooltip of a slice not counted for the viewer's tag limit. */
 const LOCKED_COUNT_TITLE =
   'Locked: this count needs more search tags than your account allows ' +
   '(2 when logged out). Log in to see it.';
@@ -171,13 +171,13 @@ const HAIR_LENGTH_ORDER = [
 ];
 
 // ============================================================
-// PIE WIDGET — FILE-PRIVATE HELPERS
+// PIE WIDGET: FILE-PRIVATE HELPERS
 // ============================================================
 
 /**
  * Normalize a count-only distribution into the {frequency, value, label,
  * details} shape used by the four "ratio" tabs (breasts, gender,
- * commentary, translation). Pure — produces a new array.
+ * commentary, translation). Pure: produces a new array.
  */
 function preprocessFrequencyTab(data: PieTabItem[]): PieTabItem[] {
   const total = data.reduce((acc: number, c: PieTabItem) => acc + c.count, 0);
@@ -206,12 +206,13 @@ export function processSlices(
   data: PieTabItem[],
   currentPieTab: string,
 ): PieSlice[] {
-  // T-26 baseline: arrow complexity 22. Tab-specific normalization (status
+  // Over the limit since before the rule: arrow complexity 22.
+  // Tab-specific normalization (status
   // colors, rating labels, hair_color passthrough, tag fallbacks). Pure
-  // mapping; refactor would be splitting per tab — over-abstraction risk.
+  // mapping; refactor would be splitting per tab (over-abstraction risk).
   // eslint-disable-next-line complexity
   return data.map((d: PieTabItem, i: number) => {
-    // Widen to a single shape — the union members from PieTabItem all
+    // Widen to a single shape: the union members from PieTabItem all
     // expose these fields optionally, but the type system doesn't narrow
     // them per-tab here.
     const item = d as {
@@ -248,7 +249,7 @@ export function processSlices(
       frequency: item.frequency,
       name: item.name,
       // Carry sub-tag breakdown when present (Copy / Char tabs).
-      // PieTabItem is a union — DistributionItem carries subTags, plain
+      // PieTabItem is a union: DistributionItem carries subTags, plain
       // tab item does not. Cast through DistributionItem since both
       // optional fields resolve to the same type at runtime.
       subTags: (item as DistributionItem).subTags,
@@ -316,10 +317,10 @@ export function processSlices(
         sliceColor = item.color;
       }
       // Char/Copy/Fav slice area + percentage now ride on the accurate
-      // /counts/posts.json value, matching every other pie tab. The legacy
-      // frequency-based slice was inconsistent with the count number shown
-      // in the legend tooltip (sensei: count 1,353 but slice % computed
-      // from a different sample-estimated frequency).
+      // /counts/posts.json value, matching every other pie tab. A
+      // frequency-based slice would be inconsistent with the count number
+      // shown in the legend tooltip (sensei: count 1,353 but slice %
+      // computed from a different sample-estimated frequency).
       return {
         value: item.count ?? 0,
         label: sliceLabel(item.name ?? '', currentPieTab),
@@ -348,7 +349,7 @@ function setShadowVisibility(chartWrapper: HTMLElement, visible: boolean) {
  * parent's pre-computed `subTags` (see attachSubTagBreakdowns) and
  * merges two Others sources into one row:
  *   1. applySubTagBreakdown's 95%-bucket Others (sub-sum tail)
- *   2. post-coverage Others = max(0, parent.count − Σ sub.count) — the
+ *   2. post-coverage Others = max(0, parent.count − Σ sub.count): the
  *      "parent only" posts. Zero when overlap inflates the sub sum past
  *      the parent count (same post holds two sibling subs).
  *
@@ -364,7 +365,7 @@ export function buildSubChartSlices(
   const allSubs = parent.subTags ?? [];
   const displaySubs = allSubs.filter(s => !s.isOther);
   // Fallback to single-parent slice when there are no displayable subs
-  // — covers both "no subTags at all" and "only the applySubTagBreakdown
+  // (covers both "no subTags at all" and "only the applySubTagBreakdown
   // Others bucket survives" (showing just an Others slice would be
   // meaningless, the parent itself is more useful).
   if (displaySubs.length === 0) {
@@ -437,7 +438,7 @@ export function buildSubChartSlices(
  * shows "14% / 30" in both places, plus an "Others 86% / 182" row that
  * matches the chart's grey slice.
  *
- * Falls back to sub-sum-base if parentCount is 0 — defensive only;
+ * Falls back to sub-sum-base if parentCount is 0: defensive only;
  * buildSubChartSlices already guards against that case by returning [].
  */
 export function subSlicesToTooltipItems(
@@ -451,7 +452,7 @@ export function subSlicesToTooltipItems(
   // (parent only) and the applySubTagBreakdown long tail (subs trimmed
   // by the 95% threshold). No single Danbooru query covers both without
   // enumerating every displayed sub as `-` exclusions, which bloats the
-  // URL past readability — so we ship no link rather than a partial one.
+  // URL past readability, so we ship no link rather than a partial one.
   return slices.map(s => {
     const details = s.details as {tagName?: string; isOther?: boolean};
     const isOther = !!details.isOther;
@@ -547,7 +548,7 @@ function buildSliceTooltipHtml(args: {
  * scrollable legend container with inline scrollbar styling. Returns the
  * chart wrapper so the caller can grab the d3 selection from it.
  *
- * Firefox is special-cased — it breaks SVG pointer events under
+ * Firefox is special-cased: it breaks SVG pointer events under
  * transform-style:preserve-3d, so we fall back to a flat hover scale.
  */
 function buildChartScaffolding(
@@ -570,14 +571,14 @@ function buildChartScaffolding(
   chartWrapper.style.height = `${PIE_SVG_SIZE}px`;
 
   if (!isFirefox) {
-    // 3D tilt effect (Chrome/Safari/Edge only — Firefox breaks SVG pointer events)
+    // 3D tilt effect (not on Firefox, where it breaks SVG pointer events)
     chartWrapper.classList.add('di-pie-chart--3d');
     chartWrapper.style.transform = 'rotateX(40deg) rotateY(0deg)';
     chartWrapper.style.transition =
       'transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
 
     const shadow = document.createElement('div');
-    // class hook for sub-mode hide (Fix I) — the shadow sits behind the
+    // class hook for sub-mode hide: the shadow sits behind the
     // svg at translateZ(-10px) + blur(5px), so for sub-charts whose
     // slices don't cover the full disk (ninjago: 1 sub + Others; honkai:
     // 3 sub + tiny Others) the dark disk bleeds through the gaps and
@@ -678,13 +679,13 @@ function bindDesktopPieInteractions(args: {
           .attr('d', arc)
           .attr('fill', (d: D3Any) => d.data.color)
           .style('opacity', '0.9'),
-      // No fill transition on update — a previous 500ms tween interpolated
+      // No fill transition on update: a 500ms tween would interpolate
       // through dark midpoints during sub-mode re-binds (e.g. blue → red
       // through near-black), making fast hover changes flash black.
       // opacity + filter are also reset because the shared 'Others' path
       // can carry stale inline values from an in-flight
       // subRowHighlight transition or a slice's own hover (whose
-      // mouseout never clears `filter: drop-shadow(...)`) — without
+      // mouseout never clears `filter: drop-shadow(...)`): without
       // resetting, the path renders dimmed or with a stale halo through
       // the fade-in of a main-pie return.
       (update: D3Any) =>
@@ -696,7 +697,7 @@ function bindDesktopPieInteractions(args: {
           .style('filter', null),
       // Explicit exit (matches default but documents the contract):
       // sub-mode rebinds the entire slice set per hover, so any path
-      // whose label isn't in the new data MUST go away — otherwise the
+      // whose label isn't in the new data MUST go away, otherwise the
       // svg accumulates ghost paths visible as faint slices behind the
       // active ones.
       (exit: D3Any) => exit.remove(),
@@ -712,7 +713,7 @@ function bindDesktopPieInteractions(args: {
         // Touch devices fire synthetic mouseover/mousemove/mouseout AFTER
         // touchend at the touch position. Without this guard, the synthetic
         // mouseover would overwrite handleSliceTouch's far-side tooltip
-        // placement with a touch-relative one — re-introducing the right-edge
+        // placement with a touch-relative one, bringing back the right-edge
         // clipping the touch path was specifically built to avoid.
         if (isTouch) return;
         d3.select(this)
@@ -733,7 +734,7 @@ function bindDesktopPieInteractions(args: {
           percentage: pctFor(d.data.label),
         });
 
-        // Position before opacity — otherwise the tooltip flashes at the
+        // Position before opacity, otherwise the tooltip flashes at the
         // previous tap's coordinates for one paint frame (offsetWidth read
         // by other code paths forces an intermediate render at the stale
         // position). Including the cursor position here also covers the
@@ -782,8 +783,7 @@ function sliceTapHint(pictured: boolean): HTMLElement {
  * the tooltip's picture opens the post it is of. Uses createTwoStepTap +
  * TapTracker so synthetic click after touchend doesn't double-fire, and
  * captures the slice datum at touchstart (elementFromPoint is unreliable
- * on the 3D-rotated SVG and was silently no-op-ing many taps before
- * datum capture was added).
+ * on the 3D-rotated SVG and would make many taps silently no-op).
  */
 function bindTouchPieInteractions(args: {
   container: HTMLElement;
@@ -846,7 +846,7 @@ function bindTouchPieInteractions(args: {
         // browser-back the SVG state is exactly what we left it as.
         // Without resetSlices() the highlighted slice stays in its
         // arcHover shape and the tap tracker has no datum, so no tap
-        // will dismiss it — the chart appears frozen until a different
+        // will dismiss it: the chart appears frozen until a different
         // slice is touched.
         resetSlices();
       },
@@ -860,8 +860,8 @@ function bindTouchPieInteractions(args: {
 
   // Helper to handle a completed tap on a slice. The caller passes the
   // datum captured at touchstart (the path d3 dispatched the event from)
-  // — this avoids elementFromPoint, which is unreliable on 3D-rotated
-  // SVG paths and was causing many taps to silently fail. The path
+  // This avoids elementFromPoint, which is unreliable on 3D-rotated
+  // SVG paths and would make many taps fail silently. The path
   // element is looked up via d3 filter on the same datum identity.
   const handleSliceTouch = (
     event: TouchEvent,
@@ -870,7 +870,7 @@ function bindTouchPieInteractions(args: {
     const touch = event.changedTouches[0] ?? event.touches[0];
     if (!touch || !datum.data) return;
     // Type args on selectAll are dropped because `svg` is typed as
-    // `D3Any` here — TS2347 rejects type arguments on calls whose
+    // `D3Any` here: TS2347 rejects type arguments on calls whose
     // callee is `any`. The .filter callback below carries the slice
     // datum type explicitly, so the chain stays type-checked.
     const target = svg
@@ -902,7 +902,7 @@ function bindTouchPieInteractions(args: {
       percentage: pctFor(datum.data.label),
     });
 
-    // Update content but keep opacity at 0 — we'll flip to opacity 1
+    // Update content but keep opacity at 0: we'll flip to opacity 1
     // only after the new position is set. Without this guard, the
     // tooltip is briefly visible at the previous tap's coordinates
     // because offsetWidth/offsetHeight reads below force a render
@@ -913,11 +913,11 @@ function bindTouchPieInteractions(args: {
 
     // Pick the first candidate position that fits the tooltip's
     // natural size entirely inside (card-horizontal × wrapper-vertical
-    // ∩ viewport). Tooltip width/height are NOT modified — the user
-    // explicitly rejected size reduction. Edge slices on narrow cards
+    // ∩ viewport). Tooltip width/height are NOT modified (no size
+    // reduction). Edge slices on narrow cards
     // can't fit any of the four touch-relative quadrants, so we also
-    // try anchoring to the card's FAR side (opposite the touch) — this
-    // is the "flip across the chart" placement the user asked for. If
+    // try anchoring to the card's FAR side (opposite the touch): this
+    // is the "flip across the chart" placement. If
     // even those fail, fall back to a viewport-clamped origin;
     // horizontal page scroll is independently prevented by the body
     // scroll lock so this fallback is safe.
@@ -946,7 +946,7 @@ function bindTouchPieInteractions(args: {
         at.top + vh - margin,
       ),
     };
-    // Far side of the card relative to the touch — this is where the
+    // Far side of the card relative to the touch: this is where the
     // tooltip goes when no touch-relative quadrant has room.
     const cardCenterDocX = cardRect.left + cardRect.width / 2 + at.left;
     const farSideLeft =
@@ -957,7 +957,7 @@ function bindTouchPieInteractions(args: {
       {left: touchX + 15, top: touchY - th - 15},
       {left: touchX - tw - 15, top: touchY + 15},
       {left: touchX + 15, top: touchY + 15},
-      // Far-side anchors — used when an edge slice prevents any of the
+      // Far-side anchors: used when an edge slice prevents any of the
       // four touch-relative candidates from fitting (typical: long
       // copyright/character label on a narrow phone). All four place
       // the tooltip at the card's opposite horizontal edge with
@@ -971,8 +971,8 @@ function bindTouchPieInteractions(args: {
     ];
     const chosen = pickFittingPosition(candidates, tw, th, bounds) ?? {
       // Last-resort fallback: align to far side horizontally, clamp
-      // vertically near the touch. Shouldn't trigger in practice now
-      // that far-side candidates explore the full vertical range.
+      // vertically near the touch. Shouldn't trigger in practice, since
+      // the far-side candidates explore the full vertical range.
       left: Math.max(
         bounds.minLeft,
         Math.min(bounds.maxRight - tw, farSideLeft),
@@ -994,15 +994,15 @@ function bindTouchPieInteractions(args: {
   // Why: showing the tooltip on `touchstart` would put it under the
   // user's finger, and the synthetic `click` browsers fire after a
   // tap would land on the tooltip and trigger navigation immediately
-  // — perceived as "one tap, two actions". With end-of-tap gating and
+  // (perceived as "one tap, two actions"). With end-of-tap gating and
   // no `tooltip.on('click')`, the synthetic click is harmless.
   const sliceTapTracker = new TapTracker();
-  // Capture the slice datum at touchstart — we know exactly which path
+  // Capture the slice datum at touchstart: we know exactly which path
   // d3 dispatched the event from. Re-querying via elementFromPoint at
   // touchend is unreliable on a 3D-rotated SVG (rotateX(40deg) moves
   // hit-test boundaries off the visible pixels and elementFromPoint
   // often returns the parent <svg> / <g> instead of the path), which
-  // made a large fraction of taps silently no-op.
+  // would make a large fraction of taps silently no-op.
   let sliceTouchDatum: d3.PieArcDatum<PieSlice> | null = null;
   // Same reason as above: drop the selectAll<...> type args because
   // svg's static type is `D3Any`. The touchstart datum annotation
@@ -1060,7 +1060,7 @@ export function renderPieLegend(args: {
   currentPieTab: string;
   pctFor: (label: string) => string;
   normalizedName: string;
-  /** Optional hooks for sub-chart mode (Copy/Char). v9.6+. */
+  /** Optional hooks for sub-chart mode (Copy/Char). */
   chartModeControl?: ChartModeControl;
 }): void {
   const {
@@ -1074,8 +1074,8 @@ export function renderPieLegend(args: {
   const legendTitle = LEGEND_TITLES[currentPieTab] ?? 'DIST.';
   const styleTag = legendDiv.querySelector('style')?.outerHTML ?? '';
 
-  // Tabs that get the sub-tag breakdown tooltip (v9.6.0+; Fav_Copy left
-  // out in v10, its pie has no sub-series). Other tabs render legend
+  // Tabs that get the sub-tag breakdown tooltip (Fav_Copy left
+  // out, its pie has no sub-series). Other tabs render legend
   // without hover-tooltip wiring.
   const subtagTooltipEnabled =
     currentPieTab === 'copyright' || currentPieTab === 'character';
@@ -1103,12 +1103,12 @@ export function renderPieLegend(args: {
       const safeLabel = escapeHtml(d.label);
       const safeUrl = escapeHtml(targetUrl);
       // Mark every Copy/Char legend row for the post-render
-      // wire-up — including Others, which needs its own mouseenter
-      // handler to revert the sub-chart back to the main pie (v9.6.2+).
+      // wire-up, including Others, which needs its own mouseenter
+      // handler to revert the sub-chart back to the main pie.
       // Rows with subTags get the full tooltip + chart-mode treatment;
       // rows without (e.g. `gundam` for a user with no franchise-specific
-      // sub-tagging) still trigger chart-mode in single-slice fallback
-      // (v9.6+). The forEach branch in renderPieLegend routes each
+      // sub-tagging) still trigger chart-mode in single-slice fallback.
+      // The forEach branch in renderPieLegend routes each
       // row by `slice.details.isOther`.
       const isLegendHoverRow = subtagTooltipEnabled && d.details.kind === 'tag';
       const subtagAttr = isLegendHoverRow ? ` data-di-subtag-idx="${idx}"` : '';
@@ -1148,7 +1148,7 @@ export function renderPieLegend(args: {
  * wireSubtagTooltipHandlers attaches to each legend div, so the next
  * call can remove them cleanly. Without this, tab switches (which reuse
  * the same legendDiv element and only swap innerHTML) leave stale
- * listeners from previous tabs attached — their `scheduleExit` timers
+ * listeners from previous tabs attached: their `scheduleExit` timers
  * fire 150ms after a cursor crosses legend → tooltip and yank the fresh
  * tooltip the user was about to read. The tooltip module's own
  * el.onmouseenter/leave is property-assigned (one slot, always latest)
@@ -1175,7 +1175,7 @@ const legendContainerListenerRegistry = new WeakMap<
  *
  * Mobile: a touchend → click chain delivers a single click event after
  * the touch ends. We catch the FIRST click on a legend item that has a
- * breakdown — show the tooltip, preventDefault the anchor's navigation,
+ * breakdown: show the tooltip, preventDefault the anchor's navigation,
  * and let createClickOutsideHandler dismiss it. A second tap on a
  * tooltip row navigates (the row is an `<a target="_blank">`).
  */
@@ -1188,7 +1188,7 @@ function wireSubtagTooltipHandlers(
 ): void {
   // Debounce gate (~120ms) shared across rows in this legend. Fast mouse
   // swipes across multiple legend rows otherwise rebind the pie 3-4
-  // times in flight — visually choppy and leaves rendering artifacts
+  // times in flight: visually choppy and leaves rendering artifacts
   // (faint ghost slices from partly-painted exit transitions). Only the
   // row the cursor finally rests on triggers an actual chart-mode enter.
   const ENTER_DEBOUNCE_MS = 120;
@@ -1212,7 +1212,7 @@ function wireSubtagTooltipHandlers(
     }
   };
   // Schedules the actual chart-mode + tooltip exit. Single source of truth
-  // for "user is done with the legend's sub-chart hover" — fired either by
+  // for "user is done with the legend's sub-chart hover": fired either by
   // legend container mouseleave or by tooltip body mouseleave (via the
   // tooltip module's onPointerLeave hook). Sliding between legend rows or
   // moving cursor row → tooltip body cancels it before it fires.
@@ -1227,7 +1227,7 @@ function wireSubtagTooltipHandlers(
 
   // Container-scope listeners: the legend rectangle (not individual rows)
   // is the boundary for chart-mode. Cursor moving between rows or over
-  // the gaps between them stays "inside" — chart sticks to whichever row
+  // the gaps between them stays "inside": chart sticks to whichever row
   // was last hovered. Only leaving the rectangle entirely schedules exit.
   // Old listeners are removed first via the registry (see registry JSDoc).
   const legendEl = legendDiv as HTMLElement;
@@ -1256,8 +1256,8 @@ function wireSubtagTooltipHandlers(
     if (slice.details.kind !== 'tag') return;
 
     // Others row: revert to the main pie on hover. Without this, the
-    // sub-chart from the previously hovered row stayed frozen on screen
-    // — Others itself had no handler, and the legend container's
+    // sub-chart from the row hovered before would stay frozen on screen:
+    // Others has no handler of its own, and the legend container's
     // mouseleave never fires while the cursor is still inside the
     // legend rectangle. Hovering Others should look like "I'm done with
     // sub-chart mode" from the user's POV.
@@ -1274,10 +1274,9 @@ function wireSubtagTooltipHandlers(
     const parentName = slice.label;
     const parentColor = slice.color;
 
-    // Anchor the tooltip to the legend row's right edge. (An earlier
-    // pass anchored to the inner tag-name span so the tooltip sat closer
-    // to the label, but that placement straddled the percentage column
-    // visually — the user preferred the cleaner right-edge anchor.)
+    // Anchor the tooltip to the legend row's right edge. Anchored to the
+    // inner tag-name span it would sit closer to the label, but straddle
+    // the percentage column visually.
 
     // Recover the underlying DistributionItem the legend row was rendered
     // from. processedData[idx].details carries the same {tagName, count,
@@ -1293,15 +1292,15 @@ function wireSubtagTooltipHandlers(
       subTags: slice.details.subTags,
     };
 
-    // Build the slice list once — chart and tooltip render the same set
-    // (v9.6+). Without this, the tooltip used applySubTagBreakdown's
+    // Build the slice list once: chart and tooltip render the same set
+    // Otherwise the tooltip would use applySubTagBreakdown's
     // sub-sum-based shares and a parent like `ninjago` (sub `dragons
     // rising` = 30 of parent 212) would read as "dragons rising 100%"
     // while the chart sat on a big grey Others slice. Now both use
     // buildSubChartSlices, base = parent.count.
     //
     // When parentItem has no subTags, buildSubChartSlices returns [] here
-    // (we don't pass parentColor — the tooltip stays hidden for such
+    // (we don't pass parentColor: the tooltip stays hidden for such
     // rows). The chart-mode enter call below DOES pass parentColor, so
     // the chart still updates to a single-slice view.
     const subSlices = buildSubChartSlices(parentItem, undefined, tab);
@@ -1321,7 +1320,7 @@ function wireSubtagTooltipHandlers(
           items,
           anchor: row,
           onShow: () => chartModeControl?.enter(parentItem, parentColor),
-          // onHide no longer drives chart-mode exit — the legend container
+          // onHide does not drive the chart-mode exit: the legend container
           // (or tooltip body) mouseleave does, via scheduleExit. Replacing
           // tooltip A with tooltip B still fires A's onHide, so we'd
           // otherwise revert to the main pie between A and B. Keeping
@@ -1332,17 +1331,17 @@ function wireSubtagTooltipHandlers(
           onPointerEnter: cancelPendingExit,
           onPointerLeave: scheduleExit,
         });
-        // Wire T-51 row hover highlight after tooltip mounts (desktop only).
+        // Wire the row hover highlight after tooltip mounts (desktop only).
         // The tooltip DOM is built inside showSubtagTooltip synchronously,
         // so we can attach hover listeners on the same tick.
         if (chartModeControl && !chartModeControl.isTouch) {
           subRowHighlight.attach(items);
         }
       } else {
-        // No sub breakdown — chart-only mode (single slice = parent
+        // No sub breakdown: chart-only mode (single slice = parent
         // itself). Bypass the tooltip lifecycle; the legend container's
         // mouseleave handler drives the exit. Hide any tooltip the
-        // previous breakdown row left visible — otherwise hovering
+        // previous breakdown row left visible, otherwise hovering
         // gundam (has subs) then identity_v (no subs) keeps gundam's
         // tooltip open beside identity_v's single-slice chart, which
         // reads as a stale label.
@@ -1351,9 +1350,9 @@ function wireSubtagTooltipHandlers(
       }
     };
 
-    // T-51: row hover highlight controller. Holds the most recently
+    // Row hover highlight controller. Holds the most recently
     // highlighted slice path so we can restore it on the next row enter
-    // or on tooltip hide. Desktop only — mobile skips the attach.
+    // or on tooltip hide. Desktop only: mobile skips the attach.
     const subRowHighlight = (() => {
       let highlightedTag: string | null = null;
       const reset = () => {
@@ -1395,7 +1394,7 @@ function wireSubtagTooltipHandlers(
       const attach = (rowItems: SubtagTooltipItem[]) => {
         // Hover-only DOM scan: find the tooltip element, walk its row
         // anchors, wire them. Cheaper than weaving handlers into the
-        // tooltip module — the tooltip DOM is short-lived and rebuilt
+        // tooltip module: the tooltip DOM is short-lived and rebuilt
         // each show so there's nothing to leak.
         const tooltipEl =
           document.querySelector<HTMLElement>('.di-subtag-tooltip');
@@ -1427,7 +1426,7 @@ function wireSubtagTooltipHandlers(
     });
     row.addEventListener('mouseleave', () => {
       if (touchUsed) return;
-      // Per-row leave is a no-op for chart-mode and tooltip lifecycle —
+      // Per-row leave is a no-op for chart-mode and tooltip lifecycle:
       // the legend container's mouseleave + tooltip pointer-leave hooks
       // are the sole drivers of exit (so sliding between rows or across
       // the gaps stays "in" sub-mode). Just cancel any pending enter
@@ -1437,7 +1436,7 @@ function wireSubtagTooltipHandlers(
 
     // Mobile: first tap shows tooltip (suppressing anchor navigation),
     // second tap on a tooltip row navigates. Rows without a breakdown
-    // skip this entirely — the anchor's default navigation runs as
+    // skip this entirely: the anchor's default navigation runs as
     // normal on the first tap.
     if (hasBreakdown) {
       row.addEventListener(
@@ -1552,7 +1551,7 @@ function runTabCrossfade(args: {
   getCurrentTab: () => string;
 }): void {
   const {pieContent, mode, loadTab, getCurrentTab} = args;
-  // Crossfade — same pattern the tag-cloud widget uses (350 ms opacity
+  // Crossfade: same pattern the tag-cloud widget uses (350 ms opacity
   // transition between two overlapping wrappers). The current children
   // (chart wrapper + legend) are cloneNode'd into an absolutely
   // positioned snapshot that overlays the originals; the originals
@@ -1567,14 +1566,14 @@ function runTabCrossfade(args: {
   const piStyles = window.getComputedStyle(pieContent);
   const snapshot = document.createElement('div');
   snapshot.className = 'di-pie-snapshot';
-  // Fill the parent (pieContent) exactly — `position: absolute` +
+  // Fill the parent (pieContent) exactly: `position: absolute` +
   // 0/0/100%/100% relative to a positioned ancestor avoids any
-  // bounding-rect math / containing-block ambiguity that broke
-  // earlier alignment attempts. Innerlay snapshot in pieContent
+  // bounding-rect math / containing-block ambiguity that would upset
+  // the alignment. Innerlay snapshot in pieContent
   // (not the outer card) so it tracks pieContent's exact rect even
   // if the dashboard layout shifts. Trade-off: loadTab's uncached
   // path wipes pieContent.innerHTML, which removes the snapshot
-  // and skips the transition for first-time tab visits — that's
+  // and skips the transition for first-time tab visits: that's
   // fine because the user still sees a Loading message there.
   snapshot.style.display = piStyles.display;
   snapshot.style.flexDirection = piStyles.flexDirection;
@@ -1599,7 +1598,7 @@ function runTabCrossfade(args: {
 
   void loadTab(mode).then(() => {
     if (getCurrentTab() !== mode) {
-      // User switched again before this tab finished — drop the
+      // User switched again before this tab finished: drop the
       // stale snapshot immediately so it doesn't sit on top of the
       // newer transition's snapshot.
       snapshot.remove();
@@ -1619,9 +1618,10 @@ function runTabCrossfade(args: {
  * legend. Called by `requestRender`, the tab-click handler, and the cache
  * hit branch of `loadTab` inside renderPieWidget.
  */
-// T-26 baseline: 202 LOC after v9.6 sub-chart mode lifecycle (parentTag
-// token + setSubChartActive callback). Helper extraction would split the
-// chart-mode closures from `applyChartData`'s captured d3 refs — defer
+// Over the limit since before the rule: 202 LOC with the sub-chart mode
+// lifecycle (parentTag token + setSubChartActive callback). Helper
+// extraction would split the chart-mode closures from
+// `applyChartData`'s captured d3 refs: defer
 // until the sub-chart mode has a wider use-case demanding a refactor.
 // eslint-disable-next-line max-lines-per-function
 function renderPieFrame(args: {
@@ -1633,7 +1633,7 @@ function renderPieFrame(args: {
   /**
    * Callback the chart calls when it enters / exits sub-chart hover
    * mode. The outer renderPieWidget uses this to suppress the lazy
-   * thumb-update event's requestRender during a hover — otherwise the
+   * thumb-update event's requestRender during a hover, otherwise the
    * single-slice view snaps back to the full pie mid-interaction.
    */
   setSubChartActive?: (active: boolean) => void;
@@ -1684,7 +1684,7 @@ function renderPieFrame(args: {
     contextUser.normalizedName = contextUser.name.replace(/ /g, '_');
   }
 
-  // Hair length has a categorical sort order — count-based ordering
+  // Hair length has a categorical sort order: count-based ordering
   // (the default for every other tab) would reorder hair-length
   // buckets in non-intuitive ways.
   if (currentPieTab === 'hair_length') {
@@ -1700,7 +1700,7 @@ function renderPieFrame(args: {
   pieContent.style.alignItems = 'center';
   pieContent.style.justifyContent = 'space-around';
 
-  // Firefox: skip 3D perspective — breaks SVG pointer events
+  // Firefox: skip 3D perspective (breaks SVG pointer events)
   const isFirefox = navigator.userAgent.includes('Firefox');
   if (!isFirefox) {
     pieContent.style.perspective = '1000px';
@@ -1768,7 +1768,7 @@ function renderPieFrame(args: {
 
   // Apply a slice array (default = the tab's own data, override = sub-chart
   // breakdown of one parent) to the SVG. Re-runs the d3 join + handler
-  // bindings — .on() replaces existing handlers so nothing accumulates.
+  // bindings: .on() replaces existing handlers so nothing accumulates.
   // Called once for the initial render and again on sub-mode enter/exit.
   const applyChartData = (
     slicesToShow: PieSlice[],
@@ -1849,7 +1849,7 @@ function renderPieFrame(args: {
       apply();
       // Defer the fade-in opacity flip to the next frame so apply()'s
       // d3 join (~15 path appends + forced layout) doesn't contend with
-      // the transition's first-frame setup — without the rAF the browser
+      // the transition's first-frame setup: without the rAF the browser
       // sometimes drops the first 1–2 frames of easing.
       requestAnimationFrame(() => {
         if (myGen !== crossfadeGen) return;
@@ -1864,15 +1864,15 @@ function renderPieFrame(args: {
     }, FADE_HALF_MS);
   };
 
-  // Sub-chart mode (v9.6+): legend hover on Copy/Char swaps the
+  // Sub-chart mode: legend hover on Copy/Char swaps the
   // pie with the parent's sub-tag breakdown for as long as the subtag
   // tooltip is open. Re-entered with a different parent simply re-applies
-  // — d3 join handles the diff. Returns slice mapping so T-51 (row hover
-  // highlight) can target the right path element by sub tagName.
+  // (the d3 join handles the diff). Returns slice mapping so the row hover
+  // highlight can target the right path element by sub tagName.
   // `parentTag` is the token the exit path uses to confirm it's reverting
   // its OWN mode. Without it, a fast mouse glide (gundam → identity_v)
   // would let the previous tooltip's late onHide call clobber the new
-  // mode after the timer fires — gundam.onHide.exit() would run AFTER
+  // mode after the timer fires: gundam.onHide.exit() would run AFTER
   // identity_v has already taken over the chart, snapping back to the
   // top-level pie. Exit calls now pass their owning parent's tag; if it
   // no longer matches the active mode, the call is a no-op.
@@ -1885,7 +1885,7 @@ function renderPieFrame(args: {
     parentColor?: string,
   ): void => {
     // parentColor lets buildSubChartSlices fall back to a single-slice
-    // view of the parent when its sub breakdown is empty — so any legend
+    // view of the parent when its sub breakdown is empty, so any legend
     // row triggers chart-mode, not just rows with subTags.
     const subSlices = buildSubChartSlices(parent, parentColor, currentPieTab);
     if (subSlices.length === 0) return;
@@ -1910,7 +1910,7 @@ function renderPieFrame(args: {
     };
     setSubChartActive?.(true);
     crossfadeChartTransition(() => {
-      // Hide the chart's drop shadow while a sub-chart is showing — it
+      // Hide the chart's drop shadow while a sub-chart is showing: it
       // bleeds through the gaps when slices don't fully cover the disk
       // and washes the slice colors out to near-black.
       setShadowVisibility(chartWrapper as HTMLElement, false);
@@ -1930,7 +1930,7 @@ function renderPieFrame(args: {
       applyChartData(validData, pctFor);
     });
   };
-  // Slice path lookup by sub tagName — drives T-51 row hover highlight.
+  // Slice path lookup by sub tagName: drives the row hover highlight.
   const findSubSliceByTag = (tagName: string): SVGPathElement | null => {
     const label = subChartActive?.tagToLabel.get(tagName);
     if (!label) return null;
@@ -1966,7 +1966,7 @@ function renderPieFrame(args: {
 }
 
 /**
- * Hooks the legend wire-up uses to drive the v9.6 sub-chart mode + row
+ * Hooks the legend wire-up uses to drive the sub-chart mode + row
  * hover highlight. Only the Copy / Char tabs supply this; the
  * other tabs pass undefined and `wireSubtagTooltipHandlers` is never
  * called for them.
@@ -1979,7 +1979,7 @@ interface ChartModeControl {
    * callbacks fire safely after a quick hover takeover.
    */
   exit: (forParentTag?: string) => void;
-  /** Returns the SVG <path> for a sub tagName, or null. T-51 highlight. */
+  /** Returns the SVG <path> for a sub tagName, or null (row highlight). */
   findSubSliceByTag: (tagName: string) => SVGPathElement | null;
   isTouch: boolean;
   svg: D3Any;
@@ -1988,7 +1988,7 @@ interface ChartModeControl {
 }
 
 // ============================================================
-// PIE WIDGET — MAIN
+// PIE WIDGET: MAIN
 // ============================================================
 
 /**
@@ -2004,9 +2004,9 @@ interface ChartModeControl {
  *     pie left the document.
  * @returns Cleanup/update callbacks for NSFW toggle integration.
  */
-// T-26 baseline: 203 LOC (3 over budget after T-23). Body is mostly tab
+// Over the limit since before the rule: 203 LOC (3 over). Body is mostly tab
 // table + orchestration; further split would invent helpers without real
-// payoff. Borderline — revisit if it grows.
+// payoff. Borderline: revisit if it grows.
 // eslint-disable-next-line max-lines-per-function
 export function renderPieWidget(
   container: HTMLElement,
@@ -2027,7 +2027,7 @@ export function renderPieWidget(
 
   // Pre-process special distributions (count-based → frequency/value).
   // Same normalization that fetchDistributionForTab applies on the lazy
-  // path — kept here for tabs whose data was passed in upfront.
+  // path, kept here for tabs whose data was passed in upfront.
   for (const key of ['breasts', 'gender', 'commentary', 'translation']) {
     if (pieData[key]) {
       pieData[key] = preprocessFrequencyTab(pieData[key]);
@@ -2036,7 +2036,7 @@ export function renderPieWidget(
 
   // Tracked by renderPieFrame via the setSubChartActive callback. Used
   // to suppress `requestRender` while the user is hovering a sub-chart
-  // breakdown — otherwise a lazy thumbnail update event would re-run
+  // breakdown, otherwise a lazy thumbnail update event would re-run
   // renderPieFrame, rebuild the chart from the tab's full data, and
   // visibly snap the single-slice / sub-breakdown view back to the
   // top-level pie mid-hover.
@@ -2046,8 +2046,8 @@ export function renderPieWidget(
   // reading (e.g. copyright→idolmaster, which opens a sub-chart on hover)
   // never refreshes in place: the skipped render leaves pieData fresh but the
   // chart stale, and exiting the sub-chart restores renderPieFrame's *stale*
-  // validData snapshot — so only a full tab switch showed the new value. On
-  // sub-chart exit we now re-render from the fresh pieData instead.
+  // validData snapshot, so only a full tab switch would show the new value.
+  // So on sub-chart exit we re-render from the fresh pieData instead.
   let pendingFreshRender = false;
 
   const requestRender = () => {
@@ -2061,9 +2061,9 @@ export function renderPieWidget(
 
   // Live-patch: a background SWR revalidate (post-paint) or a lazy thumbnail
   // fetch fires DanbooruInsights:DataUpdated carrying the tab's fresh full
-  // data. We replace that tab's slice data — proportions, counts AND thumbs —
-  // so a background refresh lands on the open dashboard without a reopen
-  // (audit R2 follow-up). The 13 pie tabs are covered; the app dispatches for
+  // data. We replace that tab's slice data (proportions, counts AND thumbs)
+  // so a background refresh lands on the open dashboard without a reopen.
+  // The 13 pie tabs are covered; the app dispatches for
   // status/rating/gender/commentary/translation (no thumbnails, so
   // enrichThumbnails never fires for them) and the thumb-bearing tabs get a
   // (coalesced) event from both enrichThumbnails and the app.
@@ -2124,7 +2124,7 @@ export function renderPieWidget(
       next = incoming.map((d: PieTabItem) => ({...d}));
     }
 
-    // Preserve an existing thumbnail when the fresh row lacks one — a transient
+    // Preserve an existing thumbnail when the fresh row lacks one: a transient
     // thumb-fetch miss on revalidate shouldn't blank an already-good thumb.
     const prevByName = new Map(
       pieData[key].map((it: PieTabItem) => [it.name, it]),
@@ -2140,7 +2140,7 @@ export function renderPieWidget(
 
     if (currentPieTab === key) {
       // Skip the render itself while the user is exploring a sub-chart so we
-      // don't snap the view back to the top-level pie mid-hover — but remember
+      // don't snap the view back to the top-level pie mid-hover, but remember
       // to re-render from the fresh pieData once the sub-chart is dismissed
       // (otherwise exitSubChartMode restores a stale validData snapshot and
       // the tab appears frozen until a full tab switch).
@@ -2167,7 +2167,7 @@ export function renderPieWidget(
   const updatePieUpdatingBadge = () => {
     // Resolved per call, not captured once: this runs *above* the
     // `container.innerHTML` that creates the badge, so a hoisted reference
-    // would be null for the widget's whole life — and the optional chain
+    // would be null for the widget's whole life, and the optional chain
     // would swallow it, so the badge simply never appeared. Re-querying also
     // survives any later rebuild of the container's markup.
     const badge = container.querySelector('.di-pie-updating-badge');

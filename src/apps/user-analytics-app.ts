@@ -129,7 +129,7 @@ export class UserAnalyticsApp {
   /** Set by any sync path and consumed by the next renderDashboard. When true,
    *  the deferred pie distributions revalidate post-paint regardless of the
    *  count-cache TTL, so their per-tag counts converge to fresh after a sync
-   *  (they are no longer force-refreshed on the blocking path — audit R2). */
+   *  (the blocking path does not force-refresh them). */
   syncJustRan = false;
   /** The open dashboard's widgets, destroyed when the next render starts. */
   private dashboard: MountedDashboard<UserWidgetContext, UserWidgetDef> | null =
@@ -148,7 +148,7 @@ export class UserAnalyticsApp {
   /** The profile's 📊. */
   reportBtn: HTMLElement | null = null;
 
-  /** Grass's loading state; the report waits for it (G-7). */
+  /** Grass's loading state; the report waits for it. */
   readonly grassGate: GrassLoadGate;
 
   /**
@@ -175,7 +175,7 @@ export class UserAnalyticsApp {
 
     this.dataManager = new AnalyticsDataManager(db, this.rateLimiter);
     // Share the rate limiter so the dashboard fetch + post-paint SWR
-    // revalidate flood stay under TabCoordinator / 429-backoff control (H-1).
+    // revalidate flood stay under TabCoordinator / 429-backoff control.
     this.dataService = new UserAnalyticsDataService(db, this.rateLimiter);
 
     this.modalId = 'danbooru-grass-modal';
@@ -343,10 +343,10 @@ export class UserAnalyticsApp {
    * Draws `widgets` (the viewer's layout of `USER_WIDGETS`) under the header
    * and the footer after them. Every widget reads the open's resources, loaded
    * before this, and gets the open's manager, the one the resources read the
-   * rows with: it holds their one scan (T-501) and drops it when the catch-up
+   * rows with: it holds their one scan and drops it when the catch-up
    * or a backfill changes them.
    *
-   * The fields backfill (T-403) belongs to the dashboard: the scatter plot
+   * The fields backfill belongs to the dashboard: the scatter plot
    * starts it and shows its progress; without one (hidden, locked or with
    * no points) it starts once every widget is mounted, and the header's
    * line shows its progress.
@@ -445,7 +445,7 @@ export class UserAnalyticsApp {
       const retry = () => void this.renderDashboard();
 
       // Show Loading State Immediately. The returned callback is the
-      // live updater for the spinner's headline + detail lines — wired
+      // live updater for the spinner's headline + detail lines, wired
       // into the resource load below so the user sees real phases as
       // they happen instead of a static "Analyzing contributions" line.
       let reportProgress = paintLoadingSpinner(content);
@@ -486,11 +486,11 @@ export class UserAnalyticsApp {
         perfMeta.path = 'syncSkipped';
       }
 
-      // Resume gate, decided from the pre-check alone. It used to run after
-      // the data load, so a user left short by a failed sync sat through
-      // the whole count load before the "Data Synchronization
-      // Required" view replaced it. Quick Sync just rewrote the DB, so its
-      // pre-check numbers are stale — that path keeps the post-fetch check.
+      // Resume gate, decided from the pre-check alone: run after the data
+      // load, it would keep a user left short by a failed sync waiting
+      // through the whole count load before the "Data Synchronization
+      // Required" view appeared. Quick Sync just rewrote the DB, so its
+      // pre-check numbers are stale: that path keeps the post-fetch check.
       const threshold = this.settings.getSyncThreshold();
       if (
         !didQuickSync &&

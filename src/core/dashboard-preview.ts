@@ -3,8 +3,8 @@
  *
  * No DOM, network, or DB access lives here: apps/ wires the data fetching
  * (AnalyticsDataManager) and ui/ renders, while this module owns the
- * unit-testable logic — status mapping, thumbnail selection, and activity
- * merging — plus the popover's colour constants.
+ * unit-testable logic: status mapping, thumbnail selection, and activity
+ * merging, plus the popover's colour constants.
  */
 import type {
   ActivityDistribution,
@@ -53,7 +53,7 @@ export const STATUS_BORDER_COLORS: Record<PostPreviewStatus, string> = {
  * harmonises with the dashboard's pie/area charts.
  */
 export const ACTIVITY_COLORS: Record<ActivityType, string> = {
-  upload: '#2196f3', // blue (the upload itself — the dominant activity)
+  upload: '#2196f3', // blue (the upload itself, the dominant activity)
   edit: '#3f51b5', // indigo (later tag/metadata edits)
   note: '#ff9800', // orange
   wiki: '#9c27b0', // purple
@@ -131,7 +131,7 @@ export const SUSPICIOUS_SCORE_MAX = -3;
  * Uploader-added tag count at/below which an upload is "mintagged" → orange.
  * This counts the tags the *uploader* added on the post's first version
  * (`added_tags`, which merges the uploader's own follow-up edits within the
- * ~1h window) — not the post's current total. So a lazy uploader is caught
+ * ~1h window), not the post's current total. So a lazy uploader is caught
  * even when others tagged the post up afterwards. The threshold is generous
  * because `added_tags` includes non-general tags (artist, copyright, meta).
  */
@@ -141,7 +141,7 @@ export const MINTAG_MAX = 10;
  * Whether a recent upload is heavily downvoted (its label turns red): score
  * at/below {@link SUSPICIOUS_SCORE_MAX}. A low score is the community's signal
  * that the post itself is bad. Under-tagging is a separate, milder signal
- * handled by {@link isMintagged} (orange). Rating is deliberately excluded —
+ * handled by {@link isMintagged} (orange). Rating is deliberately excluded:
  * mis-rating can't be judged without inspecting the image itself.
  */
 export function isSuspiciousUpload(
@@ -154,7 +154,7 @@ export function isSuspiciousUpload(
  * Whether the *uploader* under-tagged their own upload (its label turns
  * orange): they added {@link MINTAG_MAX} or fewer tags on the first version
  * ({@link PostPreview.uploaderTagCount}). An unknown count (the post_versions
- * lookup missed) is not flagged — fail-open, so a failed lookup never
+ * lookup missed) is not flagged (fail-open), so a failed lookup never
  * mass-flags a user's whole grid.
  */
 export function isMintagged(
@@ -212,7 +212,7 @@ export function isAbandonedByGap(versions: PostVersionRow[]): boolean {
 
 /**
  * Page size appended to every legend index link. Matches the activity window
- * (`ACTIVITY_SEGMENT_LIMIT`) so the whole analysed window lands on one page —
+ * (`ACTIVITY_SEGMENT_LIMIT`) so the whole analysed window lands on one page:
  * the oldest item we counted is then present (not pushed onto page 2+).
  */
 const INDEX_PAGE_LIMIT = 200;
@@ -226,7 +226,7 @@ const withIndexLimit = (url: string): string =>
  * the LocateInGallery userscript) and comments likewise (`comment_<id>`), while
  * every `*_versions` / feed table uses Rails' *dashed* dom_id
  * (`post-version-<id>`, `note-version-<id>`, …). A non-matching fragment is
- * ignored by the browser (fail-soft). `suspicious` is absent — it reuses the
+ * ignored by the browser (fail-soft). `suspicious` is absent: it reuses the
  * gallery `#post_` anchor inside {@link suspiciousPostsUrl}.
  */
 const ANCHOR_PREFIX: Partial<Record<ActivityType, string>> = {
@@ -268,7 +268,7 @@ const INDEX_URL_BY_NAME: Partial<
 };
 
 /**
- * Prefixes for id-scoped index URLs — the numeric user id is appended. Mirrors
+ * Prefixes for id-scoped index URLs: the numeric user id is appended. Mirrors
  * {@link AnalyticsDataManager.getActivityDistribution}'s fetch params.
  */
 const INDEX_URL_BY_ID: Partial<Record<ActivityType, string>> = {
@@ -285,7 +285,7 @@ const INDEX_URL_BY_ID: Partial<Record<ActivityType, string>> = {
 };
 
 /**
- * Relative Danbooru index URL for an activity type, scoped to one user — the
+ * Relative Danbooru index URL for an activity type, scoped to one user: the
  * "open the full list" target for a legend item. Returns undefined when the
  * required identifier (name for uploads/suspicious, numeric id otherwise) is
  * missing. `anchorId` (the oldest in-window record id, from
@@ -318,9 +318,8 @@ export function activityTypeIndexUrl(
  * the post's `tag_string_meta`, which rides along in the batch lookup that
  * already resolves the status flags: no extra request, and no exposure to
  * the viewer's search tag limit. A server-side `~a ~b ~c ~d` OR search would
- * cost a second request and would fail for Member viewers: only search
- * metatags like `user:`/`id:` are free, tag names count (Meta-category
- * included, verified 2026-10-30 — 4 terms hit the 2-tag Search Error). See
+ * cost a second request and would fail for Member viewers, whose limit is 3:
+ * tag names count, Meta-category ones included. See
  * "Search tag limit" in .claude/rules/api-endpoints.md. A tag added here must
  * be Meta-category too, or switch the lookup to the full `tag_string`.
  */
@@ -351,7 +350,7 @@ export function hasSuspiciousUploadTag(metaTags: string | undefined): boolean {
  * when the post is deleted or flagged, carries one of
  * {@link SUSPICIOUS_UPLOAD_TAGS}, or is heavily downvoted
  * ({@link SUSPICIOUS_SCORE_MAX}); else `'upload'`. Unknown meta (lookup miss)
- * stays `'upload'` — fail-open, so a failed lookup never mass-flags.
+ * stays `'upload'` (fail-open), so a failed lookup never mass-flags.
  *
  * Banned is deliberately *not* a signal: Danbooru bans a post at the
  * artist's request (takedown), which says nothing about the uploader.
@@ -376,7 +375,7 @@ export function classifyCommentType(score: number | undefined): ActivityType {
  * `only=` field list for the recent-posts preview fetch: the status flags
  * {@link derivePostStatus} needs, score, general tag count, and the
  * thumbnail. The grid shows 180px cells, which `preview_file_url` (the
- * 180×180 jpg) is; `variants` is not a post field (T-506).
+ * 180×180 jpg) is; `variants` is not a post field.
  */
 export const PREVIEW_POST_FIELDS =
   'id,rating,score,up_score,down_score,tag_count_general,is_pending,' +
@@ -480,7 +479,7 @@ export function mergeRecentActivity(
   }
   // Newest first; tie-break by record id (higher = newer) so a batch of
   // same-second rows sorts deterministically. Without it the oldest-in-window
-  // anchor for a type could shift run to run on equal timestamps (R-12).
+  // anchor for a type could shift run to run on equal timestamps.
   all.sort((a, b) => b.ts - a.ts || segOrderKey(b) - segOrderKey(a));
   const recent = all.slice(0, limit);
 
@@ -514,7 +513,7 @@ const SUSPICIOUS_URL_ID_CAP = 200;
 
 /**
  * Relative `/posts` index URL listing exactly the given suspicious post ids
- * (`id:a,b,c status:any` — `status:any` so deleted uploads, the strongest
+ * (`id:a,b,c status:any`; `status:any` so deleted uploads, the strongest
  * signal, still appear). Returns undefined for an empty list so the
  * caller can fall back to a name-scoped search. Ids are deduped and capped at
  * {@link SUSPICIOUS_URL_ID_CAP}.
@@ -527,7 +526,7 @@ export function suspiciousPostsUrl(ids: number[]): string | undefined {
   if (unique.length === 0) return undefined;
   const query = `id:${unique.join(',')} status:any`;
   const url = withIndexLimit(`/posts?tags=${encodeURIComponent(query)}`);
-  // `unique` is newest-first, so the last id is the oldest flagged post —
+  // `unique` is newest-first, so the last id is the oldest flagged post,
   // the same "boundary" target the per-type anchors use. Verified `#post_`.
   return `${url}#post_${unique[unique.length - 1]}`;
 }
@@ -578,13 +577,13 @@ export interface CommentarySegment extends ActivitySegment {
 }
 
 /**
- * Drops "upload-coupled" commentary segments — the v1 commentary version
+ * Drops "upload-coupled" commentary segments: the v1 commentary version
  * Danbooru auto-creates when a post is uploaded with commentary, which would
  * otherwise double-count an upload as commentary work in the activity strip.
  *
  * A segment is dropped when its post's upload time is within `epsilonMs` of
  * the segment's own timestamp. Segments whose `postId` is absent from
- * `postCreatedAt` (post unknown, deleted-and-unfetched, or — most often — a
+ * `postCreatedAt` (post unknown, deleted-and-unfetched, or, most often, a
  * post the user did not upload, so the timestamps don't line up) are kept:
  * those are genuine commentary edits. The returned segments are plain
  * {@link ActivitySegment}s with `postId` stripped, ready for merging.
@@ -601,7 +600,7 @@ export function filterUploadCoupledCommentary(
       uploadedAt !== undefined &&
       Math.abs(seg.ts - uploadedAt) <= epsilonMs
     ) {
-      continue; // coupled to the upload — skip
+      continue; // coupled to the upload, skip
     }
     kept.push({type: 'commentary', ts: seg.ts, anchorId: seg.anchorId});
   }

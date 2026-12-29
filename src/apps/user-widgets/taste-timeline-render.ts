@@ -14,13 +14,14 @@ import {
 import type {DanbooruPost} from '../../types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
 import {motionMs} from '../../ui/motion';
-import {characterLabel} from '../../utils';
+import {tagLabel} from '../../utils';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {TwoStepTapController} from '../../ui/two-step-tap';
 import type {D3Any} from '../../types';
 import * as d3 from 'd3';
 import {compactCount, totalAxisMax} from './shared/axis';
 import {drawSwitch} from './shared/switch';
+import {svgEl} from '../../ui/dom';
 
 type Kind = 'copyright' | 'character';
 
@@ -40,7 +41,6 @@ export const TASTE_COLORS = [
 ] as const;
 const OTHERS_COLOR = '#9e9e9e';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 /** The frame's padding and border, both sides. */
 const FRAME_INSET = 30;
 /** The y axis' room, left of the columns. */
@@ -117,16 +117,12 @@ export function yearSegments(
   return segments;
 }
 
-/** `fate_(series)` → `fate (series)`; a character's name takes capitals. */
-const tagLabel = (tag: string, kind: Kind) =>
-  kind === 'character' ? characterLabel(tag) : tag.replace(/_/g, ' ');
-
 /**
  * A tag's share of a year's uploads, to one decimal. A whole number is
  * exact: "100%" is every upload of the year and "0%" none, so a share that
  * would only round to them reads 99.9% or <0.1%.
  */
-export function sharePercent(count: number, of: number): string {
+export function yearShare(count: number, of: number): string {
   if (of <= 0 || count <= 0) return '0%';
   if ((count * 100) % of === 0) return `${(count * 100) / of}%`;
   const share = (count / of) * 100;
@@ -135,25 +131,16 @@ export function sharePercent(count: number, of: number): string {
 }
 
 /**
- * The share written on a segment: {@link sharePercent}, or a whole percent
+ * The share written on a segment: {@link yearShare}, or a whole percent
  * on a bar too narrow for the decimal (never 100 for less than all).
  */
 export function segmentLabel(count: number, of: number, bar: number): string {
-  if (bar >= DECIMAL_MIN_BAR || count >= of) return sharePercent(count, of);
+  if (bar >= DECIMAL_MIN_BAR || count >= of) return yearShare(count, of);
   return `${Math.min(99, Math.round((count / of) * 100))}%`;
 }
 
 function searchUrl(terms: string): string {
   return `/posts?tags=${encodeURIComponent(terms)}`;
-}
-
-function svgEl<K extends keyof SVGElementTagNameMap>(
-  name: K,
-  attrs: Record<string, string | number>,
-): SVGElementTagNameMap[K] {
-  const el = document.createElementNS(SVG_NS, name);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  return el;
 }
 
 /** A marked series' uploads stand this far over its segment's top. */
@@ -274,7 +261,7 @@ function drawPlot(
         ...(s.tag ? {} : {'data-others': ''}),
       });
       const title = svgEl('title', {});
-      title.textContent = `${s.tag ? tagLabel(s.tag, name) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${sharePercent(s.count, data.posts[i])})`;
+      title.textContent = `${s.tag ? tagLabel(s.tag, name) : 'Others'} · ${year}: ${s.count.toLocaleString()} (${yearShare(s.count, data.posts[i])})`;
       rect.append(title);
       g.append(rect);
       if (s.tag && h >= LABEL_MIN_HEIGHT && bar >= 26) {
@@ -600,7 +587,7 @@ function detailTags(
     // for each of its copyrights. A no-break space keeps the two on one line.
     box.append(
       a,
-      ` ${count.toLocaleString()}\u00a0(${sharePercent(count, posts)})`,
+      ` ${count.toLocaleString()}\u00a0(${yearShare(count, posts)})`,
     );
   });
   return box;
@@ -630,8 +617,8 @@ function detailRises(
     a.href = searchUrl(`user:${userName} ${tag} ${yearTerm(year)}`);
     a.target = '_blank';
     a.textContent = tagLabel(tag, kind);
-    const was = sharePercent(before, data.posts[i - 1]);
-    const now = sharePercent(count, data.posts[i]);
+    const was = yearShare(before, data.posts[i - 1]);
+    const now = yearShare(count, data.posts[i]);
     // No-break spaces keep a tag's two shares on one line.
     box.append(a, ` ${was}\u00a0→\u00a0${now}`);
   });
@@ -726,7 +713,7 @@ function drawHeader(
   head.className = 'di-taste-head';
   const title = document.createElement('h3');
   title.className = 'di-taste-title';
-  title.textContent = '🎭 Taste Timeline';
+  title.textContent = 'Taste Timeline';
   head.append(title);
   if (!onKind) return head;
   const tabs = document.createElement('div');

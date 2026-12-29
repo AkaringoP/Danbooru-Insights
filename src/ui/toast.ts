@@ -37,7 +37,7 @@ export interface ToastOptions {
   actions?: ToastAction[];
   /**
    * Fires when the toast is dismissed via the close (×) button or the
-   * auto-dismiss timer. NOT fired when an action button is clicked — the
+   * auto-dismiss timer. NOT fired when an action button is clicked: the
    * action's own `onClick` carries that intent. Useful for distinguishing
    * "user explicitly walked away from this prompt" from "user took an
    * action," e.g. session-level dismissal of recurring suggestions.

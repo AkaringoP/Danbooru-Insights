@@ -1,5 +1,5 @@
 /**
- * Tests for `fetchSubTagsForParents` and `applySubTagBreakdown` (T-43).
+ * Tests for `fetchSubTagsForParents` and `applySubTagBreakdown`.
  *
  * Covers:
  *  - Cache miss → batched fetch → cache write
@@ -81,7 +81,7 @@ describe('fetchSubTagsForParents', () => {
       expect(url).toContain('/tag_implications.json');
       expect(url).toContain('consequent_name_comma');
       expect(url).toContain('idolmaster');
-      // Matches the existing fetchTopLevelTagsBatch convention — literal
+      // Matches the existing fetchTopLevelTagsBatch convention: literal
       // brackets in the URL, not percent-encoded.
       expect(url).toContain('search[status]=active');
       return {
@@ -323,7 +323,7 @@ describe('applySubTagBreakdown', () => {
   });
 
   it('buckets long tail into "Others" once 95% threshold is crossed', () => {
-    // 6 subs with the top three accounting for 96% — the rest are tail.
+    // 6 subs with the top three accounting for 96%: the rest are tail.
     const result = applySubTagBreakdown(
       new Set(['a', 'b', 'c', 'd', 'e', 'f']),
       new Map([
@@ -360,10 +360,10 @@ describe('applySubTagBreakdown', () => {
   });
 
   it('buckets a single trailing row into Others once threshold is crossed', () => {
-    // v9.7+: the earlier "emit single trailing row directly" exemption
-    // was removed — once cumulative passes the threshold, all remaining
-    // rows go into Others, even if only one is left. Keeps the chart's
-    // "top-N + Others" pattern consistent for the tooltip too.
+    // There is no exemption for a single trailing row: once cumulative passes
+    // the threshold, all remaining rows go into Others, even if only one is
+    // left. Keeps the chart's "top-N + Others" pattern consistent for the
+    // tooltip too.
     const result = applySubTagBreakdown(
       new Set(['a', 'b', 'c']),
       new Map([

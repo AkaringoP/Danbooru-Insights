@@ -21,8 +21,8 @@ describe('CONFIG', () => {
       });
     });
 
-    // A theme supplies its ramp one of two ways — a bare `levels`, or one
-    // entry per `grassOptions` palette — and `SettingsManager.resolveLevels`
+    // A theme supplies its ramp one of two ways (a bare `levels`, or one
+    // entry per `grassOptions` palette) and `SettingsManager.resolveLevels`
     // prefers grassOptions whenever they exist. So checking `levels` alone
     // only covers the two themes that have it; every *selectable* ramp is
     // what actually has to be five long, since the legend and the popover

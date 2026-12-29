@@ -57,7 +57,7 @@ const PERF_RE =
 
 // Format 2: legacy logger.ts DEBUG output (tag-analytics PerfProbe family).
 // Each pattern starts with the `[DI:<namespace>] DEBUG ` prefix, which may
-// be preceded by Chrome devtools location info (filename:line) — hence the
+// be preceded by Chrome devtools location info (filename:line), hence the
 // non-anchored regexes.
 const TASK_RE =
   /\[DI:[^\]]+\] DEBUG \[Task\] Finished:\s+(.+?)\s*\(([\d.]+)ms\)/;

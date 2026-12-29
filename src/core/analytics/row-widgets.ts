@@ -31,15 +31,15 @@ export async function getScatterData(
 ): Promise<ScatterDataPoint[]> {
   const uploaderId = parseInt(userInfo.id ?? '0');
   if (!uploaderId) return [];
-  // A copy of the open's one scan (T-501): the scatter replaces its own
+  // A copy of the open's one scan: the scatter replaces its own
   // array in place after a backfill (replaceArrayContents).
   return (await manager.getRowSnapshot(uploaderId)).points.slice();
 }
 
 /**
- * At a glance's lifetime habits (v10), from the open's one scan of the
+ * At a glance's lifetime habits, from the open's one scan of the
  * rows: each upload's day as stored (the weekday and season lean), and
- * how many copyright and character tags the rows carry — null when the
+ * how many copyright and character tags the rows carry: null when the
  * rows cannot stand for the pies (the local pies' conditions).
  */
 export async function getGlanceHabits(

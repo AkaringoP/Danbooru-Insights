@@ -2,7 +2,7 @@ import {describe, it, expect} from 'vitest';
 import {numericExtent, replaceArrayContents} from '../../src/utils';
 
 // Past the ~124k argument limit that `Math.min(...xs)` / `xs.push(...ys)`
-// hit in Chrome and Node (audit DA-05).
+// hit in Chrome and Node.
 const BIG = 150_000;
 
 describe('numericExtent', () => {

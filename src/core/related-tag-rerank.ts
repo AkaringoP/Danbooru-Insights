@@ -1,5 +1,5 @@
 /**
- * Helpers for the v9.6.2 dynamic candidate pool + count rerank applied
+ * Helpers for the dynamic candidate pool + count rerank applied
  * to the Character / Copyright / Fav-copyright pie tabs.
  *
  * Danbooru `/related_tag.json` returns `frequency` estimated from at
@@ -10,9 +10,9 @@
  * `/counts/posts.json` for every candidate, then rerank by count.
  *
  * Lives in core/ (not apps/) because `AnalyticsDataManager` consumes
- * these helpers — the architecture invariant forbids core/ importing
+ * these helpers: the architecture invariant forbids core/ importing
  * from apps/. The 10-step caps (80 char / 40 copy) are derived from
- * a Poisson SE model on the sample frequencies — wide enough that
+ * a Poisson SE model on the sample frequencies: wide enough that
  * dispersed-character uploaders see ≥99% top-10 stability after
  * the count rerank.
  */
@@ -30,7 +30,7 @@ export const NOT_AN_ARTIST: ReadonlySet<string> = new Set([
 /**
  * Candidate carrying both the frequency hint from `/related_tag.json`
  * (md5-ordered 5,000-row sample) and the accurate `/counts/posts.json`
- * count. `count === 0` means the count fetch failed — callers should
+ * count. `count === 0` means the count fetch failed, so callers should
  * treat that as "rank last" rather than "zero posts".
  */
 export interface FreqCandidate {
@@ -44,7 +44,7 @@ export interface FreqCandidate {
  * Returns the top `k` candidates sorted by count desc, then frequency
  * desc, then tagName asc. The accurate per-tag count outranks the
  * frequency estimate because `/related_tag.json` only samples up to
- * 5,000 posts — large dispersed-character uploaders can have true
+ * 5,000 posts, so large dispersed-character uploaders can have true
  * top-10 tags whose sampled frequency lands outside the 11+ window.
  * Does not mutate the input array.
  */
@@ -62,15 +62,15 @@ export function selectTopKByCount<T extends FreqCandidate>(
 
 /**
  * Candidate pool sizing for the Character pie tab. `N` is the user's
- * total upload count. Returns `filtered` — how many candidates to keep
+ * total upload count. Returns `filtered`: how many candidates to keep
  * *after* the top-level (implication) filter so that `selectTopKByCount` has
- * enough headroom to absorb sample noise — and `raw` — how many to
+ * enough headroom to absorb sample noise, and `raw`: how many to
  * fetch from `/related_tag.json` *before* filtering (1.5× margin for
  * variant-heavy fandoms where the filter drops a large fraction).
  *
  * 10-step mapping caps at 80 because Character is the most dispersed
  * category (Fate/Hololive-class catalogues with hundreds of viable
- * top-level characters). N ≤ 5000 returns the legacy 10/15 — for
+ * top-level characters). N ≤ 5000 returns 10/15: for
  * those users the related_tag sample equals the full corpus, so
  * the rerank is a no-op but the count fetch still produces the
  * displayed value.
@@ -93,7 +93,7 @@ export function charPoolSize(N: number): {filtered: number; raw: number} {
 
 /**
  * Candidate pool sizing for the Copyright / Fav-copyright pie tabs.
- * Same shape as `charPoolSize` but caps at 40 — copyright/franchise
+ * Same shape as `charPoolSize` but caps at 40: copyright/franchise
  * tags consolidate harder than character tags, so the dispersion risk
  * is lower and a smaller pool suffices for ~99% top-10 stability.
  */

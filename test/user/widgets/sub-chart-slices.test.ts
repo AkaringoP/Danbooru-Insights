@@ -1,5 +1,5 @@
 /**
- * Unit tests for buildSubChartSlices (v9.7) — the pure helper that
+ * Unit tests for buildSubChartSlices (v9.7), the pure helper that
  * converts a parent DistributionItem (with attached subTags) into the
  * PieSlice[] used by the sub-chart mode of the Copy/Fav_Copy/Char pie.
  *
@@ -8,10 +8,10 @@
  *  - Others slice computed from parentCount − Σ sub.count when positive
  *  - Others omitted when parentCount ≤ Σ sub.count (no negative slice)
  *  - subTags' own isOther bucket filtered out (the 95% cumulative bucket
- *    from applySubTagBreakdown — a different definition of "Others" than
+ *    from applySubTagBreakdown, a different definition of "Others" than
  *    the post-coverage one this helper computes)
  *  - PieSlice details carry tagName/count/isOther for downstream click
- *    handlers + T-51 row highlight lookup
+ *    handlers + row highlight lookup
  */
 import {describe, it, expect} from 'vitest';
 import {
@@ -213,7 +213,7 @@ describe("a character's names", () => {
 describe('subSlicesToTooltipItems', () => {
   it('shares against parent.count, not sub sum (ninjago-style case)', () => {
     // ninjago: parent=212, only sub `dragons rising`=30. Without
-    // post-coverage Others the tooltip would read "100%" — misleading.
+    // post-coverage Others the tooltip would read "100%", which misleads.
     const parent = parentWith(212, [
       {tagName: 'ninjago:_dragons_rising', count: 30},
     ]);
@@ -274,7 +274,7 @@ describe('subSlicesToTooltipItems', () => {
   });
 
   it('falls back to sub-sum base when parentCount is 0', () => {
-    // Defensive fallback — buildSubChartSlices returns [] for this case
+    // Defensive fallback: buildSubChartSlices returns [] for this case
     // anyway, so we synthesize a slices array directly.
     const items = subSlicesToTooltipItems(
       [

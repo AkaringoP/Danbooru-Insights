@@ -542,9 +542,7 @@ test.describe('accessibility of the user dashboard', () => {
     const tipOf = (label: string | null) => {
       const [, head, total] =
         /^(.*), ([\d,]+) in total$/.exec(label ?? '') ?? [];
-      const month = (head ?? '')
-        .replace(': ', ' — ')
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const month = (head ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       return new RegExp(
         `^${month}G [\\d,]+ · S [\\d,]+ · Q [\\d,]+ · E [\\d,]+Cumulative: ${total}$`,
       );

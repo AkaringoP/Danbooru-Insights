@@ -44,7 +44,7 @@ export async function quickSyncAllPosts(
   try {
     // Another tab's sync of this user is waited for (seconds: these are
     // small accounts) and stands for this one: clearing the rows it is
-    // writing left both short.
+    // writing would leave both short.
     await withSyncLock(
       'sync',
       uploaderId,
@@ -91,11 +91,11 @@ async function runQuickSync(
     perfStats.totalPosts = total;
     reportProgress(0, total, 'Fetching posts...');
 
-    // Mid-sync until it completes (T-404): a failed run's rows survive
+    // Mid-sync until it completes: a failed run's rows survive
     // the stale-data cleanup. Cleared by recordFullSyncMeta.
     await patchSyncMeta(manager.db, uploaderId, {syncStartedAt: Date.now()});
 
-    // From the user's first post rather than id 0 (T-508).
+    // From the user's first post rather than id 0.
     const anchor = await manager.findFirstPostAnchor(userInfo);
 
     // 2. Clear existing posts for a clean re-fetch
@@ -181,12 +181,12 @@ async function runQuickSync(
     localStorage.setItem(lastSyncKey, new Date().toISOString());
 
     // 4b. Every row was rewritten from the first post on, with the current
-    // fields version (`POST_FIELDS_VERSION`, T-402): no backfill needed.
+    // fields version (`POST_FIELDS_VERSION`): no backfill needed.
     await manager.recordFullSyncMeta(uploaderId, firstResponseAt ?? Date.now());
     await manager.noteProfileCount(userInfo, uploaderId);
 
     // 5. Other users' stale data: the app cleans it after the dashboard
-    // is painted (T-503).
+    // is painted.
 
     // 6. Signal UI: Processing Stats
     reportProgress(no, no, 'PREPARING');
@@ -196,7 +196,7 @@ async function runQuickSync(
     manager.forgetLocalRows(uploaderId);
     await manager.refreshCriticalStats(userInfo, true);
 
-    // Engagement signal — see syncAllPosts for rationale.
+    // Engagement signal: see syncAllPosts for rationale.
     void requestPersistence();
   } finally {
     perfLogger.end('dbi:db:sync:quick:total', perfStats);

@@ -3,19 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Settings Popover Harness — DanbooruInsights e2e</title>
+    <title>Settings Popover Harness (DanbooruInsights e2e)</title>
     <!--
       Isolated harness for createSettingsPopover (src/ui/settings-popover.ts).
       Mounts the popover directly with a real SettingsManager + a stub db.
       The auto-tune button is the only code path that touches the db, and
-      it requires a click — so the initial paint (which the screenshot
+      it requires a click, so the initial paint (which the screenshot
       baseline captures) never hits a Dexie call.
 
       Popover CSS is copy-pasted from src/ui/graph-renderer.ts's inline
-      template literal (lines ~1478-1544) because that's where it currently
-      lives. When the function is decomposed in T-21 / T-24 the CSS may
-      move to src/styles.ts; at that point this block should be replaced
-      with a single import of GLOBAL_CSS.
+      template literal because that is where it lives. If it moves to
+      src/styles.ts, an import of GLOBAL_CSS replaces this block.
     -->
     <style>
       body {
@@ -36,7 +34,7 @@
         cursor: pointer;
       }
 
-      /* Settings Popover — mirrors src/ui/graph-renderer.ts injected CSS. */
+      /* Settings Popover: mirrors src/ui/graph-renderer.ts injected CSS. */
       #danbooru-grass-settings-popover {
         position: fixed;
         max-height: 70vh;
@@ -117,7 +115,7 @@
           '/src/ui/settings-popover.ts'
         );
 
-        // Deterministic settings — clear any leftover state so successive
+        // Deterministic settings: clear any leftover state so successive
         // runs produce identical screenshots.
         localStorage.removeItem('danbooru_contrib_settings');
 

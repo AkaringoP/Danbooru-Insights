@@ -1,6 +1,6 @@
 /**
  * Sub-tag breakdown tooltip for the Copy / Char pie chart
- * legend (v9.6.0+).
+ * legend.
  *
  * Single-instance, body-attached tooltip. Two interaction modes:
  *  - **Desktop (mouse)**: caller wires `mouseover` → `showSubtagTooltip`,
@@ -14,7 +14,7 @@
  *    navigates in a new tab.
  *
  * Items are clickable (anchors) unless `isOther === true` (rendered as
- * a non-interactive span — the "Others" bucket has no canonical search).
+ * a non-interactive span: the "Others" bucket has no canonical search).
  *
  * Position via `calcPopoverPosition` (existing popover-utils contract).
  * Rendering uses `textContent` for all user-provided strings so tag
@@ -39,11 +39,11 @@ export interface SubtagTooltipItem {
   displayName: string;
   /** Absolute user count for this sub. */
   count: number;
-  /** 0..1 — share of the parent's sub-tag user-count sum. */
+  /** 0..1: share of the parent's sub-tag user-count sum. */
   share: number;
   /** Search URL the item links to. Empty string for `isOther`. */
   href: string;
-  /** True for the trailing "Others" bucket — rendered non-clickable. */
+  /** True for the trailing "Others" bucket, rendered non-clickable. */
   isOther: boolean;
 }
 
@@ -51,7 +51,7 @@ export interface SubtagTooltipOptions {
   parentDisplayName: string;
   items: SubtagTooltipItem[];
   /**
-   * Element used for `calcPopoverPosition` — the tooltip sits at its
+   * Element used for `calcPopoverPosition`: the tooltip sits at its
    * right edge. Pick the tag-name span/anchor (not the whole legend row)
    * so the tooltip lands next to the tag label instead of past the
    * trailing percentage.
@@ -60,7 +60,7 @@ export interface SubtagTooltipOptions {
   /**
    * Optional wider element treated as "inside" for click-outside
    * dismissal. Defaults to `anchor`. Pass the parent row when `anchor`
-   * is a child of it — otherwise a mobile tap on the row's swatch /
+   * is a child of it; otherwise a mobile tap on the row's swatch /
    * percentage would be classified as outside and close the tooltip.
    */
   outsideIgnore?: HTMLElement;
@@ -73,7 +73,7 @@ export interface SubtagTooltipOptions {
   /**
    * Lifecycle hook fired when the tooltip is hidden (mouseleave grace
    * expired, click-outside, or explicit hide). Pair with onShow to
-   * mirror state — e.g. exit pie sub-chart mode. Called at most once
+   * mirror state, e.g. exit pie sub-chart mode. Called at most once
    * per show.
    */
   onHide?: () => void;
@@ -86,7 +86,7 @@ export interface SubtagTooltipOptions {
   onPointerEnter?: () => void;
   /**
    * Fires when the cursor leaves the tooltip body. Mirrors onPointerEnter
-   * — the legend wire-up uses it to re-arm the chart-exit grace timer.
+   * (the legend wire-up uses it to re-arm the chart-exit grace timer).
    */
   onPointerLeave?: () => void;
 }
@@ -117,7 +117,7 @@ export function showSubtagTooltip(opts: SubtagTooltipOptions): void {
     // Touch devices: directly below the selected row, horizontally centred
     // in the viewport. The mobile page disables horizontal scrolling, so
     // the default right-edge placement spills past the viewport and
-    // becomes unreachable. Vertical clamp is intentionally skipped —
+    // becomes unreachable. Vertical clamp is intentionally skipped:
     // mobile vertical scroll is allowed, and the CSS max-height +
     // overflow-y already handle very tall tooltips. Measured at opacity 1
     // so getBoundingClientRect reports the real width after the CSS
@@ -195,7 +195,7 @@ export function showSubtagTooltip(opts: SubtagTooltipOptions): void {
   };
 
   state = {el, cleanupClickOutside: cleanup, onHide: opts.onHide};
-  // Fire onShow last — caller may immediately rebind chart state, so we
+  // Fire onShow last: caller may immediately rebind chart state, so we
   // want the tooltip already mounted (positioning measured) before it runs.
   if (opts.onShow) opts.onShow();
 }
@@ -212,7 +212,7 @@ export function hideSubtagTooltip(): void {
   state.el.style.pointerEvents = 'none';
   state.el.onmouseenter = null;
   state.el.onmouseleave = null;
-  // Snapshot the hook before clearing state, then fire — the hook may
+  // Snapshot the hook before clearing state, then fire: the hook may
   // call back into the tooltip module (re-show is unlikely but defensive).
   const onHide = state.onHide;
   state = null;
@@ -223,8 +223,8 @@ export function hideSubtagTooltip(): void {
  * Schedule a hide that runs unless `cancelSubtagTooltipHide` is called
  * (e.g. cursor moved back into the legend row) within ~120ms. Used by the
  * tooltip body's own `el.onmouseleave` to give the user a small window to
- * reverse course before the tooltip vanishes. No longer exported — the
- * v9.6 wire-up routes the legend container's exit through `hideSubtagTooltip`
+ * reverse course before the tooltip vanishes. Not exported: the
+ * wire-up routes the legend container's exit through `hideSubtagTooltip`
  * directly (its own scheduleExit timer drives the grace period).
  */
 function scheduleSubtagTooltipHide(): void {
@@ -266,7 +266,7 @@ function renderTooltipDom(
   for (const item of items) {
     // Anchor when an href is present (regular sub-tag or the Others row
     // pointing at `<parent> chartags:1` / `copytags:1`). Fall back to
-    // span only when href is empty (defensive — legacy callers).
+    // span only when href is empty (defensive: legacy callers).
     const useAnchor = item.href !== '';
     const row = useAnchor
       ? document.createElement('a')
@@ -274,7 +274,7 @@ function renderTooltipDom(
     row.className =
       'di-subtag-tooltip-item' +
       (item.isOther ? ' di-subtag-tooltip-item--other' : '');
-    // Native browser tooltip — surfaces the full tag name when the
+    // Native browser tooltip: surfaces the full tag name when the
     // displayName is truncated with an ellipsis (e.g. long subs like
     // `antonio salieri (second ascension)`). Matches the legend row's
     // `title=` pattern in renderPieLegend.

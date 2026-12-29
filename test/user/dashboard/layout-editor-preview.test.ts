@@ -110,7 +110,6 @@ describe('attachWidgetPreviews', () => {
     document.body.append(editor);
     detach = attachWidgetPreviews(editor, list, id => ({
       title: id === 'pie' ? 'Distribution' : 'At a glance',
-      icon: '🥧',
       description: `About ${id}`,
       picture: 'data:image/webp;base64,AAAA',
       lockedMessage: id === 'pie' ? 'Locked for now.' : undefined,

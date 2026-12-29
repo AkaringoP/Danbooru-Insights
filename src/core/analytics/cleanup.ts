@@ -19,10 +19,10 @@ const log = createLogger('Analytics');
 /**
  * Whether the stale-data cleanup may delete another user's rows: nothing
  * of theirs was of use within `threshold` ({@link lastUsedAt}). A sync's
- * start counts (T-404: a first sync that failed leaves no completion
- * stamp, and the next cleanup deleted what it had committed), and so do a
+ * start counts (a first sync that failed leaves no completion stamp, and
+ * the next cleanup would delete what it had committed), and so do a
  * change catch-up and a visit: an account opened every day needs no sync
- * for weeks, and its rows went with the next sync of another user.
+ * for weeks, and its rows would go with the next sync of another user.
  */
 export function isStaleUser(
   lastSyncAt: number | null,
@@ -35,8 +35,8 @@ export function isStaleUser(
 
 /**
  * Cleans up data for other users if they haven't been synced in 14 days.
- * Run by the app after a sync, once its dashboard is painted (T-503):
- * inside the sync it held the dashboard back while it deleted.
+ * Run by the app after a sync, once its dashboard is painted: inside the
+ * sync it would hold the dashboard back while it deletes.
  * @param {number|string} currentUserId - The ID of the currently active user (to skip).
  */
 export async function cleanupStaleData(
@@ -75,13 +75,13 @@ export async function cleanupStaleData(
   } catch (e: unknown) {
     log.warn('Stale data cleanup failed', {error: e});
   }
-  // The user dashboard writes implication rows too; without this they were
-  // only pruned by a tag page's daily sweep (T-505, from T-309).
+  // The user dashboard writes implication rows too; without this only a
+  // tag page's daily sweep would prune them.
   await pruneImplicationCache(manager.db, now);
 }
 
 /**
- * Refreshes the *critical* cached statistics for the user — the ones the
+ * Refreshes the *critical* cached statistics for the user: the ones the
  * dashboard must show fresh on the very first paint after a sync:
  * status/rating counts, milestones, level history, and top/recent popular
  * posts. Cheap set (~18 API calls, ~2-3s) so it stays on the blocking sync
@@ -92,11 +92,11 @@ export async function cleanupStaleData(
  * DELIBERATELY NOT refreshed here. Adding a handful of posts barely moves a
  * top-10 distribution, so those render from the previous sync's piestats
  * cache and freshen in the background via the dashboard's SWR
- * revalidate (post-paint) — see [user-analytics-data.ts]. This is what took
- * the post-sync dashboard open from ~30s down to ~3-6s (audit H-2 / R2).
+ * revalidate (post-paint): see [user-analytics-data.ts]. This keeps the
+ * post-sync dashboard open at ~3-6s; refreshing them here takes ~30s.
  *
- * `getRandomPosts` was also dropped: the dashboard fetches its own random
- * pick fresh on every open, so warming it here was pure waste (audit L-1).
+ * `getRandomPosts` is not warmed either: the dashboard fetches its own
+ * random pick fresh on every open.
  *
  * @param {Object} userInfo The user's info object.
  * @return {Promise<void>}
@@ -115,17 +115,16 @@ export async function refreshCriticalStats(
       perfLogger.wrap('dbi:db:refresh:rating', () =>
         manager.getRatingDistribution(userInfo, null, true),
       ),
-      // Warm the level-change-history cache on every sync — the dashboard
+      // Warm the level-change-history cache on every sync: the dashboard
       // always reads it, and the API is cheap (no per-user search
       // combinatorics).
       perfLogger.wrap('dbi:db:refresh:levelChanges', () =>
         manager.getLevelChangeHistory(userInfo, true),
       ),
       // Warm the milestones cache for the step=1000 view that renderDashboard
-      // always requests. Both NSFW values so toggling is a cache hit too —
-      // NSFW first: its thumbnail lookup covers every milestone row, so the
-      // SFW pass finds them filled instead of asking for the same posts
-      // (T-506).
+      // always requests. Both NSFW values so toggling is a cache hit too:
+      // NSFW first, since its thumbnail lookup covers every milestone row, so
+      // the SFW pass finds them filled instead of asking for the same posts.
       (async () => {
         await perfLogger.wrap('dbi:db:refresh:milestonesNsfw', () =>
           manager.getMilestones(userInfo, true, 1000, true),
@@ -135,10 +134,10 @@ export async function refreshCriticalStats(
         );
       })(),
       // Popular posts are API-driven (order:score, age:<1w) and cached in
-      // piestats. Refresh on EVERY sync — a partial (incremental) sync must
+      // piestats. Refresh on EVERY sync: a partial (incremental) sync must
       // freshen them too, otherwise the post-sync dashboard render serves
-      // the pre-sync cache. (Previously gated to full sync only, which left
-      // large users' Recent/Most Popular stale after every re-sync.)
+      // the pre-sync cache. (Refreshed on a full sync only, large users'
+      // Recent/Most Popular would be stale after every re-sync.)
       perfLogger.wrap('dbi:db:refresh:topPostsByType', () =>
         manager.getTopPostsByType(userInfo, true),
       ),
@@ -176,8 +175,8 @@ export async function clearUserData(
   });
   if (!cleared.held) return false;
 
-  // The old backfill-complete flag (no longer read since T-403, which
-  // keys the backfill on sync_meta.fieldsVersion) is dropped with the rows.
+  // The backfill-complete flag of older versions (unread: the backfill
+  // goes by `sync_meta.fieldsVersion`) is dropped with the rows.
   localStorage.removeItem(`di_post_metadata_v2_${uploaderId}`);
   return true;
 }

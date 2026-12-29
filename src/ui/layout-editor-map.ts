@@ -21,7 +21,6 @@ export type MapWidth = 'full' | 'half';
 export interface MapEntry {
   readonly id: string;
   readonly title: string;
-  readonly icon: string;
   readonly width: MapWidth;
   /** CSS px on a 1280px-wide dashboard. */
   readonly height: number;
@@ -92,10 +91,6 @@ export function drawLayoutMap(
         img.src = entry.picture;
         block.append(img);
       }
-      const icon = document.createElement('span');
-      icon.className = 'di-layout-map-icon';
-      icon.textContent = entry.icon;
-      block.append(icon);
       line.append(block);
     }
     return line;

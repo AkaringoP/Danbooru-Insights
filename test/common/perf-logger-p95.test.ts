@@ -1,11 +1,11 @@
 /**
- * P5 — perf-logger ring buffer + percentile tests.
+ * perf-logger ring buffer + percentile tests.
  *
  * The PerfLogger is a singleton; tests interact with it via the public
  * API and reset state between cases by re-enabling and re-emitting.
  *
  * Note on environment: vitest runs in `node`. `performance` is available
- * (Node ships User Timing API), but `localStorage` is not — we stub it
+ * (Node ships User Timing API), but `localStorage` is not: we stub it
  * for `setEnabled`/`dumpStats` to pick up the gates.
  */
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';

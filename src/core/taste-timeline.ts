@@ -1,7 +1,7 @@
 /**
  * The taste timeline's counts: posts per year, and per year the posts of
  * each copyright and character tag. Pure, fed by the dashboard's one scan of
- * a user's rows (T-501), like the local pies (`core/local-distributions`).
+ * a user's rows, like the local pies (`core/local-distributions`).
  */
 import type {PostRecord} from '../types';
 import {countTags} from './local-distributions';

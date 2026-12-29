@@ -27,7 +27,6 @@ const log = createLogger('UploaderType');
 export const uploaderTypeWidget: UserWidgetDef = {
   id: 'uploaderType',
   title: 'Uploader Type',
-  icon: '🧭',
   description:
     "How this user uploads: one copyright or many, few rare characters or many, as one of four types among the last year's uploaders. Original uploads are placed by their artists.",
   preview: {light: typeLight, dark: typeDark},

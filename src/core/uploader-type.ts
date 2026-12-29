@@ -170,10 +170,10 @@ function shuffled(id: number): number {
 /**
  * At most {@link SAMPLED_UPLOADS} of `all`, chosen by their post ids: the
  * first of a fixed shuffle of the ids. So the choice is spread over all of
- * the uploads, and a new upload replaces one row at most, where every k-th
- * row moved with the total (ten new uploads replaced 824 of the 1,000, the
- * share moved by 2 to 5 points between two opens and the saved post counts
- * were asked again).
+ * the uploads, and a new upload replaces one row at most. Every k-th row
+ * would move with the total (ten new uploads would replace 824 of the 1,000,
+ * the share would move by 2 to 5 points between two opens and the saved post
+ * counts would be asked again).
  */
 function spreadOver(all: number[], postIds: readonly number[]): PlaneRows {
   if (all.length <= SAMPLED_UPLOADS) return {all, picked: new Set(all)};

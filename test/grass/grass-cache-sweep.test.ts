@@ -1,5 +1,5 @@
 /**
- * Grass cache sweep (T-606, decision G-6): a user's Grass cache unopened
+ * Grass cache sweep: a user's Grass cache unopened
  * for 90 days is dropped once a day, never the user on screen.
  */
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
@@ -71,7 +71,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('sweepGrassCache (T-606)', () => {
+describe('sweepGrassCache', () => {
   it('drops only users unopened past 90 days, never the one on screen', async () => {
     const meta = new Map<number, Record<string, unknown>>([
       [42, {userId: 42, lastVisitedAt: NOW - 200 * DAY}], // on screen
@@ -120,7 +120,7 @@ describe('sweepGrassCache (T-606)', () => {
   });
 });
 
-describe('noteGrassVisit (T-606)', () => {
+describe('noteGrassVisit', () => {
   it('records the visit for a numeric id only', async () => {
     const meta = new Map<number, Record<string, unknown>>();
     const {db} = makeDb({}, meta);

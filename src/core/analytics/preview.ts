@@ -49,7 +49,7 @@ interface ActivityDescriptor {
 /**
  * Fetches a user's most-recent uploads for the preview popover grid as
  * lightweight PostPreview view-models. Real-time: no DB storage, no cache.
- * Two parallel requests — recent posts (`status:any` so deleted/pending/
+ * Two parallel requests: recent posts (`status:any` so deleted/pending/
  * flagged are included) and the user's appealed post ids (`status:appealed`
  * has no per-post API flag, so it is resolved separately).
  * @param {!TargetUser} userInfo The user to fetch for.
@@ -65,7 +65,7 @@ export async function getRecentPostsPreview(
   const normalizedName = userInfo.name.replace(/ /g, '_');
   const {postsUrl, appealedUrl} = buildPreviewPostUrls(normalizedName, limit);
   // Mintag (uploader tag-laziness) needs the upload versions' added_tags;
-  // id-based, so skip it when the numeric id is missing — the grid still
+  // id-based, so skip it when the numeric id is missing: the grid still
   // renders, those posts just stay unflagged (fail-open).
   const versionsUrl = userInfo.id
     ? buildMintagVersionsUrl(userInfo.id, limit)
@@ -107,7 +107,7 @@ export async function getRecentPostsPreview(
 
 /**
  * The user's most recent uploads as {@link WindowPoint}s for the "At a
- * glance" pane — one `/posts.json` request, cached in piestats under
+ * glance" pane: one `/posts.json` request, cached in piestats under
  * `recent_window` with the count-cache TTL. A failed or empty fetch returns
  * `[]` and is not cached; the caller falls back to the local window.
  * @param {!TargetUser} userInfo The user to fetch for.
@@ -195,7 +195,7 @@ export async function getAbandonedPostIds(
  * segments. Real-time: no DB storage, no cache (the ui popover applies its
  * own 60s cache + in-flight dedupe).
  *
- * Requires the numeric `userInfo.id` — every search param here is id-based
+ * Requires the numeric `userInfo.id`: every search param here is id-based
  * (`updater_id`/`creator_id`/`user_id`); returns an empty distribution if
  * it is missing. Per-type failures degrade gracefully to no segments.
  *

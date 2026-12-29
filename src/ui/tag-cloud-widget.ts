@@ -87,7 +87,7 @@ const uploads = (n: number): string => (n === 1 ? 'upload' : 'uploads');
 
 /** A word's tooltip: the tag, its share and its uploads. */
 function wordTooltipHtml(d: D3Any): string {
-  return `<strong>${escapeHtml(d.text)}</strong> — ${(d.frequency * 100).toFixed(1)}% · ${d.count.toLocaleString()} ${uploads(d.count)}`;
+  return `<strong>${escapeHtml(d.text)}</strong>: ${(d.frequency * 100).toFixed(1)}% · ${d.count.toLocaleString()} ${uploads(d.count)}`;
 }
 
 /** What a screen reader says for a word: the tooltip's text. */
@@ -125,10 +125,9 @@ function moveWordFocus(
 /**
  * Renders a tag cloud widget with category tabs and crossfade transitions.
  */
-// T-26 baseline: 292 LOC. Tag layout + category tabs + tooltip + crossfade
-// + per-tag click routing all live in the widget body. Decomposition
-// candidate; parallel to other large widget functions. Not in Phase 5c
-// scope.
+// Over the length limit (292 lines). Tag layout + category tabs + tooltip +
+// crossfade + per-tag click routing all live in the widget body.
+// Decomposition candidate, like the other large widget functions.
 // eslint-disable-next-line max-lines-per-function
 export function renderTagCloudWidget(
   container: HTMLElement,
@@ -156,7 +155,7 @@ export function renderTagCloudWidget(
 
   const title = document.createElement('div');
   title.className = 'di-tag-cloud-title';
-  title.textContent = '🏷️ Tag Cloud';
+  title.textContent = 'Tag Cloud';
 
   const tabsDiv = document.createElement('div');
   tabsDiv.className = 'di-tag-cloud-tabs';
@@ -182,7 +181,7 @@ export function renderTagCloudWidget(
   container.appendChild(cloudContainer);
 
   // Mobile tap tooltip (created once; separate from desktop hover tooltip).
-  // On touch, the tooltip itself is the navigation target — pointer-events
+  // On touch, the tooltip itself is the navigation target: pointer-events
   // and cursor reflect that. Aligned with pie chart and CalHeatmap UX:
   // tag tap toggles tooltip, tooltip tap navigates.
   const cloudTooltip = createBodyTooltip('di-tag-cloud-mobile-tooltip');
@@ -430,7 +429,7 @@ export function renderTagCloudWidget(
    * Ensures layout is computed and renders with the given transition mode.
    */
   const computeAndRender = (data: TagCloudItem[], crossfade: boolean) => {
-    // A layout under way is for a tab no longer shown.
+    // A layout under way is for a tab that is not shown now.
     layoutRun?.stop();
     layoutRun = null;
     if (data.length === 0) {

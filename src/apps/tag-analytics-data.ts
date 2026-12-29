@@ -53,7 +53,7 @@ import type {
 
 /**
  * `fetchMonthlyCounts`'s history. `partial`: some month's count was lost
- * and reads as 0 in it, so the history must not be cached (G-4).
+ * and reads as 0 in it, so the history must not be cached.
  */
 type MonthlyCountsData = HistoryEntry[] & {partial?: boolean};
 
@@ -92,9 +92,9 @@ const REPORT_HISTORY_MIN_SPLIT_MONTHS = 12;
  * Whether a cached tag report's history counts the months of the viewer's
  * account time zone (`historyBasis`, {@link accountHistoryBasis}), the
  * months Danbooru's reports and searches use. Records without a mark
- * predate T-302 (the browser's months, maybe a lost month as 0); `'utc'`
- * ones were UTC months (T-302 through v9.13), still right for a UTC
- * account. Any other history is fetched again rather than mixed in.
+ * are of the browser's months (maybe a lost month as 0); `'utc'` ones are
+ * of UTC months, right for a UTC account. Any other history is fetched
+ * again rather than mixed in.
  */
 export function hasAccountHistory(
   meta: Pick<TagAnalyticsMeta, 'historyBasis'> | null | undefined,
@@ -126,16 +126,16 @@ export type MilestoneLookup = {
 };
 
 /**
- * Where the `target`-th post of the tag is (T-304): the month the running
+ * Where the `target`-th post of the tag is: the month the running
  * total reaches it, then its place among that month's posts in id order.
  *
  * - The month starts at its first midnight in the account's time zone, as
  *   the history's months do: Danbooru reads the bare date in that zone.
- *   The old `date:>` the previous month's last day let that day's posts
- *   in, so the post found was ahead of the milestone by them.
+ *   A `date:>` of the previous month's last day would let that day's posts
+ *   in, putting the post found ahead of the milestone by them.
  * - The page size grows with the offset, `limit = ceil(offset / 1000)` up
- *   to 200, so the page number stays within 1000 — the page limit of every
- *   account level — up to 200,000 posts into the month.
+ *   to 200, so the page number stays within 1000 (the page limit of every
+ *   account level) up to 200,000 posts into the month.
  *
  * Null when the history never reaches `target`, or the post would lie past
  * that page limit.
@@ -239,7 +239,7 @@ const RANKING_SLOTS: readonly RankingSlot[] = [
  * `fresh` with each failed slot filled from `cached`, so a report that
  * failed never replaces a ranking that was there (the empty list would be
  * shown and then saved for a day). A failed slot with nothing cached stays
- * empty and stays listed in `failed` — and so does one whose cached list
+ * empty and stays listed in `failed`, and so does one whose cached list
  * is itself a failure (listed in the cache's `failed`).
  */
 export function keepCachedOnFailure(
@@ -315,7 +315,7 @@ export function translationCountQueries(
 /**
  * Keys of `queries` the viewer cannot count: a search behind them uses more
  * tags than the viewer's limit (anonymous 2), so Danbooru would answer 422.
- * They are never asked and show locked (T-308).
+ * They are never asked and show locked.
  */
 export function lockedCountKeys(
   queries: Record<string, string[]>,
@@ -332,8 +332,8 @@ export function hasUnknownCount(counts: TagCountMap | undefined): boolean {
 
 /**
  * One count pie to keep: `fresh`, unless it lost a count and `previous` has
- * them all — then `previous`, so a count Danbooru did not return never
- * replaces one it did (T-308). The pie is kept whole rather than mixed,
+ * them all: then `previous`, so a count Danbooru did not return never
+ * replaces one it did. The pie is kept whole rather than mixed,
  * since some slices derive from others (active = not deleted − pending −
  * flagged).
  */
@@ -346,7 +346,7 @@ export function knownCounts(
     : fresh;
 }
 
-/** The count pies of a tag report (T-308). */
+/** The count pies of a tag report. */
 const COUNT_PIES = [
   'statusCounts',
   'ratingCounts',
@@ -415,7 +415,7 @@ export function keepKnownRankings(
   return out;
 }
 
-/** localStorage: when the tag pages' daily cache sweep last ran (T-309). */
+/** localStorage: when the tag pages' daily cache sweep last ran. */
 const TAG_CACHE_SWEEP_KEY = 'di.tagCache.sweptAt';
 
 /** Posts per page of a small tag, and the pages it may take. */
@@ -480,7 +480,7 @@ const log = createLogger('TagAnalyticsData');
 // Monthly count cache TTL (pure, exported for testing)
 // ---------------------------------------------------------------------------
 
-/** Milliseconds per day — local copy so TTL logic stays self-contained. */
+/** Milliseconds per day: local copy so TTL logic stays self-contained. */
 const CACHE_DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Drift threshold above which cached monthly sums force a cache invalidation. */
@@ -566,7 +566,7 @@ export function buildDistributionApprox(
   filteredCandidates: DanbooruRelatedTag[],
   totalCount: number,
 ): DistributionSlice[] {
-  // Sort defensively before slicing to top-N — the production caller
+  // Sort defensively before slicing to top-N: the production caller
   // receives already-sorted input from /related_tag.json, but we don't
   // want correctness to rely on that assumption.
   const getFreq = (c: DanbooruRelatedTag): number =>
@@ -596,7 +596,7 @@ export function buildDistributionApprox(
   }
 
   // Only emit "Others" when there's at least one real slice to be "other"
-  // relative to — a zero-candidate input should yield an empty list, not
+  // relative to: a zero-candidate input should yield an empty list, not
   // a single all-encompassing Others slice.
   if (finalTags.length > 0) {
     const remainFreq = Math.max(0, 1 - currentSumFreq);
@@ -748,15 +748,15 @@ export class TagAnalyticsDataService {
   private _pendingLastFullScanAt: number | null = null;
 
   /**
-   * v9.6: stash for `countsUpdatedAt`. Set by `markCountsRefreshed()`
-   * whenever statusCounts/ratingCounts are freshly fetched (initial
-   * Phase 3 or TTL refresh in `_checkCache`). Reset to null after save
+   * Stash for `countsUpdatedAt`. Set by `markCountsRefreshed()`
+   * whenever statusCounts/ratingCounts are freshly fetched (the first
+   * analysis or a TTL refresh in `_checkCache`). Reset to null after save
    * so volatile-data-only saves preserve the existing timestamp.
    */
   private _pendingCountsUpdatedAt: number | null = null;
 
   /**
-   * v9.6: marks the count overlays (statusCounts + ratingCounts) as
+   * Marks the count overlays (statusCounts + ratingCounts) as
    * freshly fetched. The next `saveToCache` stamps the record's
    * `countsUpdatedAt` with this moment.
    */
@@ -837,14 +837,14 @@ export class TagAnalyticsDataService {
   /**
    * Saves the current tag analytics data to the cache with a timestamp.
    * A count pie that lost a count keeps the saved report's pie when that
-   * one is whole ({@link keepKnownCounts}, T-308), and a ranking that
+   * one is whole ({@link keepKnownCounts}), and a ranking that
    * failed keeps the saved one ({@link keepKnownRankings}).
    * @param {!Object} data The analytics data to cache.
    * @param options.refreshed Only what changes by the minute (latest and
    *   trending posts, the 24-hour count, the status counts) was fetched
-   *   again: the saved report keeps its age. Stamping it anew each time let
-   *   a report opened every day never expire, its history, rankings and
-   *   milestones frozen.
+   *   again: the saved report keeps its age. Stamping it anew each time
+   *   would keep a report opened every day from expiring, its history,
+   *   rankings and milestones frozen.
    * @return {Promise<void>}
    */
   async saveToCache(
@@ -988,7 +988,7 @@ export class TagAnalyticsDataService {
       const val = localStorage.getItem('danbooru_tag_analytics_retention');
       if (val) return parseInt(val, 10);
     } catch {
-      // Fallback to default
+      // Storage unavailable: no choice was kept, so the default holds.
     }
     return 7;
   }
@@ -1047,12 +1047,12 @@ export class TagAnalyticsDataService {
 
   /**
    * Wipes every per-tag cache entry for the tag this service was constructed
-   * for — the tag_analytics record itself and all tag_monthly_counts rows.
+   * for: the tag_analytics record itself and all tag_monthly_counts rows.
    * Leaves the global `tag_implications_cache` alone (it's TTL-managed and
    * shared across tags; evicting it here would penalise unrelated lookups).
    *
    * Called by the "reset data" UI button. After this runs, the next
-   * analytics request for the tag performs a full fresh sync — no auto
+   * analytics request for the tag performs a full fresh sync, with no auto
    * re-fetch inside this call (by design; matches UserAnalyticsApp's
    * reset UX where the user explicitly re-triggers the sync).
    */
@@ -1071,8 +1071,8 @@ export class TagAnalyticsDataService {
   /**
    * Deletes tag reports older than the retention period together with
    * their monthly count rows, and once a day sweeps what no report owns
-   * (T-309). Through v9.11 only the reports went: their month rows and the
-   * expired implication rows were never removed.
+   * (the month rows and the expired implication rows would otherwise never
+   * be removed).
    */
   async cleanupOldCache(now = Date.now()): Promise<void> {
     if (!this.db?.tag_analytics || !this.db.tag_monthly_counts) return;
@@ -1125,13 +1125,13 @@ export class TagAnalyticsDataService {
 
   /**
    * Daily: drops monthly count rows of the browser's months (no `basis`,
-   * never read since T-303) and rows no report owns. Rows of another time
+   * never read) and rows no report owns. Rows of another time
    * zone's months stay, as another account on the browser reads them. A row
    * without a report but fetched inside the retention period is kept: a
    * first visit writes its months before it saves its report (maybe in
    * another tab), and a partial history caches its months without one.
-   * Rows of reports deleted before T-309 are swept here. Scans the table,
-   * which since T-303 holds only the split ranges of the largest tags.
+   * Rows left behind by deleted reports are swept here. Scans the table,
+   * which holds only the split ranges of the largest tags.
    */
   private async sweepMonthlyCounts(cutoff: number): Promise<number> {
     const db = this.db!;
@@ -1245,7 +1245,7 @@ export class TagAnalyticsDataService {
 
   /**
    * Every post of a small tag, oldest first, its pages asked together
-   * (they used to wait for one another). No date in the search: a renamed
+   * (not one after another). No date in the search: a renamed
    * tag has posts older than itself.
    */
   private async fetchAllPosts(
@@ -1296,8 +1296,8 @@ export class TagAnalyticsDataService {
 
   /**
    * One `/counts/posts.json`, or `null` when the count cannot be had
-   * (T-308). Never 0 for "unknown": through v9.11 a failed count came back
-   * as 0 and was drawn and cached as a real one.
+   * Never 0 for "unknown": a failed count read as 0 would be drawn and
+   * cached as a real one.
    *
    * - A search over the viewer's tag limit is not sent (it would be a 422).
    * - A `null` from the server and any other 4xx are not retried: Danbooru
@@ -1334,7 +1334,7 @@ export class TagAnalyticsDataService {
   /**
    * Commentary counts of a tag: `total` (has commentary), `translated` and
    * `requested`; the chart's Untagged is total − translated − requested. A
-   * count that could not be had is `null` (T-308).
+   * count that could not be had is `null`.
    *
    * The two breakdowns search three tags, over an anonymous viewer's two.
    * Without them `total` alone shows nothing, so for such a viewer none of
@@ -1356,7 +1356,7 @@ export class TagAnalyticsDataService {
    * Translation counts of a tag: `translated`, `requested` and `untagged`,
    * the last by the same inclusion–exclusion as the user side
    * (max(0, t − a − b − c + ab + ac)). A count that could not be had is
-   * `null`, and so is `untagged` when any of its six terms is (T-308).
+   * `null`, and so is `untagged` when any of its six terms is.
    *
    * Four of the six terms search three tags, over an anonymous viewer's
    * two; for such a viewer none of the six is asked and Untagged shows
@@ -1383,7 +1383,7 @@ export class TagAnalyticsDataService {
   /**
    * Posts per value of one report group (`search[group]`) over the tag's
    * whole life (`from` to today). One request through the reports lane
-   * instead of one count per value (T-306). Throws on any failure, so the
+   * instead of one count per value. Throws on any failure, so the
    * caller can fall back to the counts.
    */
   private async fetchReportGroups(
@@ -1408,15 +1408,15 @@ export class TagAnalyticsDataService {
   /**
    * Fetches post counts for each status (active, deleted, etc.).
    *
-   * Deleted and active come from one `is_deleted` report (T-306): active is
+   * Deleted and active come from one `is_deleted` report: active is
    * Danbooru's own definition, not deleted, pending or flagged
    * (`Post.active`), and a post that is pending or flagged is never deleted
-   * (deleting clears both) — so active = not deleted − pending − flagged.
+   * (deleting clears both), so active = not deleted − pending − flagged.
    * Pending, flagged, appealed and banned stay counts. When the report
-   * fails, deleted and active are counted as before, and so they are for a
+   * fails, deleted and active are counted one by one, and so they are for a
    * logged-out viewer, who is not sent the report (it needs a login). A
    * count that could not be had is `null`, and so is active when pending
-   * or flagged is (T-308).
+   * or flagged is.
    *
    * @param {string} tagName - The tag to analyze.
    * @return {Promise<Object>} - Map of status strings to counts.
@@ -1458,7 +1458,7 @@ export class TagAnalyticsDataService {
 
   /**
    * Fetches post counts for all ratings (g, s, q, e) for a tag, from one
-   * `rating` report (T-306); counted one rating at a time if it fails, and
+   * `rating` report; counted one rating at a time if it fails, and
    * for a logged-out viewer, who is not sent the report (it needs a login).
    * @param {string} tagName The tag name.
    * @param {?string} startDate Optional start date (YYYY-MM-DD) to optimize query.
@@ -1487,7 +1487,7 @@ export class TagAnalyticsDataService {
 
   /**
    * {@link fetchRatingCounts} with one count per rating (the fallback). A
-   * rating that could not be counted is `null` (T-308).
+   * rating that could not be counted is `null`.
    */
   private async countRatings(
     tagName: string,
@@ -1510,7 +1510,7 @@ export class TagAnalyticsDataService {
    * The copyright or character distribution of a tag, approximated from
    * `/related_tag.json` frequencies (× the tag's post count). No counts are
    * sent here: the exact values are fetched by {@link fetchExactRelatedCounts}
-   * only when the user opens that pie's tab (T-307).
+   * only when the user opens that pie's tab.
    */
   async fetchRelatedTagDistribution(
     tagName: string,
@@ -1535,7 +1535,7 @@ export class TagAnalyticsDataService {
       const candidates: DanbooruRelatedTag[] = tags.slice(0, 20);
 
       // 2. Filter Top-Level via a SINGLE batched implications lookup
-      //    (previously 20 serial-rate-limited calls). Session + 180d
+      //    (not one rate-limited call per tag). Session + 180d
       //    persistent cache make this ~free after warmup.
       const flags = await this.getTopLevelFlags(
         candidates.map(c => c.tag.name),
@@ -1558,7 +1558,7 @@ export class TagAnalyticsDataService {
   /**
    * Exact counts for a related-tag pie, one `/counts/posts.json` per slice
    * (`<tag> <related tag>`, up to 10). Run when the pie's tab is opened,
-   * not with every analysis (T-307). A slice whose count fails keeps its
+   * not with every analysis. A slice whose count fails keeps its
    * approximation and makes the result incomplete, so the caller can try
    * again later. The "others" slice is an estimate by nature and passes
    * through.
@@ -1585,7 +1585,7 @@ export class TagAnalyticsDataService {
 
   /**
    * Merges `patch` into this tag's cached report without touching its age,
-   * so a later refinement (exact related counts, T-307) outlives the page.
+   * so a later refinement (exact related counts) outlives the page.
    * Nothing is written when there is no current report (one whose history
    * counts the account's months, {@link hasAccountHistory}): a run that was
    * not saved, e.g. a partial history, stays unsaved.
@@ -1766,8 +1766,8 @@ export class TagAnalyticsDataService {
    * array of rows, one per user.
    *
    * Throws on a failed request, an HTTP error or a reply that is not an
-   * array. It used to read the error body as the ranking and come back
-   * empty, which then replaced the cached ranking (N-04).
+   * array, so that an error body is not read as an empty ranking and put
+   * in place of the cached one.
    */
   async fetchReportRanking(
     tagName: string,
@@ -1800,7 +1800,7 @@ export class TagAnalyticsDataService {
 
   /**
    * The tag's monthly history (months of the account's time zone) from
-   * Danbooru's reports, in up to three layers (PLAN.md 4.2, T-302):
+   * Danbooru's reports, in up to three layers:
    *
    * 1. One report for the whole range, 2005 to today. Most tags end here,
    *    with no monthly count cache involved.
@@ -1986,7 +1986,8 @@ export class TagAnalyticsDataService {
    *   drift guard). `totalCount` enables the drift guard. `skipCache` forces
    *   a fresh network fetch for every month.
    */
-  // T-26 baseline: complexity 31. Per-month distance-based TTL × cache hit
+  // Over the limit since before the rule: complexity 31. Per-month
+  // distance-based TTL × cache hit
   // class × drift guard × fetch retry, all interleaved.
   // eslint-disable-next-line complexity
   async fetchMonthlyCounts(
@@ -2038,7 +2039,7 @@ export class TagAnalyticsDataService {
     const cacheEnabled =
       !opts.skipCache && this.db?.tag_monthly_counts !== undefined;
 
-    // 90-day forced rescan — only meaningful on a full-range call. First
+    // 90-day forced rescan: only meaningful on a full-range call. First
     // visits (lastScan === 0) also take this path so we always mark the
     // scan timestamp after a successful first fetch.
     let forcedFullScan = false;
@@ -2062,7 +2063,7 @@ export class TagAnalyticsDataService {
     if (cacheEnabled && !forcedFullScan) {
       cached = await this.readMonthlyCountsCache(tasks.map(t => t.yearMonth));
 
-      // Drift guard — only runs on full-range call with near-complete cache.
+      // Drift guard: only runs on full-range call with near-complete cache.
       // Compares cached sum to remote totalCount; > 2% drift invalidates.
       if (
         opts.isFullScan &&
@@ -2372,8 +2373,8 @@ export class TagAnalyticsDataService {
    * underscores, a hundred a request (`search[name_comma]`, exact, case
    * included). One it does not find (a name with two underscores in a row,
    * which the report writes as one space, or a request that failed) is
-   * asked alone, `search[name]`, which ignores the case. Through v9.13 each
-   * name was a request: 30 to 40 for a first analysis, half its time.
+   * asked alone, `search[name]`, which ignores the case. One request per
+   * name would mean 30 to 40 for a first analysis, half its time.
    * @param {!Array<string>} userNames List of user names.
    * @return {Promise<!Map<string, {id: number, name: string, level: string}>>} Map of name to user info.
    */

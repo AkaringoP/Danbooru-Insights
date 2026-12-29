@@ -1,5 +1,5 @@
 /**
- * The profile card at the top of the preview popover (v10 stage 4): who the
+ * The profile card at the top of the preview popover: who the
  * user is at a glance, over a picture of their character.
  *
  * Three sources, by what the viewer can get:
@@ -123,7 +123,7 @@ export type CardTrend =
  * The number of the rule the card is made by. A card kept under another
  * number (9: before the original badge; 8: before a large tag's signature
  * share was eased; 7: before the badges; 5: before the main character; none:
- * before v10.2.1, which gave the deleted share) is made again, so an update shows
+ * a card that gave the deleted share) is made again, so an update shows
  * at once and not a cache's time later.
  */
 export const PROFILE_CARD_RULE = 10;

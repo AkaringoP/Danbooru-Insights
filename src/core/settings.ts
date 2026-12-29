@@ -125,7 +125,7 @@ export class SettingsManager {
 
   /**
    * Gets thresholds for a specific metric. Falls through to the defaults
-   * (and a hard-coded backstop) when stored data is missing or corrupted —
+   * (and a hard-coded backstop) when stored data is missing or corrupted:
    * any non-array or wrong-length entry is treated as missing rather than
    * propagated to the renderer.
    */
@@ -279,7 +279,7 @@ export class SettingsManager {
     if (byTheme && typeof byTheme[themeKey] === 'number') {
       return Math.max(0, Math.min(3, byTheme[themeKey]));
     }
-    // Legacy fallback: single grassIndex (pre-v8.2.0)
+    // Legacy fallback: single grassIndex, as older saved settings hold
     const legacy = (this.settings as SettingsData & {grassIndex?: number})
       .grassIndex;
     return typeof legacy === 'number' && legacy >= 0 && legacy <= 3
@@ -443,9 +443,9 @@ export class SettingsManager {
 }
 
 // ---------------------------------------------------------------------------
-// NSFW preference (standalone localStorage key — not inside SettingsData JSON
-// because grass and tag-analytics paths share it; previously each path used
-// its own legacy key).
+// NSFW preference: a standalone localStorage key, not inside SettingsData
+// JSON, because the grass and tag-analytics paths share it. Older copies kept
+// one legacy key for each path.
 // ---------------------------------------------------------------------------
 
 /** localStorage key for the unified NSFW-enabled flag. */
@@ -468,7 +468,7 @@ export function setNsfwEnabled(value: boolean): void {
  * stale values do not linger.
  *
  * If both legacy keys were set with conflicting values, the grass key
- * (`danbooru_grass_nsfw_enabled`) wins — it predated the tag-analytics
+ * (`danbooru_grass_nsfw_enabled`) wins: it predates the tag-analytics
  * one and is the more frequently used path.
  */
 export function migrateNsfwKey(): void {

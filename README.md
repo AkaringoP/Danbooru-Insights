@@ -3,9 +3,6 @@
 [![version](https://img.shields.io/badge/version-10.6.3-blueviolet)](CHANGELOG.md)
 [![docs](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/AkaringoP/Danbooru-Insights/wiki)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-![platform](https://img.shields.io/badge/platform-Userscript-orange)
-![typescript](https://img.shields.io/badge/typescript-✓-blue)
-![build](https://img.shields.io/badge/build-Vite-646CFF)
 
 **Danbooru Insights** (formerly **Danbooru Grass**) is a userscript that adds analytics to [Danbooru](https://danbooru.donmai.us/) profile, wiki and artist pages. It is three apps in one script:
 
@@ -119,26 +116,26 @@ Details: [Stored Data and Requests](https://github.com/AkaringoP/Danbooru-Insigh
 
 Major and minor versions; every release, fixes included, is in [CHANGELOG.md](CHANGELOG.md).
 
-- **v10.2** — Uploader Type: how a user uploads, as one of four types among the last year's uploaders; At a glance in three lengths.
-- **v10.1** — Signature Characters: the characters Danbooru would hardly have without a user's uploads.
-- **v10.0** — A dashboard you arrange yourself (🧩 layout editor); Taste Timeline, Artist and Source pies, Monthly Activity by rating with a running total, a median band on Post Performance, uploader rankings, a profile card; the tag dashboard's Top Artists and Popular Posts; seasonal backdrops and birthdays; keyboard access, AA contrast, reduced motion, high contrast.
-- **v9.13** — The database opens after an older copy of the script touched it; PC Firefox gets the desktop layout; the tag dashboard follows the account's time zone.
-- **v9.12** — Far fewer requests: pies counted from the synced posts, tag history from Danbooru's reports, pacing per Danbooru limit.
-- **v9.11** — "At a glance": the user summed up in two lines.
-- **v9.10** — Full syncs of large accounts finish in one run; a rate limiter that adapts to 429s.
-- **v9.9** — The dashboard opens in seconds after a sync; month card charts.
-- **v9.8** — The graph's month card.
-- **v9.7** — The preview popover; mintag and abandoned upload detection.
-- **v9.6** — Counts that refresh, loading progress, Tag Cloud signatures, widget gating.
-- **v9.5** — Threshold auto-tune.
-- **v9.4** — Quota-safe storage; faster tag analytics.
-- **v9.1 – v9.3** — Dark mode for the dashboards, vertical drag and snapping for the graph.
-- **v9.0** — Mobile support, the scatter plot rewrite, Tag Cloud and Created Tags.
-- **v8.x** — New widgets, the theme system, request pacing shared between tabs.
-- **v7.0** — TypeScript, Vite and a unit-test suite.
-- **v6.x** — TagAnalyticsApp; token-bucket rate limiting; the resizable, movable graph.
-- **v4.x – v5.x** — The analytics dashboard (renamed from *Danbooru Grass*), hourly activity, approvals.
-- **v2.0 – v3.x** — The contribution graph, themes and thresholds.
+- **v10.2**: Uploader Type: how a user uploads, as one of four types among the last year's uploaders; At a glance in three lengths.
+- **v10.1**: Signature Characters: the characters Danbooru would hardly have without a user's uploads.
+- **v10.0**: A dashboard you arrange yourself (🧩 layout editor); Taste Timeline, Artist and Source pies, Monthly Activity by rating with a running total, a median band on Post Performance, uploader rankings, a profile card; the tag dashboard's Top Artists and Popular Posts; seasonal backdrops and birthdays; keyboard access, AA contrast, reduced motion, high contrast.
+- **v9.13**: The database opens after an older copy of the script touched it; PC Firefox gets the desktop layout; the tag dashboard follows the account's time zone.
+- **v9.12**: Far fewer requests: pies counted from the synced posts, tag history from Danbooru's reports, pacing per Danbooru limit.
+- **v9.11**: "At a glance": the user summed up in two lines.
+- **v9.10**: Full syncs of large accounts finish in one run; a rate limiter that adapts to 429s.
+- **v9.9**: The dashboard opens in seconds after a sync; month card charts.
+- **v9.8**: The graph's month card.
+- **v9.7**: The preview popover; mintag and abandoned upload detection.
+- **v9.6**: Counts that refresh, loading progress, Tag Cloud signatures, widget gating.
+- **v9.5**: Threshold auto-tune.
+- **v9.4**: Quota-safe storage; faster tag analytics.
+- **v9.1 – v9.3**: Dark mode for the dashboards, vertical drag and snapping for the graph.
+- **v9.0**: Mobile support, the scatter plot rewrite, Tag Cloud and Created Tags.
+- **v8.x**: New widgets, the theme system, request pacing shared between tabs.
+- **v7.0**: TypeScript, Vite and a unit-test suite.
+- **v6.x**: TagAnalyticsApp; token-bucket rate limiting; the resizable, movable graph.
+- **v4.x – v5.x**: The analytics dashboard (renamed from *Danbooru Grass*), hourly activity, approvals.
+- **v2.0 – v3.x**: The contribution graph, themes and thresholds.
 
 ---
 
@@ -150,8 +147,8 @@ cd Danbooru-Insights
 npm install          # also wires the pre-commit hook
 
 npm run dev          # Vite dev server with HMR
-npm run test         # Vitest unit tests (2,000+)
-npm run test:e2e     # Playwright e2e: screenshot baselines and accessibility checks (53)
+npm run test         # Vitest unit tests
+npm run test:e2e     # Playwright e2e: screenshot baselines and accessibility checks
 npm run lint         # GTS lint (npm run fix to auto-fix)
 npm run check:dead   # knip dead-code detection
 npm run build        # vitest run && tsc && vite build → dist/danbooruinsights.user.js
@@ -159,7 +156,7 @@ npm run build        # vitest run && tsc && vite build → dist/danbooruinsights
 
 The pre-commit hook chains `build → lint → check:dead` and is skipped when only docs change. Architecture rules (layer direction, one shared rate limiter, no raw `fetch`, independent widgets) are tests of their own.
 
-See [CLAUDE.md](CLAUDE.md) for the contributor guide: architecture, layer rules, conventions and the evaluator rubric. [docs/](docs/) holds the debugging guide and design notes.
+The code is written with Claude Code; [CLAUDE.md](CLAUDE.md) is the set of instructions it works from. [docs/](docs/) has a page on each part of the script: how it works, its rules and the reasons for them.
 
 ---
 
@@ -171,4 +168,4 @@ See [CLAUDE.md](CLAUDE.md) for the contributor guide: architecture, layer rules,
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

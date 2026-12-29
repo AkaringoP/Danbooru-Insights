@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>UserAnalytics Dashboard Harness — DanbooruInsights e2e</title>
+    <title>UserAnalytics Dashboard Harness (DanbooruInsights e2e)</title>
     <!--
       Isolated zero-uploads baseline for UserAnalyticsApp.renderDashboard
       (src/apps/user-analytics-app.ts).
 
       Why zero-uploads: it exercises the cleanest independent branch
-      (lines 751-774). The full-data path fans into nine widget renderers
-      backed by ~14 API endpoints and a Dexie seed — too brittle for a
-      pixel baseline. Per-widget visual coverage lives in T-18 (pie) and
-      T-19 (grass).
+      of the app. The full-data path fans into every widget renderer,
+      backed by ~14 API endpoints and a Dexie seed: too brittle for a
+      pixel baseline here: user-analytics-full.html has that one, with
+      pie-widget.html and grass-renderer.html beside it.
 
       External globals are still loaded because the bundled module graph
       transitively imports d3/Dexie even when the rendered branch does
@@ -36,7 +36,7 @@
 
         injectGlobalStyles();
 
-        // Stub Dexie surface — the zero-uploads branch never reaches the
+        // Stub Dexie surface: the zero-uploads branch never reaches the
         // DB so an empty placeholder is sufficient.
         const db = {};
         const settings = new SettingsManager();

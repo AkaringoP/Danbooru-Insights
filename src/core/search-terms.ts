@@ -13,8 +13,8 @@
  * Metatags that never count toward the limit (`PostQuery::UNLIMITED_METATAGS`
  * in `app/logical/post_query.rb`, danbooru `540eeb8c`). `status:`, `is:`,
  * `parent:` and `child:` are free but for some values ({@link COUNTED_VALUES}).
- * Every other metatag — `user:`, `order:`, `has:`, `fav:`, `ordfav:`,
- * `source:`, `upvote:`, `gentags:` … — costs one term, like a tag name.
+ * Every other metatag (`user:`, `order:`, `has:`, `fav:`, `ordfav:`,
+ * `source:`, `upvote:`, `gentags:` …) costs one term, like a tag name.
  */
 const UNLIMITED_METATAGS = new Set([
   'rating',
