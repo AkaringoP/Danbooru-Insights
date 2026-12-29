@@ -156,7 +156,7 @@ npm run build        # vitest run && tsc && vite build → dist/danbooruinsights
 
 The pre-commit hook chains `build → lint → check:dead` and is skipped when only docs change. Architecture rules (layer direction, one shared rate limiter, no raw `fetch`, independent widgets) are tests of their own.
 
-The code is written with Claude Code; [CLAUDE.md](CLAUDE.md) is the set of instructions it works from, and the place to look up a rule in detail. [docs/](docs/) holds the testing and debugging guides and design notes.
+The code is written with Claude Code; [CLAUDE.md](CLAUDE.md) is the set of instructions it works from. [docs/](docs/) has a page on each part of the script: how it works, its rules and the reasons for them.
 
 ---
 

@@ -1,3 +1,9 @@
+---
+paths:
+  - "src/core/perf-logger.ts"
+  - "scripts/bench-*"
+---
+
 # Performance Logging
 
 Lightweight instrumentation for measuring sync and render hot paths.

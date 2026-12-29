@@ -1,3 +1,9 @@
+---
+paths:
+  - "src/core/**"
+  - "test/common/database*"
+---
+
 # Database Schema (Dexie.js)
 
 Schema changes require a new version number in `database.ts` (Dexie.js migration requirement).

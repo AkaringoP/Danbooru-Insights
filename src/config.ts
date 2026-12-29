@@ -65,7 +65,7 @@ export const CONFIG: {
   // the 60 s before were 181–228 each time: the rule looks per-minute
   // (2026-11-15). 4.5 req/s allows about 270 a minute; a per-minute budget
   // is on hold. The per-action limits are lower still for counts (1/s) and
-  // reports (1 per 3 s): see CLAUDE.md "Rate Limiting".
+  // reports (1 per 3 s): see docs/rate-limiting.md.
   // TabCoordinator divides rps and concurrency between tabs; the burst
   // stays 1 per tab.
   // Higher settings allow more: 9 req/s with a burst of 9 lets Grass + a

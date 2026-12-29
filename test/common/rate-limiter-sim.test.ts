@@ -13,7 +13,7 @@
  * F tries the "50 per 10 s" that the live 429s of 2026-11-13 pointed at.
  * The 429s of 2026-11-15 ruled that one out too (refused after 20 in
  * 10 s); they look per-minute, from about 181 in 60 s, which no scenario
- * here models (CLAUDE.md "Rate Limiting").
+ * here models (docs/rate-limiting.md).
  */
 import {describe, it, expect, vi, beforeAll, afterAll} from 'vitest';
 import {RateLimitedFetch} from '../../src/core/rate-limiter';

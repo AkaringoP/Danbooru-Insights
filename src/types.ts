@@ -3,8 +3,7 @@
 /**
  * Escape hatch for d3 selections, scales, transitions, and datums.
  *
- * Per CLAUDE.md, `d3` is typed as `any` and `@types/d3` must not be added
- * (it breaks app file typing), so d3 lacks first-class TypeScript types
+ * `d3` is typed as `any`, since `@types/d3` breaks the app files' typing, so d3 lacks first-class TypeScript types
  * in this project. Use this alias **only at d3 call sites** instead of
  * bare `any` so:
  *   1. The intent is auditable in code review (you can grep `D3Any` to
@@ -24,7 +23,7 @@ export type D3Any = any;
  * Escape hatch for CalHeatmap (https://cal-heatmap.com/) instances and
  * options. Mirrors the `D3Any` pattern: there is no `@types/cal-heatmap`
  * package, and CalHeatmap is loaded as an external global at runtime via
- * `@require` / `externalGlobals` (see CLAUDE.md "External Dependencies").
+ * `@require` / `externalGlobals` (docs/architecture.md, "Libraries").
  *
  * Use this alias **only at CalHeatmap call sites** (e.g. `new CalHeatmap()`,
  * `cal.paint(...)`, `cal.on(...)`). Do not use it for non-CalHeatmap reasons.

@@ -34,7 +34,7 @@ While the gate is on, console output is captured from page load (before any app 
 - Script version, page URL, User-Agent, DB version, IndexedDB store list
 - The set-up (v10.5.2, `src/dev/environment.ts`), which issue 83 could not be read from:
   - **Script manager**: its name and version from `GM_info`, with **Sandbox mode** (Tampermonkey) or **Inject into** (Violentmonkey) and **Granted** when it gives them
-  - **Runs in**: `page`, or `sandbox` when Firefox's userscript manager runs the script apart from the page (CLAUDE.md, Key constraints)
+  - **Runs in**: `page`, or `sandbox` when Firefox's userscript manager runs the script apart from the page ([architecture.md](architecture.md), "A sandboxed script")
   - **Libraries**: d3, d3-cloud, cal-heatmap and Dexie with their versions; `MISSING`, or `(on the page's window only)` for one the script cannot read by its name (d3-cloud in a sandbox, where that is expected)
   - **Viewer**: logged in (with the level) or logged out, as the page was served
   - **Requests**: one count sent the way every request of the script is (`/counts/posts.json?tags=id:1`): the status, the time and whether Danbooru counted it against a user (`users/<id>` among the buckets of `X-Rate-Limit`). "sent WITHOUT the login, though the page is logged in" is the sandbox's own `fetch`; `FAILED (…)` gives the error
@@ -223,7 +223,7 @@ The user dashboard loads named resources (summary stats, status counts, copyrigh
 1. Note the resources the spinner still names.
 2. In **Logs** (or the console):
    - `Resource <key> (<label>) failed {requestedBy, ms, error, stillLoading}`: the resource that failed, which widgets asked for it and what was still loading then. A resource that failed because one it needs failed logs nothing of its own; look for the root one.
-   - `Loading the user dashboard failed {…}`: the whole trace: every resource with its state, time and askers. The dashboard stays on the spinner after it.
+   - `Loading the user dashboard failed {…}`: the whole trace: every resource with its state, time and askers. A message with a Try again replaces the spinner.
    - `Widget <id> failed to mount`: the data loaded but one widget threw while drawing; the others are still drawn.
 3. On a dev build with debug logging on (`di.debug.enabled`), each resource also logs `Resource <key>: start {requestedBy}` and `Resource <key>: done {ms}`, and the load ends with `Loaded the user dashboard {ms, resources, slowest}`. With perf logging on, each resource is a `dbi:res:<key>` event.
 

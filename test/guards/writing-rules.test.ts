@@ -4,10 +4,8 @@ import * as ts from 'typescript';
 import {describe, expect, it} from 'vitest';
 
 /**
- * A ratchet on the writing rules of CLAUDE.md that can be counted: each
- * file may hold at most what `writing-budget.json` says of each kind, and
- * nothing when it is not listed. A file that loses some must lower its
- * number, so the count never climbs back.
+ * The writing rules of CLAUDE.md that can be counted. Nothing of these may
+ * stand in a file but what {@link ALLOWED} says, with its reason:
  *
  * - `emDash`: an em dash anywhere in a source, a test, a script or a
  *   document. The lone mark for an unknown value, quoted, is not counted.
@@ -17,15 +15,24 @@ import {describe, expect, it} from 'vitest';
  * - `emoji`: an emoji in a string of `src/` that is neither a button nor a
  *   state ({@link ALLOWED_EMOJI}).
  *
- * Helpers defined twice are not counted but refused.
+ * A helper defined twice and a link of a document that leads nowhere are
+ * refused too.
  */
 
 const ROOT = path.resolve(__dirname, '../..');
 
 type Kind = 'emDash' | 'taskNumber' | 'release' | 'emoji';
-const budget: Record<Kind, Record<string, number>> = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, 'writing-budget.json'), 'utf8'),
-);
+const ALLOWED: Record<Kind, Record<string, number>> = {
+  emDash: {
+    // The forum post's own lines, as the author writes them.
+    'test/common/update-check.test.ts': 5,
+    // The mark for an unknown value, inside a legend's text.
+    'test/tag/tag-analytics-lost-counts.test.ts': 1,
+  },
+  taskNumber: {},
+  release: {},
+  emoji: {},
+};
 
 /** The buttons, then the marks of a state. */
 const ALLOWED_EMOJI = new Set([...'📊⚙🧩📋🔄🗑❔👎', ...'🔒⚠★✓']);
@@ -34,7 +41,7 @@ const ALLOWED_EMOJI = new Set([...'📊⚙🧩📋🔄🗑❔👎', ...'🔒⚠�
 const NOT_COUNTED = ['docs/audit-remediation.md', 'docs/recap-plan.md'];
 
 /** This file and its self-test name what the rules forbid. */
-const SELF = 'test/guards/writing-budget.test.ts';
+const SELF = 'test/guards/writing-rules.test.ts';
 
 function filesUnder(dir: string, ext: string): string[] {
   return (fs.readdirSync(path.join(ROOT, dir), {recursive: true}) as string[])
@@ -75,7 +82,7 @@ function countEmoji(text: string): number {
   return [...text.matchAll(EMOJI)].filter(
     m =>
       !ALLOWED_EMOJI.has(m[0]) &&
-      !/[\u00a9\u00ae\u2122\u2194-\u21aa]/.test(m[0]),
+      !/[\u00a9\u00ae\u2122\u2194-\u21aa\u25b6]/.test(m[0]),
   ).length;
 }
 
@@ -164,7 +171,7 @@ function topLevelFunctions(file: string): Array<{name: string; body: string}> {
   return out;
 }
 
-describe('writing budget', () => {
+describe('writing rules', () => {
   it('counts what it says it counts (self-test)', () => {
     expect(countEmDashes('a \u2014 b\u2014c')).toBe(2);
     expect(countEmDashes("n === null ? '\u2014' : n")).toBe(0);
@@ -194,17 +201,32 @@ describe('writing budget', () => {
     '%s: no file over its number',
     kind => {
       const over = Object.entries(counts[kind])
-        .filter(([f, n]) => n > (budget[kind][f] ?? 0))
-        .map(([f, n]) => `${f}: ${n}, at most ${budget[kind][f] ?? 0}`);
+        .filter(([f, n]) => n > (ALLOWED[kind][f] ?? 0))
+        .map(([f, n]) => `${f}: ${n}, at most ${ALLOWED[kind][f] ?? 0}`);
       expect(over, REMEDY[kind]).toEqual([]);
     },
   );
 
   it.each(Object.keys(REMEDY) as Kind[])('%s: every number is tight', kind => {
-    const loose = Object.entries(budget[kind])
+    const loose = Object.entries(ALLOWED[kind])
       .filter(([f, n]) => (counts[kind][f] ?? 0) < n)
       .map(([f, n]) => `${f}: listed as ${n}, now ${counts[kind][f] ?? 0}`);
-    expect(loose, 'lower or drop them in writing-budget.json').toEqual([]);
+    expect(loose, 'lower or drop them in ALLOWED').toEqual([]);
+  });
+
+  it('links to nothing that is not there', () => {
+    // The CHANGELOG is a record: its links are of the release they stand in.
+    const pages = documents.filter(f => f !== 'CHANGELOG.md');
+    const links = pages.flatMap(f =>
+      [...read(f).matchAll(/\]\((?!https?:|#)([^)#\s]+)(#[^)]*)?\)/g)].map(
+        m => ({from: f, to: path.join(path.dirname(f), m[1])}),
+      ),
+    );
+    const broken = links
+      .filter(l => !fs.existsSync(path.join(ROOT, l.to)))
+      .map(l => `${l.from}: ${l.to}`);
+    expect(links.length).toBeGreaterThan(50);
+    expect(broken).toEqual([]);
   });
 
   it('defines no helper twice', () => {
