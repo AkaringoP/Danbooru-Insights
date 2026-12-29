@@ -245,7 +245,15 @@ When the user joined, their first and 100th uploads, and every level change sinc
 
 ## Distribution
 
-Pie charts of the uploads by copyright, character, artist, favourite copyright, source site, status, rating, commentary, translation, gender and hair (`pie.ts`, `pie-render.ts`, `pie-helpers.ts`). Where the numbers come from: [Counting](counting.md) and [sync strategies](../.claude/rules/sync-strategies.md).
+Pie charts of the uploads by copyright, character, artist, favourite copyright, source site, status, rating, commentary, translation, gender and hair (`pie.ts`, `pie-render.ts`, `pie-sweep.ts`, `pie-helpers.ts`). Where the numbers come from: [Counting](counting.md) and [sync strategies](../.claude/rules/sync-strategies.md).
+
+### Changing tab
+
+The slices turn into the new tab's, as the tag dashboard's pie does (500 ms): one that stays moves to its new angles, a new one opens from the top, one that goes closes and is removed. The legend crossfades (350 ms) over the chart's place, which its copy holds unseen.
+
+- Only a render of another tab than the one on screen sweeps. The first chart of the dashboard, a count that arrives for the tab shown and the sub-chart under a legend row are drawn at once.
+- A slice that is closing (`closeSlices`, `pie-sweep.ts`) is no slice to the code that looks for them (it loses `danbooru-grass-pie-path`) and takes no pointer: a hover on it would start a transition of its own and leave it on the chart.
+- A tab opened for the first time shows "Loading..." and then opens every slice from the top.
 
 ## Popular Posts
 

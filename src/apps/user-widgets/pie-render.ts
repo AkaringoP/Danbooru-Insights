@@ -4,6 +4,12 @@ import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import {bodyOffset, createBodyTooltip} from '../../ui/popover-utils';
 import {motionMs} from '../../ui/motion';
 import {
+  CLOSED_SLICE,
+  closeSlices,
+  runTabCrossfade,
+  settleSlices,
+} from './pie-sweep';
+import {
   cancelSubtagTooltipHide,
   hideSubtagTooltip,
   isSubtagTooltipVisible,
@@ -655,6 +661,8 @@ function bindDesktopPieInteractions(args: {
   currentPieTab: string;
   pctFor: (label: string) => string;
   handlePieClick: (d: d3.PieArcDatum<PieSlice>) => void;
+  /** The slices turn into these (another tab's), not change at once. */
+  sweep: boolean;
 }): void {
   const {
     svg,
@@ -667,18 +675,20 @@ function bindDesktopPieInteractions(args: {
     currentPieTab,
     pctFor,
     handlePieClick,
+    sweep,
   } = args;
   svg
     .selectAll('path')
     .data(pie(validData), (d: D3Any) => d.data.label)
     .join(
-      (enter: D3Any) =>
-        enter
+      (enter: D3Any) => {
+        const paths = enter
           .append('path')
           .attr('class', 'danbooru-grass-pie-path di-pie-slice')
-          .attr('d', arc)
           .attr('fill', (d: D3Any) => d.data.color)
-          .style('opacity', '0.9'),
+          .style('opacity', '0.9');
+        return settleSlices(paths, arc, sweep, () => CLOSED_SLICE);
+      },
       // No fill transition on update: a 500ms tween would interpolate
       // through dark midpoints during sub-mode re-binds (e.g. blue → red
       // through near-black), making fast hover changes flash black.
@@ -688,19 +698,31 @@ function bindDesktopPieInteractions(args: {
       // mouseout never clears `filter: drop-shadow(...)`): without
       // resetting, the path renders dimmed or with a stale halo through
       // the fade-in of a main-pie return.
-      (update: D3Any) =>
-        update
+      (update: D3Any) => {
+        const paths = update
           .attr('class', 'danbooru-grass-pie-path di-pie-slice')
-          .attr('d', arc)
           .attr('fill', (d: D3Any) => d.data.color)
           .style('opacity', '0.9')
-          .style('filter', null),
-      // Explicit exit (matches default but documents the contract):
-      // sub-mode rebinds the entire slice set per hover, so any path
-      // whose label isn't in the new data MUST go away, otherwise the
-      // svg accumulates ghost paths visible as faint slices behind the
-      // active ones.
-      (exit: D3Any) => exit.remove(),
+          .style('filter', null);
+        return settleSlices(
+          paths,
+          arc,
+          sweep,
+          (node: D3Any) => node._current ?? CLOSED_SLICE,
+        );
+      },
+      // A path whose label isn't in the new data MUST go away, otherwise
+      // the svg accumulates ghost paths visible as faint slices behind the
+      // active ones. On a sweep it closes first, no longer a slice to the
+      // code that looks for them and deaf to the mouse: a hover would
+      // start a transition of its own and keep it for good.
+      (exit: D3Any) => {
+        if (!sweep) {
+          exit.remove();
+          return;
+        }
+        closeSlices(exit, arc);
+      },
     )
     .attr('stroke', 'var(--di-chart-bg, #fff)')
     .on(
@@ -1537,81 +1559,6 @@ async function fetchDistributionForTab(
 }
 
 /**
- * Crossfade snapshot animation for tab switches. Clones the current
- * pieContent children into an absolutely-positioned overlay (so the
- * originals can re-render in place via the d3 join), then fades the
- * overlay out once loadTabFn resolves. Bails (drops the snapshot) if
- * the user has switched to a different tab while the fetch was in
- * flight.
- */
-function runTabCrossfade(args: {
-  pieContent: HTMLElement;
-  mode: string;
-  loadTab: (mode: string) => Promise<void>;
-  getCurrentTab: () => string;
-}): void {
-  const {pieContent, mode, loadTab, getCurrentTab} = args;
-  // Crossfade: same pattern the tag-cloud widget uses (350 ms opacity
-  // transition between two overlapping wrappers). The current children
-  // (chart wrapper + legend) are cloneNode'd into an absolutely
-  // positioned snapshot that overlays the originals; the originals
-  // re-render in place via d3 join behind it; once the new data is
-  // ready, the snapshot fades to 0, revealing the freshly rendered
-  // content underneath. Keeping d3 references on the live chart
-  // wrapper means tooltip / hover bindings survive the transition.
-  const TRANSITION_MS = 350;
-  // Drop any in-flight snapshot from a previous rapid tab tap so we
-  // don't pile up overlays.
-  pieContent.querySelectorAll('.di-pie-snapshot').forEach(n => n.remove());
-  const piStyles = window.getComputedStyle(pieContent);
-  const snapshot = document.createElement('div');
-  snapshot.className = 'di-pie-snapshot';
-  // Fill the parent (pieContent) exactly: `position: absolute` +
-  // 0/0/100%/100% relative to a positioned ancestor avoids any
-  // bounding-rect math / containing-block ambiguity that would upset
-  // the alignment. Innerlay snapshot in pieContent
-  // (not the outer card) so it tracks pieContent's exact rect even
-  // if the dashboard layout shifts. Trade-off: loadTab's uncached
-  // path wipes pieContent.innerHTML, which removes the snapshot
-  // and skips the transition for first-time tab visits: that's
-  // fine because the user still sees a Loading message there.
-  snapshot.style.display = piStyles.display;
-  snapshot.style.flexDirection = piStyles.flexDirection;
-  snapshot.style.alignItems = piStyles.alignItems;
-  snapshot.style.justifyContent = piStyles.justifyContent;
-  // Preserve the parent's 3D context so the cloned chart wrapper
-  // keeps its rotateX(40deg) tilt during the fade.
-  snapshot.style.perspective = piStyles.perspective;
-  snapshot.style.transition = `opacity ${TRANSITION_MS}ms ease`;
-  snapshot.style.opacity = '1';
-  for (const child of Array.from(pieContent.children) as HTMLElement[]) {
-    snapshot.appendChild(child.cloneNode(true) as HTMLElement);
-  }
-  pieContent.style.position = 'relative';
-  pieContent.appendChild(snapshot);
-  // Force layout commit so the browser has a "before" frame
-  // (opacity:1) to interpolate from. Without this, when loadTab
-  // resolves synchronously (cached tab), the microtask + RAF can
-  // batch the opacity 1→0 change with the initial style and skip
-  // the transition entirely.
-  void snapshot.getBoundingClientRect();
-
-  void loadTab(mode).then(() => {
-    if (getCurrentTab() !== mode) {
-      // User switched again before this tab finished: drop the
-      // stale snapshot immediately so it doesn't sit on top of the
-      // newer transition's snapshot.
-      snapshot.remove();
-      return;
-    }
-    requestAnimationFrame(() => {
-      snapshot.style.opacity = '0';
-      setTimeout(() => snapshot.remove(), TRANSITION_MS);
-    });
-  });
-}
-
-/**
  * Renders one frame of the pie chart based on the current tab. Handles the
  * "no data / loading / empty" guards, the per-tab data shaping, the
  * one-time chart scaffolding, the desktop+touch event bindings, and the
@@ -1643,6 +1590,8 @@ function renderPieFrame(args: {
   loadFailed: () => boolean;
   /** Loads the tab again after a failure. */
   retry: () => void;
+  /** The chart drawn before was another tab's: the slices turn into this one's. */
+  sweep: boolean;
 }): void {
   const {
     container,
@@ -1773,6 +1722,7 @@ function renderPieFrame(args: {
   const applyChartData = (
     slicesToShow: PieSlice[],
     localPctFor: (label: string) => string,
+    sweep = false,
   ) => {
     // Kill in-flight path transitions (e.g. subRowHighlight.reset()'s
     // 150ms `d`/opacity tween fired by an old tooltip's onHide) so they
@@ -1787,6 +1737,7 @@ function renderPieFrame(args: {
       tooltip,
       isTouch,
       currentPieTab,
+      sweep,
       pctFor: localPctFor,
       handlePieClick,
     });
@@ -1820,7 +1771,7 @@ function renderPieFrame(args: {
     }
   };
 
-  applyChartData(validData, pctFor);
+  applyChartData(validData, pctFor, args.sweep);
 
   // Sequential fade for sub-chart enter/exit. Fade chartWrapper out, swap
   // data while invisible, fade back in. The single-frame blank at the
@@ -2227,6 +2178,9 @@ export function renderPieWidget(
     );
   };
 
+  /** The tab whose chart is on screen: a render of another one sweeps. */
+  let drawnTab: string | null = null;
+
   // Thin shim around the module-level renderPieFrame helper; binds the
   // closure state (pieData / currentPieTab / context / handlePieClick) so
   // callers (requestRender, loadTab, the tab-click handler) can keep
@@ -2240,6 +2194,7 @@ export function renderPieWidget(
       context,
       handlePieClick,
       sourcesProgress,
+      sweep: drawnTab !== null && drawnTab !== currentPieTab,
       loadFailed: () => dataManager.loadFailed(`${currentPieTab}_dist`),
       retry: () => {
         const tab = currentPieTab;
@@ -2257,6 +2212,7 @@ export function renderPieWidget(
         }
       },
     });
+    if (pieData[currentPieTab]?.length) drawnTab = currentPieTab;
   };
 
   const updatePieTabs = () => {

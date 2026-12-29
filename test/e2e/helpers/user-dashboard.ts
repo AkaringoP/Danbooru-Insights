@@ -133,3 +133,28 @@ export function expectCleanRun(mock: MockDanbooru, errors: string[]): void {
   expect(mock.unhandled, 'requests the mock has no answer for').toEqual([]);
   expect(errors, 'console errors').toEqual([]);
 }
+
+/**
+ * Waits until the pie has stopped turning into the tab chosen: the slices
+ * of the tab before are gone, and those drawn keep their shape.
+ */
+export async function pieSettled(page: Page): Promise<void> {
+  const pie = page.locator(`${CONTENT} [data-widget="pie"] svg.di-pie-svg`);
+  let before = '';
+  await expect
+    .poll(async () => {
+      const now = await pie
+        .locator('path')
+        .evaluateAll(paths =>
+          paths
+            .map(
+              path => `${path.getAttribute('class')} ${path.getAttribute('d')}`,
+            )
+            .join('|'),
+        );
+      const still = now === before && !/(^|\|)di-pie-slice /.test(now);
+      before = now;
+      return still && now !== '';
+    })
+    .toBe(true);
+}

@@ -4,6 +4,7 @@ import {
   dashboardDrawn,
   expectCleanRun,
   openDashboard,
+  pieSettled,
   pinUploadCard,
   UPLOAD_CARD_PANE_MS,
 } from './helpers/user-dashboard';
@@ -1307,6 +1308,7 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     await pie.getByRole('button', {name: 'Character', exact: true}).tap();
     // A pie drawn again (its revalidate) closes the tooltip.
     await page.waitForLoadState('networkidle');
+    await pieSettled(page);
     const slice = pie.locator('.danbooru-grass-pie-path').first();
     await slice.scrollIntoViewIfNeeded();
     // A point well inside the slice: its box's middle is not on a tilted

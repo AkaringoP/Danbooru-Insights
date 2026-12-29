@@ -148,7 +148,7 @@ The post opens as `/posts/<id>?q=<search>` (`pictureUrl`, `pie-helpers.ts`), bec
 
 A tab or a switch that replaces a whole block fades the new content in (`fadeIn` in `ui/motion.ts`, 160 ms, the Web Animations API): the Signature Characters tabs, Uploader Type's Franchise / Original, the tag dashboard's Uploaders / Approvers, and the post of Popular Posts on both dashboards. Nothing waits for the fade, and the tabs themselves are left out of it, so a click never blinks its own button.
 
-It is for a block drawn anew. A chart that moves its own marks (the pies, Taste Timeline, Monthly Activity) keeps its own transition, and the scatter plot, a canvas, redraws at once. A menu that changes a few numbers needs none.
+It is for a block drawn anew. A chart that moves its own marks (the pies of both dashboards, whose slices turn into the new tab's, Taste Timeline, Monthly Activity) keeps its own transition, and the scatter plot, a canvas, redraws at once. A menu that changes a few numbers needs none.
 
 ## Reduced motion
 

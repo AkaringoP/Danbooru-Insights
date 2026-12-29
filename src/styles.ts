@@ -1018,6 +1018,14 @@ const GLOBAL_CSS = `
         color: var(--di-text, #333);
         margin-left: auto;
     }
+    /* A slice that closes as the tab changes takes no pointer. */
+    .di-pie-slice--leaving {
+        pointer-events: none;
+    }
+    /* The chart's copy only holds the legend's copy in place. */
+    .di-pie-snapshot-chart {
+        visibility: hidden;
+    }
     .di-pie-snapshot {
         position: absolute;
         top: 0;
@@ -1026,6 +1034,16 @@ const GLOBAL_CSS = `
         height: 100%;
         transform-style: preserve-3d;
         pointer-events: none;
+        opacity: 1;
+        /* The time is TRANSITION_MS of runTabCrossfade (pie-sweep.ts). */
+        transition: opacity 350ms ease;
+    }
+    .di-pie-snapshot--out {
+        opacity: 0;
+    }
+    /* The legend's copy is placed against the content it covers. */
+    .di-pie-content--fading {
+        position: relative;
     }
     .di-pie-tooltip {
         background: rgba(30, 30, 30, 0.95);
