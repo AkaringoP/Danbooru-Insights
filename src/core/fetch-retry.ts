@@ -16,7 +16,7 @@ export type SyncFetchErrorKind = 'rate-limit' | 'transient' | 'fatal';
  * - `rate-limit`: HTTP 429. The shared rate limiter already paused the whole
  *   queue (global backoff), so the page is worth retrying after that pause.
  *   Treated as fatal, one 429 deep into a 46k-post sync would stop the whole
- *   run and leave the user on a "Resume Sync" screen.
+ *   run and leave the user on a "Resume sync" screen.
  * - `transient`: 5xx, the 30 s timeout abort, a dropped connection, or a
  *   truncated/HTML body that fails JSON parsing.
  * - `fatal`: any other 4xx, or an error we do not recognise. Retrying cannot

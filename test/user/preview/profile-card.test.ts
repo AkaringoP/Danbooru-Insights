@@ -14,6 +14,7 @@ import {
   createBackgroundPicker,
   loadProfileCard,
   monthsFromDays,
+  wholeMonths,
   type CardLocal,
   type ProfileCardOptions,
   type ProfileCardRequests,
@@ -155,6 +156,23 @@ describe('createBackgroundPicker', () => {
       [2, 30],
       [5, 20],
     ]);
+  });
+});
+
+describe('wholeMonths', () => {
+  const month = (date: string) => ({date, count: 1, cumulative: 1});
+
+  it('leaves out the month in progress', () => {
+    const months = [month('2026-11-01'), month('2026-12-01')];
+    expect(wholeMonths(months, NOW, 'UTC')).toEqual([month('2026-11-01')]);
+  });
+
+  it('keeps a line that already ends before it, and an only month', () => {
+    const past = [month('2026-10-01'), month('2026-11-01')];
+    expect(wholeMonths(past, NOW, 'UTC')).toBe(past);
+    const only = [month('2026-12-01')];
+    expect(wholeMonths(only, NOW, 'UTC')).toBe(only);
+    expect(wholeMonths([], NOW, 'UTC')).toEqual([]);
   });
 });
 
@@ -396,7 +414,10 @@ describe('loadProfileCard', () => {
       source: 'reports',
       partial: false,
     });
-    expect(card.trend.state === 'ready' && card.trend.months.length).toBe(3);
+    // October and November: December is still in progress.
+    expect(
+      card.trend.state === 'ready' && card.trend.months.map(m => m.date),
+    ).toEqual(['2026-10-01', '2026-11-01']);
     expect(req.counted).toEqual([]);
     expect(
       req.urls

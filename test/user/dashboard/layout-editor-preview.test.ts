@@ -216,6 +216,19 @@ describe('attachWidgetPreviews', () => {
       expect(card().hidden).toBe(false);
     });
 
+    it('moves a kept card to another ⓘ that is clicked', () => {
+      info('pie').click();
+      // The mouse on its way to the click shows the other card already.
+      out(info('pie'), info('glance'));
+      over(info('glance'));
+      info('glance').click();
+      expect(card().hidden).toBe(false);
+      expect(info('glance').getAttribute('aria-expanded')).toBe('true');
+      expect(info('pie').getAttribute('aria-expanded')).toBe('false');
+      info('glance').click();
+      expect(card().hidden).toBe(true);
+    });
+
     it('closes on a click elsewhere, which still acts', () => {
       info('pie').click();
       const input = row('glance').querySelector('input')!;

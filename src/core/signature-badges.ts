@@ -12,7 +12,7 @@
 export const MAJOR_MIN_POSTS = 10_000;
 /**
  * A major character is self-made when the user uploaded this share of its
- * posts: Signature Characters' "almost all theirs".
+ * posts: Signature Characters' "mostly theirs".
  */
 export const SELF_MADE_SHARE = 0.5;
 /**

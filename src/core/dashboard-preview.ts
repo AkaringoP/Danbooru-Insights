@@ -15,6 +15,7 @@ import type {
   PostPreviewStatus,
 } from '../types';
 import {getBestThumbnailUrl} from '../utils';
+import {STATUS_COLORS} from './status-colors';
 
 /**
  * Canonical ordering of the activity feed types. Single source of truth for
@@ -41,10 +42,11 @@ export const ACTIVITY_TYPES: readonly ActivityType[] = [
  */
 export const STATUS_BORDER_COLORS: Record<PostPreviewStatus, string> = {
   active: 'transparent',
-  pending: '#0969da', // blue
-  appealed: '#8250df', // purple
-  flagged: '#cf222e', // red
-  deleted: '#6e7781', // gray (also covers banned)
+  pending: STATUS_COLORS.pending,
+  appealed: STATUS_COLORS.appealed,
+  flagged: STATUS_COLORS.flagged,
+  // (Also a banned post's: the preview does not tell the two apart.)
+  deleted: STATUS_COLORS.deleted,
 };
 
 /**

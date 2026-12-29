@@ -125,6 +125,13 @@ describe('renderTopPostsWidget', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows 0 favorites as 0, not as unknown', () => {
+    const {text} = setUp({
+      recent: {...byRating(200), g: {...post(201, 'g'), fav_count: 0}},
+    });
+    expect(text()).toContain('Favs: 0');
+  });
+
   it('🔄 asks for another random post of the rating shown only', async () => {
     const {tab, choose, text, refresh, getRandomPosts} = setUp({
       again: {s: post(999, 's')},
@@ -151,6 +158,90 @@ describe('renderTopPostsWidget', () => {
     refresh.click();
     await vi.waitFor(() => expect(text()).toBe('No Sensitive uploads.'));
     expect(getRandomPosts).toHaveBeenCalledWith(user, ['s']);
+  });
+
+  it("offers to ask again when the week's or the best posts failed", async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const getRecentPopularPosts = vi.fn(async () => byRating(500));
+    const getTopPostsByType = vi.fn(async () => {
+      throw new Error('HTTP 500');
+    });
+    renderTopPostsWidget(
+      host,
+      null,
+      {...byRating(200, 's'), failed: true},
+      byRating(300),
+      false,
+      {
+        getRecentPopularPosts,
+        getTopPostsByType,
+      } as unknown as AnalyticsDataManager,
+      {targetUser: user},
+    );
+    const text = () => host.querySelector('.top-post-content')!.textContent!;
+    const again = () =>
+      host.querySelector<HTMLElement>('.di-load-failed-retry')!;
+    // General did not come; the request failed, so it is not "none".
+    expect(text()).toContain('Could not load the post.');
+    again().click();
+    expect(text()).toBe('Loading…');
+    await vi.waitFor(() => expect(text()).toContain('Post #501'));
+    expect(getRecentPopularPosts).toHaveBeenCalledWith(user, true);
+
+    // A second failure keeps the button.
+    const select = host.querySelector('select')!;
+    select.value = 'most';
+    select.dispatchEvent(new Event('change'));
+    again().click();
+    await vi.waitFor(() => expect(getTopPostsByType).toHaveBeenCalled());
+    await vi.waitFor(() => expect(again()).not.toBeNull());
+    expect(text()).toContain('Could not load the post.');
+  });
+
+  it('fades in the post the viewer chose, not the first one drawn', () => {
+    const animate = vi.fn();
+    const original = Element.prototype.animate;
+    Element.prototype.animate = animate as never;
+    try {
+      const {tab, choose} = setUp();
+      expect(animate).not.toHaveBeenCalled();
+      tab('s').click();
+      expect(animate).toHaveBeenCalledTimes(1);
+      choose('most');
+      expect(animate).toHaveBeenCalledTimes(2);
+    } finally {
+      Element.prototype.animate = original;
+    }
+  });
+
+  it('links each tag to every post of the tag, in its category', () => {
+    const tagged = {
+      ...post(201, 'g'),
+      tag_string_artist: 'some_artist',
+      tag_string_copyright: 'some_game',
+      tag_string_character: 'ann_(some_game) bea c d e f',
+    };
+    const {host} = setUp({recent: {...byRating(200), g: tagged}});
+
+    const links = [
+      ...host.querySelectorAll<HTMLAnchorElement>('a.di-popular-tag'),
+    ];
+    expect(links[0].getAttribute('href')).toBe('/posts?tags=some_artist');
+    expect(links[0].className).toContain('--artist');
+    expect(links[1].className).toContain('--copyright');
+    expect(links[2].className).toContain('--character');
+    expect(links[2].getAttribute('href')).toBe('/posts?tags=ann_(some_game)');
+    expect(links[2].target).toBe('_blank');
+    expect(
+      [...host.querySelectorAll('.di-popular-tags > div')].map(
+        line => line.textContent,
+      ),
+    ).toEqual([
+      'Artist: some_artist',
+      'Copyright: some_game',
+      'Character: ann_(some_game), bea, c, d, e…',
+    ]);
   });
 
   it('waits for the random posts without holding the card back', async () => {

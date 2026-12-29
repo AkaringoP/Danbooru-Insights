@@ -48,7 +48,12 @@ const {resolvePrevDecemberTotal} = vi.hoisted(() => ({
 }));
 vi.mock('../../src/core/grass-prev-month', () => ({resolvePrevDecemberTotal}));
 
-import {GraphRenderer} from '../../src/ui/graph-renderer';
+import {
+  GraphRenderer,
+  buildGrassUrlBuilder,
+  hourlyLevel,
+  hourlyRange,
+} from '../../src/ui/graph-renderer';
 import {SettingsManager} from '../../src/core/settings';
 import {hideGrassMonthPopover} from '../../src/ui/grass-month-popover';
 import type {DataManager} from '../../src/core/data-manager';
@@ -323,6 +328,23 @@ describe('GraphRenderer.renderGraph with mocked CalHeatmap', () => {
     );
     const header = document.querySelector('#danbooru-grass-container h2');
     expect(header?.textContent).toContain('11 contributions in ');
+  });
+
+  it('gives no count on the first drawing, made before the year is fetched', async () => {
+    const gr = await setupRenderer();
+    await gr.renderGraph(
+      null,
+      2026,
+      'uploads',
+      'fixture_user',
+      [2026, 2025],
+      () => {},
+      () => {},
+      true,
+    );
+    const header = document.querySelector('#danbooru-grass-container h2');
+    expect(header?.textContent).toMatch(/^Contributions in /);
+    expect(header?.textContent).not.toContain('0 contributions');
   });
 
   it('renders the year-selector with one option per availableYears entry', async () => {
@@ -1012,5 +1034,67 @@ describe('GraphRenderer.renderError', () => {
     gr.renderError('two', () => {});
     expect(document.querySelectorAll('#danbooru-grass-error')).toHaveLength(1);
     expect(error()?.textContent).toContain('two');
+  });
+});
+
+describe('hourlyLevel', () => {
+  it('cuts the busiest hour into fifths, the lowest in the empty colour', () => {
+    expect(
+      [1, 19, 20, 39, 40, 59, 60, 79, 80, 100].map(n => hourlyLevel(n, 100)),
+    ).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  });
+
+  it('is empty without uploads', () => {
+    expect(hourlyLevel(0, 100)).toBe(0);
+    expect(hourlyLevel(0, 0)).toBe(0);
+  });
+});
+
+describe('buildGrassUrlBuilder', () => {
+  it('opens the day of uploads and the day of notes', () => {
+    expect(buildGrassUrlBuilder('uploads', 'a_b', 7)('2026-03-04', 2)).toBe(
+      '/posts?tags=user:a_b+date:2026-03-04',
+    );
+    expect(buildGrassUrlBuilder('notes', 'a_b', 7)('2026-03-04', 2)).toBe(
+      '/note_versions?search[updater_id]=7&search[created_at]=2026-03-04..2026-03-05',
+    );
+  });
+
+  it('has no page for a day of approvals: the list opens in the popover', () => {
+    expect(buildGrassUrlBuilder('approvals', 'a_b', 7)('2026-03-04', 0)).toBe(
+      null,
+    );
+  });
+});
+
+describe('hourlyRange', () => {
+  it('names the counts each level is drawn for', () => {
+    expect([0, 1, 2, 3, 4].map(l => hourlyRange(l, 890))).toEqual([
+      '0-177',
+      '178-355',
+      '356-533',
+      '534-711',
+      '712-890',
+    ]);
+  });
+
+  it('agrees with hourlyLevel on every count', () => {
+    for (const max of [1, 2, 3, 4, 5, 7, 10, 99, 101]) {
+      for (let count = 0; count <= max; count++) {
+        const range = hourlyRange(hourlyLevel(count, max), max)!;
+        const [from, to = from] = range.split('-').map(Number);
+        expect(count).toBeGreaterThanOrEqual(from);
+        expect(count).toBeLessThanOrEqual(to);
+      }
+    }
+  });
+
+  it('has none for a level that no count reaches', () => {
+    expect([1, 2, 3, 4].map(l => hourlyRange(l, 1))).toEqual([
+      null,
+      null,
+      null,
+      '1',
+    ]);
   });
 });

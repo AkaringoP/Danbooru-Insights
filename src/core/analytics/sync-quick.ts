@@ -89,7 +89,7 @@ async function runQuickSync(
       manager.getTotalPostCount(userInfo),
     );
     perfStats.totalPosts = total;
-    reportProgress(0, total, 'Fetching posts...');
+    reportProgress(0, total, 'Fetching posts');
 
     // Mid-sync until it completes: a failed run's rows survive
     // the stale-data cleanup. Cleared by recordFullSyncMeta.
@@ -121,7 +121,7 @@ async function runQuickSync(
       });
       const url = `/posts.json?${params.toString()}`;
 
-      reportProgress(no, total, `Fetching posts (${no}/${total})...`);
+      reportProgress(no, total, 'Fetching posts');
 
       const resp = await manager.rateLimiter.fetch(url);
       // The rows were cleared above: an error answer (a 500's JSON body

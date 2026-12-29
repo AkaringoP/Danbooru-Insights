@@ -3,6 +3,7 @@
  * shown, the score thresholds and the searches they open.
  */
 import type {ScatterDataPoint} from '../../types';
+import {counted, formatCount} from '../../utils';
 import {type RatingSelection, ratingTerm} from './shared/ratings';
 import type {
   ScatterMode,
@@ -120,6 +121,44 @@ export function filterVisiblePoints(
 }
 
 /**
+ * The count beside the ratings: "950 of 8,000 uploads" while a filter or a
+ * marked threshold leaves some out of those in the years shown.
+ */
+export function shownCount(
+  shown: number,
+  scatterData: ScatterDataPoint[],
+  scale: ScatterScale,
+): string {
+  const all = scatterData.filter(
+    ({d}) => d >= scale.minDate && d <= scale.maxDate,
+  ).length;
+  return shown === all
+    ? counted(all, 'upload')
+    : `${formatCount(shown)} of ${counted(all, 'upload')}`;
+}
+
+/**
+ * The uploads under ten tags among the points of the scale's dates: by
+ * their general tags, and by their tags in all. The second is null when a
+ * point of those dates carries no such count (a row stored before it was
+ * kept): the rest would be a part given as the whole.
+ */
+export function countUnderTenTags(
+  scatterData: ScatterDataPoint[],
+  scale: Pick<ScatterScale, 'minDate' | 'maxDate'>,
+): {general: number; total: number | null} {
+  let general = 0;
+  let total: number | null = 0;
+  for (const d of scatterData) {
+    if (d.d < scale.minDate || d.d > scale.maxDate) continue;
+    if (d.t < 10) general++;
+    if (d.tc === undefined) total = null;
+    else if (total !== null && d.tc < 10) total++;
+  }
+  return {general, total};
+}
+
+/**
  * Picks a "nice" Y-axis step size so the grid lands on round numbers
  * (multiples of 1, 2, 2.5, 5, 10 × 10^N) while keeping the section count
  * close to `targetSections`. Used by Score-mode scale computation so
@@ -170,11 +209,6 @@ export function getEligibleYThresholds(scale: ScatterScale): number[] {
     out.push(val);
   }
   return out;
-}
-
-/** "1 upload", "8,000 uploads". */
-export function uploadsText(n: number): string {
-  return `${n.toLocaleString('en-US')} upload${n === 1 ? '' : 's'}`;
 }
 
 /** What the plot leaves out, as the search of a threshold must too. */

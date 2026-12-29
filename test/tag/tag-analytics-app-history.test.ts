@@ -365,7 +365,7 @@ describe('_fetchLargeTag history', () => {
       <div id="tag-analytics-milestones" style="display: none">
         <div id="milestones-loading">Checking milestones...</div>
       </div>
-      <div id="chart-loading">Loading History Data...</div>`;
+      <div id="chart-loading">Loading…</div>`;
     (
       app as unknown as {
         _renderHistoryAndMilestones(m: TagAnalyticsMeta): void;
@@ -491,7 +491,7 @@ describe('an analysis that did not finish', () => {
     expect(label).toHaveBeenLastCalledWith(
       null,
       undefined,
-      'Could not load the report. Click the button to try again.',
+      'Could not load the dashboard. Click the button to try again.',
     );
     await run();
     expect(initial).toHaveBeenCalledTimes(2);

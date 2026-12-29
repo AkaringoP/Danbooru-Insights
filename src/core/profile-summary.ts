@@ -854,9 +854,9 @@ function paceClause(a: ActivityMetrics, now: number): SummaryPart[] | null {
 }
 
 /**
- * Lifetime focus from the pie counts: "mainly A (31%) and B (12%), above all
- * C (14%)", or "spread across many copyrights (top: A 8%)". Shares are of all
- * uploads (both counts include deleted posts).
+ * Lifetime focus from the pie counts: "mainly A (31%) and B (12%), top
+ * character C (14%)", or "spread across many copyrights (top: A 8%)". Shares
+ * are of all uploads (both counts include deleted posts).
  */
 function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
   const focus = input.lifetimeFocus;
@@ -883,9 +883,13 @@ function lifetimeFocusParts(input: ProfileSummaryInput): SummaryPart[] {
   }
   const c = focus.character[0];
   if (c && c.count / input.total >= NEW_SERIES_MIN) {
-    parts.push({text: ', above all '}, focusLink(name, c.tag, 'character'), {
-      text: ` (${share(c)})`,
-    });
+    parts.push(
+      {text: ', top character '},
+      focusLink(name, c.tag, 'character'),
+      {
+        text: ` (${share(c)})`,
+      },
+    );
   }
   return parts;
 }

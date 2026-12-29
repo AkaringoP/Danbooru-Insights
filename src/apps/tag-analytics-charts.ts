@@ -1,8 +1,12 @@
 import * as d3 from 'd3';
 import {createLogger} from '../core/logger';
 import {isAnonymousViewer} from '../core/search-terms';
-import {bodyOffset, createBodyTooltip} from '../ui/popover-utils';
-import {motionMs} from '../ui/motion';
+import {
+  bodyOffset,
+  calcTooltipPositionByPointer,
+  createBodyTooltip,
+} from '../ui/popover-utils';
+import {fadeIn, motionMs} from '../ui/motion';
 import {
   createTwoStepTap,
   isTouchDevice,
@@ -13,10 +17,13 @@ import {milestoneLabel} from '../core/milestone-steps';
 import {accountDayOf} from '../core/monthly-report';
 import {
   characterLabel,
+  counted,
   escapeHtml,
   getLevelClass,
   getBestThumbnailUrl,
+  tenthsPercent,
 } from '../utils';
+import {el} from '../ui/dom';
 import {THUMB_FALLBACK_CLASS, installThumbFallback} from '../ui/thumb-fallback';
 
 import {
@@ -26,7 +33,7 @@ import {
 } from './tag-analytics-data';
 
 import {RATING_COLORS, RATING_LABELS} from './user-widgets/shared/ratings';
-import {STATUS_COLORS} from './user-widgets/shared/status-colors';
+import {STATUS_COLORS} from '../core/status-colors';
 import {
   renderTagHistoryChart,
   type TagHistoryChart,
@@ -49,7 +56,8 @@ const TRANSLATION_UNTAGGED =
   '*_text -english_text -translation_request -translated';
 
 /** Legend tooltip of a slice whose count could not be had. */
-const UNKNOWN_COUNT_TITLE = 'Unknown: Danbooru did not return this count.';
+export const UNKNOWN_COUNT_TITLE =
+  'Unknown: Danbooru did not return this count.';
 /** Legend tooltip of a slice the viewer's search tag limit keeps from being counted. */
 const LOCKED_COUNT_TITLE =
   'Locked: this count needs a 3-tag search, over your search tag limit. ' +
@@ -209,20 +217,145 @@ export function buildPieSlices(
 
 /** In place of a report ranking a logged-out viewer did not get. */
 const RANKING_FAILED_ANONYMOUS =
-  "Danbooru's rankings need a login. Log in to see this one.";
+  "🔒 Danbooru's rankings need a login. Log in to see this one.";
 /** In place of a report ranking a logged-in viewer did not get. */
 const RANKING_FAILED =
   'Danbooru could not return this ranking. It is fetched again on the ' +
   'next analysis.';
 
-/** Whether the `role` ranking for `period` came back failed. */
+/** In place of the First 100 rankings when the first posts did not come. */
+const FIRST_POSTS_FAILED =
+  'Danbooru did not return the first posts. They are fetched again on ' +
+  'the next analysis.';
+
+/** Why a ranking has no list: its report failed, or the first posts did. */
+export type RankingFailure = 'report' | 'posts';
+
+/**
+ * Why the `role` ranking for `period` has nothing to show, or null when it
+ * came. The First 100 lists are counted from the tag's first posts: every
+ * post has an uploader, so no uploader there on a tag that has posts means
+ * the posts did not come, for the approvers' list too.
+ */
 export function rankingFailed(
   tagData: TagAnalyticsMeta,
   role: 'uploader' | 'approver',
-  period: 'All' | 'Year',
-): boolean {
+  period: 'All' | 'Year' | 'First',
+): RankingFailure | null {
+  if (period === 'First') {
+    const firstUploaders = tagData.rankings?.uploader?.first100;
+    return tagData.post_count > 0 && !firstUploaders?.length ? 'posts' : null;
+  }
   const slot: RankingSlot = `${role}${period}`;
-  return !!tagData.rankingsFailed?.includes(slot);
+  return tagData.rankingsFailed?.includes(slot) ? 'report' : null;
+}
+
+/** The sentence in place of a ranking's list. */
+function emptyRankingText(failed: RankingFailure | null): string {
+  if (failed === 'posts') return FIRST_POSTS_FAILED;
+  if (failed === 'report') {
+    return isAnonymousViewer() ? RANKING_FAILED_ANONYMOUS : RANKING_FAILED;
+  }
+  return 'No Data';
+}
+
+/**
+ * What the legend writes of a slice, and says when hovered: its share, or
+ * its count when another's is unknown, since the whole is unknown then.
+ */
+function sliceValue(
+  slice: PieSlice,
+  total: number | null,
+  estimated: boolean,
+): {text: string; title: string} {
+  if (slice.count === null) {
+    return slice.locked
+      ? {text: '🔒', title: LOCKED_COUNT_TITLE}
+      : {text: '—', title: UNKNOWN_COUNT_TITLE};
+  }
+  const about = estimated ? '≈' : '';
+  const posts = `${about}${counted(slice.count, 'post')}`;
+  return {
+    text:
+      about +
+      (total
+        ? tenthsPercent(slice.count / total)
+        : slice.count.toLocaleString()),
+    title: estimated ? `${posts}. ${ESTIMATED_COUNT_TITLE}` : posts,
+  };
+}
+
+/** The pie's legend, three cells a slice: swatch, name and share. */
+function pieLegend(
+  slices: PieSlice[],
+  opts: {
+    color: (key: string) => string;
+    estimated: boolean;
+    href: (key: string) => string;
+    /** Ties a drawn slice's name and share to it. */
+    bind: (key: string, name: HTMLElement, share: HTMLElement) => void;
+  },
+): HTMLElement[] {
+  const total = slices.some(s => s.count === null)
+    ? null
+    : slices.reduce((sum, s) => sum + (s.count ?? 0), 0);
+  return slices.flatMap(s => {
+    const swatch = el('i', 'di-tag-pie-swatch');
+    swatch.style.backgroundColor = opts.color(s.key);
+
+    const name = el('a', 'di-tag-pie-name', s.name);
+    if (s.key !== 'others') {
+      name.href = opts.href(s.key);
+      name.target = '_blank';
+      name.classList.add('di-hover-text-primary');
+    }
+
+    const {text, title} = sliceValue(s, total, opts.estimated);
+    const share = el('b', 'di-tag-pie-share', text);
+    share.title = title;
+    // A drawn slice's tooltip has the whole name.
+    if (s.count === null) name.title = s.name;
+    else opts.bind(s.key, name, share);
+    return [swatch, name, share];
+  });
+}
+
+/** The colours of a pie's slices: a kind's own, or one a tag in turn. */
+function pieColors(type: string): (key: string) => string {
+  const fixed: Record<string, Record<string, string>> = {
+    status: STATUS_COLORS,
+    rating: RATING_COLORS,
+    commentary: {
+      commentary: '#007bff',
+      commentary_request: '#ffc107',
+      [COMMENTARY_UNTAGGED]: '#6c757d',
+    },
+    translation: {
+      translated: '#28a745',
+      translation_request: '#ffc107',
+      [TRANSLATION_UNTAGGED]: '#6c757d',
+    },
+  };
+  const own = fixed[type];
+  if (own) return key => own[key] ?? '#999';
+  const inTurn = d3.scaleOrdinal(d3.schemeCategory10);
+  return key => (key === 'others' ? '#888' : inTurn(key));
+}
+
+/** Puts the tooltip beside a pointer, moved in where the window would cut it. */
+function placeTooltip(
+  tooltip: HTMLElement,
+  pointer: {pageX: number; pageY: number},
+): void {
+  // The page does not scroll under a dashboard: the window's coordinates
+  // are the page's, and the body's offset is added to what comes out.
+  const {top, left} = calcTooltipPositionByPointer(
+    pointer,
+    tooltip.offsetWidth,
+    tooltip.offsetHeight,
+  );
+  tooltip.style.left = `${left + bodyOffset().left}px`;
+  tooltip.style.top = `${top + bodyOffset().top}px`;
 }
 
 /** What a pie with nothing to draw shows instead. */
@@ -284,11 +417,6 @@ export class TagAnalyticsChartRenderer {
    * @param {string} type - The type of data to render ('status', 'rating', 'copyright', 'character', 'commentary').
    * @param {Object} tagData - The full tag data object containing counts and other metadata.
    */
-  // Over the limit since before the rule: 258 LOC. D3 arc + label +
-  // tooltip + legend + click sub-flows in one method (the count preparation
-  // is in `buildPieSlices`). Decomposition candidate; parallel to
-  // user-side renderPieWidget.
-  // eslint-disable-next-line max-lines-per-function
   renderPieChart(type: string, tagData: TagAnalyticsMeta): void {
     const container = document.getElementById('status-pie-chart');
     const legendContainer = document.getElementById('status-pie-legend');
@@ -322,29 +450,7 @@ export class TagAnalyticsChartRenderer {
 
     const estimated = isEstimatedPie(type, tagData);
 
-    // Colors
-    const ratingColors: Record<string, string> = RATING_COLORS;
-    // Dynamic colors for tags
-    const ordinalColor = d3.scaleOrdinal(d3.schemeCategory10);
-
-    const getColor = (key: string) => {
-      if (type === 'status') return STATUS_COLORS[key] || '#999';
-      if (type === 'rating') return ratingColors[key] || '#999';
-      if (type === 'commentary') {
-        if (key === 'commentary') return '#007bff'; // Blue
-        if (key === 'commentary_request') return '#ffc107'; // Yellow/Orange
-        if (key === 'has:commentary -commentary -commentary_request')
-          return '#6c757d'; // Grey
-      }
-      if (type === 'translation') {
-        if (key === 'translated') return '#28a745'; // Green
-        if (key === 'translation_request') return '#ffc107'; // Yellow/Orange
-        if (key === '*_text -english_text -translation_request -translated')
-          return '#6c757d'; // Grey
-      }
-      if (key === 'others') return '#888'; // Grey for Others
-      return ordinalColor(key);
-    };
+    const getColor = pieColors(type);
 
     const pie = (d3.pie() as D3Any).value((d: D3Any) => d.count).sort(null);
     const arc = (d3.arc() as D3Any)
@@ -460,102 +566,101 @@ export class TagAnalyticsChartRenderer {
     // A tapped slice keeps its tooltip whatever the emulated mouse does.
     const held = () => (this.pieTap?.active ?? null) !== null;
 
+    let pointer = {pageX: 0, pageY: 0};
+    const place = () => placeTooltip(tooltip.node()!, pointer);
+    const follow = (event: MouseEvent) => {
+      pointer = {pageX: event.clientX, pageY: event.clientY};
+      place();
+    };
+    const point = (slice: D3Any, event: MouseEvent) => {
+      if (held()) rest(g.selectAll('path'));
+      slice
+        .transition()
+        .duration(motionMs(200))
+        .attr('d', arcHover)
+        .style('opacity', 1);
+      const {name, count} = slice.datum().data;
+      const percent = Math.round((count / totalValue) * 100);
+      show(tooltip.transition().duration(motionMs(200)));
+      tooltip.html(
+        `<strong>${escapeHtml(name)}</strong>: ${estimated ? '≈' : ''}${count.toLocaleString()} (${percent}%)`,
+      );
+      follow(event);
+    };
+    const leave = (slice: D3Any) => {
+      if (held()) return;
+      rest(slice);
+      tooltip.transition().duration(motionMs(200)).style('opacity', 0);
+    };
+    const press = (key: string) => {
+      if (key === 'others') {
+        // Nothing to open; its tooltip takes the tapped slice's place.
+        this.pieTap?.reset();
+        if (this.pieTap) show(tooltip.interrupt());
+        return;
+      }
+      if (this.pieTap) this.pieTap.tap(key);
+      else openSlice(key);
+    };
+
     // RE-ATTACH EVENTS (Merge Enter + Update)
     g.selectAll('path')
-      .on('mouseover', function (this: D3Any, event: D3Any, d: D3Any) {
-        if (held()) rest(g.selectAll('path'));
-        d3.select(this)
-          .transition()
-          .duration(motionMs(200))
-          .attr('d', arcHover)
-          .style('opacity', 1);
-        const percent = Math.round((d.data.count / totalValue) * 100);
-        show(tooltip.transition().duration(motionMs(200)));
-        tooltip
-          .html(
-            `<strong>${escapeHtml(d.data.name)}</strong>: ${estimated ? '≈' : ''}${d.data.count.toLocaleString()} (${percent}%)`,
-          )
-          .style('left', event.clientX + bodyOffset().left + 10 + 'px')
-          .style('top', event.clientY + bodyOffset().top - 20 + 'px');
+      .on('mouseover', function (this: D3Any, event: MouseEvent) {
+        point(d3.select(this), event);
       })
-      .on('mousemove', (event: D3Any) => {
-        tooltip
-          .style('left', event.clientX + bodyOffset().left + 10 + 'px')
-          .style('top', event.clientY + bodyOffset().top - 20 + 'px');
-      })
+      .on('mousemove', follow)
       .on('mouseout', function (this: D3Any) {
-        if (held()) return;
-        rest(d3.select(this));
-        tooltip.transition().duration(motionMs(200)).style('opacity', 0);
+        leave(d3.select(this));
       })
-      .on('click', (_event: D3Any, d: D3Any) => {
-        if (d.data.key === 'others') {
-          // Nothing to open; its tooltip takes the tapped slice's place.
-          this.pieTap?.reset();
-          if (this.pieTap) show(tooltip.interrupt());
-          return;
-        }
-        if (this.pieTap) this.pieTap.tap(d.data.key);
-        else openSlice(d.data.key);
-      });
-    this.bindPieTap(svg.node(), tooltip.node(), openSlice, hide);
+      .on('click', (_event: MouseEvent, d: D3Any) => press(d.data.key));
+    this.bindPieTap([svg.node(), legendContainer], tooltip.node(), {
+      open: openSlice,
+      hide,
+      place,
+    });
 
-    // Legend
-    if (legendContainer) {
-      legendContainer.innerHTML = '';
-      slices.forEach(d => {
-        const item = document.createElement('div');
-        item.style.display = 'flex';
-        item.style.alignItems = 'center';
-        item.style.marginBottom = '2px';
-        item.style.whiteSpace = 'nowrap';
+    /** A legend row shows its slice as the slice itself does. */
+    const bind = (key: string, name: HTMLElement, share: HTMLElement) => {
+      const slice = g
+        .selectAll('path')
+        .filter((d: D3Any) => d.data.key === key);
+      name.addEventListener('mouseover', e => point(slice, e));
+      name.addEventListener('mousemove', follow);
+      name.addEventListener('mouseout', () => leave(slice));
+      if (!this.pieTap) return;
+      for (const cell of [name, share]) {
+        cell.addEventListener('click', e => {
+          e.preventDefault();
+          point(slice, e);
+          press(key);
+        });
+      }
+    };
 
-        const colorBox = document.createElement('div');
-        colorBox.style.width = '10px';
-        colorBox.style.height = '10px';
-        colorBox.style.backgroundColor = getColor(d.key);
-        colorBox.style.marginRight = '5px';
-        colorBox.style.borderRadius = '2px';
-
-        const label = document.createElement('a');
-        if (d.key !== 'others') {
-          const query = sliceQuery(type, tagData.name, d.key);
-          label.href = `/posts?tags=${encodeURIComponent(query)}`;
-          label.target = '_blank';
-          label.style.cursor = 'pointer';
-          label.classList.add('di-hover-text-primary');
-        } else {
-          label.style.cursor = 'default';
-        }
-
-        if (d.count === null) {
-          label.textContent = `${d.name} (${d.locked ? '🔒' : '—'})`;
-          label.title = d.locked ? LOCKED_COUNT_TITLE : UNKNOWN_COUNT_TITLE;
-        } else {
-          label.textContent = `${d.name} (${estimated ? '≈' : ''}${d.count.toLocaleString()})`;
-          if (estimated) label.title = ESTIMATED_COUNT_TITLE;
-        }
-        label.style.textDecoration = 'none';
-        label.style.color = 'var(--di-text-secondary, #666)';
-        label.style.transition = 'color 0.2s';
-
-        item.appendChild(colorBox);
-        item.appendChild(label);
-        legendContainer.appendChild(item);
-      });
-    }
+    legendContainer?.replaceChildren(
+      ...pieLegend(slices, {
+        color: getColor,
+        estimated,
+        bind,
+        href: key =>
+          `/posts?tags=${encodeURIComponent(sliceQuery(type, tagData.name, key))}`,
+      }),
+    );
   }
 
   /**
-   * On a touch screen the first tap on a slice shows its tooltip (the tap's
-   * own mouseover draws it), a second one on it, or on the tooltip, opens
-   * its search, and a tap elsewhere closes it.
+   * On a touch screen the first tap on a slice or its legend row shows its
+   * tooltip, a second one on it, or on the tooltip, opens its search, and a
+   * tap elsewhere closes it.
    */
   private bindPieTap(
-    svg: Element | null,
+    pie: (Element | null)[],
     tooltip: HTMLElement | null,
-    open: (key: string) => void,
-    hide: () => void,
+    slices: {
+      open: (key: string) => void;
+      hide: () => void;
+      place: () => void;
+    },
   ): void {
     this.pieTap?.destroy();
     this.pieTap = null;
@@ -564,17 +669,18 @@ export class TagAnalyticsChartRenderer {
     tooltip.onclick = null;
     if (!isTouchDevice()) return;
     const close = () => {
-      hide();
+      slices.hide();
       tooltip.classList.remove('di-tag-pie-tappable');
     };
     this.pieTap = createTwoStepTap<string>({
-      insideElements: () => [svg, tooltip],
+      insideElements: () => [...pie, tooltip],
       onFirstTap: () => {
         tooltip.append(tapAgainHint());
         tooltip.classList.add('di-tag-pie-tappable');
+        slices.place();
       },
       onSecondTap: key => {
-        open(key);
+        slices.open(key);
         close();
       },
       onReset: close,
@@ -615,8 +721,8 @@ export class TagAnalyticsChartRenderer {
     if (toggleBtn && milestonePosts.length > 6) {
       toggleBtn.style.display = 'block';
       toggleBtn.textContent = this.isMilestoneExpanded
-        ? 'Show Less'
-        : 'Show More';
+        ? 'Show less'
+        : 'Show more';
       (grid as HTMLElement).style.maxHeight = this.isMilestoneExpanded
         ? '2000px'
         : '120px';
@@ -627,8 +733,8 @@ export class TagAnalyticsChartRenderer {
           ? '2000px'
           : '120px';
         toggleBtn.textContent = this.isMilestoneExpanded
-          ? 'Show Less'
-          : 'Show More';
+          ? 'Show less'
+          : 'Show more';
       };
     } else if (toggleBtn) {
       toggleBtn.style.display = 'none';
@@ -647,13 +753,6 @@ export class TagAnalyticsChartRenderer {
       const card = document.createElement('div');
       card.className = 'di-milestone-card di-nsfw-monitor';
       card.setAttribute('data-rating', p.rating);
-      card.style.background = 'var(--di-bg, #fff)';
-      card.style.border = '1px solid var(--di-border, #e1e4e8)';
-      card.style.borderRadius = '6px';
-      card.style.padding = '10px 80px 10px 10px';
-      card.style.position = 'relative';
-      card.style.minHeight = '80px';
-      card.style.boxShadow = '0 2px 4px rgba(0,0,0,0.05)';
       card.classList.add('di-hover-translate-up');
 
       card.innerHTML = `
@@ -661,7 +760,7 @@ export class TagAnalyticsChartRenderer {
             <a href="/posts/${p.id}" target="_blank" class="di-milestone-link" style="font-weight: bold; font-size: 1.1em; color: var(--di-link, #007bff); text-decoration: none; display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${label}</a>
             <div style="font-size: 0.8em; color: var(--di-text-secondary, #666); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${dateStr}</div>
             <div style="font-size: 0.75em; color: var(--di-text-muted, #888); margin-top: 4px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                <a href="/users/${p.uploader_id}" target="_blank" class="${getLevelClass(p.uploader_level ?? null)}" style="text-decoration: none;">${escapeHtml(uploaderName)}</a>
+                <a href="/users/${p.uploader_id}" target="_blank" class="${getLevelClass(p.uploader_level ?? null)}" style="text-decoration: none;" title="${escapeHtml(uploaderName)}">${escapeHtml(uploaderName)}</a>
             </div>
             <a href="/posts/${p.id}" target="_blank" style="position: absolute; top: 10px; right: 10px; width: 60px; height: 60px; border-radius: 4px; overflow: hidden; background: var(--di-bg-tertiary, #f0f0f0); display: block;">
                 <img src="${thumbUrl}" class="${THUMB_FALLBACK_CLASS}" style="width: 100%; height: 100%; object-fit: cover;">
@@ -750,6 +849,9 @@ export class TagAnalyticsChartRenderer {
         this.currentMilestones,
         this.historyView,
       );
+      document
+        .getElementById('di-history-key')
+        ?.replaceChildren(this.historyChart.key);
     };
     draw();
 
@@ -778,18 +880,14 @@ export class TagAnalyticsChartRenderer {
       {name: string; level: string; id?: number | string}
     >,
     limitId: string | number | null = null,
-    failed = false,
+    failed: RankingFailure | null = null,
   ): string {
     if (!data || data.length === 0) {
-      // A report Danbooru did not return is not "nobody".
-      const empty = failed
-        ? isAnonymousViewer()
-          ? RANKING_FAILED_ANONYMOUS
-          : RANKING_FAILED
-        : 'No Data';
+      // A list Danbooru did not return is not "nobody".
+      const empty = emptyRankingText(failed);
       return `
           <div class="di-card-sm">
-              <h4 style="margin: 0 0 10px 0; font-size: 0.9em; color: var(--di-text-secondary, #666); text-align: center; border-bottom: 1px solid var(--di-border-input, #ddd); padding-bottom: 5px;">${title}</h4>
+              <h4 class="di-card-label">${title}</h4>
               <div class="di-ranking-empty" style="text-align: center; color: var(--di-text-faint, #999); font-size: 0.8em; padding: 20px 8px;">${empty}</div>
           </div>`;
     }
@@ -839,7 +937,7 @@ export class TagAnalyticsChartRenderer {
 
         return `
           <div style="display: flex; justify-content: space-between; font-size: 0.85em; padding: 3px 5px; border-bottom: 1px solid var(--di-border-light, #f5f5f5); background: linear-gradient(90deg, var(--di-ranking-row-fill, rgba(0,0,0,0.06)) ${percentage}%, transparent ${percentage}%);">
-              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px;" title="${safeName}">${i + 1}. ${nameHtml}</span>
+              <span class="di-ranking-name" title="${safeName}">${i + 1}. ${nameHtml}</span>
               <span style="color: var(--di-chart-axis-secondary, #666); font-weight: bold;">${count.toLocaleString()}</span>
           </div>`;
       })
@@ -847,7 +945,7 @@ export class TagAnalyticsChartRenderer {
 
     return `
       <div class="di-card-sm">
-          <h4 style="margin: 0 0 10px 0; font-size: 0.9em; color: var(--di-text-secondary, #666); text-align: center; border-bottom: 1px solid var(--di-border-input, #ddd); padding-bottom: 5px;">${title}</h4>
+          <h4 class="di-card-label">${title}</h4>
           <div>${list}</div>
       </div>`;
   }
@@ -871,7 +969,8 @@ export class TagAnalyticsChartRenderer {
     container.innerHTML = `
           ${this.renderRankingColumn('All-time', rData.allTime, role, tagData.name, userNames, null, rankingFailed(tagData, rankRole, 'All'))}
           ${this.renderRankingColumn('Last 12 months', rData.year, role, tagData.name, userNames, null, rankingFailed(tagData, rankRole, 'Year'))}
-          ${this.renderRankingColumn('First 100 posts', rData.first100, role, tagData.name, userNames, limitId)}
+          ${this.renderRankingColumn('First 100 posts', rData.first100, role, tagData.name, userNames, limitId, rankingFailed(tagData, rankRole, 'First'))}
 `;
+    fadeIn(container);
   }
 }

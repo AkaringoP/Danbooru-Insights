@@ -111,9 +111,10 @@ export function attachWidgetPreviews(
   editor.append(card);
 
   let shownFor: HTMLElement | null = null;
-  /** The card was opened by a click on its ⓘ: it stays when the mouse or
-   * the focus leaves the ⓘ. */
-  let pinned = false;
+  /** The row whose ⓘ was clicked last: the card stays when the mouse or the
+   * focus leaves the ⓘ. A mouse resting on another shows that one's, so it
+   * may not be the row shown. */
+  let pinned: HTMLElement | null = null;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   const clearTimers = () => {
@@ -188,7 +189,7 @@ export function attachWidgetPreviews(
   };
   const hide = () => {
     clearTimers();
-    pinned = false;
+    pinned = null;
     if (!shownFor) return;
     shownFor
       .querySelector('.di-layout-editor-info')
@@ -230,12 +231,10 @@ export function attachWidgetPreviews(
   // already open; any other click in the editor closes it.
   on(editor, 'click', e => {
     const row = rowOf(infoOf(e.target));
-    if (row && row !== shownFor) {
+    // The one the mouse resting on it opened is kept, not closed.
+    if (row && (row !== shownFor || row !== pinned)) {
       show(row);
-      pinned = true;
-    } else if (row && !pinned) {
-      // Opened by the mouse resting on it: the click keeps it.
-      pinned = true;
+      pinned = row;
     } else {
       hide();
     }

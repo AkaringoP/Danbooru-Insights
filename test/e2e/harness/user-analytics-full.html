@@ -19,7 +19,8 @@
       leaves the dashboard closed, for the layout editor; the spec opens the
       dashboard after it (`window.__diUserAnalyticsApp.toggleModal(true)`).
       `?backfill` leaves the rows a fields version behind, so the dashboard
-      runs the fields backfill.
+      runs the fields backfill. `?unsynced` stores nothing, so a press on
+      📊 syncs before the report opens.
 
       The libraries and versions are the userscript's own `@require` list
       (vite.config.ts).
@@ -57,6 +58,8 @@
         const backfill = query.has('backfill');
         // The test moved the clock (a season): synced an hour before it.
         const moved = query.has('moved');
+        // Nothing stored yet: a press on 📊 syncs before the report opens.
+        const unsynced = query.has('unsynced');
         history.replaceState({}, '', `/users/${SEED_USER.id}`);
 
         const {UserAnalyticsApp} = await import(
@@ -80,18 +83,21 @@
         // fields version, a change watermark, the viewer's zone, and the
         // completion stamp. With these the pies count from the rows.
         const db = new Database();
-        const posts = buildSeedPosts();
-        await db.posts.bulkPut(posts.map((p, i) => toPostRecord(p, i + 1)));
-        const syncedAt = (moved ? Date.now() : Date.parse(SEED_NOW)) - 3_600_000;
-        await patchSyncMeta(db, SEED_USER.id, {
-          fieldsVersion: POST_FIELDS_VERSION - (backfill ? 1 : 0),
-          changeWatermark: syncedAt,
-          timeZone: SEED_VIEWER.timeZone,
-        });
-        localStorage.setItem(
-          `danbooru_grass_last_sync_${SEED_USER.id}`,
-          new Date(syncedAt).toISOString(),
-        );
+        if (!unsynced) {
+          const posts = buildSeedPosts();
+          await db.posts.bulkPut(posts.map((p, i) => toPostRecord(p, i + 1)));
+          const syncedAt =
+            (moved ? Date.now() : Date.parse(SEED_NOW)) - 3_600_000;
+          await patchSyncMeta(db, SEED_USER.id, {
+            fieldsVersion: POST_FIELDS_VERSION - (backfill ? 1 : 0),
+            changeWatermark: syncedAt,
+            timeZone: SEED_VIEWER.timeZone,
+          });
+          localStorage.setItem(
+            `danbooru_grass_last_sync_${SEED_USER.id}`,
+            new Date(syncedAt).toISOString(),
+          );
+        }
 
         const settings = new SettingsManager();
         const joined = new Date(SEED_USER.joined);

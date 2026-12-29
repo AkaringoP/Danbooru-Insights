@@ -282,6 +282,85 @@ describe('opening a saved report', () => {
     );
   });
 
+  /** The parts of the app that analyze a tag, replaced by `finish`. */
+  function analyze(app: TagAnalyticsApp) {
+    let settle: {ok: () => void; no: () => void};
+    const done = new Promise<void>((ok, no) => {
+      settle = {ok, no: () => no(new Error('500'))};
+    });
+    const inner = app as unknown as {
+      _fetchLargeTag(meta: TagAnalyticsMeta): Promise<void>;
+      _present(meta: TagAnalyticsMeta): void;
+    };
+    const run = vi
+      .spyOn(inner, '_fetchLargeTag')
+      .mockImplementation(async meta => {
+        app.injectAnalyticsButton(null, 40, 'Fetching…');
+        await done;
+        inner._present({...saved(), ...meta, newPostCount: 7});
+      });
+    vi.spyOn(app.dataService, 'fetchInitialStats').mockResolvedValue({
+      totalCount: 5010,
+      meta: {name: 't', category: 4, post_count: 5010},
+      initialPosts: null,
+    } as never);
+    return {
+      run,
+      finish: () => settle.ok(),
+      fail: () => settle.no(),
+    };
+  }
+  const update = () =>
+    document.getElementById('tag-analytics-update-btn') as HTMLButtonElement;
+
+  it('analyzes a fresh report again on 🔄, and shows it when it is done', async () => {
+    const {app, trend, note, answer} = open();
+    await app._fetchAndRender();
+    answer(12);
+    await vi.waitFor(() => expect(note()).toBe(''));
+    const {run, finish} = analyze(app);
+
+    update().click();
+    update().click();
+    await vi.waitFor(() => expect(note()).toBe('Updating… 40%'));
+    expect(run).toHaveBeenCalledOnce();
+    expect(update().disabled).toBe(true);
+    expect(trend()).toBe('+12 (24h)');
+
+    finish();
+    await vi.waitFor(() => expect(trend()).toBe('+7 (24h)'));
+    await vi.waitFor(() => expect(update().disabled).toBe(false));
+    expect(note()).toBe('');
+  });
+
+  it('keeps the report on screen when 🔄 fails', async () => {
+    const {app, trend, note} = open();
+    await app._fetchAndRender();
+    const {fail} = analyze(app);
+    update().click();
+    await vi.waitFor(() => expect(note()).toBe('Updating… 40%'));
+
+    fail();
+    await vi.waitFor(() => expect(note()).toBe('Could not update. Try again.'));
+    expect(trend()).toBe('+3 (24h)');
+    expect(update().disabled).toBe(false);
+  });
+
+  it('does not open a dashboard closed during 🔄', async () => {
+    const {app, trend, note} = open();
+    await app._fetchAndRender();
+    const {finish} = analyze(app);
+    update().click();
+    await vi.waitFor(() => expect(note()).toBe('Updating… 40%'));
+    app.toggleModal(false);
+
+    finish();
+    await vi.waitFor(() => expect(app.isFetching).toBe(false));
+    expect(app.modal!.isOpen()).toBe(false);
+    document.getElementById('tag-analytics-btn')!.click();
+    expect(trend()).toBe('+7 (24h)');
+  });
+
   it('drops the refresh of a report that was reset meanwhile', async () => {
     const {app, save, trend, answer} = open();
     vi.spyOn(app.dataService, 'resetTagCache').mockResolvedValue();

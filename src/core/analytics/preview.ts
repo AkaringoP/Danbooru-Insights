@@ -54,7 +54,8 @@ interface ActivityDescriptor {
  * has no per-post API flag, so it is resolved separately).
  * @param {!TargetUser} userInfo The user to fetch for.
  * @param {number} limit Max posts to return (default 20).
- * @return {!Promise<!Array<PostPreview>>} Newest-first previews; [] on error.
+ * @return {!Promise<!Array<PostPreview>>} Newest-first previews. Rejects
+ *     when the posts could not be fetched.
  */
 export async function getRecentPostsPreview(
   manager: AnalyticsDataManager,
@@ -71,38 +72,40 @@ export async function getRecentPostsPreview(
     ? buildMintagVersionsUrl(userInfo.id, limit)
     : null;
 
-  try {
-    const [posts, appealed, versions] = await Promise.all([
-      manager.rateLimiter.fetch(postsUrl).then(r => r.json()),
-      manager.rateLimiter
-        .fetch(appealedUrl)
-        .then(r => r.json())
-        .catch(() => []),
-      versionsUrl
-        ? manager.rateLimiter
-            .fetch(versionsUrl)
-            .then(r => r.json())
-            .catch(() => [])
-        : Promise.resolve([]),
-    ]);
-    if (!Array.isArray(posts)) return [];
-    const appealedIds = new Set<number>(
-      (Array.isArray(appealed) ? appealed : []).map((p: DanbooruPost) => p.id),
-    );
-    const tagCounts = buildUploaderTagCounts(
-      Array.isArray(versions) ? versions : [],
-    );
-    return posts.map((p: DanbooruPost) => ({
-      ...toPostPreview(p, appealedIds),
-      uploaderTagCount: tagCounts.get(p.id),
-    }));
-  } catch (e: unknown) {
-    log.warn('Failed to fetch recent posts preview', {
-      user: userInfo.name,
-      error: e,
-    });
-    return [];
-  }
+  // The posts are the grid: their failure is the caller's to show. The two
+  // lookups beside them only mark posts, so a grid without marks is drawn
+  // when one of them fails.
+  const [posts, appealed, versions] = await Promise.all([
+    fetchRows<DanbooruPost>(manager, postsUrl),
+    fetchRows<DanbooruPost>(manager, appealedUrl).catch(() => []),
+    versionsUrl
+      ? fetchRows<{post_id?: number; added_tags?: string[]}>(
+          manager,
+          versionsUrl,
+        ).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const appealedIds = new Set<number>(appealed.map(p => p.id));
+  const tagCounts = buildUploaderTagCounts(versions);
+  return posts.map(p => ({
+    ...toPostPreview(p, appealedIds),
+    uploaderTagCount: tagCounts.get(p.id),
+  }));
+}
+
+/**
+ * A list endpoint's rows. An answer that is not a list (an error page, a
+ * JSON error object) is a failed request, not an empty list.
+ */
+async function fetchRows<T>(
+  manager: AnalyticsDataManager,
+  url: string,
+): Promise<T[]> {
+  const response = await manager.rateLimiter.fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const rows: unknown = await response.json();
+  if (!Array.isArray(rows)) throw new Error('Not a list');
+  return rows as T[];
 }
 
 /**
@@ -250,7 +253,20 @@ export async function getActivityDistribution(
     }
     return fetchActivityType(manager, d, userId, limit);
   });
-  return mergeRecentActivity(perType, limit);
+  const loaded = perType.filter(feed => feed !== null);
+  const failedFeeds = perType.length - loaded.length;
+  if (loaded.length === 0) throw new Error('No activity feed could be loaded');
+  const merged = mergeRecentActivity(loaded, limit);
+  return failedFeeds > 0 ? {...merged, failedFeeds} : merged;
+}
+
+/** A row of any activity feed: the fields the feeds read between them. */
+interface FeedRow {
+  id?: number;
+  post_id?: number;
+  score?: number;
+  updated_at?: string;
+  created_at?: string;
 }
 
 /**
@@ -266,14 +282,13 @@ async function fetchUploadActivity(
   d: ActivityDescriptor,
   userId: string,
   limit: number,
-): Promise<ActivitySegment[]> {
+): Promise<ActivitySegment[] | null> {
   try {
     const url =
       `${d.endpoint}?search[${d.param}]=${encodeURIComponent(userId)}` +
       `${d.extra ? `&${d.extra}` : ''}&limit=${limit}` +
       '&only=id,post_id,updated_at,created_at';
-    const rows = await manager.rateLimiter.fetch(url).then(r => r.json());
-    if (!Array.isArray(rows)) return [];
+    const rows = await fetchRows<FeedRow>(manager, url);
     const segs = rows.map(
       (r: {post_id?: number; updated_at?: string; created_at?: string}) => ({
         postId: r.post_id ?? -1,
@@ -294,7 +309,7 @@ async function fetchUploadActivity(
     });
   } catch (e: unknown) {
     log.warn('Activity feed fetch failed', {type: 'upload', error: e});
-    return [];
+    return null;
   }
 }
 
@@ -309,13 +324,12 @@ async function fetchCommentActivity(
   d: ActivityDescriptor,
   userId: string,
   limit: number,
-): Promise<ActivitySegment[]> {
+): Promise<ActivitySegment[] | null> {
   try {
     const url =
       `${d.endpoint}?search[${d.param}]=${encodeURIComponent(userId)}` +
       `&limit=${limit}&only=id,post_id,score,created_at`;
-    const rows = await manager.rateLimiter.fetch(url).then(r => r.json());
-    if (!Array.isArray(rows)) return [];
+    const rows = await fetchRows<FeedRow>(manager, url);
     return rows.map(
       (r: {
         id?: number;
@@ -334,7 +348,7 @@ async function fetchCommentActivity(
     );
   } catch (e: unknown) {
     log.warn('Activity feed fetch failed', {type: 'comment', error: e});
-    return [];
+    return null;
   }
 }
 
@@ -387,22 +401,21 @@ async function fetchPostBadnessMeta(
  * Fetches one activity feed type as `{type, ts}` segments. `ts` prefers
  * `updated_at` (merge-window edits land on the latest touch) and falls back
  * to `created_at`. `extra` appends an extra search clause (e.g.
- * `search[is_new]=false`). Returns `[]` on any failure so one dead endpoint
- * never sinks the whole strip.
+ * `search[is_new]=false`). A failed feed is null, so one dead endpoint does
+ * not sink the strip and is still told apart from a feed with nothing in it.
  */
 async function fetchActivityType(
   manager: AnalyticsDataManager,
   d: ActivityDescriptor,
   userId: string,
   limit: number,
-): Promise<ActivitySegment[]> {
+): Promise<ActivitySegment[] | null> {
   try {
     const url =
       `${d.endpoint}?search[${d.param}]=${encodeURIComponent(userId)}` +
       `${d.extra ? `&${d.extra}` : ''}&limit=${limit}` +
       '&only=id,updated_at,created_at';
-    const rows = await manager.rateLimiter.fetch(url).then(r => r.json());
-    if (!Array.isArray(rows)) return [];
+    const rows = await fetchRows<FeedRow>(manager, url);
     return rows.map(
       (r: {id?: number; updated_at?: string; created_at?: string}) => ({
         type: d.type,
@@ -412,7 +425,7 @@ async function fetchActivityType(
     );
   } catch (e: unknown) {
     log.warn('Activity feed fetch failed', {type: d.type, error: e});
-    return [];
+    return null;
   }
 }
 
@@ -427,13 +440,12 @@ async function fetchCommentaryActivity(
   d: ActivityDescriptor,
   userId: string,
   limit: number,
-): Promise<ActivitySegment[]> {
+): Promise<ActivitySegment[] | null> {
   try {
     const url =
       `${d.endpoint}?search[${d.param}]=${encodeURIComponent(userId)}` +
       `&limit=${limit}&only=id,post_id,updated_at,created_at`;
-    const rows = await manager.rateLimiter.fetch(url).then(r => r.json());
-    if (!Array.isArray(rows)) return [];
+    const rows = await fetchRows<FeedRow>(manager, url);
     const segments: CommentarySegment[] = rows.map(
       (r: {
         id?: number;
@@ -454,7 +466,7 @@ async function fetchCommentaryActivity(
     return filterUploadCoupledCommentary(segments, uploadTimes);
   } catch (e: unknown) {
     log.warn('Activity feed fetch failed', {type: 'commentary', error: e});
-    return [];
+    return null;
   }
 }
 

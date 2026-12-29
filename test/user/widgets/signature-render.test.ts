@@ -194,10 +194,14 @@ describe('the totals', () => {
     expect(texts(host, '.di-sig-total-value')).toEqual(['5', '1', '4,274']);
     expect(texts(host, '.di-sig-total-what')).toEqual([
       'signature characters',
-      'almost all theirs',
+      'mostly theirs',
       'uploads with one of them',
     ]);
     expect(texts(host, '.di-sig-total-note')[2]).toBe('42% of all uploads');
+    // A tag that meets both rules is in the first list, and the note says so.
+    expect(texts(host, '.di-sig-total-note')[1]).toBe(
+      '50+ uploads, 50%+ of the posts, not a signature',
+    );
   });
 
   it('leave out a list that has no tag', () => {
@@ -207,12 +211,10 @@ describe('the totals', () => {
       }),
     );
     expect(texts(host, '.di-sig-total-what')).toEqual([
-      'almost all theirs',
+      'mostly theirs',
       'uploads with one of them',
     ]);
-    expect(texts(host, '.di-sig-list-title')).toEqual([
-      'Almost all theirs · 1',
-    ]);
+    expect(texts(host, '.di-sig-list-title')).toEqual(['Mostly theirs · 1']);
     expect(text(host, '.di-sig-big')).toBe('87%');
   });
 });
@@ -532,7 +534,7 @@ describe('without data', () => {
   it('says the counting is under way', () => {
     const host = draw({kind: 'loading'});
     expect(text(host, '.di-sig-note')).toBe('Counting…');
-    expect(text(host, '.di-sig-title')).toBe('Signature Characters');
+    expect(text(host, '.di-section-title')).toBe('Signature Characters');
   });
 
   it('says what the rows wait for', () => {

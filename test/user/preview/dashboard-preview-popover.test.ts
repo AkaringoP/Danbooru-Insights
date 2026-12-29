@@ -761,8 +761,13 @@ describe('createDashboardPreviewPopover', () => {
     await flush();
     const icon = document.querySelector<HTMLElement>('.di-preview-legend-icon');
     expect(icon).not.toBeNull();
-    // 4 status borders + 2 label colours.
-    expect(document.querySelectorAll('.di-preview-legend-row')).toHaveLength(6);
+    // 4 status borders, 2 label colours and 2 symbols of the labels.
+    const rows = [...document.querySelectorAll('.di-preview-legend-row')];
+    expect(rows).toHaveLength(8);
+    expect(rows.slice(6).map(r => r.textContent)).toEqual([
+      '▲Score',
+      '◫Number of general tags',
+    ]);
     const wrap = document.querySelector<HTMLElement>(
       '.di-preview-legend-wrap',
     )!;
@@ -1589,6 +1594,39 @@ describe('createDashboardPreviewPopover: section B (activity)', () => {
     await flush();
     expect(document.querySelector('.di-activity-empty')?.textContent).toMatch(
       /unavailable/i,
+    );
+    pop.destroy();
+  });
+
+  it('says so under the legend when some feeds did not load', async () => {
+    const pop = createDashboardPreviewPopover({
+      anchor: anchorWithRect({}),
+      fetchPosts: async () => samplePosts,
+      fetchActivity: async () => ({
+        ...activityWith([{type: 'upload', ts: 1}], {upload: 1}),
+        failedFeeds: 2,
+      }),
+    });
+    pop.show();
+    await flush();
+    expect(document.querySelectorAll('.di-activity-seg')).toHaveLength(1);
+    expect(
+      document.querySelector('.di-activity-legend > .di-activity-empty')
+        ?.textContent,
+    ).toBe('Some feeds did not load.');
+    pop.destroy();
+  });
+
+  it('does not call it no activity when the feeds that loaded were empty', async () => {
+    const pop = createDashboardPreviewPopover({
+      anchor: anchorWithRect({}),
+      fetchPosts: async () => samplePosts,
+      fetchActivity: async () => ({...activityWith([], {}), failedFeeds: 3}),
+    });
+    pop.show();
+    await flush();
+    expect(document.querySelector('.di-activity-empty')?.textContent).toBe(
+      'Activity unavailable.',
     );
     pop.destroy();
   });

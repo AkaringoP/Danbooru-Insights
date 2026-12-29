@@ -2,6 +2,7 @@
  * The general tags a user was first to use, from NNTBot's forum reports.
  */
 import {createLogger} from '../logger';
+import {counted, formatCount} from '../../utils';
 import {getCountCacheTtlMs} from '../settings';
 import type {TargetUser, CreatedTagItem} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
@@ -117,7 +118,7 @@ export async function getCreatedTags(
     // Step 0: Collect all usernames (current + previous)
     const userNames: string[] = [userInfo.name];
     if (uploaderId) {
-      report('Checking previous usernames...');
+      report('Checking previous usernames…');
       try {
         const ncUrl = `/user_name_change_requests.json?search[user_id]=${uploaderId}&limit=500`;
         const ncResp = await manager.rateLimiter
@@ -131,7 +132,8 @@ export async function getCreatedTags(
           }
         }
       } catch {
-        /* proceed with current name only */
+        // The list still holds what was reported under the current name.
+        // Tags reported under an earlier one are missing from it.
       }
     }
 
@@ -142,7 +144,7 @@ export async function getCreatedTags(
     for (let ni = 0; ni < userNames.length; ni++) {
       const name = userNames[ni];
       report(
-        `Searching reports for ${name}... (${ni + 1}/${userNames.length})`,
+        `Searching reports for ${name}… (${formatCount(ni + 1)}/${formatCount(userNames.length)})`,
       );
 
       const searchQuery = `tag report ${name}`;
@@ -168,7 +170,7 @@ export async function getCreatedTags(
 
     if (rawTags.length === 0) return [];
 
-    report(`Found ${rawTags.length} tags. Fetching current status...`);
+    report(`Found ${counted(rawTags.length, 'tag')}. Fetching current status…`);
 
     // Step 2: Batch fetch current tag status
     const tagNames = rawTags.map(t => t.tagName);
@@ -180,7 +182,7 @@ export async function getCreatedTags(
     for (let i = 0; i < tagNames.length; i += 100) {
       const batch = tagNames.slice(i, i + 100);
       report(
-        `Fetching tag status... (${Math.min(i + 100, tagNames.length)}/${tagNames.length})`,
+        `Fetching tag status… (${formatCount(Math.min(i + 100, tagNames.length))}/${formatCount(tagNames.length)})`,
       );
       const tagsUrl = `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}&only=name,post_count,is_deprecated&limit=500`;
       for (const t of await fetchList<TagStatusRow>(tagsUrl)) {
@@ -198,7 +200,9 @@ export async function getCreatedTags(
       return !status || status.postCount === 0;
     });
 
-    report(`Checking aliases for ${emptyTagNames.length} empty tags...`);
+    report(
+      `Checking aliases for ${counted(emptyTagNames.length, 'empty tag')}…`,
+    );
     const aliasMap = new Map<string, string>();
     let aliasChecked = 0;
 
@@ -212,11 +216,14 @@ export async function getCreatedTags(
           aliasMap.set(name, aliasResp[0].consequent_name);
         }
       } catch {
-        /* skip */
+        // The tag stays in the list as an empty one, without the name it
+        // was aliased to.
       }
       aliasChecked++;
       if (aliasChecked % 10 === 0 || aliasChecked === emptyTagNames.length) {
-        report(`Checking aliases... (${aliasChecked}/${emptyTagNames.length})`);
+        report(
+          `Checking aliases… (${formatCount(aliasChecked)}/${formatCount(emptyTagNames.length)})`,
+        );
       }
       return null;
     });
@@ -225,7 +232,7 @@ export async function getCreatedTags(
     const aliasedNames = Array.from(aliasMap.values());
     const aliasPostCounts = new Map<string, number>();
     if (aliasedNames.length > 0) {
-      report('Fetching aliased tag counts...');
+      report('Fetching aliased tag counts…');
       for (let i = 0; i < aliasedNames.length; i += 100) {
         const batch = aliasedNames.slice(i, i + 100);
         const tagsUrl = `/tags.json?search[name_comma]=${encodeURIComponent(batch.join(','))}&only=name,post_count&limit=500`;
@@ -235,7 +242,7 @@ export async function getCreatedTags(
       }
     }
 
-    report('Finalizing...');
+    report('Finalizing…');
 
     // Step 5: Assemble results
     const items: CreatedTagItem[] = rawTags.map(raw => {

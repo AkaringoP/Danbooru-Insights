@@ -140,9 +140,11 @@ describe('the window without a report', () => {
     const content = document.createElement('div');
     document.body.replaceChildren(content);
     const report = paintLoadingSpinner(content);
-    report({label: 'Loading dashboard · 3/23', detail: 'Scores'});
+    report({label: 'Preparing the dashboard · 3 / 23', detail: 'Scores'});
     const text = (id: string) => document.getElementById(id)!.textContent;
-    expect(text('analytics-loading-label')).toBe('Loading dashboard · 3/23');
+    expect(text('analytics-loading-label')).toBe(
+      'Preparing the dashboard · 3 / 23',
+    );
     expect(text('analytics-loading-detail')).toBe('Scores');
     report({label: 'Almost'});
     expect(text('analytics-loading-detail')).toBe('');
@@ -154,9 +156,9 @@ describe('the window without a report', () => {
   it('says what failed and tries again when asked', () => {
     const content = document.createElement('div');
     const retry = vi.fn();
-    renderFailedView(content, 'Could not load the report', retry, ' Kept.');
+    renderFailedView(content, 'Could not load the dashboard', retry, ' Kept.');
     expect(content.querySelector('[role="alert"]')!.textContent).toContain(
-      'Could not load the report',
+      'Could not load the dashboard',
     );
     expect(content.textContent).toContain('refused a request. Kept.');
     content.querySelector('button')!.click();

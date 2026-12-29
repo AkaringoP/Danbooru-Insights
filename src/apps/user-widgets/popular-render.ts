@@ -3,8 +3,12 @@ import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import {type PostRating, type PostsByRating} from '../../core/analytics/types';
 
 const log = createLogger('UserAnalyticsCharts');
-import {characterLabel, escapeHtml, getBestThumbnailUrl} from '../../utils';
+import {getBestThumbnailUrl} from '../../utils';
+import type {DanbooruPost} from '../../types';
 import type {ChartContext} from './shared/chart-context';
+import {loadFailedView} from '../../ui/load-failed';
+import {fadeIn} from '../../ui/motion';
+import {postTagLines} from '../../ui/post-tag-lines';
 
 /** What the card shows: the week's best, the best of all, or a random one. */
 type PostMode = 'recent' | 'most' | 'random';
@@ -26,14 +30,41 @@ function noPostText(
   state: 'loading' | 'failed' | 'none',
 ): string {
   if (state === 'loading') return 'Loading…';
-  if (state === 'failed') {
-    return mode === 'random'
-      ? 'Could not load a post. 🔄 tries again.'
-      : 'Could not load the post. It is asked for again when the report is next opened.';
-  }
+  // The other two modes draw their failure with a button of its own.
+  if (state === 'failed') return 'Could not load a post. 🔄 tries again.';
   return mode === 'recent'
     ? `No ${RATING_NAMES[tab]} uploads in the last 7 days.`
     : `No ${RATING_NAMES[tab]} uploads.`;
+}
+
+/** The card of one post: its picture and numbers, with room for its tags. */
+function postCardHtml(data: DanbooruPost): string {
+  const thumbUrl = getBestThumbnailUrl(data);
+  // The day as Danbooru wrote it, in the viewer's account time zone.
+  const dateStr = String(data.created_at ?? '').slice(0, 10) || 'N/A';
+  const link = `/posts/${data.id}`;
+  const ratingLabel = RATING_NAMES[data.rating] || data.rating;
+
+  return `
+    <div class="di-top-post-layout di-popular-layout">
+        <a class="di-top-post-thumb di-popular-thumb" href="${link}" target="_blank">
+            <img class="di-popular-thumb-img" src="${thumbUrl}" alt="#${data.id}">
+        </a>
+        <div class="di-popular-info">
+            <div class="di-popular-title">
+                <a class="di-popular-title-link" href="${link}" target="_blank">Post #${data.id}</a>
+            </div>
+            <div class="di-popular-details">
+                ${dateStr}<br>
+                Score: <strong>${data.score}</strong><br>
+                Favs: <strong>${data.fav_count ?? '?'}</strong><br>
+                Rating: <strong>${ratingLabel}</strong>
+
+                <div class="di-popular-tags"></div>
+            </div>
+        </div>
+    </div>
+ `;
 }
 
 // ============================================================
@@ -141,83 +172,53 @@ export function renderTopPostsWidget(
     }
   };
 
-  const renderTopPostContent = () => {
+  /**
+   * Asks again for the posts of a mode whose request failed. All its
+   * ratings come in one request, so the whole group is replaced.
+   */
+  const askAgain = async (mode: PostMode) => {
+    topPostGroups[mode] = undefined;
+    renderTopPostContent();
+    try {
+      topPostGroups[mode] =
+        mode === 'most'
+          ? await dataManager.getTopPostsByType(context.targetUser, true)
+          : await dataManager.getRecentPopularPosts(context.targetUser, true);
+    } catch (err) {
+      log.warn('Failed to load the popular posts again', {error: err});
+      topPostGroups[mode] = null;
+    }
+    renderTopPostContent();
+  };
+
+  /** `swapped`: the viewer chose another post, which fades in. */
+  const renderTopPostContent = (swapped = false) => {
     const data = topPostGroups[currentWidgetMode]?.[currentTab] ?? null;
     const contentDiv = container.querySelector(
       '.top-post-content',
     ) as HTMLElement | null;
     if (!contentDiv) return;
+    if (swapped) fadeIn(contentDiv);
 
     syncButtons(!!data);
 
+    const why = data ? null : emptyState();
+    if (why === 'failed' && currentWidgetMode !== 'random') {
+      contentDiv.replaceChildren(
+        loadFailedView('the post', () => void askAgain(currentWidgetMode)),
+      );
+      return;
+    }
     if (!data) {
       const empty = document.createElement('div');
       empty.className = 'di-popular-empty';
-      empty.textContent = noPostText(
-        currentWidgetMode,
-        currentTab,
-        emptyState(),
-      );
+      empty.textContent = noPostText(currentWidgetMode, currentTab, why!);
       contentDiv.replaceChildren(empty);
       return;
     }
 
-    const thumbUrl = getBestThumbnailUrl(data);
-    // The day as Danbooru wrote it, in the viewer's account time zone.
-    const dateStr = String(data.created_at ?? '').slice(0, 10) || 'N/A';
-    const link = `/posts/${data.id}`;
-    const ratingLabel = RATING_NAMES[data.rating] || data.rating;
-
-    const createTagLine = (
-      label: string,
-      tags: string,
-      write = (name: string) => name.replace(/_/g, ' '),
-    ) => {
-      const names = tags.split(' ').filter(Boolean);
-      if (names.length === 0) return '';
-      const displayTags =
-        names
-          .slice(0, 5)
-          .map(name => write(name))
-          .join(', ') + (names.length > 5 ? '…' : '');
-      return `<div><strong>${label}:</strong> ${escapeHtml(displayTags)}</div>`;
-    };
-
-    const artistLine = createTagLine('Artist', data.tag_string_artist ?? '');
-    const copyrightLine = createTagLine(
-      'Copyright',
-      data.tag_string_copyright ?? '',
-    );
-    const charLine = createTagLine(
-      'Character',
-      data.tag_string_character ?? '',
-      characterLabel,
-    );
-
-    contentDiv.innerHTML = `
-      <div class="di-top-post-layout di-popular-layout">
-          <a class="di-top-post-thumb di-popular-thumb" href="${link}" target="_blank">
-              <img class="di-popular-thumb-img" src="${thumbUrl}" alt="#${data.id}">
-          </a>
-          <div class="di-popular-info">
-              <div class="di-popular-title">
-                  <a class="di-popular-title-link" href="${link}" target="_blank">Post #${data.id}</a>
-              </div>
-              <div class="di-popular-details">
-                  ${dateStr}<br>
-                  Score: <strong>${data.score}</strong><br>
-                  Favs: <strong>${data.fav_count || '?'}</strong><br>
-                  Rating: <strong>${ratingLabel}</strong>
-
-                  <div class="di-popular-tags">
-                      ${artistLine}
-                      ${copyrightLine}
-                      ${charLine}
-                  </div>
-              </div>
-          </div>
-      </div>
-   `;
+    contentDiv.innerHTML = postCardHtml(data);
+    contentDiv.querySelector('.di-popular-tags')!.append(...postTagLines(data));
   };
 
   const updateTabs = () => {
@@ -250,10 +251,10 @@ export function renderTopPostsWidget(
               <option value="most">Most popular of all</option>
               <option value="random">Random post</option>
            </select>
-            <button id="analytics-random-refresh" class="di-popular-icon-btn di-popular-icon-btn--refresh" style="display:none; background:transparent;" title="Load New Random Post">
+            <button id="analytics-random-refresh" class="di-popular-icon-btn di-popular-icon-btn--refresh" style="display:none; background:transparent;" title="Another random post">
                  🔄
              </button>
-            <button id="analytics-more-post-link" class="di-popular-icon-btn di-popular-icon-btn--link" style="background:transparent;" title="See more posts">
+            <button id="analytics-more-post-link" class="di-popular-icon-btn di-popular-icon-btn--link" style="background:transparent;" title="Open these posts as a search">
                  ↗
              </button>
          </div>
@@ -265,7 +266,7 @@ export function renderTopPostsWidget(
         </div>
      </div>
      <div class="top-post-content">
-         <div class="di-popular-loading">Loading stats...</div>
+         <div class="di-popular-loading">Loading…</div>
      </div>
   `;
 
@@ -276,7 +277,7 @@ export function renderTopPostsWidget(
     modeSelect.addEventListener('change', e => {
       currentWidgetMode = (e.target as HTMLSelectElement).value as PostMode;
       updateTabs();
-      renderTopPostContent();
+      renderTopPostContent(true);
     });
   }
 
@@ -320,7 +321,7 @@ export function renderTopPostsWidget(
       const mode = (e.target as HTMLElement).getAttribute('data-mode');
       currentTab = (mode || 'g') as PostRating;
       updateTabs();
-      renderTopPostContent();
+      renderTopPostContent(true);
     }
   });
 

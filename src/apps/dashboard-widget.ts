@@ -112,8 +112,7 @@ export function createWidgetLifetime(): WidgetLifetime {
 
 /**
  * The grid two half-width widgets share (`.di-widget-row`). The rows stay
- * separate grids rather than one for the whole dashboard: in one grid the
- * vertical margins between blocks would stop collapsing, and `auto-fit`
+ * separate grids rather than one for the whole dashboard, where `auto-fit`
  * would give a wide screen three columns.
  */
 function createHalfRow(): HTMLElement {

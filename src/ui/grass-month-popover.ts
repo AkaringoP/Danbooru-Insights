@@ -13,6 +13,7 @@ import {MonthStats} from '../types';
 import {metricLabel, monthLongName} from '../core/grass-month-stats';
 import {calcPopoverPositionBelow, applyPopoverChrome} from './popover-utils';
 import {applyPopoverPalette} from './settings-popover';
+import {counted} from '../utils';
 
 const POPOVER_ID = 'danbooru-grass-month-popover';
 /** Wide enough to seat the sparkline beside the headline (31 bars ≈ 96px). */
@@ -140,7 +141,7 @@ export function momFragment(stats: MonthStats): string {
   // Wrap so January names December rather than reaching index -1 (which read
   // as an empty name, printing a bare "vs ").
   const prev = monthLongName((stats.month + 11) % 12);
-  return deltaHtml(stats.momPct, prev, stats.momBefore);
+  return deltaHtml(stats.momPct, prev, stats.momBefore, stats.inProgress);
 }
 
 /**
@@ -150,20 +151,35 @@ function yoyFragment(stats: MonthStats): string {
   if (stats.yoyPct === undefined) return '';
   // Short, so that it keeps to one line with its count.
   const month = monthLongName(stats.month).slice(0, 3);
-  return deltaHtml(stats.yoyPct, `${month} ${stats.year - 1}`, stats.yoyBefore);
+  return deltaHtml(
+    stats.yoyPct,
+    `${month} ${stats.year - 1}`,
+    stats.yoyBefore,
+    stats.inProgress,
+  );
 }
 
-/** A change, what it is against, and that month's own count. */
-function deltaHtml(pct: number, against: string, before?: number): string {
+/**
+ * A change, what it is against, and that month's own figure. `byDay` says
+ * the two are daily averages (a month in progress), and the line says so.
+ */
+function deltaHtml(
+  pct: number,
+  against: string,
+  before: number | undefined,
+  byDay: boolean,
+): string {
   const mod = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
   const arrow = {up: '▲', down: '▼', flat: '±'}[mod];
-  return `<span class="di-gmp-mom di-gmp-mom--${mod}">${arrow} ${Math.abs(
-    pct,
-  ).toLocaleString()}% vs ${against}${
+  const figure =
     before === undefined
       ? ''
-      : ` <span class="di-gmp-mom-before">(${before.toLocaleString()})</span>`
-  }</span>`;
+      : ` <span class="di-gmp-mom-before">(${before.toLocaleString('en-US')})</span>`;
+  return `<span class="di-gmp-mom di-gmp-mom--${mod}">${arrow} ${Math.abs(
+    pct,
+  ).toLocaleString(
+    'en-US',
+  )}%${byDay ? ' a day' : ''} vs ${against}${figure}</span>`;
 }
 
 /**
@@ -244,7 +260,7 @@ function renderContent(stats: MonthStats, caretLeft: number): string {
     <div class="di-gmp-rows">
       <div class="di-gmp-row">
         <span class="di-gmp-k">Active</span>
-        <span class="di-gmp-v">${stats.activeDays} / ${stats.denominatorDays} days</span>
+        <span class="di-gmp-v">${stats.activeDays} / ${counted(stats.denominatorDays, 'day')}</span>
       </div>
       <div class="di-gmp-bar"><div class="di-gmp-bar-fill" style="width:${ratioPct}%"></div></div>
       <div class="di-gmp-row">

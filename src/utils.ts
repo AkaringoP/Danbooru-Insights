@@ -175,6 +175,15 @@ export const tagLabel = (tag: string, category: string): string =>
 /** 12345 → "12,345", whatever the browser's language. */
 export const formatCount = (n: number): string => n.toLocaleString('en-US');
 
+/** "1 upload", "8,000 uploads": `noun` is the singular. */
+export const counted = (n: number, noun: string): string =>
+  `${formatCount(n)} ${noun}${n === 1 ? '' : 's'}`;
+
+/** A share to the tenth of a percent, for a column of them that adds up. */
+export function tenthsPercent(share: number): string {
+  return share > 0 && share < 0.001 ? '<0.1%' : `${(share * 100).toFixed(1)}%`;
+}
+
 /**
  * A share as a percentage: whole from 10%, one decimal below, never rounded
  * up, so 100% is all of it.

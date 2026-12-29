@@ -36,11 +36,13 @@ import {isTouchDevice} from '../ui/two-step-tap';
 import {showToast} from '../ui/toast';
 import {markUpdateOn} from '../ui/update-notice';
 import {actAsButton} from '../ui/keyboard-button';
+import {el} from '../ui/dom';
 import {
   lastSyncDay,
   STATUS_OK,
   STATUS_DUE,
   STATUS_BUSY,
+  STATUS_ERROR,
   syncsBeforeOpening,
 } from './user-sync-views';
 import type {UserAnalyticsApp} from './user-analytics-app';
@@ -72,7 +74,7 @@ const GRASS_LOCK_MESSAGE =
 const PREVIEW_HOVER_REST_MS = 400;
 
 /** What 📊 says of itself where no popover opens under the mouse. */
-const REPORT_BUTTON_TITLE = 'Open Analytics Report';
+const REPORT_BUTTON_TITLE = 'Open the analytics dashboard';
 
 /**
  * For a line about to be rebuilt: the returned function puts the focus back
@@ -199,7 +201,7 @@ export function injectButton(app: UserAnalyticsApp): void {
     // Button
     const btn = document.createElement('span');
     btn.className = 'di-analytics-entry-btn';
-    actAsButton(btn, 'Open user analytics report');
+    actAsButton(btn, 'Open the analytics dashboard');
     btn.innerHTML = '📊';
     btn.style.margin = '0'; // Reset margin since container has it
 
@@ -375,24 +377,99 @@ export function injectButton(app: UserAnalyticsApp): void {
   }
 }
 
+/** What a sync writes on the status line, while it runs and at its end. */
+export interface StatusProgress {
+  /** The first row, beside the buttons: the stage and how far it is. */
+  head: string;
+  /** The second row: what the stage is doing now. */
+  sub: string;
+  color: string;
+  /** The sync still runs: the line is its progress alone, without buttons. */
+  running?: boolean;
+}
+
+/** The line's two texts. Its buttons sit between them. */
+interface StatusTexts {
+  head: HTMLElement;
+  sub: HTMLElement;
+}
+
+/** The hover text of the line while a sync writes on it. */
+const SYNC_RUNNING_TITLE = 'The sync stops if this page is closed.';
+
 /**
- * Updates the status text in the modal header.
- * @param {string|null} [progressText=null] Text to display (e.g. "Fetching...").
- * @param {string|null} [customColor=null] CSS color for the text.
- * @return {Promise<void>}
+ * Draws the line anew: the first text with ⚙, 🧩 and 📋 on a row, the
+ * second text under them.
+ */
+function buildStatusFrame(app: UserAnalyticsApp, line: HTMLElement) {
+  const refocus = keepButtonFocus(line);
+  const row = el('div', 'di-status-row');
+  const head = el('span', 'di-status-head');
+  row.appendChild(head);
+
+  const settingBtn = el('span', 'di-status-btn', '⚙️');
+  settingBtn.title = 'Dashboard settings';
+  actAsButton(settingBtn, 'Dashboard settings');
+  settingBtn.setAttribute('aria-haspopup', 'dialog');
+  settingBtn.onclick = e => {
+    e.stopPropagation();
+    e.preventDefault();
+    // A click from the keyboard (Enter / Space) has no click count.
+    app.showSyncSettingsPopover(settingBtn, e.detail === 0);
+  };
+  row.appendChild(settingBtn);
+  markUpdateOn(settingBtn);
+  app.settingBtn = settingBtn;
+  // A rebuilt line drops the 🧩 the editor hangs from.
+  closeLayoutEditor();
+  row.appendChild(buildLayoutButton(app));
+
+  const miniReport = app.buildMiniReportButton();
+  if (miniReport) row.appendChild(miniReport);
+
+  const sub = el('div', 'di-status-sub');
+  line.replaceChildren(row, sub);
+  refocus();
+  return {head, sub};
+}
+
+/** The line's texts as they stand, or a new frame when something else holds it. */
+function statusTexts(app: UserAnalyticsApp, line: HTMLElement): StatusTexts {
+  const head = line.querySelector<HTMLElement>('.di-status-head');
+  const sub = line.querySelector<HTMLElement>('.di-status-sub');
+  return head && sub ? {head, sub} : buildStatusFrame(app, line);
+}
+
+function writeStatus(
+  line: HTMLElement,
+  texts: StatusTexts,
+  status: StatusProgress,
+): void {
+  texts.head.textContent = status.head;
+  // A non-breaking space: an empty row would let the line shrink.
+  texts.sub.textContent = status.sub || '\u00a0';
+  line.style.color = status.color;
+  // The first text sits in a heading, whose children Danbooru colours
+  // itself: the line's colour does not reach it.
+  texts.head.style.color = status.color;
+  line.classList.toggle('di-status-running', !!status.running);
+}
+
+/**
+ * Writes the status line beside the profile's name. With `progress`, a
+ * sync's two texts, in place; the buttons are away while it runs. Without,
+ * how the stored posts stand, on a line drawn anew.
  */
 export async function updateHeaderStatus(
   app: UserAnalyticsApp,
-  progressText: string | null,
-  customColor: string | null,
+  progress: StatusProgress | null,
 ) {
-  const el = document.getElementById(`${app.modalId}-header-status`);
-  if (!el) return;
+  const line = document.getElementById(`${app.modalId}-header-status`);
+  if (!line) return;
 
-  if (progressText) {
-    // Real-time update during sync
-    el.innerHTML = progressText;
-    el.style.color = customColor || STATUS_BUSY;
+  if (progress) {
+    writeStatus(line, statusTexts(app, line), progress);
+    line.title = progress.running ? SYNC_RUNNING_TITLE : '';
     return;
   }
 
@@ -415,63 +492,51 @@ export async function updateHeaderStatus(
   const isSynced = total === 0 || (await rowsCurrent(app, count, tolerance));
   app.isFullySynced = isSynced; // Store state for auto-sync check
 
-  // Update UI
-  const statusColor =
-    total === 0 || (stats.lastSync && isSynced) ? STATUS_OK : STATUS_DUE;
-  const refocus = keepButtonFocus(el);
-  el.innerHTML = '';
-  el.style.color = statusColor;
-  el.title = `Last synced: ${lastSyncDay(app.context.targetUser.id)}`;
+  const lastSync = lastSyncDay(app.context.targetUser.id);
+  writeStatus(
+    line,
+    buildStatusFrame(app, line),
+    idleStatus({
+      count,
+      total,
+      isSynced,
+      lastSync: stats.lastSync ? lastSync : null,
+      stopped: app.syncShort === 'failed',
+    }),
+  );
+  line.title = `Last synced: ${lastSync}`;
+}
 
-  // Row 1: Synced Count + Settings Button
-  const row1 = document.createElement('div');
-  row1.style.display = 'flex';
-  row1.style.alignItems = 'center';
-
-  const text1 = document.createElement('span');
-  text1.textContent =
-    total === 0
-      ? 'No uploads'
-      : `Synced: ${count.toLocaleString()} / ${total.toLocaleString()}`;
-  text1.style.color = statusColor; // Force color
-  text1.style.fontWeight = 'bold'; // Optional: Make it pop a bit more if needed, but user didn't ask. I'll stick to color.
-  row1.appendChild(text1);
-
-  // Settings Button (Gear)
-  const settingBtn = document.createElement('span');
-  settingBtn.innerHTML = '⚙️';
-  settingBtn.className = 'di-status-btn';
-  settingBtn.title = 'Settings';
-  actAsButton(settingBtn, 'Settings');
-  settingBtn.setAttribute('aria-haspopup', 'dialog');
-  settingBtn.onclick = e => {
-    e.stopPropagation();
-    e.preventDefault();
-    // A click from the keyboard (Enter / Space) has no click count.
-    app.showSyncSettingsPopover(settingBtn, e.detail === 0);
-  };
-  row1.appendChild(settingBtn);
-  markUpdateOn(settingBtn);
-  app.settingBtn = settingBtn;
-  // A rebuilt line drops the 🧩 the editor hangs from.
-  closeLayoutEditor();
-  row1.appendChild(buildLayoutButton(app));
-
-  const miniReport = app.buildMiniReportButton();
-  if (miniReport) row1.appendChild(miniReport);
-
-  el.appendChild(row1);
-  refocus();
-
-  // Row 2: Date / Status Text
-  const row2 = document.createElement('div');
-  if (stats.lastSync && isSynced) {
-    row2.innerHTML = `<span style="font-size:1em; font-weight:normal; color:${STATUS_OK};">Last sync: ${lastSyncDay(app.context.targetUser.id)}</span>`;
-  } else {
-    row2.textContent =
-      count === 0 ? 'Not synced yet · click 📊' : 'Not fully synced';
+/** How the stored posts stand, as the line says it between syncs. */
+function idleStatus(given: {
+  count: number;
+  total: number;
+  isSynced: boolean;
+  /** The day of the last whole sync, null when there was none. */
+  lastSync: string | null;
+  /** This page's last sync ended short of the total. */
+  stopped: boolean;
+}): StatusProgress {
+  const {count, total, isSynced, lastSync, stopped} = given;
+  const reach = `${count.toLocaleString()} / ${total.toLocaleString()}`;
+  const unsynced =
+    count === 0 ? 'Not synced yet · click 📊' : 'Not fully synced · click 📊';
+  const whole = isSynced && lastSync !== null;
+  if (total === 0 || whole) {
+    return {
+      head: total === 0 ? 'No uploads' : `Synced: ${reach}`,
+      sub: whole ? `Last sync: ${lastSync}` : unsynced,
+      color: STATUS_OK,
+    };
   }
-  el.appendChild(row2);
+  if (stopped && !isSynced) {
+    return {
+      head: count > 0 ? `Sync stopped at ${reach}` : 'Sync failed',
+      sub: count > 0 ? 'Click 📊 to resume' : 'Click 📊 to try again',
+      color: STATUS_ERROR,
+    };
+  }
+  return {head: `Synced: ${reach}`, sub: unsynced, color: STATUS_DUE};
 }
 
 /**
@@ -504,7 +569,7 @@ function notePreviewLoading(
   if (!line) return;
   app.previewNote ??= showStatusNote(line, STATUS_BUSY);
   app.previewNote.set(
-    `Loading preview · ${progress.done}/${progress.total}`,
+    `Loading preview · ${progress.done} / ${progress.total}`,
     progress.waiting ? `Waiting for ${progress.waiting}…` : '',
   );
 }
@@ -561,8 +626,8 @@ export function buildMiniReportButton(
   if (!app.previewPopover || previewByHover(app)) return null;
   const reportBtn = document.createElement('span');
   reportBtn.className = 'di-status-btn';
-  actAsButton(reportBtn, 'Open quick mini-report');
-  reportBtn.title = 'Quick mini-report';
+  actAsButton(reportBtn, 'Open the preview');
+  reportBtn.title = 'Preview';
   reportBtn.textContent = '📋';
   reportBtn.onclick = e => {
     e.stopPropagation();

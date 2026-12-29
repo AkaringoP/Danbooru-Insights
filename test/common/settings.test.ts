@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import {
   SettingsManager,
@@ -89,6 +91,39 @@ describe('SettingsManager', () => {
       );
       const sm = new SettingsManager();
       expect(sm.getTheme()).toBe('light');
+    });
+  });
+
+  describe('the theme of a dark Danbooru page', () => {
+    const stored = (settings: object) => {
+      localStorageMock.setItem(
+        'danbooru_contrib_settings',
+        JSON.stringify(settings),
+      );
+      return new SettingsManager();
+    };
+    beforeEach(() => {
+      document.body.style.setProperty('--theme-background', 'dark');
+      return () => document.body.removeAttribute('style');
+    });
+
+    it('is the dark one until the viewer picks another', () => {
+      const sm = new SettingsManager();
+      expect(sm.getTheme()).toBe('dracula');
+      sm.applyTheme(sm.getTheme());
+      // Drawn, not kept: a light page is light again.
+      document.body.style.setProperty('--theme-background', 'light');
+      expect(new SettingsManager().getTheme()).toBe('light');
+    });
+
+    it('stands for a light one that was only stored as the default', () => {
+      expect(stored({theme: 'light'}).getTheme()).toBe('dracula');
+      expect(stored({theme: 'sakura'}).getTheme()).toBe('sakura');
+    });
+
+    it('gives way to the light one picked', () => {
+      new SettingsManager().chooseTheme('light');
+      expect(new SettingsManager().getTheme()).toBe('light');
     });
   });
 

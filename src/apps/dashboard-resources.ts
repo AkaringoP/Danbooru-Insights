@@ -115,7 +115,7 @@ interface Entry {
 
 /**
  * Makes the resource store of one dashboard open. `report` drives the
- * spinner while a {@link ResourceStore.load} runs: `<label> · done/asked`,
+ * spinner while a {@link ResourceStore.load} runs: `<label> · done / asked`,
  * the detail line the last message a resource sent, or the resources still
  * at work when it has nothing to say.
  */
@@ -139,7 +139,8 @@ export function createResourceStore<V>(
   };
   const headline = () => {
     const {done, total} = counts();
-    return `${options.label} · ${done}/${total}`;
+    // Before the first resource is asked for there is nothing to count.
+    return total ? `${options.label} · ${done} / ${total}` : options.label;
   };
   const loadingLabels = () =>
     [...entries.values()].filter(e => !e.settled).map(e => e.trace.label);

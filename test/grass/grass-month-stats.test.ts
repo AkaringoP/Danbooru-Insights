@@ -1,5 +1,6 @@
 import {describe, it, expect} from 'vitest';
 import {
+  compareWithMonth,
   computeMonthStats,
   metricLabel,
   monthLongName,
@@ -124,6 +125,42 @@ describe('computeMonthStats: month-over-month', () => {
       metric: 'uploads',
     });
     expect(s.momPct).toBe(-25); // (15-20)/20
+  });
+
+  it('compares the month in progress by the day, not total against total', () => {
+    // 15 July: 150 uploads in 15 days (10 a day) after a June of 300 (10 a day).
+    const daily: Record<string, number> = {'2026-06-10': 300};
+    for (let day = 1; day <= 15; day++) {
+      daily[`2026-07-${String(day).padStart(2, '0')}`] = 10;
+    }
+    const s = computeMonthStats(daily, 2026, 6, {
+      today: TODAY,
+      metric: 'uploads',
+    });
+    expect(s.inProgress).toBe(true);
+    expect(s.momPct).toBe(0); // Not -50.
+    expect(s.momBefore).toBe(10);
+    const june = computeMonthStats(daily, 2026, 5, {
+      today: TODAY,
+      metric: 'uploads',
+    });
+    expect(june.inProgress).toBe(false);
+  });
+
+  it('compareWithMonth: whole months by total, a running one by the day', () => {
+    const before = {total: 269, days: 30};
+    expect(
+      compareWithMonth(
+        {total: 300, denominatorDays: 31, inProgress: false},
+        before,
+      ),
+    ).toEqual({pct: 12, before: 269});
+    expect(
+      compareWithMonth(
+        {total: 166, denominatorDays: 26, inProgress: true},
+        before,
+      ),
+    ).toEqual({pct: -29, before: 9}); // 6.38 a day against 8.97.
   });
 
   it('previous total 0 but current activity → momIsNew, no percent', () => {

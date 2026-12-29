@@ -1,6 +1,9 @@
 import {CONFIG} from '../config';
 import {DataManager} from '../core/data-manager';
 import {createClickOutsideHandler} from './popover-utils';
+import {actAsButton} from './keyboard-button';
+import {el} from './dom';
+import {clearFieldError, showFieldError} from './field-error';
 import {showToast} from './toast';
 import {showThresholdPreviewModal} from './threshold-preview-modal';
 import {
@@ -25,7 +28,9 @@ const POPOVER_LIGHT: Record<string, string> = {
   '--di-bg': '#ffffff',
   '--di-text': '#333',
   '--di-text-heading': '#444',
+  '--di-text-secondary': '#666',
   '--di-text-muted': '#888',
+  '--di-status-error': '#cc0000',
   '--di-btn-text': '#555',
   '--di-border-input': '#ddd',
   '--di-border-light': '#eee',
@@ -40,7 +45,9 @@ const POPOVER_DARK: Record<string, string> = {
   '--di-bg': '#1a1a2e',
   '--di-text': '#e0e0e0',
   '--di-text-heading': '#d0d0d0',
+  '--di-text-secondary': '#aaa',
   '--di-text-muted': '#888',
+  '--di-status-error': '#ff8a8b',
   '--di-btn-text': '#ccc',
   '--di-border-input': '#444466',
   '--di-border-light': '#2e2e48',
@@ -129,7 +136,7 @@ function buildThemeSection(
   settingsBtn: HTMLElement,
   handleClose: () => void,
   paletteTargets: HTMLElement[],
-): {grassFlyout: HTMLElement} {
+): {grassFlyout: HTMLElement; closeFlyout: () => boolean; refresh: () => void} {
   const themeHeaderRow = document.createElement('div');
   themeHeaderRow.style.cssText =
     'display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;';
@@ -158,8 +165,6 @@ function buildThemeSection(
   const grid = document.createElement('div');
   grid.className = 'theme-grid';
 
-  const currentTheme = settingsManager.getTheme();
-
   // Grass Color Flyout: created here (rather than after the grid loop)
   // so theme-icon onclick closures can reference it.
   const grassFlyout = document.createElement('div');
@@ -170,11 +175,24 @@ function buildThemeSection(
 
   let currentFlyoutKey = '';
 
-  const toggleGrassFlyout = (anchorEl: HTMLElement, themeKey: string) => {
-    if (grassFlyout.style.display !== 'none' && currentFlyoutKey === themeKey) {
-      grassFlyout.style.display = 'none';
-      return;
+  const icons = new Map<string, HTMLElement>();
+  const markActive = (themeKey: string) => {
+    for (const [key, icon] of icons) {
+      icon.classList.toggle('active', key === themeKey);
+      icon.setAttribute('aria-pressed', String(key === themeKey));
     }
+  };
+  /** Closes the colours, and gives the focus back; false when not open. */
+  const closeFlyout = (): boolean => {
+    if (grassFlyout.style.display === 'none') return false;
+    const hadFocus = grassFlyout.contains(document.activeElement);
+    grassFlyout.style.display = 'none';
+    if (hadFocus) icons.get(currentFlyoutKey)?.focus();
+    return true;
+  };
+
+  const toggleGrassFlyout = (anchorEl: HTMLElement, themeKey: string) => {
+    if (currentFlyoutKey === themeKey && closeFlyout()) return;
     currentFlyoutKey = themeKey;
 
     const isMobile = window.innerWidth <= 768;
@@ -217,6 +235,8 @@ function buildThemeSection(
 
     options.forEach((opt: GrassOption, idx: number) => {
       const row = document.createElement('div');
+      actAsButton(row, opt.name);
+      row.setAttribute('aria-pressed', String(idx === currentIdx));
       row.style.cssText =
         'cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:4px;border:2px solid transparent;transition:all 0.15s;';
       if (idx === currentIdx) row.style.borderColor = 'var(--di-link, #007bff)';
@@ -248,8 +268,8 @@ function buildThemeSection(
       row.onclick = e => {
         e.stopPropagation();
         settingsManager.setGrassIndex(themeKey, idx);
-        settingsManager.applyTheme(themeKey);
-        grassFlyout.style.display = 'none';
+        settingsManager.chooseTheme(themeKey);
+        closeFlyout();
       };
 
       grassFlyout.appendChild(row);
@@ -259,8 +279,9 @@ function buildThemeSection(
   Object.entries(CONFIG.THEMES).forEach(([key, theme]) => {
     const icon = document.createElement('div');
     icon.className = 'theme-icon';
-    if (key === currentTheme) icon.classList.add('active'); // Highlight active theme
     icon.title = theme.name;
+    actAsButton(icon, theme.name);
+    icons.set(key, icon);
     icon.style.background = theme.bg;
 
     // Inner Circle (Empty Cell Color)
@@ -269,21 +290,24 @@ function buildThemeSection(
     inner.style.background = theme.empty;
     icon.appendChild(inner);
 
-    icon.onclick = () => {
-      const wasActive = icon.classList.contains('active');
-      if (!wasActive) {
-        settingsManager.applyTheme(key);
-        document
-          .querySelectorAll('.theme-icon')
-          .forEach(el => el.classList.remove('active'));
-        icon.classList.add('active');
-        // Update popover palette to match the selected grass theme. The
-        // array reference is shared with the caller, so later-pushed refs
-        // (e.g. the auto-tune help tooltip) are picked up automatically.
-        applyPopoverPalette(paletteTargets, key);
-      }
+    icon.onclick = e => {
+      // Also when it is the one shown: that may be the page's, not yet a
+      // choice.
+      settingsManager.chooseTheme(key);
+      markActive(key);
+      // Update popover palette to match the selected grass theme. The
+      // array reference is shared with the caller, so later-pushed refs
+      // (e.g. the auto-tune help tooltip) are picked up automatically.
+      applyPopoverPalette(paletteTargets, key);
       // Toggle grass flyout (show on click of active theme, or on first apply)
       toggleGrassFlyout(icon, key);
+      // A key's click has no detail: the keyboard goes on to the colours,
+      // which stand at the end of the page.
+      if (e.detail === 0) {
+        grassFlyout
+          .querySelector<HTMLElement>('[aria-pressed="true"]')
+          ?.focus();
+      }
     };
     grid.appendChild(icon);
   });
@@ -306,11 +330,19 @@ function buildThemeSection(
   popover.addEventListener('click', e => {
     const target = e.target as HTMLElement;
     if (!grassFlyout.contains(target) && !target.closest('.theme-icon')) {
-      grassFlyout.style.display = 'none';
+      closeFlyout();
     }
   });
 
-  return {grassFlyout};
+  // The theme may have changed with Danbooru's page since it was built.
+  const refresh = () => {
+    const themeKey = settingsManager.getTheme();
+    markActive(themeKey);
+    applyPopoverPalette(paletteTargets, themeKey);
+  };
+  markActive(settingsManager.getTheme());
+
+  return {grassFlyout, closeFlyout, refresh};
 }
 
 /**
@@ -342,6 +374,41 @@ function buildSnapToggle(
   popover.appendChild(snapRow);
 }
 
+/** Whether level `i` (from 0) is not less than the one after it. */
+const notLessThanNext = (levels: Threshold4, i: number) =>
+  i < levels.length - 1 && levels[i] >= levels[i + 1];
+
+/** Says under each level in `editor` that is not less than the next. */
+function markLevelErrors(editor: HTMLElement, levels: Threshold4): void {
+  const inputs = editor.querySelectorAll<HTMLInputElement>('.threshold-input');
+  inputs.forEach((input, i) => {
+    clearFieldError(input);
+    if (!notLessThanNext(levels, i)) return;
+    showFieldError(
+      input,
+      input.parentElement!,
+      `Must be less than Level ${i + 2} (${levels[i + 1]}).`,
+    );
+  });
+}
+
+/** Whose levels these are, with the way from a profile's own to the shared. */
+function levelNote(own: boolean, onShare: () => void): HTMLElement {
+  const note = el('div', 'di-level-note');
+  if (!own) {
+    note.textContent = 'Shared by every profile.';
+    return note;
+  }
+  const share = el('button', 'di-level-shared', 'Use the shared levels');
+  share.type = 'button';
+  share.addEventListener('click', onShare);
+  note.append('For this profile only. ', share);
+  return note;
+}
+
+/** The levels of the default graph, for a page whose theme is not applied. */
+const DEFAULT_LEVELS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
+
 /**
  * Section 2: Thresholds editor (mode select, per-level number inputs, and
  * the auto-tune button + apply/undo flow).
@@ -351,7 +418,7 @@ function buildSnapToggle(
  *
  * Returns refs the public API needs:
  * - `modeSelect` / `renderEditor` are consumed by `refresh(mainMetric?)`
- * - `validateThresholds` is consumed by `handleClose`
+ * - `showInvalid` is consumed by `handleClose`
  */
 function buildThresholdsSection(
   popover: HTMLElement,
@@ -360,24 +427,21 @@ function buildThresholdsSection(
 ): {
   modeSelect: HTMLSelectElement;
   renderEditor: (mode: string) => void;
-  validateThresholds: () => {valid: boolean; msg?: string};
+  showInvalid: () => boolean;
 } {
   const {settingsManager, db, metric, targetUserId, closeSettings} = options;
 
-  const validateThresholds = (): {valid: boolean; msg?: string} => {
-    const modes: Metric[] = ['uploads', 'approvals', 'notes'];
-    for (const m of modes) {
-      const vals = settingsManager.getThresholdsForView(targetUserId, m);
-      for (let i = 0; i < vals.length - 1; i++) {
-        if (vals[i] >= vals[i + 1]) {
-          return {
-            valid: false,
-            msg: `${METRIC_LABEL[m]}: Level ${i + 1} (${vals[i]}) must be smaller than Level ${i + 2} (${vals[i + 1]})`,
-          };
-        }
-      }
-    }
-    return {valid: true};
+  /** Shows the first levels out of order, if any: they keep it open. */
+  const showInvalid = (): boolean => {
+    const metric = (['uploads', 'approvals', 'notes'] as const).find(m => {
+      const levels = settingsManager.getThresholdsForView(targetUserId, m);
+      return levels.some((_, i) => notLessThanNext(levels, i));
+    });
+    if (!metric) return false;
+    modeSelect.value = metric;
+    renderEditor(metric);
+    editor.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    return true;
   };
 
   // Divider above visually separates the general UI options (snap-to-edge)
@@ -421,29 +485,41 @@ function buildThresholdsSection(
   popover.appendChild(editor);
 
   const renderEditor = (mode: string): void => {
-    editor.innerHTML = '';
     const metricMode = mode as Metric;
+    const own = settingsManager.hasProfileThresholds(targetUserId, metricMode);
+    editor.replaceChildren(
+      levelNote(own, () => {
+        settingsManager.clearProfileThreshold(targetUserId, metricMode);
+        renderEditor(metricMode);
+        // The button is gone with its note: the keyboard stays by the levels.
+        modeSelect.focus();
+        closeSettings();
+      }),
+    );
     // WYSIWYG: show whatever is currently active for this profile/metric
     // (per-profile override if set, else global). Edits write back to the
     // same layer, so the inputs and the rendered grass never diverge.
     const vals = settingsManager.getThresholdsForView(targetUserId, metricMode);
-    const inputColors = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
 
     vals.forEach((val, idx) => {
       const row = document.createElement('div');
       row.className = 'threshold-row';
 
-      const label = document.createElement('span');
+      const label = document.createElement('label');
+      label.htmlFor = `danbooru-grass-level-${idx + 1}`;
       label.textContent = `Level ${idx + 1}:`;
       label.style.width = '50px';
 
       const input = document.createElement('input');
       input.type = 'number';
       input.className = 'threshold-input';
+      input.id = `danbooru-grass-level-${idx + 1}`;
       input.value = String(val);
 
       // Styling
-      input.style.backgroundColor = inputColors[idx];
+      // The level's colour as the graph draws it now: a variable, so the
+      // box follows a theme or a colour picked while this is open.
+      input.style.backgroundColor = `var(--grass-level-${idx + 1}, ${DEFAULT_LEVELS[idx]})`;
       input.style.color = '#ffffff';
       input.style.textShadow = '0px 1px 2px rgba(0,0,0,0.8)';
       input.style.fontWeight = 'bold';
@@ -470,12 +546,14 @@ function buildThresholdsSection(
         }
         markSettingsChanged();
         vals[idx] = newVals[idx];
+        markLevelErrors(editor, vals);
       };
 
       row.appendChild(label);
       row.appendChild(input);
       editor.appendChild(row);
     });
+    markLevelErrors(editor, vals);
   };
 
   modeSelect.addEventListener('change', () => renderEditor(modeSelect.value));
@@ -577,7 +655,7 @@ function buildThresholdsSection(
     });
   }
 
-  return {modeSelect, renderEditor, validateThresholds};
+  return {modeSelect, renderEditor, showInvalid};
 }
 
 /**
@@ -718,7 +796,9 @@ function buildAutoTuneSection(
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       showSchedHelpTip();
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && schedHelpTip.style.display === 'block') {
+      // Its own: the settings under it stay.
+      e.stopPropagation();
       hideSchedHelpTip();
     }
   });
@@ -760,7 +840,7 @@ function buildCacheInfoSection(
   cacheHeader.style.marginBottom = '5px';
   cacheHeader.innerHTML = `
           <div style="font-weight:bold; color:var(--di-text-heading, #444);">Cache Info</div>
-          <button id="grass-purge-btn" title="Purge Cache" style="
+          <button id="grass-purge-btn" title="Clear this graph’s data" aria-label="Clear this graph’s data" style="
             padding: 2px 6px;
             background-color: #ffebe9;
             border: 1px solid #ff818266;
@@ -778,7 +858,7 @@ function buildCacheInfoSection(
   cacheStatsContainer.id = 'grass-cache-container';
   cacheStatsContainer.innerHTML = `
           <div style="font-size:12px; margin-bottom:10px;">
-            <a href="#" id="grass-cache-trigger" style="color:var(--di-link, #007bff); text-decoration:none;">[ Show Stats ]</a>
+            <a href="#" id="grass-cache-trigger" style="color:var(--di-link, #007bff); text-decoration:none;">[ Show stats ]</a>
           </div>
           <div id="grass-cache-content" style="display:none;"></div>
         `;
@@ -831,7 +911,7 @@ function buildCacheInfoSection(
     if (isStatsVisible) {
       // Hide
       (contentDiv as HTMLElement).style.display = 'none';
-      (trigger as HTMLElement).textContent = '[ Show Stats ]';
+      (trigger as HTMLElement).textContent = '[ Show stats ]';
       isStatsVisible = false;
       if (statsInterval) {
         clearInterval(statsInterval);
@@ -839,10 +919,10 @@ function buildCacheInfoSection(
       }
     } else {
       // Show
-      (trigger as HTMLElement).textContent = 'Calculating...';
+      (trigger as HTMLElement).textContent = 'Calculating…';
       (contentDiv as HTMLElement).style.display = 'block';
       await updateMyStats(); // Initial load
-      (trigger as HTMLElement).textContent = '[ Hide Stats ]';
+      (trigger as HTMLElement).textContent = '[ Hide stats ]';
       isStatsVisible = true;
 
       // Start Polling (Real-time updates)
@@ -862,12 +942,26 @@ function buildCacheInfoSection(
   (purgeBtn as HTMLElement).onclick = () => {
     if (
       confirm(
-        'Are you sure you want to clear all cached data? This will trigger a full re-fetch.',
+        'Clear this graph’s stored data?\n\nOnly this user’s contribution graph is cleared, and it is fetched again now. The dashboard’s posts stay.',
       )
     ) {
       onRefresh();
     }
   };
+}
+
+/**
+ * Places the open settings at their button: under it, or over it when only
+ * there they fit whole (the graph can stand at the end of a phone's screen).
+ */
+export function placeAtSettingsButton(popover: HTMLElement, btn: HTMLElement) {
+  const at = btn.getBoundingClientRect();
+  const height = popover.offsetHeight;
+  const below = at.bottom + 4;
+  const above = at.top - 4 - height;
+  const over = below + height > window.innerHeight && above >= 0;
+  popover.style.left = `${at.left}px`;
+  popover.style.top = `${over ? above : below}px`;
 }
 
 /**
@@ -884,13 +978,13 @@ export function createSettingsPopover(
   // Build popover element
   const popover = document.createElement('div');
   popover.id = 'danbooru-grass-settings-popover';
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-label', 'Graph settings');
 
   // Reposition popover on page scroll to stay anchored to settings button
   const repositionPopover = () => {
     if (popover.style.display !== 'block') return;
-    const btnRect = settingsBtn.getBoundingClientRect();
-    popover.style.left = btnRect.left + 'px';
-    popover.style.top = btnRect.bottom + 4 + 'px';
+    placeAtSettingsButton(popover, settingsBtn);
   };
   window.addEventListener(
     'scroll',
@@ -909,22 +1003,13 @@ export function createSettingsPopover(
   // the threshold inputs flip it via the markSettingsChanged callback).
   let settingsChanged = false;
 
-  // validateThresholds is built by buildThresholdsSection; forward-ref'd so
-  // handleClose can capture a stable closure. Always-valid until section 2
-  // builds, which happens synchronously below before any user interaction.
-  let validateThresholds: () => {valid: boolean; msg?: string} = () => ({
-    valid: true,
-  });
-
   const handleClose = (): void => {
-    const check = validateThresholds();
-    if (!check.valid) {
-      showToast({type: 'warn', message: check.msg ?? 'Invalid settings.'});
-      return;
-    }
+    if (thresholdsAPI.showInvalid()) return;
+    closeFlyout();
+    const hadFocus = popover.contains(document.activeElement);
     popover.style.display = 'none';
-    const gf = document.getElementById('danbooru-grass-flyout');
-    if (gf) gf.style.display = 'none';
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    if (hadFocus) settingsBtn.focus();
     if (settingsChanged) {
       settingsChanged = false;
       closeSettings();
@@ -936,7 +1021,11 @@ export function createSettingsPopover(
   // pushes from section 2b take effect on the next click without rewiring.
   const paletteTargets: HTMLElement[] = [popover];
 
-  const {grassFlyout} = buildThemeSection(
+  const {
+    grassFlyout,
+    closeFlyout,
+    refresh: refreshTheme,
+  } = buildThemeSection(
     popover,
     settingsManager,
     settingsBtn,
@@ -950,7 +1039,6 @@ export function createSettingsPopover(
   const thresholdsAPI = buildThresholdsSection(popover, options, () => {
     settingsChanged = true;
   });
-  validateThresholds = thresholdsAPI.validateThresholds;
 
   const {schedHelpTip} = buildAutoTuneSection(popover, settingsManager);
   paletteTargets.push(schedHelpTip);
@@ -960,10 +1048,19 @@ export function createSettingsPopover(
   // Apply initial popover palette based on current grass theme
   applyPopoverPalette(paletteTargets, settingsManager.getTheme());
 
+  // On the document: opened by a mouse, the focus stays on the page. What
+  // stands open over it (the colours, the tuning preview) goes first.
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || popover.style.display !== 'block') return;
+    if (e.defaultPrevented || closeFlyout()) return;
+    handleClose();
+  });
+
   return {
     popover,
     close: handleClose,
     refresh: (mainMetric?: string) => {
+      refreshTheme();
       if (
         mainMetric &&
         ['uploads', 'approvals', 'notes'].includes(mainMetric) &&

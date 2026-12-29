@@ -139,7 +139,7 @@ type HeavyDistKey =
  * counted from the local rows when they qualify. The other nine
  * (fav copyright, artist, source, gender, breasts, hair ×2, commentary,
  * translation) are left out of the blocking cold-cache load; the pie widget
- * fetches a missing tab when it is first opened (its "Loading..." path), and a
+ * fetches a missing tab when it is first opened (its "Loading…" path), and a
  * tab never opened costs nothing. Artist and source are the exception at
  * fields version 4: `prepareLocalPieTabs` counts them as the dashboard opens.
  * Fav copyright is not eager: its ~37 counts at 1 req/s (a large
@@ -417,6 +417,8 @@ export type PieDetails =
       tagName?: string;
       originalTag?: string;
       isOther?: boolean;
+      /** Of an Others that can be searched: the tags its posts do not have. */
+      otherThan?: string[];
       count: number;
       thumb?: string | null;
       /** The post `thumb` is of (`DistributionItem.thumbPost`). */
@@ -912,7 +914,7 @@ export class UserAnalyticsDataService {
         built: key => resources.peek(key) !== undefined,
       }),
       {
-        label: 'Loading dashboard',
+        label: 'Preparing the dashboard',
         report: options.report,
         name: 'user dashboard',
       },

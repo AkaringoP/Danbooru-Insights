@@ -128,7 +128,7 @@ export async function getCommentaryDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Commentary Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Commentary Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'commentary_dist';
   const counts = manager.countBatch();
@@ -245,7 +245,7 @@ export async function getTranslationDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Translation Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Translation Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'translation_dist';
   const counts = manager.countBatch();
@@ -362,7 +362,7 @@ export async function getTranslationDistribution(
               }
             })
             .catch(() => {
-              /* monitoring only */
+              // It only checks the assumption: the pie does not use it.
             });
         } else if (item.query) {
           if (!fitsViewerTagLimit(item.query)) {
@@ -401,7 +401,7 @@ export async function getGenderDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Gender Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Gender Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'gender_dist';
   const counts = manager.countBatch();
@@ -503,20 +503,22 @@ export async function getGenderDistribution(
       if (reportSubStatus) reportSubStatus(`Fetching Gender: ${item.name}`);
       try {
         if (item.subQueries) {
+          // One lost part leaves the sum unknown, not smaller.
           const subCounts = await Promise.all(
-            item.subQueries.map((q: string) => counts.lookup(q).catch(() => 0)),
+            item.subQueries.map((q: string) => counts.lookup(q)),
           );
           results[item.idx].count = subCounts.reduce((sum, n) => sum + n, 0);
         } else if (item.query) {
           results[item.idx].count = await counts.lookup(item.query);
         }
       } catch (e: unknown) {
+        results[item.idx].unknown = true;
         log.debug('Failed to fetch gender count', {error: e});
       }
     },
   );
 
-  const filtered = results.filter(r => r.count > 0);
+  const filtered = results.filter(r => r.count > 0 || r.unknown);
   const shown = await manager.cacheUnlessPartial(
     cacheKey,
     uploaderId,
@@ -539,7 +541,7 @@ export async function getBreastsDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Breasts Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Breasts Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'breasts_dist';
   const counts = manager.countBatch();
@@ -564,7 +566,7 @@ export async function getBreastsDistribution(
 
   // Use mapConcurrent from base class to fetch efficiently
   // But Lazy Load the thumbs
-  const results = breastTags.map(tag => ({
+  const results: DistributionItem[] = breastTags.map(tag => ({
     name: tag
       .split('_')
       .map(s => s.charAt(0).toUpperCase() + s.slice(1))
@@ -580,7 +582,7 @@ export async function getBreastsDistribution(
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
     results,
-    (slice, local) => local.tagFlags.get(slice.tagName) ?? 0,
+    (slice, local) => local.tagFlags.get(slice.tagName ?? '') ?? 0,
   );
   await manager.mapConcurrent(fromRows ? [] : results, 3, async obj => {
     const tag = obj.tagName;
@@ -588,13 +590,13 @@ export async function getBreastsDistribution(
     try {
       obj.count = await counts.lookup(`user:${normalizedName} ${tag}`);
     } catch (e: unknown) {
+      obj.unknown = true;
       log.debug('Failed to fetch breasts count', {error: e});
     }
   });
 
-  // Filter out zero counts
   const filtered = results
-    .filter(r => r.count > 0)
+    .filter(r => r.count > 0 || r.unknown)
     .sort((a, b) => b.count - a.count);
 
   // Reuse unchanged thumbs before this write replaces the cache.
@@ -630,7 +632,7 @@ export async function getHairLengthDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Hair Length Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Hair Length Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'hair_length_dist';
   const counts = manager.countBatch();
@@ -735,7 +737,7 @@ export async function getHairColorDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Hair Color Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Hair Color Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'hair_color_dist';
   const counts = manager.countBatch();
@@ -764,7 +766,7 @@ export async function getHairColorDistribution(
     {tag: 'white_hair', color: '#FFFFFF'},
   ];
 
-  const results = hairColorMap.map(item => ({
+  const results: DistributionItem[] = hairColorMap.map(item => ({
     name:
       item.tag.split('_')[0].charAt(0).toUpperCase() +
       item.tag.split('_')[0].slice(1) +
@@ -781,7 +783,7 @@ export async function getHairColorDistribution(
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
     results,
-    (slice, local) => local.tagFlags.get(slice.originalTag) ?? 0,
+    (slice, local) => local.tagFlags.get(slice.originalTag ?? '') ?? 0,
   );
   await manager.mapConcurrent(fromRows ? [] : results, 3, async obj => {
     if (reportSubStatus) reportSubStatus(`Fetching Hair Color: ${obj.name}`);
@@ -790,12 +792,13 @@ export async function getHairColorDistribution(
         `user:${normalizedName} ${obj.originalTag}`,
       );
     } catch (e: unknown) {
+      obj.unknown = true;
       log.debug('Failed to fetch count', {error: e});
     }
   });
 
   const filtered = results
-    .filter(r => r.count > 0)
+    .filter(r => r.count > 0 || r.unknown)
     .sort((a, b) => b.count - a.count);
   // Reuse unchanged thumbs before this write replaces the cache.
   await manager.carryOverThumbs(cacheKey, uploaderId, filtered);

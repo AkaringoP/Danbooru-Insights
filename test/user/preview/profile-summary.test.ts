@@ -559,7 +559,7 @@ describe('lifetime focus (dashboard line 1)', () => {
     );
     expect(head(over)).toBe(
       'Uploading since 2021-03, mainly idolmaster (31%) and blue archive ' +
-        '(10%), above all Hoshino (blue archive) (10%).',
+        '(10%), top character Hoshino (blue archive) (10%).',
     );
     const links = line1(over).filter(p => p.category);
     expect(links.map(p => [p.href, p.category])).toEqual([

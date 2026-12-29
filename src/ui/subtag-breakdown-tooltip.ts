@@ -37,6 +37,8 @@ export interface SubtagTooltipItem {
   tagName: string;
   /** Display name (underscores converted to spaces). */
   displayName: string;
+  /** Its slice's colour in the pie. */
+  color: string;
   /** Absolute user count for this sub. */
   count: number;
   /** 0..1: share of the parent's sub-tag user-count sum. */
@@ -298,6 +300,11 @@ function renderTooltipDom(
     count.className = 'di-subtag-tooltip-item-count';
     count.textContent = item.count.toLocaleString();
 
+    const swatch = document.createElement('span');
+    swatch.className = 'di-pie-tip-swatch di-subtag-tooltip-swatch';
+    swatch.style.background = item.color;
+
+    row.appendChild(swatch);
     row.appendChild(name);
     row.appendChild(share);
     row.appendChild(count);

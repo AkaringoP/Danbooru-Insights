@@ -42,7 +42,13 @@ const history = (dates: string[]): HistoryEntry[] => {
 function render(data: HistoryEntry[], milestones?: MilestoneEntry[]) {
   document.body.innerHTML = '<div id="chart"></div>';
   const chart = document.getElementById('chart')!;
-  renderTagHistoryChart(chart, data, 'fate/grand_order', milestones);
+  const {key} = renderTagHistoryChart(
+    chart,
+    data,
+    'fate/grand_order',
+    milestones,
+  );
+  document.body.append(key);
   return chart;
 }
 
@@ -96,7 +102,7 @@ describe('monthly chart click', () => {
   });
 });
 
-describe('monthly chart axis and title', () => {
+describe('monthly chart axis and key', () => {
   it('puts the year ticks on January west of UTC too', () => {
     inTimeZone('America/Los_Angeles', () => {
       const chart = render(history(months));
@@ -118,11 +124,11 @@ describe('monthly chart axis and title', () => {
     });
   });
 
-  it('titles the chart without the time zone, which the footer names', () => {
+  it('names the two marks without the time zone, which the footer names', () => {
     document.body.dataset.currentUserTimeZone = 'Seoul';
-    const chart = render(history(months));
-    expect(chart.querySelector('.di-history-title')?.textContent).toBe(
-      'Monthly PostsMonthly postsCumulative',
+    render(history(months));
+    expect(document.querySelector('.di-history-key')?.textContent).toBe(
+      'Monthly postsCumulative',
     );
   });
 });
@@ -267,7 +273,7 @@ describe('running total over the bars', () => {
 
     // Switching the running total off leaves them where they are.
     const before = at();
-    chart
+    document
       .querySelector<HTMLButtonElement>('button.di-history-total-btn')!
       .click();
     expect(at()).toEqual(before);
@@ -344,8 +350,8 @@ describe('value axes of a tag with a handful of posts', () => {
 });
 
 describe('running total switch', () => {
-  const key = (chart: HTMLElement) =>
-    chart.querySelector<HTMLButtonElement>('button.di-history-total-btn')!;
+  const key = () =>
+    document.querySelector<HTMLButtonElement>('button.di-history-total-btn')!;
   const point = (chart: HTMLElement) => {
     chart
       .querySelectorAll('.monthly-overlays rect')[1]
@@ -355,18 +361,18 @@ describe('running total switch', () => {
 
   it('hides the line, the total and its point, and shows them again', () => {
     const chart = render(history(months));
-    expect(key(chart).getAttribute('aria-pressed')).toBe('true');
+    expect(key().getAttribute('aria-pressed')).toBe('true');
     expect(point(chart)).toContain('Cumulative: 10');
 
-    key(chart).click();
-    expect(key(chart).getAttribute('aria-pressed')).toBe('false');
+    key().click();
+    expect(key().getAttribute('aria-pressed')).toBe('false');
     expect(chart.classList).toContain('di-history--no-total');
     expect(point(chart)).not.toContain('Cumulative');
     expect(chart.querySelector('.di-history-dot')?.classList).not.toContain(
       'di-history-mark--shown',
     );
 
-    key(chart).click();
+    key().click();
     expect(chart.classList).not.toContain('di-history--no-total');
     expect(point(chart)).toContain('Cumulative: 10');
   });
@@ -375,13 +381,22 @@ describe('running total switch', () => {
     document.body.innerHTML = '<div id="chart"></div>';
     const chart = document.getElementById('chart')!;
     const view = {total: true};
-    const drawn = () =>
-      renderTagHistoryChart(chart, history(months), 'tag', undefined, view);
+    const drawn = () => {
+      const handle = renderTagHistoryChart(
+        chart,
+        history(months),
+        'tag',
+        undefined,
+        view,
+      );
+      document.body.replaceChildren(chart, handle.key);
+      return handle;
+    };
     const first = drawn();
-    key(chart).click();
+    key().click();
     first.destroy();
     drawn();
-    expect(key(chart).getAttribute('aria-pressed')).toBe('false');
+    expect(key().getAttribute('aria-pressed')).toBe('false');
     expect(chart.classList).toContain('di-history--no-total');
   });
 });

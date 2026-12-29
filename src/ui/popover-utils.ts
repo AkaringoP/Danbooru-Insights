@@ -100,6 +100,21 @@ export function placePopoverBeside(popover: HTMLElement, target: Element) {
 }
 
 /**
+ * Keeps a placed popover's end on the screen: one taller than the room under
+ * its top scrolls inside. For a popover over an open dashboard, where the
+ * page behind does not scroll and what runs past the edge is out of reach.
+ */
+export function fitPopoverHeight(popover: HTMLElement) {
+  const room = window.innerHeight - popover.getBoundingClientRect().top - 8;
+  const outer = popover.offsetHeight;
+  if (outer <= room) return;
+  // Content-box: the padding and border come on top of `max-height`.
+  const frame = outer - (parseFloat(getComputedStyle(popover).height) || outer);
+  popover.style.maxHeight = `${Math.max(0, room - frame)}px`;
+  popover.classList.add('di-popover--scrolls');
+}
+
+/**
  * Document-coordinate position for a popover placed **below** `target`
  * with an 8px gap, **horizontally centred** in the viewport. Used for
  * touch / narrow-viewport layouts where the right-edge placement from

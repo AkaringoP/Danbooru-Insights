@@ -68,13 +68,12 @@ function denominatorDaysFor(year: number, month: number, today: Date): number {
   const todayY = today.getFullYear();
   const todayM = today.getMonth();
   if (year > todayY || (year === todayY && month > todayM)) return 0;
-  // `new Date(year, month + 1, 0).getDate()` = last day of the month.
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const days = daysInMonth(year, month);
+  // Clamped defensively: today's date is never past the month's last day.
   if (year === todayY && month === todayM) {
-    // Clamp defensively; today's date is always ≤ daysInMonth.
-    return Math.min(today.getDate(), daysInMonth);
+    return Math.min(today.getDate(), days);
   }
-  return daysInMonth;
+  return days;
 }
 
 /**
@@ -102,23 +101,20 @@ function buildSeries(
 ): number[] {
   if (denominatorDaysFor(year, month, today) === 0) return [];
 
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthDays = daysInMonth(year, month);
   const prefix = monthPrefix(year, month);
-  const dayCounts = new Array<number>(daysInMonth).fill(0);
+  const dayCounts = new Array<number>(monthDays).fill(0);
   let lastDayWithData = 0;
 
   for (const [date, count] of Object.entries(daily)) {
     if (!date.startsWith(prefix)) continue;
     const day = parseInt(date.slice(8, 10), 10);
-    if (!(day >= 1 && day <= daysInMonth)) continue;
+    if (!(day >= 1 && day <= monthDays)) continue;
     dayCounts[day - 1] = count;
     if (count > 0) lastDayWithData = Math.max(lastDayWithData, day);
   }
 
-  const days = Math.min(
-    daysInMonth,
-    Math.max(denominatorDays, lastDayWithData),
-  );
+  const days = Math.min(monthDays, Math.max(denominatorDays, lastDayWithData));
   return dayCounts.slice(0, days);
 }
 
@@ -158,8 +154,33 @@ function buildYearSeries(
 }
 
 /** `now` against `before` (above 0), in whole percent. */
-export function percentChange(now: number, before: number): number {
+function percentChange(now: number, before: number): number {
   return Math.round(((now - before) / before) * 100);
+}
+
+/** The days of a month (0-indexed): day 0 of the next is its last day. */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+/**
+ * A month against an earlier, whole one with a total above 0: the change
+ * in percent and the earlier month's figure. A month in progress is
+ * compared by its daily average (with one decimal): its total against a
+ * whole month's would read as a fall on every day but the last.
+ */
+export function compareWithMonth(
+  now: Pick<MonthStats, 'total' | 'denominatorDays' | 'inProgress'>,
+  before: {total: number; days: number},
+): {pct: number; before: number} {
+  if (!now.inProgress || now.denominatorDays <= 0) {
+    return {pct: percentChange(now.total, before.total), before: before.total};
+  }
+  const perDay = before.total / before.days;
+  return {
+    pct: percentChange(now.total / now.denominatorDays, perDay),
+    before: Math.round(perDay * 10) / 10,
+  };
 }
 
 /**
@@ -220,11 +241,16 @@ export function computeMonthStats(
   let momPct: number | null = null;
   let momBefore: number | undefined;
   let momIsNew = false;
+  const inProgress = year === today.getFullYear() && month === today.getMonth();
   if (month > 0) {
     const prevTotal = sumMonth(daily, monthPrefix(year, month - 1));
     if (prevTotal > 0) {
-      momPct = percentChange(total, prevTotal);
-      momBefore = prevTotal;
+      const against = compareWithMonth(
+        {total, denominatorDays, inProgress},
+        {total: prevTotal, days: daysInMonth(year, month - 1)},
+      );
+      momPct = against.pct;
+      momBefore = against.before;
     } else if (total > 0) {
       momIsNew = true; // 0 → something: avoid divide-by-zero, badge "new".
     }
@@ -243,6 +269,7 @@ export function computeMonthStats(
     momPct,
     momBefore,
     momIsNew,
+    inProgress,
     empty: total === 0,
     series,
     yearSeries,

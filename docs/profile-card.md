@@ -12,7 +12,7 @@ A desktop viewer chooses how it opens, in the ⚙ popover's **Preview** group. A
 | A 📋 button on the status line, after ⚙ and 🧩 | Pinned. A mouse on 📊 then opens nothing and 📊 takes its `title` |
 
 - The setting is `PREVIEW_OPEN_SELECT_HTML` in `ui/popover-utils.ts` (`#preview-open-select`), part of the popover's Save. It is `previewOpen` in the settings (`PreviewOpenMode`, `SettingsManager.getPreviewOpen`).
-- The button is `buildMiniReportButton` with `actAsButton`, labelled "Open quick mini-report".
+- The button is `buildMiniReportButton` with `actAsButton`, labelled "Open the preview".
 - A touch screen has the 📋 whatever the setting says. For an account of few uploads, 📊 opens the pinned popover everywhere.
 - `previewByHover()` is asked at each event, so a saved change needs no new wiring: the status line is drawn again with or without its 📋, and an open popover is closed.
 - In the hover's mode a keyboard has no way to the popover. The button's mode gives one.
@@ -28,7 +28,7 @@ In both modes the popover is not shown at once. Its sections (the profile card, 
 
 While it loads, the app writes a note on the profile's status line (`notePreviewLoading`, `ui/status-note.ts`):
 
-- "Loading preview · 2/4" and "Waiting for the profile card…", in `--di-status-busy`, `role="status"`.
+- "Loading preview · 2 / 4" and "Waiting for the profile card…", in `--di-status-busy`, `role="status"`.
 - The line's own nodes are put back when loading ends, the focus with them, unless a sync or a new status rewrote the line meanwhile.
 - ⚙ 🧩 📋 are away while the note shows, as during a sync's progress.
 
@@ -65,7 +65,7 @@ The page's facts are drawn at once: the name, and how many to the next milestone
 - The ratings bar.
 - A share figure (below).
 - The picture's post.
-- A line of the uploads a month, from the first to the current month (`ui/sparkline.ts`, SVG, no d3).
+- A line of the uploads a month, from the first month to the last whole one (`ui/sparkline.ts`, SVG, no d3). The month in progress is left out (`wholeMonths`): its count is not whole, and as the last point it would draw a fall at the end of every card.
 
 ## Which character the card names
 
@@ -177,7 +177,7 @@ Up to four badges sit under the card's lines. All but Original are only for a us
 | Badge (in row order) | Rule |
 |---|---|
 | **Major** | The character has 10,000 posts or more on Danbooru. No tiers |
-| **Self-made**, in Major's place | A Major character of which half or more of the posts are the user's (`SELF_MADE_SHARE`, Signature Characters' "almost all theirs") |
+| **Self-made**, in Major's place | A Major character of which half or more of the posts are the user's (`SELF_MADE_SHARE`, Signature Characters' "mostly theirs") |
 | **Original** | 1,000 or more uploads of the copyright `original` that are 25% or more of all the user's. No tiers. With a signature character or without |
 | A star | The user's uploads of the character, in seven tiers |
 | A pair of heads | How many signature characters the user has, in seven tiers |

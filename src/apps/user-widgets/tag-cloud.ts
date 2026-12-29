@@ -24,12 +24,10 @@ export const tagCloudWidget: UserWidgetDef = {
   width: 'full',
   lock: {
     minUploads: TAG_CLOUD_MIN_UPLOADS,
-    message:
-      'Tag cloud unlocks at 100 uploads to ensure the analysis has enough data to be useful.',
+    message: 'Shown from 100 uploads: fewer tags make a thin cloud.',
   },
   needs: ['tagCloud'],
   mount(host, ctx) {
-    host.classList.add('di-widget-spaced');
     const failed = (category: string) =>
       ctx.dataManager.loadFailed(`tag_cloud_${category}`);
     renderTagCloudWidget(host, {
@@ -43,10 +41,11 @@ export const tagCloudWidget: UserWidgetDef = {
       },
       userName: ctx.user.normalizedName,
       categories: [
-        {id: 0, label: 'General', color: '#0075f8'},
-        {id: 1, label: 'Artist', color: '#a00'},
-        {id: 3, label: 'Copyright', color: '#a800aa'},
-        {id: 4, label: 'Character', color: '#00ab2c'},
+        // Each a variable: the dark dashboard sets Danbooru's dark steps.
+        {id: 0, label: 'General', color: 'var(--di-cat-general, #0075f8)'},
+        {id: 1, label: 'Artist', color: 'var(--di-cat-artist, #a00)'},
+        {id: 3, label: 'Copyright', color: 'var(--di-cat-copyright, #a800aa)'},
+        {id: 4, label: 'Character', color: 'var(--di-cat-character, #00ab2c)'},
       ],
     });
   },

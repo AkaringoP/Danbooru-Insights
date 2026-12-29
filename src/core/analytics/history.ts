@@ -500,19 +500,24 @@ export async function getLevelChangeHistory(
 
   try {
     const base = `/user_feedbacks.json?commit=Search&search[category]=neutral&search[user_name]=${encodeURIComponent(normalizedName)}`;
-    const [promoted, demoted] = await Promise.all([
-      manager.rateLimiter
-        .fetch(`${base}&search[body_matches]=promoted+to+from`)
-        .then(r => r.json()),
-      manager.rateLimiter
-        .fetch(`${base}&search[body_matches]=demoted+to+from`)
-        .then(r => r.json()),
-    ]);
-
-    const all = [
-      ...(Array.isArray(promoted) ? promoted : []),
-      ...(Array.isArray(demoted) ? demoted : []),
-    ];
+    // A refused request or an error body is a failure, not "no changes":
+    // read as none it would be saved, and shown, as an account that was
+    // never promoted.
+    const feedbacks = async (words: string): Promise<ApiItem[]> => {
+      const response = await manager.rateLimiter.fetch(
+        `${base}&search[body_matches]=${words}`,
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const rows: unknown = await response.json();
+      if (!Array.isArray(rows)) throw new Error('Not a list');
+      return rows as ApiItem[];
+    };
+    const all = (
+      await Promise.all([
+        feedbacks('promoted+to+from'),
+        feedbacks('demoted+to+from'),
+      ])
+    ).flat();
 
     const events: LevelChangeEvent[] = [];
     for (const fb of all) {
@@ -541,7 +546,15 @@ export async function getLevelChangeHistory(
     return dedup;
   } catch (e: unknown) {
     log.warn('Failed to fetch level change history', {error: e});
-    return [];
+    // The changes saved before are still true; without them the widgets
+    // are told the load failed ({@link AnalyticsDataManager.loadFailed}).
+    const saved = uploaderId
+      ? ((await manager.getStats(cacheKey, uploaderId)) as Array<
+          Omit<LevelChangeEvent, 'date'> & {date: string}
+        > | null)
+      : null;
+    if (saved) return saved.map(e => ({...e, date: new Date(e.date)}));
+    return manager.failedLoad(cacheKey);
   }
 }
 

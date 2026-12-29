@@ -734,6 +734,94 @@ describe('pie legend: unknown slices', () => {
   });
 });
 
+describe('pie legend: a row under the mouse', () => {
+  const sub = (tagName: string, count: number) => ({
+    name: tagName,
+    tagName,
+    count,
+    frequency: 0.1,
+    thumb: null,
+    isOther: false,
+  });
+
+  it('stands out of the others while its own chart is shown', () => {
+    vi.useFakeTimers();
+    const legendDiv = document.createElement('div');
+    document.body.append(legendDiv);
+    renderPieLegend({
+      legendDiv,
+      processedData: processSlices(
+        [
+          {
+            ...sub('fate', 300),
+            subTags: [
+              {...sub('fate/a', 200), share: 0.67},
+              {...sub('fate/b', 90), share: 0.3},
+            ],
+          },
+          sub('touhou', 200),
+        ],
+        'copyright',
+      ),
+      currentPieTab: 'copyright',
+      pctFor: () => '50.0%',
+      normalizedName: 'fixture_user',
+    });
+    const shown = () =>
+      Array.from(legendDiv.querySelectorAll('.di-pie-legend-row'), row =>
+        row.classList.contains('di-pie-legend-row--shown'),
+      );
+    const rows = legendDiv.querySelectorAll('.di-pie-legend-row');
+    rows[0].dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(200);
+    expect(shown()).toEqual([true, false]);
+    rows[1].dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(200);
+    expect(shown()).toEqual([false, true]);
+    legendDiv.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(200);
+    expect(shown()).toEqual([false, false]);
+    legendDiv.remove();
+    vi.useRealTimers();
+  });
+});
+
+describe('pie legend: Others', () => {
+  const DATA = [
+    {name: 'fate', tagName: 'fate', count: 300, isOther: false},
+    {name: 'touhou', tagName: 'touhou', count: 200, isOther: false},
+    {name: 'original', tagName: 'original', count: 100, isOther: false},
+    {name: 'Others', tagName: '', count: 50, isOther: true},
+  ].map(d => ({...d, frequency: 0.2, thumb: null}));
+  const others = (tab: string) => {
+    const legendDiv = document.createElement('div');
+    renderPieLegend({
+      legendDiv,
+      processedData: processSlices(DATA, tab),
+      currentPieTab: tab,
+      pctFor: () => '25.0%',
+      normalizedName: 'fixture_user',
+    });
+    return legendDiv.lastElementChild!.querySelector('a');
+  };
+  afterEach(() => document.body.removeAttribute('data-current-user-level'));
+
+  it('is a search without the tags drawn, from Gold', () => {
+    document.body.dataset.currentUserLevel = '30';
+    for (const tab of ['copyright', 'character']) {
+      expect(decodeURIComponent(others(tab)!.getAttribute('href')!)).toBe(
+        '/posts?tags=user:fixture_user -fate -touhou -original',
+      );
+    }
+    expect(others('artist')).toBeNull();
+  });
+
+  it('is a plain name for a Member', () => {
+    document.body.dataset.currentUserLevel = '20';
+    expect(others('copyright')).toBeNull();
+  });
+});
+
 describe('pie legend: Fav_Copy estimated slices (v10)', () => {
   const DATA = [
     {name: 'fate', tagName: 'fate', count: 300},
@@ -891,6 +979,47 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
       '/posts?tags=user:fixture_user+date:2024-01-01...2024-02-01',
       '_blank',
     );
+  });
+
+  it('has the whole period in a strip while the months scroll', async () => {
+    const fits = await renderChart();
+    expect(fits.querySelector('.di-period-strip')).toBeNull();
+    const width = vi
+      .spyOn(Element.prototype, 'clientWidth', 'get')
+      .mockReturnValue(400);
+    const container = await renderChart();
+    width.mockRestore();
+    const strip = container.querySelector('.di-monthly-card > svg')!;
+    expect(strip.getAttribute('class')).toBe('di-period-strip');
+    expect(strip.getAttribute('width')).toBe(String(45 + 400 + 40));
+    expect(strip.querySelector('.di-period-strip-year')?.textContent).toBe(
+      '2024',
+    );
+    // Half of the 800px drawing shows, and the frame moves with it.
+    const frame = strip.querySelector('.di-period-strip-window')!;
+    expect(frame.getAttribute('width')).toBe('200');
+    const scroller = container.querySelector('.di-monthly-scroll')!;
+    scroller.scrollLeft = 400;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(frame.getAttribute('x')).toBe('245');
+  });
+
+  it("the strip follows the ratings chosen, like the total's line", async () => {
+    vi.stubGlobal('matchMedia', () => ({matches: true}));
+    const width = vi
+      .spyOn(Element.prototype, 'clientWidth', 'get')
+      .mockReturnValue(400);
+    const container = await renderChart();
+    width.mockRestore();
+    const line = container.querySelector('.di-period-strip-line')!;
+    const all = line.getAttribute('d');
+    const ratings =
+      container.querySelectorAll<HTMLElement>('.di-monthly-rating');
+    ratings[3].click();
+    expect(line.getAttribute('d')).not.toBe(all);
+    ratings[3].click();
+    expect(line.getAttribute('d')).toBe(all);
+    vi.unstubAllGlobals();
   });
 
   it('opens the ratings shown only', async () => {

@@ -17,10 +17,13 @@ import {
   tapAgainHint,
 } from '../ui/two-step-tap';
 import type {D3Any, HistoryEntry, MilestoneEntry} from '../types';
-import {el, svgEl} from '../ui/dom';
+import {el} from '../ui/dom';
+import {buildPeriodStrip} from '../ui/period-strip';
 
 /** What the dashboard keeps of a drawn chart, to take it down. */
 export interface TagHistoryChart {
+  /** What the two marks stand for, for the title over the chart. */
+  key: HTMLElement;
   /** Removes the tooltip on `<body>` and the listeners outside the chart. */
   destroy(): void;
 }
@@ -39,8 +42,6 @@ const HEIGHT = 300;
 const MARGIN = {top: 20, right: 10, bottom: 40, left: 10};
 const AXIS_LEFT = 45;
 const AXIS_RIGHT = 50;
-const STRIP_HEIGHT = 44;
-const STRIP_YEAR_MIN_GAP = 36;
 /** The first row of stars, over the plot's top line, and the next ones
  * under it: the user dashboard's monthly chart's places. */
 const STAR_TOP = -6;
@@ -62,12 +63,10 @@ function centre(s: Scales, date: string): number {
 }
 
 /**
- * "Monthly Posts" and the key to the two marks, the running total's a
- * switch. The months are the viewer's account's; the dashboard's footer
- * says so.
+ * The key to the two marks, the running total's a switch. The months are the
+ * viewer's account's; the dashboard's footer says so.
  */
-function buildTitle(shown: boolean, onTotal: () => boolean): HTMLElement {
-  const title = el('div', 'di-history-title', 'Monthly Posts');
+function buildKey(shown: boolean, onTotal: () => boolean): HTMLElement {
   const key = el('span', 'di-history-key');
   key.append(el('span', 'di-history-key-bar'), 'Monthly posts');
   const total = el('button', 'di-history-total-btn');
@@ -81,8 +80,7 @@ function buildTitle(shown: boolean, onTotal: () => boolean): HTMLElement {
     total.setAttribute('aria-pressed', String(onTotal()));
   });
   key.append(total);
-  title.appendChild(key);
-  return title;
+  return key;
 }
 
 function buildScales(data: HistoryEntry[], viewWidth: number): Scales {
@@ -302,94 +300,6 @@ function drawYearAxis(svg: D3Any, s: Scales): void {
     );
 }
 
-/**
- * The whole period in one strip: the running total as an area, a label on
- * some Januaries, and a frame on the months the chart below is showing.
- * Pressing or dragging on it brings that part of the period into view.
- * Drawn for the eye only: the chart below holds everything it shows.
- */
-function buildStrip(
-  data: HistoryEntry[],
-  s: Scales,
-  scroller: HTMLElement,
-  viewWidth: number,
-): SVGSVGElement {
-  const stripWidth = viewWidth;
-  const strip = svgEl('svg', {
-    class: 'di-history-strip',
-    width: AXIS_LEFT + stripWidth + AXIS_RIGHT,
-    height: STRIP_HEIGHT,
-    'aria-hidden': 'true',
-  });
-  const scale = stripWidth / s.width;
-  const sx = (date: string) =>
-    AXIS_LEFT + (MARGIN.left + centre(s, date)) * scale;
-  const top = s.total.domain()[1] || 1;
-  const sy = (v: number) => STRIP_HEIGHT - 1 - (v / top) * (STRIP_HEIGHT - 5);
-
-  const line = (d3.line() as D3Any)
-    .x((d: HistoryEntry) => sx(d.date))
-    .y((d: HistoryEntry) => sy(d.cumulative));
-  const area = (d3.area() as D3Any)
-    .x((d: HistoryEntry) => sx(d.date))
-    .y0(STRIP_HEIGHT)
-    .y1((d: HistoryEntry) => sy(d.cumulative));
-  strip.append(
-    svgEl('path', {class: 'di-history-strip-area', d: area(data) ?? ''}),
-    svgEl('path', {class: 'di-history-strip-line', d: line(data) ?? ''}),
-  );
-
-  const januaries = data.filter(d => d.date.slice(5, 7) === '01');
-  const yearWidth = januaries.length > 1 ? stripWidth / januaries.length : 0;
-  const every = Math.max(1, Math.ceil(STRIP_YEAR_MIN_GAP / (yearWidth || 1)));
-  januaries.forEach((d, i) => {
-    if (i % every) return;
-    const label = svgEl('text', {
-      class: 'di-history-strip-year',
-      x: sx(d.date) + 3,
-      y: STRIP_HEIGHT - 4,
-    });
-    label.textContent = d.date.slice(0, 4);
-    strip.append(
-      svgEl('line', {
-        class: 'di-history-strip-tick',
-        x1: sx(d.date),
-        x2: sx(d.date),
-        y1: 0,
-        y2: STRIP_HEIGHT,
-      }),
-      label,
-    );
-  });
-
-  const frame = svgEl('rect', {
-    class: 'di-history-strip-window',
-    y: 0.5,
-    height: STRIP_HEIGHT - 1,
-    width: Math.max(4, viewWidth * scale),
-    rx: 3,
-  });
-  strip.appendChild(frame);
-  const follow = () => {
-    frame.setAttribute('x', String(AXIS_LEFT + scroller.scrollLeft * scale));
-  };
-  follow();
-  scroller.addEventListener('scroll', follow);
-
-  const bring = (e: PointerEvent) => {
-    const at = e.clientX - strip.getBoundingClientRect().left - AXIS_LEFT;
-    scroller.scrollLeft = at / scale - viewWidth / 2;
-  };
-  strip.addEventListener('pointerdown', e => {
-    strip.setPointerCapture?.(e.pointerId);
-    bring(e);
-  });
-  strip.addEventListener('pointermove', e => {
-    if (e.buttons & 1) bring(e);
-  });
-  return strip;
-}
-
 interface MonthMarks {
   hits: SVGRectElement[];
   bars: SVGRectElement[];
@@ -412,7 +322,7 @@ function wireMonths(
   scroller: HTMLElement,
   tagName: string,
   view: TagHistoryView,
-): TagHistoryChart {
+): Pick<TagHistoryChart, 'destroy'> {
   const touch = isTouchDevice();
   const tooltip = el(
     'div',
@@ -536,13 +446,12 @@ export function renderTagHistoryChart(
     ? before.scrollWidth - before.clientWidth - before.scrollLeft
     : 0;
 
-  container.replaceChildren(
-    buildTitle(view.total, () => {
-      view.total = !view.total;
-      container.classList.toggle(NO_TOTAL, !view.total);
-      return view.total;
-    }),
-  );
+  container.replaceChildren();
+  const key = buildKey(view.total, () => {
+    view.total = !view.total;
+    container.classList.toggle(NO_TOTAL, !view.total);
+    return view.total;
+  });
   container.classList.add('di-history');
   container.classList.toggle(NO_TOTAL, !view.total);
 
@@ -592,11 +501,27 @@ export function renderTagHistoryChart(
   };
   toEnd();
   if (viewWidth > 0 && s.width > viewWidth) {
-    container.insertBefore(buildStrip(data, s, scroller, viewWidth), frame);
+    const strip = buildPeriodStrip({
+      months: data.map(d => ({
+        date: d.date,
+        x: MARGIN.left + centre(s, d.date),
+      })),
+      totals: data.map(d => d.cumulative),
+      max: s.total.domain()[1],
+      scroller,
+      drawingWidth: s.width,
+      viewWidth,
+      left: AXIS_LEFT,
+      right: AXIS_RIGHT,
+    });
+    container.insertBefore(strip.svg, frame);
   }
   // Once more after layout: a dashboard still being put together can
   // report no scroll width yet.
   if (!before) setTimeout(toEnd, 50);
 
-  return wireMonths(data, s, {...months, ...line}, scroller, tagName, view);
+  return {
+    key,
+    ...wireMonths(data, s, {...months, ...line}, scroller, tagName, view),
+  };
 }

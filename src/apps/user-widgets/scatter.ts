@@ -11,13 +11,12 @@ export const scatterWidget: UserWidgetDef = {
   id: 'scatter',
   title: 'Post Performance',
   description:
-    "Every upload as a dot by date and score (or general tag count), coloured by rating, with each month's median and middle half as a band, and rating and downvote filters.",
+    "Every upload as a dot by date and score (or general tag count), colored by rating, with each month's median and middle half as a band, and rating and downvote filters.",
   preview: {light: scatterLight, dark: scatterDark},
   width: 'full',
   lock: {
     minUploads: SCATTER_MIN_UPLOADS,
-    message:
-      'Post Performance unlocks at 300 uploads so the scatter plot has enough points to reveal patterns.',
+    message: 'Shown from 300 uploads: fewer dots show no pattern.',
   },
   needs: ['scatter', 'levelChanges', 'userStats'],
   mount(host, ctx) {

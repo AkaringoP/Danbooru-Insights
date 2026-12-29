@@ -204,7 +204,7 @@ localStorage.removeItem('di.perf.enabled');
    - `piestats entries`: are there cache entries? Check their age.
    - An entry older than the count cache TTL (10 min by default) is refreshed when next used; the dashboard may paint the old value first.
 
-### "Sync stops before 100%" / "Sync incomplete" toast
+### "Sync stops before 100%" / "Sync stopped at N / M"
 
 1. Open the page with `#di_diag`, reproduce the sync, then open the panel, tap **Refresh** and **Copy**.
 2. In **Logs**:
@@ -216,9 +216,9 @@ localStorage.removeItem('di.perf.enabled');
    - `Partial fetch not cached {cacheKey}`: some counts behind a stat were lost even after a retry; that stat was shown but not saved, and the next open refetches it.
 3. In **UserAnalyticsApp**, `Posts in DB` should match the user's upload count after a successful sync.
 
-### "The dashboard stays on Loading dashboard"
+### "The dashboard stays on Preparing the dashboard"
 
-The user dashboard loads named resources (summary stats, status counts, copyright distribution, copyright thumbnails, …; `apps/user-analytics-data.ts`), and the spinner shows `Loading dashboard · done/total` with the ones still loading under it.
+The user dashboard loads named resources (summary stats, status counts, copyright distribution, copyright thumbnails, …; `apps/user-analytics-data.ts`), and the spinner shows `Preparing the dashboard · done / total` with the ones still loading under it.
 
 1. Note the resources the spinner still names.
 2. In **Logs** (or the console):
@@ -227,9 +227,9 @@ The user dashboard loads named resources (summary stats, status counts, copyrigh
    - `Widget <id> failed to mount`: the data loaded but one widget threw while drawing; the others are still drawn.
 3. On a dev build with debug logging on (`di.debug.enabled`), each resource also logs `Resource <key>: start {requestedBy}` and `Resource <key>: done {ms}`, and the load ends with `Loaded the user dashboard {ms, resources, slowest}`. With perf logging on, each resource is a `dbi:res:<key>` event.
 
-### "A pie tab only says Loading..."
+### "A pie tab only says Loading…"
 
-After a full reset (or on a first visit), Status, Rating, Copyright and Character load with the dashboard, and, when the stored posts are at fields version 4, Artist and Source too. The other seven tabs (nine below version 4) load the first time they are opened, so a "Loading..." there is expected. Fav_Copy's takes about as many seconds as it has candidate tags to count (around 37 for a large account), and shows "Counting · N%" meanwhile. Below version 4 the Source tab says it is waiting for the stored posts to hold their sources (with "Updating stored posts · N%" while that update runs), and the Artist tab is drawn from estimates ("≈") until its counts are in. A tab stuck on "No data available" when the user has matching uploads is a bug: check **Logs** for errors.
+After a full reset (or on a first visit), Status, Rating, Copyright and Character load with the dashboard, and, when the stored posts are at fields version 4, Artist and Source too. The other seven tabs (nine below version 4) load the first time they are opened, so a "Loading…" there is expected. Fav_Copy's takes about as many seconds as it has candidate tags to count (around 37 for a large account), and shows "Counting · N%" meanwhile. Below version 4 the Source tab says it is waiting for the stored posts to hold their sources (with "Updating stored posts · N%" while that update runs), and the Artist tab is drawn from estimates ("≈") until its counts are in. A tab stuck on "No data available" when the user has matching uploads is a bug: check **Logs** for errors.
 
 ### "Tag data seems outdated"
 

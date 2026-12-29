@@ -6,12 +6,12 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {TasteTimeline} from '../../../src/core/taste-timeline';
 import {
-  TASTE_COLORS,
   renderTasteTimeline,
   segmentLabel,
   yearShare,
   yearSegments,
 } from '../../../src/apps/user-widgets/taste-timeline-render';
+import {createTagColors} from '../../../src/apps/user-widgets/shared/tag-colors';
 
 const timeline = (): TasteTimeline => ({
   years: ['2024', '2025'],
@@ -48,6 +48,7 @@ function draw(data: TasteTimeline | null, updating = false) {
     userName: 'some_user',
     signal: controller.signal,
     listen: vi.fn(),
+    tagColors: createTagColors(),
     fetchPostDetails: async () => null,
     updating,
   });
@@ -55,11 +56,45 @@ function draw(data: TasteTimeline | null, updating = false) {
 }
 
 describe('yearSegments', () => {
-  it('stacks the series, then Others for the rest of the year', () => {
-    const segs = yearSegments(timeline().copyright, 20, 1);
+  it("stacks each year's series by its uploads, Others on top", () => {
+    const {copyright} = timeline();
+    const stack = (i: number, posts: number) =>
+      yearSegments(copyright, posts, i, ['#111', '#222']).map(s => [
+        s.series,
+        s.tag,
+        s.color,
+      ]);
+    expect(stack(0, 10)).toEqual([
+      [0, 'touhou', '#111'],
+      [1, 'blue_archive', '#222'],
+      [null, null, '#9e9e9e'],
+    ]);
+    expect(stack(1, 20)).toEqual([
+      [1, 'blue_archive', '#222'],
+      [0, 'touhou', '#111'],
+      [null, null, '#9e9e9e'],
+    ]);
+  });
+
+  it('keeps equal series in the order of the legend', () => {
+    const kind = {
+      series: [
+        {tag: 'a', counts: [5]},
+        {tag: 'b', counts: [5]},
+      ],
+      top: [[]],
+      rising: [[]],
+      tags: [2],
+    };
+    const segs = yearSegments(kind, 20, 0, ['#111', '#222']);
+    expect(segs.map(s => s.tag)).toEqual(['a', 'b', null]);
+  });
+
+  it('gives Others the rest of the year', () => {
+    const segs = yearSegments(timeline().copyright, 20, 1, ['#111', '#222']);
     expect(segs.map(s => [s.tag, s.count, s.color])).toEqual([
-      ['touhou', 4, TASTE_COLORS[0]],
-      ['blue_archive', 12, TASTE_COLORS[1]],
+      ['blue_archive', 12, '#222'],
+      ['touhou', 4, '#111'],
       [null, 4, '#9e9e9e'],
     ]);
   });
@@ -74,7 +109,7 @@ describe('yearSegments', () => {
       rising: [[]],
       tags: [0],
     };
-    expect(yearSegments(kind, 10, 0).at(-1)?.count).toBe(0);
+    expect(yearSegments(kind, 10, 0, ['#111', '#222']).at(-1)?.count).toBe(0);
   });
 });
 
@@ -122,10 +157,11 @@ describe('renderTasteTimeline', () => {
       userName: 'some_user',
       signal: new AbortController().signal,
       listen: vi.fn(),
+      tagColors: createTagColors(),
       fetchPostDetails: async () => null,
     });
     expect(host.querySelectorAll('.di-taste-note')).toHaveLength(1);
-    expect(host.querySelectorAll('.di-taste-head')).toHaveLength(1);
+    expect(host.querySelectorAll('.di-section-head')).toHaveLength(1);
   });
 
   it('needs two years', () => {
@@ -244,6 +280,40 @@ describe('renderTasteTimeline', () => {
     expect(hrefs).toContain(
       '/posts?tags=user:some_user blue_archive date:2025-01-01...2026-01-01',
     );
+  });
+
+  it('searches the Others of every year, from Gold', () => {
+    document.body.dataset.currentUserLevel = '30';
+    try {
+      const host = draw(timeline());
+      const others = () =>
+        decodeURIComponent(
+          host
+            .querySelector('.di-taste-legend li[data-series="others"] a')!
+            .getAttribute('href')!,
+        );
+      const without = timeline()
+        .copyright.series.map(s => `-${s.tag}`)
+        .join(' ');
+      const all = `/posts?tags=user:some_user ${without}`;
+      expect(others()).toBe(all);
+      host.querySelector<HTMLButtonElement>('.di-taste-year')!.click();
+      expect(others()).toBe(all);
+    } finally {
+      document.body.removeAttribute('data-current-user-level');
+    }
+  });
+
+  it('gives Others no link the viewer could not follow', () => {
+    document.body.dataset.currentUserLevel = '0';
+    try {
+      const host = draw(timeline());
+      expect(
+        host.querySelector('.di-taste-legend li[data-series="others"] a'),
+      ).toBeNull();
+    } finally {
+      document.body.removeAttribute('data-current-user-level');
+    }
   });
 
   it('switches to the characters', () => {
@@ -405,8 +475,8 @@ describe('renderTasteTimeline', () => {
       expect(texts(host, '.di-taste-total')).toEqual(['10', '20']);
       // The shares are still of the year.
       expect(texts(host, '[data-year="2025"] .di-taste-share')).toEqual([
-        '20%',
         '60%',
+        '20%',
       ]);
       // The same switch, so it keeps the focus.
       expect(host.querySelector('input.di-switch')).toBe(input);

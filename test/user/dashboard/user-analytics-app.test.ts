@@ -240,8 +240,8 @@ describe('UserAnalyticsApp.renderDashboard - zero-uploads branch', () => {
     expect(h2?.textContent).toContain('Analytics Dashboard');
     expect(content.textContent).toContain(TARGET_USER.name);
 
-    expect(content.textContent).toContain('No uploads to analyze');
-    expect(content.textContent).toContain('No uploads to analyze');
+    expect(content.textContent).toContain('No uploads yet');
+    expect(content.textContent).toContain('No uploads yet');
 
     // Footer is appended for parity with the full dashboard.
     expect(content.querySelector('.di-dashboard-footer')).not.toBeNull();
@@ -350,9 +350,7 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
 
       await app.renderDashboard().catch(() => {});
 
-      expect(
-        content.textContent!.includes('Data Synchronization Required'),
-      ).toBe(gate);
+      expect(content.textContent!.includes('Sync needed')).toBe(gate);
     },
   );
 
@@ -373,9 +371,9 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
     await app.renderDashboard();
 
     expect(fetchData).not.toHaveBeenCalled();
-    expect(content.textContent).toContain('Data Synchronization Required');
+    expect(content.textContent).toContain('Sync needed');
     expect(content.querySelector('#analytics-start-sync')?.textContent).toBe(
-      'Resume Sync',
+      'Resume sync',
     );
   });
 
@@ -400,7 +398,7 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
     expect(text('#analytics-main-count')).toBe('43,000 / 46,894');
   });
 
-  it('tints the Resume Sync bar amber while a 429 has requests paused', async () => {
+  it('tints the Resume sync bar amber while a 429 has requests paused', async () => {
     const {app, content} = makeApp();
     stubDataManager(app.dataManager, {
       syncStats: {count: 41_800, lastDate: '2026-10-28'},
@@ -419,12 +417,16 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
       (content.querySelector('#analytics-start-sync') as HTMLElement).click();
       const bar = content.querySelector('#analytics-main-bar') as HTMLElement;
 
+      const stage = content.querySelector('#analytics-main-stage')!;
+      const waiting = () => bar.classList.contains('di-dash-main-bar--waiting');
+
       vi.advanceTimersByTime(500);
-      expect(bar.style.background).toBe('rgb(232, 149, 12)');
+      expect(waiting()).toBe(true);
 
       remaining = 0;
       vi.advanceTimersByTime(500);
-      expect(bar.style.background).toBe('rgb(45, 164, 78)');
+      expect(waiting()).toBe(false);
+      expect(stage.textContent).toBe('Counting uploads…');
     } finally {
       AnalyticsDataManager.isGlobalSyncing = false;
       vi.advanceTimersByTime(500); // loop sees the sync ended and stops
@@ -468,7 +470,7 @@ describe('UserAnalyticsApp.buildMiniReportButton', () => {
     expect(btn!.textContent).toBe('📋');
     expect(btn!.className).toBe('di-status-btn');
     expect(btn!.getAttribute('role')).toBe('button');
-    expect(btn!.getAttribute('aria-label')).toBe('Open quick mini-report');
+    expect(btn!.getAttribute('aria-label')).toBe('Open the preview');
     expect(btn!.tabIndex).toBe(0);
 
     btn!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
@@ -595,7 +597,7 @@ describe('UserAnalyticsApp report button: Grass first', () => {
     gate.set(false);
     expect(btn.classList.contains('di-grass-locked')).toBe(false);
     expect(btn.hasAttribute('aria-disabled')).toBe(false);
-    expect(btn.getAttribute('aria-label')).toBe('Open user analytics report');
+    expect(btn.getAttribute('aria-label')).toBe('Open the analytics dashboard');
   });
 
   it('a short load never shows the lock', () => {
@@ -723,7 +725,7 @@ describe('UserAnalyticsApp report button: Grass first', () => {
       vi.advanceTimersByTime(2000);
 
       expect(show).not.toHaveBeenCalled();
-      expect(btn.title).toBe('Open Analytics Report');
+      expect(btn.title).toBe('Open the analytics dashboard');
     });
   });
 });
@@ -924,17 +926,18 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
     AnalyticsDataManager.isGlobalSyncing = false;
   });
 
-  it('warns when a run committed only part of its pages', async () => {
+  it('keeps that a run committed only part of its pages', async () => {
     const {app} = makeApp();
     stubForFullSync(app, {complete: false, started: true});
 
     await app.performPartialSync(null, false);
 
-    expect(showToast).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(showToast).mock.calls[0][0]).toMatchObject({type: 'warn'});
+    expect(app.syncShort).toBe('failed');
+    // The line and the view say it: no toast beside them.
+    expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('stays silent when the run never started', async () => {
+  it('keeps nothing when the run never started', async () => {
     // Blocked by the global lock: nothing was fetched, so "some posts could
     // not be fetched" would be plainly untrue. Both cases report
     // complete:false: only `started` tells them apart.
@@ -943,19 +946,20 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
 
     await app.performPartialSync(null, false);
 
-    expect(showToast).not.toHaveBeenCalled();
+    expect(app.syncShort).toBeNull();
   });
 
-  it('stays silent on a clean run', async () => {
+  it('forgets a run that stopped short after a clean one', async () => {
     const {app} = makeApp();
+    app.syncShort = 'failed';
     stubForFullSync(app, {complete: true, started: true});
 
     await app.performPartialSync(null, false);
 
-    expect(showToast).not.toHaveBeenCalled();
+    expect(app.syncShort).toBeNull();
   });
 
-  it('shows the sync status amber while a 429 has requests paused', async () => {
+  it('shows the sync status in the waiting orange while a 429 has requests paused', async () => {
     const {app} = makeApp();
     stubForFullSync(app, {complete: true, started: true});
     app.rateLimiter.backoffRemainingMs = vi.fn(() => 3000);
@@ -964,8 +968,10 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
     await app.performPartialSync(null, false);
 
     expect(status).toHaveBeenCalledWith(
-      expect.stringContaining('Synced:'),
-      '#e8950c',
+      expect.objectContaining({
+        head: 'Syncing uploads',
+        color: 'var(--di-status-due, #8d4f00)',
+      }),
     );
   });
 
@@ -978,10 +984,14 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
     await app.performPartialSync(null, false);
 
     expect(status).toHaveBeenCalledWith(
-      expect.stringContaining('Synced:'),
-      'var(--di-status-busy, #005ac3)',
+      expect.objectContaining({
+        head: 'Syncing uploads',
+        color: 'var(--di-status-busy, #005ac3)',
+      }),
     );
-    expect(status).not.toHaveBeenCalledWith(expect.anything(), '#e8950c');
+    expect(status).not.toHaveBeenCalledWith(
+      expect.objectContaining({color: 'var(--di-status-due, #8d4f00)'}),
+    );
   });
 });
 
@@ -1251,11 +1261,11 @@ describe('renderDashboard: one data manager per open', () => {
       openResources(openManager, {}, 'syncStats'),
     );
     await app.renderDashboard();
-    expect(content.textContent).toContain('Could not load the report');
+    expect(content.textContent).toContain('Could not load the dashboard');
     expect(content.textContent).toContain('What was already synced is kept.');
     content.querySelector<HTMLElement>('.di-dash-retry')!.click();
     await vi.waitFor(() => expect(shown()).toEqual(['monthly']));
-    expect(content.textContent).not.toContain('Could not load the report');
+    expect(content.textContent).not.toContain('Could not load the dashboard');
   });
 
   it("follows another tab's layout while it is on screen", async () => {
@@ -1332,7 +1342,7 @@ describe('renderDashboard: one data manager per open', () => {
       count: 0,
     })) as unknown as AnalyticsDataManager['getSyncStats'];
     await app.renderDashboard();
-    expect(content.textContent).toContain('Data Synchronization Required');
+    expect(content.textContent).toContain('Sync needed');
     expect(shown()).toEqual([]);
   });
 });
@@ -1419,7 +1429,7 @@ describe('showSyncSettingsPopover: saves through the page settings', () => {
     expect(hide).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(priv.buildMiniReportButton()).not.toBeNull();
-    expect(report.title).toBe('Open Analytics Report');
+    expect(report.title).toBe('Open the analytics dashboard');
   });
 
   it('a touch screen is not asked how the preview opens', () => {
@@ -1478,7 +1488,7 @@ describe('showSyncSettingsPopover: saves through the page settings', () => {
     line.id = `${app.modalId}-header-status`;
     document.body.appendChild(line);
     const gear = () =>
-      line.querySelector<HTMLElement>('[aria-label="Settings"]')!;
+      line.querySelector<HTMLElement>('[aria-label="Dashboard settings"]')!;
 
     await app.updateHeaderStatus();
     const first = gear();

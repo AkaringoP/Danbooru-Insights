@@ -14,35 +14,24 @@ import {
 import type {DanbooruPost} from '../../types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
 import {motionMs} from '../../ui/motion';
-import {tagLabel} from '../../utils';
+import {counted, tagLabel} from '../../utils';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {TwoStepTapController} from '../../ui/two-step-tap';
 import type {D3Any} from '../../types';
 import * as d3 from 'd3';
 import {compactCount, totalAxisMax} from './shared/axis';
+import {othersSearch} from './shared/others-search';
+import {OTHERS_COLOR, type TagColors} from './shared/tag-colors';
 import {drawSwitch} from './shared/switch';
-import {svgEl} from '../../ui/dom';
+import {sectionHead, svgEl} from '../../ui/dom';
 
 type Kind = 'copyright' | 'character';
 
 /**
- * One colour a series, in the series' order (the largest first): hues
- * apart for neighbouring columns, each dark enough for white text (4.5:1).
+ * The frame's padding (15px) and border (1px), both sides. Counted short, the
+ * plot is wider than its box and a scrollbar shows under it.
  */
-export const TASTE_COLORS = [
-  '#c2185b',
-  '#1565c0',
-  '#00796b',
-  '#5e35b1',
-  '#d84315',
-  '#2e7d32',
-  '#6d4c41',
-  '#8e24aa',
-] as const;
-const OTHERS_COLOR = '#9e9e9e';
-
-/** The frame's padding and border, both sides. */
-const FRAME_INSET = 30;
+const FRAME_INSET = 32;
 /** The y axis' room, left of the columns. */
 const AXIS_WIDTH = 40;
 /** Narrower than this, the plot scrolls sideways instead. */
@@ -67,6 +56,8 @@ export interface TasteTimelineOptions {
   /** The account's name as a search term (`user:<name>`). */
   userName: string;
   signal: AbortSignal;
+  /** The dashboard's tag colours, the pie's too. */
+  tagColors: TagColors;
   listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
   fetchPostDetails(postId: number): Promise<DanbooruPost | null>;
   /**
@@ -87,14 +78,17 @@ const TASTE_INCOMPLETE_NOTE =
 
 /** A segment of a column: a series' (or Others') share of the year. */
 interface Segment {
+  /** Its place among the series, and so in the legend; null for Others. */
+  series: number | null;
   tag: string | null;
   count: number;
   color: string;
 }
 
 /**
- * The segments of year `i`, bottom up: the series in their order, then
- * Others (the year's uploads not in them). Overlaps (a crossover holds two
+ * The segments of year `i`, bottom up: the series by their uploads of that
+ * year, the most first (equal ones in the legend's order), then Others (the
+ * year's uploads not in them). Overlaps (a crossover holds two
  * works) can make the series add up past the year's uploads; the column is
  * then filled by their sum, and Others is empty.
  */
@@ -102,14 +96,19 @@ export function yearSegments(
   kind: TasteKind,
   posts: number,
   i: number,
+  colors: readonly string[],
 ): Segment[] {
-  const segments: Segment[] = kind.series.map((s, k) => ({
-    tag: s.tag,
-    count: s.counts[i] ?? 0,
-    color: TASTE_COLORS[k % TASTE_COLORS.length],
-  }));
+  const segments: Segment[] = kind.series
+    .map((s, k) => ({
+      series: k,
+      tag: s.tag,
+      count: s.counts[i] ?? 0,
+      color: colors[k],
+    }))
+    .sort((a, b) => b.count - a.count);
   const sum = segments.reduce((n, s) => n + s.count, 0);
   segments.push({
+    series: null,
     tag: null,
     count: Math.max(0, posts - sum),
     color: OTHERS_COLOR,
@@ -151,6 +150,8 @@ const NUMBER_ROOM = 13;
 /** What the columns show. */
 interface View {
   kind: TasteKind;
+  /** Its series' colours, in their order. */
+  colors: readonly string[];
   /** Each as tall as its year's uploads, not all of them full. */
   compare: boolean;
 }
@@ -225,7 +226,7 @@ function drawPlot(
     });
     g.addEventListener('click', () => onPick(i));
     const x = AXIS_WIDTH + column * i + (column - bar) / 2;
-    const segments = yearSegments(kind, data.posts[i], i);
+    const segments = yearSegments(kind, data.posts[i], i, view.colors);
     const fill = Math.max(
       data.posts[i],
       segments.reduce((n, s) => n + s.count, 0),
@@ -233,8 +234,8 @@ function drawPlot(
     const full = columnHeight(data, view, i);
     let top = PLOT_TOP + PLOT_HEIGHT;
     const counts: SVGTextElement[] = [];
-    for (const [j, s] of segments.entries()) {
-      const key = seriesKey(s.tag === null ? null : j);
+    for (const s of segments) {
+      const key = seriesKey(s.series);
       const h = fill > 0 ? (full * s.count) / fill : 0;
       top -= h;
       // Seen while the series is marked; a year without it says 0.
@@ -393,7 +394,7 @@ function drawYears(
     b.setAttribute('aria-pressed', String(i === selected));
     b.setAttribute(
       'aria-label',
-      `${year}, ${data.posts[i].toLocaleString()} uploads`,
+      `${year}, ${counted(data.posts[i], 'upload')}`,
     );
     b.addEventListener('click', () => onPick(i));
     row.append(b);
@@ -434,6 +435,7 @@ function drawLegend(
   kind: TasteKind,
   name: Kind,
   userName: string,
+  colors: readonly string[],
 ): HTMLElement {
   const list = document.createElement('ul');
   list.className = 'di-taste-legend';
@@ -442,13 +444,32 @@ function drawLegend(
       legendItem(
         seriesKey(k),
         tagLabel(s.tag, name),
-        TASTE_COLORS[k % TASTE_COLORS.length],
+        colors[k],
         searchUrl(`user:${userName} ${s.tag}`),
       ),
     );
   });
-  list.append(legendItem(seriesKey(null), 'Others', OTHERS_COLOR, null));
+  list.append(
+    legendItem(
+      seriesKey(null),
+      'Others',
+      OTHERS_COLOR,
+      othersUrl(kind, userName),
+    ),
+  );
   return list;
+}
+
+/**
+ * The uploads in none of the series, of every year as a series' own link is,
+ * or null when the viewer's tag limit does not take the search.
+ */
+function othersUrl(kind: TasteKind, userName: string): string | null {
+  const query = othersSearch(
+    userName,
+    kind.series.map(s => s.tag),
+  );
+  return query && searchUrl(query);
 }
 
 function legendItem(
@@ -522,8 +543,8 @@ function highlightSeries(
 /**
  * The legend's items mark their series in the plot. A mouse: while it is
  * on the item. A keyboard: while its link has the focus. A touch screen:
- * the first tap marks it, a second follows the link (Others, no link,
- * clears), a tap elsewhere clears. Returns the tap controller to end.
+ * the first tap marks it, a second follows the link (Others without
+ * one clears), a tap elsewhere clears. Returns the tap controller to end.
  */
 function wireLegend(
   plot: SVGSVGElement,
@@ -709,12 +730,7 @@ function drawHeader(
   kind: Kind,
   onKind: ((k: Kind) => void) | null,
 ): HTMLElement {
-  const head = document.createElement('div');
-  head.className = 'di-taste-head';
-  const title = document.createElement('h3');
-  title.className = 'di-taste-title';
-  title.textContent = 'Taste Timeline';
-  head.append(title);
+  const head = sectionHead('Taste Timeline');
   if (!onKind) return head;
   const tabs = document.createElement('div');
   tabs.className = 'di-taste-tabs';
@@ -760,6 +776,11 @@ export function renderTasteTimeline(
     return;
   }
 
+  const colorsOf = (k: Kind) =>
+    options.tagColors(
+      k,
+      data[k].series.map(s => s.tag),
+    );
   let kind: Kind = 'copyright';
   let compare = false;
   let selected = data.years.length - 1;
@@ -777,7 +798,11 @@ export function renderTasteTimeline(
     const avail = Math.max(0, host.clientWidth - FRAME_INSET - AXIS_WIDTH);
     hidePostHoverCard();
     const column = Math.max(MIN_COLUMN, avail / data.years.length);
-    const view = (): View => ({kind: data[kind], compare});
+    const view = (): View => ({
+      kind: data[kind],
+      colors: colorsOf(kind),
+      compare,
+    });
     const pick = (i: number) => {
       if (i !== selected) {
         hidePostHoverCard();
@@ -803,7 +828,12 @@ export function renderTasteTimeline(
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
     const plot = drawPlot(data, view(), column, selected, pick);
-    const legend = drawLegend(data[kind], kind, options.userName);
+    const legend = drawLegend(
+      data[kind],
+      kind,
+      options.userName,
+      colorsOf(kind),
+    );
     legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));
     const top = document.createElement('div');
@@ -831,7 +861,7 @@ export function renderTasteTimeline(
     // left them.
     scroll.scrollLeft = keepScroll ?? scroll.scrollWidth;
     if (morphFrom) {
-      morphColumns(plot, data, {kind: data[morphFrom], compare}, view());
+      morphColumns(plot, data, {...view(), kind: data[morphFrom]}, view());
     }
   };
 

@@ -113,7 +113,10 @@ interface CardBackground {
   url: string;
 }
 
-/** The monthly uploads line, or why there is none. */
+/**
+ * The monthly uploads line, or why there is none. Its months are whole
+ * ones ({@link wholeMonths}).
+ */
 export type CardTrend =
   | {state: 'ready'; months: HistoryEntry[]}
   | {state: 'locked'}
@@ -121,12 +124,13 @@ export type CardTrend =
 
 /**
  * The number of the rule the card is made by. A card kept under another
- * number (9: before the original badge; 8: before a large tag's signature
- * share was eased; 7: before the badges; 5: before the main character; none:
- * a card that gave the deleted share) is made again, so an update shows
- * at once and not a cache's time later.
+ * number (10: the monthly line ran into the month in progress; 9: before
+ * the original badge; 8: before a large tag's signature share was eased; 7:
+ * before the badges; 5: before the main character; none: a card that gave
+ * the deleted share) is made again, so an update shows at once and not a
+ * cache's time later.
  */
-export const PROFILE_CARD_RULE = 10;
+export const PROFILE_CARD_RULE = 11;
 
 /**
  * A signature character's uploads by the user and posts on Danbooru, and how
@@ -250,6 +254,22 @@ export function monthsFromDays(
     if (!counts.has(current)) counts.set(current, 0);
   }
   return trimMonthlyCounts(counts, now, zone);
+}
+
+/**
+ * `months` without the month in progress: its count is not whole yet, and
+ * as the line's last point it would draw a fall at the end of every card.
+ * A user whose only month it is keeps it.
+ */
+export function wholeMonths(
+  months: HistoryEntry[],
+  now: Date,
+  zone: string,
+): HistoryEntry[] {
+  const current = zonedDayString(now, zone).slice(0, 7);
+  const last = months[months.length - 1];
+  if (months.length < 2 || !last.date.startsWith(current)) return months;
+  return months.slice(0, -1);
 }
 
 /** The tags of a `/related_tag.json` reply, in its order. */
@@ -438,7 +458,11 @@ async function cardTrend(
   if (opts.local) {
     return {
       state: 'ready',
-      months: monthsFromDays(opts.local.days, opts.now, opts.zone),
+      months: wholeMonths(
+        monthsFromDays(opts.local.days, opts.now, opts.zone),
+        opts.now,
+        opts.zone,
+      ),
     };
   }
   if (opts.anonymous) return {state: 'locked'};
@@ -448,7 +472,11 @@ async function cardTrend(
     );
     return {
       state: 'ready',
-      months: trimMonthlyCounts(parseMonthlyReport(body), opts.now, opts.zone),
+      months: wholeMonths(
+        trimMonthlyCounts(parseMonthlyReport(body), opts.now, opts.zone),
+        opts.now,
+        opts.zone,
+      ),
     };
   } catch {
     return {state: 'failed'};
