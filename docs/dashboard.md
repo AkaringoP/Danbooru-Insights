@@ -46,7 +46,7 @@ A widget says what data it reads (`needs`: keys of `UserResources` in `apps/user
 - A resource asks for another with `rc.need(key)`.
 - Only what the unlocked widgets ask for is loaded, plus the dashboard's own `syncStats`, `total` and `needsBackfill`.
 
-Pie thumbnails are their own resources (`copyrightThumbs`, `characterThumbs`, `artistThumbs`, `enrichDeferredThumbnails`), so the counts and At a glance do not wait for them. The one row scan per open stays on the open's manager (`getRowSnapshot`).
+Pie thumbnails are their own resources (`copyrightThumbs`, `characterThumbs`, `artistThumbs`, each filled by `enrichDeferredThumbnails`), so the counts and At a glance do not wait for them. The one row scan per open stays on the open's manager (`getRowSnapshot`).
 
 ### Loading and traces
 

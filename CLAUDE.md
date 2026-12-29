@@ -22,7 +22,8 @@ change it with the feature** ([where to look](#where-to-look)).
 ## Writing rules
 
 They hold for code, comments, documents, commit messages and pull requests. The
-ones marked (guard) are checked by `test/guards/writing-rules.test.ts`.
+ones marked (guard) are checked by `test/guards/writing-rules.test.ts`. The
+same rules for the author's other repositories: [shared-standards.md](docs/shared-standards.md).
 
 - **A comment says why the code is as it is now.** Not what the next line does, how it used to work, when it changed or who decided: the CHANGELOG and git hold that. A trap already met is told as a present fact ("a null count is not 0: Danbooru gives it when counting takes too long").
 - **No internal task numbers in code** (guard): a reader cannot look them up. **No release numbers in comments** (guard), unless the code handles data that release wrote.

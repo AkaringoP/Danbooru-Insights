@@ -29,6 +29,20 @@ All notable changes to Danbooru Insights are documented here.
 - Search terms are counted as Danbooru counts them since 2026-12-28, when a few
   values such as `status:appealed` began to count toward a viewer's limit.
 
+### Rebuilt on 2026-12-29, with the same version
+
+A copy of 10.6.3 installed before that day does not update by itself. Install it
+again to have these now, or get them with the next version.
+
+- **Words in place of decorative emoji.** Widget titles, menus, post cards, User
+  History and Created Tags say in words what an emoji stood before. An emoji
+  stays where it is a button (📊 ⚙ 🧩 📋 🔄 🗑 ❔) or a state (🔒 ⚠ ★ ✓).
+- **Resetting a user's report** asks a plain question, saying what is deleted.
+- **The ↗ beside "Popular this week"** can be seen on the dark theme.
+- The script's header names its licence (MIT).
+- The writing rules of the code and the documents are written down and tested.
+  CLAUDE.md is a short guide, and each part of the script has a page in `docs/`.
+
 ---
 
 <a id="v10.6.2"></a>
