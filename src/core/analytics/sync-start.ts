@@ -98,8 +98,8 @@ export async function findFirstPostAnchor(
  *
  * Rows whose numbering has a gap ({@link rowNumberingIntact} false) sync
  * from the start instead: a resume re-fetches only the last month and can
- * never fill an older hole, so "Data Synchronization Required" would come
- * back after every resume.
+ * never fill an older hole, so "Sync needed" would come back after every
+ * resume.
  */
 export async function calculateResumeStartId(
   manager: AnalyticsDataManager,

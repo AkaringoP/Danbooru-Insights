@@ -14,7 +14,6 @@ import {AnalyticsDataManager} from '../../../src/core/analytics-data-manager';
 import {RateLimitedFetch} from '../../../src/core/rate-limiter';
 import {SettingsManager, getCountCacheTtlMin} from '../../../src/core/settings';
 import {createDashboardPreviewPopover} from '../../../src/ui/dashboard-preview-popover';
-import {showToast} from '../../../src/ui/toast';
 import type {Database} from '../../../src/core/database';
 import type {ProfileContext} from '../../../src/core/profile-context';
 import type {ActivityDistribution, TargetUser} from '../../../src/types';
@@ -110,7 +109,7 @@ describe("the profile's status line", () => {
         name: 'some missing',
         given: {count: 1200, total: 1500},
         text: 'Synced: 1,200 / 1,500',
-        note: 'Not fully synced',
+        note: 'Not fully synced · click 📊',
         synced: false,
       },
       {
@@ -124,7 +123,7 @@ describe("the profile's status line", () => {
         name: 'all there, no finished sync behind them',
         given: {repair: true},
         text: 'Synced: 100 / 100',
-        note: 'Not fully synced',
+        note: 'Not fully synced · click 📊',
         synced: false,
       },
       {
@@ -142,6 +141,72 @@ describe("the profile's status line", () => {
         synced ? '--di-status-ok' : '--di-status-due',
       );
       expect(app.isFullySynced).toBe(synced);
+    });
+  });
+
+  describe('after a sync of this page that ended short', () => {
+    it('says where it stopped, until the posts are whole', async () => {
+      const {app, status} = await setUp({count: 1200, total: 1500});
+      app.syncShort = 'failed';
+      await app.updateHeaderStatus();
+      expect(status().textContent).toContain('Sync stopped at 1,200 / 1,500');
+      expect(status().lastElementChild!.textContent).toBe('Click 📊 to resume');
+      expect(status().style.color).toContain('--di-status-error');
+      const whole = await setUp();
+      whole.app.syncShort = 'failed';
+      await whole.app.updateHeaderStatus();
+      expect(whole.status().textContent).toContain('Synced: 100 / 100');
+    });
+
+    it('says it failed when nothing is stored', async () => {
+      const {app, status} = await setUp({count: 0, total: 1500});
+      app.syncShort = 'failed';
+      await app.updateHeaderStatus();
+      expect(status().textContent).toContain('Sync failed');
+      expect(status().lastElementChild!.textContent).toBe(
+        'Click 📊 to try again',
+      );
+    });
+  });
+
+  describe('while a sync writes on it', () => {
+    const progress = {
+      head: 'Syncing uploads · 50 / 100 (50%)',
+      sub: 'Fetching posts…',
+      color: 'var(--di-status-busy, #005ac3)',
+      running: true,
+    };
+
+    it('is the progress alone, its buttons back at the end', async () => {
+      const {app, status} = await setUp();
+      const running = () => status().classList.contains('di-status-running');
+      expect(running()).toBe(false);
+      await app.updateHeaderStatus(progress);
+      expect(running()).toBe(true);
+      expect(status().textContent).toContain(progress.head);
+      expect(status().lastElementChild!.textContent).toBe(progress.sub);
+      expect(status().style.color).toContain('--di-status-busy');
+      expect(status().title).toBe('The sync stops if this page is closed.');
+      await app.updateHeaderStatus({...progress, running: false});
+      expect(running()).toBe(false);
+      expect(status().title).toBe('');
+      await app.updateHeaderStatus(progress);
+      await app.updateHeaderStatus();
+      expect(running()).toBe(false);
+    });
+
+    it('keeps the height of its second row when that is empty', async () => {
+      const {app, status} = await setUp();
+      await app.updateHeaderStatus({...progress, sub: ''});
+      expect(status().lastElementChild!.textContent).toBe('\u00a0');
+    });
+
+    it('takes the line back from a note that held it', async () => {
+      const {app, button, status} = await setUp();
+      status().replaceChildren('Loading preview');
+      await app.updateHeaderStatus(progress);
+      expect(status().textContent).toContain(progress.head);
+      expect(button('⚙')).toBeDefined();
     });
   });
 
@@ -218,7 +283,7 @@ describe("the profile's status line", () => {
       const {options, status} = await setUp();
       const before = status().textContent;
       options.onLoading!({done: 1, total: 4, waiting: 'the profile card'});
-      expect(status().textContent).toContain('Loading preview · 1/4');
+      expect(status().textContent).toContain('Loading preview · 1 / 4');
       expect(status().textContent).toContain('Waiting for the profile card…');
       options.onLoading!({done: 4, total: 4, waiting: null} as never);
       expect(status().textContent).not.toContain('Waiting');
@@ -341,23 +406,28 @@ describe("the ⚙ popover's numbers", () => {
   });
 
   it.each([
-    ['#sync-thresh-input', '-1', '“Open without syncing” must be 0 or more.'],
-    ['#sync-thresh-input', '', '“Open without syncing” must be 0 or more.'],
-    [
-      '#count-ttl-input',
-      '0',
-      '“Refresh counts after” must be 1 minute or more.',
-    ],
+    ['#sync-thresh-input', '-1', 'Must be 0 or more.'],
+    ['#sync-thresh-input', '', 'Must be 0 or more.'],
+    ['#count-ttl-input', '0', 'Must be 1 or more.'],
   ])('out of range (%s: "%s") are not', async (id, value, message) => {
     const {app, type, save} = await open();
     const before = [app.settings.getSyncThreshold(), getCountCacheTtlMin()];
     type(id, value);
     save.click();
-    expect(showToast).toHaveBeenCalledWith({type: 'warn', message});
+    const field = document.querySelector<HTMLInputElement>(id)!;
+    const note = document.querySelector('.di-field-error')!;
+    expect(note.textContent).toBe(message);
+    expect(note.previousElementSibling!.contains(field)).toBe(true);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field);
     expect(isOpen()).toBe(true);
     expect([app.settings.getSyncThreshold(), getCountCacheTtlMin()]).toEqual(
       before,
     );
+    // Typed in again: the message goes.
+    type(id, '5');
+    expect(document.querySelector('.di-field-error')).toBeNull();
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
   });
 
   it('are left as they were by Cancel, Escape or a press outside', async () => {

@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 import {writeFileSync} from 'fs';
 import {dirname, join} from 'path';
 import {fileURLToPath} from 'url';
-import {openDashboard} from './helpers/user-dashboard';
+import {openDashboard, WHOLE_DASHBOARD} from './helpers/user-dashboard';
 
 /**
  * Makes the example pictures the layout editor shows beside each widget
@@ -43,7 +43,7 @@ test.skip(
 
 for (const theme of ['light', 'dark'] as const) {
   test(`widget previews, ${theme}`, async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     await openDashboard(page, theme === 'dark' ? {theme: 'dark'} : {});
     const ids = await page
       .locator('[data-widget]')

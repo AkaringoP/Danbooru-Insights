@@ -82,6 +82,7 @@ function createRowScan(): {
       d: at,
       s: row.score || 0,
       t: row.tag_count_general || 0,
+      tc: typeof row.tc === 'number' ? row.tc : undefined,
       r: row.rating,
       dn: row.down_score,
       del: row.is_deleted,

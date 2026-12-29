@@ -127,7 +127,7 @@ export function showThresholdPreviewModal(args: ThresholdPreviewArgs): void {
 
   const foot = document.createElement('div');
   foot.className = 'di-tt-modal-foot';
-  foot.textContent = 'Px = x-th percentile of active-day counts.';
+  foot.textContent = 'P70: seven of ten active days have this many or fewer.';
   body.appendChild(foot);
 
   card.appendChild(body);
@@ -155,14 +155,17 @@ export function showThresholdPreviewModal(args: ThresholdPreviewArgs): void {
   applyPopoverPalette([backdrop, card], themeKey);
 
   const close = (): void => {
-    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keydown', onKey, {capture: true});
     backdrop.remove();
   };
 
   const onKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') close();
+    if (e.key !== 'Escape') return;
+    // The settings it was opened from stay.
+    e.preventDefault();
+    close();
   };
-  document.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey, {capture: true});
 
   // Stop click events from reaching document: the settings popover's
   // "close on outside click" handler would otherwise dismiss the popover

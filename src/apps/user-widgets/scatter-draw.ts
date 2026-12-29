@@ -4,6 +4,7 @@
 import type {ScatterDataPoint} from '../../types';
 import type {ChartContext} from './shared/chart-context';
 import type {LevelChangeEvent} from '../../core/analytics/types';
+import {el} from '../../ui/dom';
 import {getPalette} from '../../ui/theme-palette';
 import {localDateString} from '../../utils';
 import {RATING_COLORS, type RatingKey} from './shared/ratings';
@@ -182,7 +183,11 @@ export function drawScatterAxis(
           const label = useShortYear
             ? String(y % 100).padStart(2, '0')
             : String(y);
-          ctx.fillText(label, xCenter, scale.padT + scale.drawH + 15);
+          // The last year may be a sliver at the right edge: its label
+          // is drawn whole, inside the canvas.
+          const half = ctx.measureText(label).width / 2;
+          const labelX = Math.min(xCenter, w - half - 2);
+          ctx.fillText(label, labelX, scale.padT + scale.drawH + 15);
         }
 
         ctx.beginPath();
@@ -312,65 +317,85 @@ export function drawQuantileBand(
   ctx.restore();
 }
 
+/** A dashed line at a day of the account's, and its name in the key. */
+interface DayLine {
+  date: Date | string;
+  color: string;
+  /** What the kind of line is, for the key under the plot. */
+  name: string;
+  title: string;
+  thickness: string;
+}
+
+function dayLines(
+  scale: ScatterScale,
+  context: ChartContext,
+  levelChanges: LevelChangeEvent[],
+): DayLine[] {
+  const lines: DayLine[] = [];
+  const joinDate = context.targetUser?.joinDate;
+  if (joinDate) {
+    const date = new Date(joinDate);
+    lines.push({
+      date,
+      color: '#00E676',
+      name: 'Joined',
+      title: `${localDateString(date)}: Joined Danbooru`,
+      thickness: '2px',
+    });
+  }
+  for (const {date, fromLevel, toLevel} of levelChanges ?? []) {
+    lines.push({
+      date,
+      color: '#ff5722',
+      name: 'Level change',
+      title: `${localDateString(date)}: ${fromLevel} → ${toLevel}`,
+      thickness: '2px',
+    });
+  }
+  if (scale.mode === 'score') {
+    lines.push({
+      date: '2021-11-24',
+      color: '#bbb',
+      name: 'Votes open to everyone',
+      title: 'All users could vote since this day.',
+      thickness: '1px',
+    });
+  }
+  return lines;
+}
+
+/** Draws the lines of the days in view, and names them in `linesKey`. */
 export function drawScatterOverlays(
   overlayDiv: HTMLElement,
+  linesKey: HTMLElement,
   scale: ScatterScale,
   context: ChartContext,
   levelChanges: LevelChangeEvent[],
 ): void {
-  const addOverlayLine = (
-    dateObjOrStr: Date | string,
-    color: string,
-    title: string,
-    isDashed: boolean,
-    thickness: string = '2px',
-  ) => {
-    const d = new Date(dateObjOrStr).getTime();
-    if (d < scale.minDate || d > scale.maxDate) return;
-
+  const named = new Map<string, string>();
+  for (const line of dayLines(scale, context, levelChanges)) {
+    const d = new Date(line.date).getTime();
+    if (d < scale.minDate || d > scale.maxDate) continue;
     const x =
       scale.padL + ((d - scale.minDate) / scale.timeRange) * scale.drawW;
 
-    const line = document.createElement('div');
-    line.className = 'di-scatter-overlay-line';
-    line.style.left = x + 'px';
-    line.style.top = scale.padT + 'px';
-    line.style.height = scale.drawH + 'px';
-    line.style.borderLeft = `${thickness} ${isDashed ? 'dashed' : 'solid'} ${color}`;
-    line.title = title;
-
-    overlayDiv.appendChild(line);
-  };
-
-  if (context.targetUser && context.targetUser.joinDate) {
-    const jd = new Date(context.targetUser.joinDate);
-    addOverlayLine(
-      jd,
-      '#00E676',
-      `${localDateString(jd)}: Joined Danbooru`,
-      true,
-      '2px',
-    );
+    const drawn = el('div', 'di-scatter-overlay-line');
+    drawn.style.left = x + 'px';
+    drawn.style.top = scale.padT + 'px';
+    drawn.style.height = scale.drawH + 'px';
+    drawn.style.borderLeft = `${line.thickness} dashed ${line.color}`;
+    drawn.title = line.title;
+    overlayDiv.appendChild(drawn);
+    named.set(line.name, line.color);
   }
-
-  if (levelChanges) {
-    levelChanges.forEach((lc: LevelChangeEvent) => {
-      addOverlayLine(
-        lc.date,
-        '#ff5722',
-        `${localDateString(lc.date)}: ${lc.fromLevel} → ${lc.toLevel}`,
-        true,
-      );
-    });
-  }
-
-  if (scale.mode === 'score') {
-    addOverlayLine(
-      '2021-11-24',
-      '#bbb',
-      'All users could vote since this day.',
-      true,
-      '1px',
-    );
-  }
+  linesKey.replaceChildren(
+    ...[...named].map(([name, color]) => {
+      const mark = el('i', 'di-scatter-line-mark');
+      mark.style.borderColor = color;
+      const key = el('span', 'di-scatter-line-key');
+      key.append(mark, name);
+      return key;
+    }),
+  );
 }

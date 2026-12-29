@@ -4,8 +4,10 @@ import {
   dashboardDrawn,
   expectCleanRun,
   openDashboard,
+  pieSettled,
   pinUploadCard,
   UPLOAD_CARD_PANE_MS,
+  WHOLE_DASHBOARD,
 } from './helpers/user-dashboard';
 import {betweenDots, dotsOf} from '../helpers/between-dots';
 import {SEED_NOW} from './fixtures/dashboard-seed';
@@ -99,35 +101,33 @@ async function dotsDrawn(widget: Locator): Promise<void> {
 }
 
 test.describe('UserAnalyticsApp populated dashboard', () => {
-  test('desktop, light: the dashboard and each widget state', async ({
-    page,
-  }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+  test('desktop, light: the dashboard and each pie tab', async ({page}) => {
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
 
     await expect.soft(page).toHaveScreenshot('dashboard-light.png', EXACT);
 
     // Every pie tab but the one it opens on (Boobs shows with NSFW only),
-    // with the legend title that says the tab has drawn: a tab counts its
-    // slices when first opened and shows "Loading..." meanwhile.
-    const tabs: Array<[mode: string, legendTitle: string]> = [
-      ['character', 'CHARACTERS'],
-      ['artist', 'ARTISTS'],
-      ['fav_copyright', 'FAVORITE COPYRIGHTS'],
-      ['status', 'STATUS'],
-      ['rating', 'RATINGS'],
-      ['commentary', 'COMMENTARY'],
-      ['translation', 'TRANSLATION'],
-      ['source', 'SOURCES'],
-      ['gender', 'GENDER'],
-      ['hair_length', 'HAIR LENGTH'],
-      ['hair_color', 'HAIR COLOR'],
+    // with the legend's name that says the tab has drawn: a tab counts its
+    // slices when first opened and shows "Loading…" meanwhile.
+    const tabs: Array<[mode: string, legend: string]> = [
+      ['character', 'Characters'],
+      ['artist', 'Artists'],
+      ['fav_copyright', 'Favorite copyrights'],
+      ['status', 'Status'],
+      ['rating', 'Ratings'],
+      ['commentary', 'Commentary'],
+      ['translation', 'Translation'],
+      ['source', 'Sources'],
+      ['gender', 'Gender'],
+      ['hair_length', 'Hair length'],
+      ['hair_color', 'Hair color'],
     ];
-    for (const [mode, legendTitle] of tabs) {
+    for (const [mode, legend] of tabs) {
       await page.locator(`.di-pie-tab[data-mode="${mode}"]`).click();
-      await expect(page.locator('.pie-content')).toContainText(legendTitle, {
-        timeout: 15_000,
-      });
+      await expect(
+        page.locator(`.di-pie-legend[aria-label="${legend}"]`),
+      ).toBeVisible({timeout: 15_000});
       await expect
         .soft(page)
         .toHaveScreenshot(`dashboard-pie-${mode.replace('_', '-')}.png`, {
@@ -135,6 +135,13 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
           clip: await blockAround(page, '.pie-content'),
         });
     }
+
+    expectCleanRun(mock, errors);
+  });
+
+  test('desktop, light: the other states of each widget', async ({page}) => {
+    await page.setViewportSize(WHOLE_DASHBOARD);
+    const {mock, errors} = await openDashboard(page);
 
     // The other two panes of the upload card.
     for (const pane of ['last-year', 'habits'] as const) {
@@ -157,7 +164,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
         });
     }
 
-    await page.getByText('Show More', {exact: true}).click();
+    await page.getByText('Show more', {exact: true}).click();
     await expect.soft(page).toHaveScreenshot('dashboard-milestones-open.png', {
       ...EXACT,
       clip: await blockAround(page, '#analytics-milestone-container'),
@@ -170,7 +177,9 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       clip: await blockAround(page, '.di-created-tags-wrap'),
     });
 
-    const cloud = page.locator('.di-tag-cloud-container').locator('xpath=..');
+    const cloud = page
+      .locator('.di-tag-cloud-container')
+      .locator('xpath=../..');
     await cloud.getByText('Character', {exact: true}).click();
     await expect(
       cloud.locator('.di-tag-cloud-word', {hasText: 'Hatsune Miku'}),
@@ -183,7 +192,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
       });
 
     // With the widgets above opened, the last one ends below the window.
-    await page.setViewportSize({width: 1280, height: 4800});
+    await page.setViewportSize({...WHOLE_DASHBOARD, height: 5000});
     await page.getByRole('button', {name: 'Tag Count'}).click();
     await expect.soft(page).toHaveScreenshot('dashboard-scatter-tags.png', {
       ...EXACT,
@@ -205,7 +214,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test('desktop, light, NSFW on: the dashboard and the extra pie tab', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
 
     await page.locator('#user-analytics-nsfw-toggle').check();
@@ -217,9 +226,9 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await expect.soft(page).toHaveScreenshot('dashboard-light-nsfw.png', EXACT);
 
     await page.locator('.di-pie-tab[data-mode="breasts"]').click();
-    await expect(page.locator('.pie-content')).toContainText('BREASTS', {
-      timeout: 15_000,
-    });
+    await expect(
+      page.locator('.di-pie-legend[aria-label="Breasts"]'),
+    ).toBeVisible({timeout: 15_000});
     await expect.soft(page).toHaveScreenshot('dashboard-pie-breasts.png', {
       ...EXACT,
       clip: await blockAround(page, '.pie-content'),
@@ -231,7 +240,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test("desktop, light: an At a glance tag's card of its top uploaders", async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
     const link = page.locator(`${CONTENT} .di-ps-card a[data-di-rank-tag]`);
     const card = page.locator('#di-tag-rank-card');
@@ -272,7 +281,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test('At a glance says as much as its menu asks, and keeps the choice', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
     const card = page.locator(`${CONTENT} .di-ps-card`);
     const menu = card.locator('button.di-ps-detail-btn');
@@ -340,7 +349,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test('desktop, light: Signature Characters, its lists, tabs and map', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator(`${CONTENT} [data-widget="signature"]`);
 
@@ -462,10 +471,38 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test('only Monthly Activity scrolls sideways on a desktop', async ({
+    page,
+  }) => {
+    await page.setViewportSize(WHOLE_DASHBOARD);
+    const {mock, errors} = await openDashboard(page);
+    // A box two pixels too narrow for what it holds has a scrollbar under
+    // it. Only the sizes tell, since a headless browser draws none.
+    const sideways = () =>
+      page.evaluate(
+        content =>
+          [...document.querySelectorAll(`${content} *`)]
+            .filter(
+              el =>
+                el.scrollWidth > el.clientWidth &&
+                /auto|scroll/.test(getComputedStyle(el).overflowX),
+            )
+            .map(el => el.className),
+        CONTENT,
+      );
+    for (const width of [1280, 1017, 800]) {
+      await page.setViewportSize({width, height: 5000});
+      await expect
+        .poll(sideways, {message: `${width}px wide`})
+        .toEqual(['scroll-wrapper di-monthly-scroll']);
+    }
+    expectCleanRun(mock, errors);
+  });
+
   test('Taste Timeline compares the years, each as tall as its uploads', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator('[data-widget="tasteTimeline"]');
     const toggle = widget.getByRole('switch', {name: 'Compare years'});
@@ -495,7 +532,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test("Uploader Type offers the account itself Danbooru's DMail form", async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     // Somebody else's dashboard: nothing to ask for.
     const other = await openDashboard(page);
     const widget = page.locator('[data-widget="uploaderType"]');
@@ -526,7 +563,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   test('desktop, light: Uploader Type, its words and its dots', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator('[data-widget="uploaderType"]');
     await expect(widget.locator('.di-utype-big')).toHaveText('Curator');
@@ -635,7 +672,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
   });
 
   test('desktop, dark: the dashboard', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {theme: 'dark'});
     await expect.soft(page).toHaveScreenshot('dashboard-dark.png', EXACT);
     expectCleanRun(mock, errors);
@@ -666,7 +703,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     page,
   }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {
       time: '2026-12-20T12:00:00Z',
     });
@@ -700,7 +737,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
 
   test('cherry blossoms, dark', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {
       theme: 'dark',
       time: '2027-03-30T12:00:00Z',
@@ -717,7 +754,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     page,
   }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     // Five years after the seed user joined.
     const {mock, errors} = await openDashboard(page, {
       time: '2027-01-01T12:00:00Z',
@@ -734,7 +771,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     page,
   }) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {
       theme: 'dark',
       profile: true,
@@ -785,7 +822,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
         .locator('#danbooru-grass-modal-content')
         .evaluate(el => getComputedStyle(el).backgroundImage);
     expect(await layers()).toMatch(/^url\(.*url\(/);
-    await page.setViewportSize({width: 1120, height: 4600});
+    await page.setViewportSize({...WHOLE_DASHBOARD, width: 1120});
     expect(await layers()).toMatch(/^none, url\(/);
     await expect(box).toBeHidden();
     expectCleanRun(mock, errors);
@@ -794,7 +831,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
   test('the ⚙ switch takes the backdrop off and on; the pieces fall', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {
       profile: true,
       time: '2026-10-25T12:00:00Z',
@@ -806,7 +843,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     const toggle = settings.locator('#seasonal-backdrop-toggle');
     const save = settings.getByRole('button', {name: 'Save'});
     const setSwitch = async (on: boolean) => {
-      await page.locator('span[title="Settings"]').click();
+      await page.locator('span[title="Dashboard settings"]').click();
       await expect(toggle).toBeChecked({checked: !on});
       await expect(save).toBeDisabled();
       await toggle.setChecked(on);
@@ -841,7 +878,7 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
   test('desktop, light: the editor from the status line, and the dashboard it sets', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {profile: true});
 
     await page.getByRole('button', {name: 'Choose dashboard widgets'}).click();
@@ -911,7 +948,7 @@ test.describe('UserAnalyticsApp dashboard layout editor', () => {
     context,
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
     await expect(page.locator('.pie-content')).toHaveCount(1);
     const blockClasses = () =>
@@ -949,7 +986,7 @@ test.describe('UserAnalyticsApp a widget a release adds', () => {
   test('arrives at its default place, marked NEW until the editor is opened', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     // A layout saved before Taste Timeline and Signature Characters
     // existed: every other widget seen, Milestones hidden.
     const before = [
@@ -1059,7 +1096,7 @@ test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
   test('opens whole: its thumbnails came with the dashboard', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const asked: string[] = [];
     page.on('request', request => {
       const url = new URL(request.url());
@@ -1076,8 +1113,9 @@ test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
 
     await page.click('.di-pie-tab[data-mode="artist"]');
     // First: the tab before may still be fading out beside it.
-    await expect(page.locator('.di-pie-legend-title').first()).toHaveText(
-      'ARTISTS',
+    await expect(page.locator('.di-pie-legend').first()).toHaveAttribute(
+      'aria-label',
+      'Artists',
     );
     await expect(page.locator('.di-pie-legend-count').first()).toHaveText(
       /^[\d.]+%$/,
@@ -1091,7 +1129,7 @@ test.describe('UserAnalyticsApp Artist pie of synced rows', () => {
 
 test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   test('the header line shows its progress, then goes', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const order = [
       'glance',
       'uploads',
@@ -1135,7 +1173,7 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   });
 
   test('the Artist tab draws estimates, then the counts', async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {
       backfill: true,
       profile: true,
@@ -1163,8 +1201,9 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
     );
     await page.click('.di-pie-tab[data-mode="artist"]');
     const shares = page.locator('.di-pie-legend-count');
-    await expect(page.locator('.di-pie-legend-title').first()).toHaveText(
-      'ARTISTS',
+    await expect(page.locator('.di-pie-legend').first()).toHaveAttribute(
+      'aria-label',
+      'Artists',
     );
     await expect(shares.first()).toContainText('≈');
     await expect(page.locator('.di-pie-updating-badge')).toContainText(
@@ -1179,7 +1218,7 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   test('the Source tab shows the update, then draws its pie', async ({
     page,
   }) => {
-    await page.setViewportSize({width: 1280, height: 4600});
+    await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {
       backfill: true,
       profile: true,
@@ -1208,12 +1247,32 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
     await expect(page.locator('.di-pie-message-progress')).toContainText(
       /Updating stored posts · \d+%/,
     );
-    await expect(page.locator('.di-pie-legend-title')).toHaveText('SOURCES', {
-      timeout: 20_000,
-    });
+    await expect(page.locator('.di-pie-legend')).toHaveAttribute(
+      'aria-label',
+      'Sources',
+      {timeout: 20_000},
+    );
     expectCleanRun(mock, errors);
   });
 });
+
+/**
+ * The buttons, menus and number fields in `root` that are lower than the
+ * 36px a finger gets, by class and size. A checkbox is left out: its label,
+ * which is taller, takes the tap.
+ */
+function underAFinger(root: Locator): Promise<string[]> {
+  return root.evaluate(el =>
+    [
+      ...el.querySelectorAll<HTMLElement>(
+        'button, select, input[type="number"]',
+      ),
+    ]
+      .map(e => ({e, box: e.getBoundingClientRect()}))
+      .filter(({box}) => box.height > 0 && box.height < 35.5)
+      .map(({e, box}) => `${e.className} ${Math.round(box.height)}px`),
+  );
+}
 
 test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
   // A touch screen that cannot hover, which is what the script's phone
@@ -1228,6 +1287,12 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
   test('light: the dashboard', async ({page}) => {
     const {mock, errors} = await openDashboard(page);
     await expect.soft(page).toHaveScreenshot('dashboard-phone.png', EXACT);
+    expectCleanRun(mock, errors);
+  });
+
+  test('every button and menu is a finger high', async ({page}) => {
+    const {mock, errors} = await openDashboard(page);
+    expect(await underAFinger(page.locator(CONTENT))).toEqual([]);
     expectCleanRun(mock, errors);
   });
 
@@ -1307,6 +1372,7 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
     await pie.getByRole('button', {name: 'Character', exact: true}).tap();
     // A pie drawn again (its revalidate) closes the tooltip.
     await page.waitForLoadState('networkidle');
+    await pieSettled(page);
     const slice = pie.locator('.danbooru-grass-pie-path').first();
     await slice.scrollIntoViewIfNeeded();
     // A point well inside the slice: its box's middle is not on a tilted
@@ -1579,6 +1645,7 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
       () => document.documentElement.clientWidth,
     );
     expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(await underAFinger(editor)).toEqual([]);
 
     const info = editor.getByRole('button', {name: 'About Post Performance'});
     await info.click();
@@ -1658,13 +1725,58 @@ test.describe('UserAnalyticsApp status line moved by another script', () => {
   });
 });
 
+test.describe('UserAnalyticsApp sync from the status line', () => {
+  test('📊 syncs first: the line says each stage, its buttons away meanwhile', async ({
+    page,
+  }) => {
+    await page.setViewportSize(WHOLE_DASHBOARD);
+    const {mock, errors} = await openDashboard(page, {
+      profile: true,
+      unsynced: true,
+    });
+    // The pages come slowly enough for the line to be read between them.
+    await page.route(/\/posts\.json\?/, async route => {
+      const tags = new URL(route.request().url()).searchParams.get('tags');
+      if (tags?.includes('order:id')) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      await route.fallback();
+    });
+    const line = page.locator('[id$="-header-status"]');
+    await expect(line).toContainText('Not synced yet');
+
+    await page.locator('.di-analytics-entry-btn').click();
+    await expect(line).toContainText(
+      /Syncing uploads · [\d,]+ \/ 8,000 \(\d+%\)/,
+    );
+    await expect(line).toContainText('Fetching posts…');
+    const gear = page.getByRole('button', {
+      name: 'Dashboard settings',
+      exact: true,
+    });
+    await expect(gear).toBeHidden();
+
+    await expect(line).toContainText('Preparing the dashboard', {
+      timeout: 30_000,
+    });
+    // The report opens whole, and the line ends on the count.
+    await dashboardDrawn(page);
+    await expect(line).toContainText('Synced: 8,000 / 8,000');
+    await expect(gear).toBeVisible();
+    expectCleanRun(mock, errors);
+  });
+});
+
 test.describe('UserAnalyticsApp sync settings on a phone', () => {
   const {defaultBrowserType: _browser, ...phone} = devices['Pixel 7'];
   test.use({...phone});
 
   test('the ⚙ popover opens below the ⚙, inside the screen', async ({page}) => {
     const {mock, errors} = await openDashboard(page, {profile: true});
-    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    const gear = page.getByRole('button', {
+      name: 'Dashboard settings',
+      exact: true,
+    });
     await gear.click();
     const settings = page.getByRole('dialog', {name: 'Settings'});
     await expect(settings).toBeVisible();
@@ -1676,6 +1788,7 @@ test.describe('UserAnalyticsApp sync settings on a phone', () => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y).toBeGreaterThan(at.y + at.height);
+    expect(await underAFinger(settings)).toEqual([]);
     expectCleanRun(mock, errors);
   });
 });
@@ -1692,7 +1805,7 @@ test.describe('UserAnalyticsApp update notice', () => {
     }, Date.parse(SEED_NOW));
     const {mock, errors} = await openDashboard(page, {profile: true});
     const gear = page.getByRole('button', {
-      name: 'Settings (version 99.1.0 is available)',
+      name: 'Dashboard settings (version 99.1.0 is available)',
     });
     await expect(gear.locator('.di-update-dot')).toBeVisible();
     await gear.click();
@@ -1730,7 +1843,10 @@ test.describe('UserAnalyticsApp update notice', () => {
     page,
   }) => {
     const {mock, errors} = await openDashboard(page, {profile: true});
-    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    const gear = page.getByRole('button', {
+      name: 'Dashboard settings',
+      exact: true,
+    });
     await expect(gear.locator('.di-update-dot')).toHaveCount(0);
     await gear.click();
     const version = page
@@ -1807,7 +1923,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     const before = await entry(page);
     const popover = page.locator('.di-preview-popover');
     const open = async () => {
-      await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
+      await page.getByRole('button', {name: 'Open the preview'}).tap();
       await expect(popover).toBeVisible();
       await expect(popover.locator('.di-pcard')).toHaveAttribute(
         'data-state',
@@ -1825,7 +1941,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     await watchOpening(page);
     const line = page.locator('[id$="-header-status"]');
     const before = await line.textContent();
-    await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
+    await page.getByRole('button', {name: 'Open the preview'}).tap();
     const popover = page.locator('.di-preview-popover');
     await expect(popover).toBeVisible();
     await expect(popover.locator('.di-pcard')).toHaveAttribute(
@@ -1838,7 +1954,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     // The line is back, its buttons with it.
     expect(await line.textContent()).toBe(before);
     await expect(
-      page.getByRole('button', {name: 'Open quick mini-report'}),
+      page.getByRole('button', {name: 'Open the preview'}),
     ).toBeVisible();
     expectCleanRun(mock, errors);
   });
@@ -1913,7 +2029,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     const before = await line.textContent();
     // A desktop's default: no 📋 on the line.
     await expect(
-      page.getByRole('button', {name: 'Open quick mini-report'}),
+      page.getByRole('button', {name: 'Open the preview'}),
     ).toHaveCount(0);
     await page.hover('.di-analytics-entry-btn');
     const popover = page.locator('.di-preview-popover');
@@ -1922,7 +2038,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
     expect(await line.textContent()).toBe(before);
     await expect(
-      page.getByRole('button', {name: 'Settings', exact: true}),
+      page.getByRole('button', {name: 'Dashboard settings', exact: true}),
     ).toBeVisible();
     // Not pinned: it goes when the mouse does.
     await page.mouse.move(5, 900);
@@ -1937,7 +2053,9 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     const {mock, errors} = await openDashboard(page, {profile: true});
     const line = page.locator('[id$="-header-status"]');
     const before = await line.textContent();
-    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    await page
+      .getByRole('button', {name: 'Dashboard settings', exact: true})
+      .click();
     const settings = page.getByRole('dialog', {name: 'Settings'});
     const choice = settings.getByLabel('Open the preview');
     await expect(choice).toHaveValue('hover');
@@ -1946,7 +2064,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     await expect(settings).toHaveCount(0);
 
     // The line is drawn again with its 📋, at once.
-    const mini = page.getByRole('button', {name: 'Open quick mini-report'});
+    const mini = page.getByRole('button', {name: 'Open the preview'});
     await expect(mini).toBeVisible();
     expect(before).not.toContain('📋');
     expect(await line.textContent()).toContain('📋');

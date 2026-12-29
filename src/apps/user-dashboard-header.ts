@@ -25,7 +25,7 @@ export type ValidatedProfileContext = ProfileContext & {
 // ---------------------------------------------------------------------------
 
 /**
- * Paints the "Generating Report..." spinner card into the modal content.
+ * Paints the spinner card into the modal content.
  * Returns a `ReportProgress` callback so the orchestrator (or just a
  * caller that knows what's happening) can swap the headline/detail text
  * as work progresses. The returned callback is a no-op if the spinner
@@ -36,8 +36,8 @@ export function paintLoadingSpinner(content: HTMLElement): ReportProgress {
   content.innerHTML = `
         <div id="analytics-loading-report" class="di-dash-center-view">
            <div class="di-spinner"></div>
-           <div id="analytics-loading-label" class="di-dash-center-label">Generating Report...</div>
-           <div id="analytics-loading-detail" class="di-dash-center-detail di-dash-center-detail--tall">Analyzing contributions and trends</div>
+           <div id="analytics-loading-label" class="di-dash-center-label">Preparing the dashboard</div>
+           <div id="analytics-loading-detail" class="di-dash-center-detail di-dash-center-detail--tall">Counting uploads…</div>
         </div>
       `;
   return (state: ProgressState) => {
@@ -70,8 +70,8 @@ export function renderZeroUploadsView(
   const empty = document.createElement('div');
   empty.classList.add('di-dash-empty');
   empty.innerHTML = `
-          <h3 class="di-dash-view-title">No uploads to analyze</h3>
-          <p>This user has not uploaded any posts yet, so there is nothing to report.</p>
+          <h3 class="di-dash-view-title">No uploads yet</h3>
+          <p>There is nothing to show until this user uploads a post.</p>
         `;
   content.appendChild(empty);
   content.insertAdjacentHTML('beforeend', dashboardFooterHtml());
@@ -137,10 +137,7 @@ export function buildDashboardHeader(
             <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
             Enable NSFW
          </label>
-          <button id="analytics-reset-btn" class="di-dash-reset-btn" title="Full Reset (Delete All Data)" style="
-             background: none;
-             border: 1px solid var(--di-border-light, #eee);
-          ">🗑️</button>
+          <button id="analytics-reset-btn" class="di-dash-btn" title="Reset this user’s data">🗑️</button>
        </div>
     `;
   const dBtn = header.querySelector('#analytics-reset-btn') as HTMLElement;
@@ -166,7 +163,7 @@ export function buildDashboardHeader(
       dBtn.onclick = async () => {
         if (
           confirm(
-            'Reset this user’s report?\n\nThis deletes all analytics data stored for them in this browser, and the next report needs a full sync.',
+            'Reset this user’s data?\n\nThis deletes everything the dashboard stores for them in this browser. The next open needs a full sync.',
           )
         ) {
           const label = dBtn.innerHTML;
@@ -183,14 +180,6 @@ export function buildDashboardHeader(
           showToast({type: 'success', message: 'Data cleared.'});
           app.toggleModal(false);
         }
-      };
-      dBtn.onmouseover = () => {
-        dBtn.style.background = '#ffeef0';
-        dBtn.style.borderColor = '#d73a49';
-      };
-      dBtn.onmouseout = () => {
-        dBtn.style.background = 'none';
-        dBtn.style.borderColor = 'var(--di-border-light, #eee)';
       };
     }
 

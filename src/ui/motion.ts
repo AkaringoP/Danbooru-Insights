@@ -20,3 +20,19 @@ export function prefersReducedMotion(): boolean {
 export function motionMs(ms: number): number {
   return prefersReducedMotion() ? 0 : ms;
 }
+
+/** How long content that a tab or a switch replaced in place fades in. */
+const SWAP_FADE_MS = 160;
+
+/**
+ * Fades `el` in, to mark content replaced in place: without it a list that
+ * changes under a tab looks as if the click did nothing, or as a jump.
+ * Nothing waits for it, the new content is there at once, and a viewer who
+ * asked for less motion gets no fade.
+ */
+export function fadeIn(el: Element): void {
+  const ms = motionMs(SWAP_FADE_MS);
+  // (A stand-in for a browser has no Web Animations.)
+  if (ms === 0 || typeof el.animate !== 'function') return;
+  el.animate([{opacity: 0}, {opacity: 1}], {duration: ms, easing: 'ease-out'});
+}

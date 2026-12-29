@@ -6,7 +6,7 @@
  *
  * A tag is a **signature** tag with {@link SIGNATURE_MIN_UPLOADS} uploads
  * that make up {@link signatureShare} of its posts ({@link SIGNATURE_MIN_SHARE},
- * less for a tag of more than {@link SIGNATURE_EASES_FROM} posts), and **nearly all
+ * less for a tag of more than {@link SIGNATURE_EASES_FROM} posts), and **mostly
  * theirs** with {@link NEARLY_ALL_MIN_UPLOADS} uploads that make up
  * {@link NEARLY_ALL_MIN_SHARE} (a tag that is both is a signature tag).
  * Both lists are in the order of the uploads times the share, and the first

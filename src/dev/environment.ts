@@ -240,7 +240,7 @@ export function storageKeyLines(
     }
     lines.push([
       `  ${key}`,
-      value.length > 60 ? `${value.slice(0, 60)}...` : value,
+      value.length > 60 ? `${value.slice(0, 60)}…` : value,
     ]);
   }
   for (const [pattern, count] of others) {

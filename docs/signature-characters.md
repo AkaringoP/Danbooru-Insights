@@ -9,7 +9,7 @@ It is the `signature` widget, full width, after Taste Timeline. The rules are in
 | List | Uploads needed | Share of the tag's posts needed |
 |---|---|---|
 | **signature** | 100 | 10%, less for a tag of more than 1,000 posts |
-| **almost all theirs** | 50 | 50% |
+| **mostly theirs** | 50 | 50% |
 
 A tag that meets both is a signature tag.
 

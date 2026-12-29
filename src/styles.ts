@@ -31,12 +31,18 @@ const GLOBAL_CSS = `
        on Danbooru's large DOM (thousands of nodes). */
     [data-di-theme="dark"] {
       --di-status-error: #ff8a8b;
+      /* Danbooru's tag categories, its dark steps. */
+      --di-cat-general: #009be6;
+      --di-cat-artist: #ff8a8b;
+      --di-cat-copyright: #c797ff;
+      --di-cat-character: #35c64a;
       --di-tag-trending: #ead084;
       /* Surface */
       --di-bg: #1a1a2e;
       --di-bg-secondary: #22223a;
       --di-bg-tertiary: #2a2a44;
       --di-bg-glass: rgba(26, 26, 46, 0.95);
+      --di-window: #1e1e30;
 
       /* Text */
       --di-text: #e0e0e0;
@@ -60,7 +66,6 @@ const GLOBAL_CSS = `
 
       /* Card */
       --di-card-bg: #22223a;
-      --di-card-border: #2e2e48;
 
       /* Chart */
       --di-chart-bg: #1a1a2e;
@@ -248,8 +253,7 @@ const GLOBAL_CSS = `
        settings popover. What stays inline there: display on
        #analytics-header-controls and #analytics-main-progress (shown by
        JS), the progress bars' width and background (written while syncing),
-       the reset button's background / border (its hover handlers write
-       them) and the start button's background-color / color / cursor /
+       and the start button's background-color / color / cursor /
        box-shadow (Danbooru's button hover and disabled rules, and the JS
        that disables it). The start button names its element
        (button.di-…): Danbooru's :focus-visible (0,1,0) sets border-color
@@ -302,19 +306,42 @@ const GLOBAL_CSS = `
     input.di-dash-nsfw-checkbox {
         margin-right: 6px;
     }
-    button.di-dash-reset-btn {
+    /* 🔄, ⚙ and 🗑 of the two dashboards' headers. The second selector
+       outranks Danbooru's button:not(:disabled):hover. */
+    button.di-dash-btn,
+    button.di-dash-btn:not(:disabled):hover {
+        border: 1px solid var(--di-border-input, #cccccc);
         border-radius: 6px;
-        padding: 6px 10px;
+        padding: 5px 8px;
+        background: none;
+        box-shadow: none;
         cursor: pointer;
-        color: #d73a49;
-        transition: all 0.2s;
+        font-size: var(--text-md, 14px);
+        line-height: 1.2;
+        transition: background 0.2s;
+    }
+    button.di-dash-btn:not(:disabled):hover {
+        background: var(--di-btn-hover-bg, #dddddd);
+    }
+    button.di-dash-btn:disabled {
+        opacity: 0.5;
+        cursor: default;
     }
     /* The status line while a pinned preview loads (ui/status-note.ts). */
+    .di-status-row {
+        display: flex;
+        align-items: center;
+    }
+    .di-status-head,
     .di-status-note-head {
         font-weight: bold;
     }
     .di-status-note-sub {
         font-weight: normal;
+    }
+    /* A running sync has the line to itself. */
+    .di-status-running .di-status-btn {
+        display: none;
     }
     /* The status line's ⚙, 🧩 and 📋. */
     .di-status-btn {
@@ -378,6 +405,11 @@ const GLOBAL_CSS = `
         padding: 40px 20px;
         color: var(--di-text-secondary, #666666);
     }
+    /* Danbooru gives buttons a display of its own, which would show one
+       that is hidden. */
+    .di-dash-resume [hidden] {
+        display: none;
+    }
     .di-dash-resume-note {
         font-size: var(--text-sm, 12px);
         color: var(--di-text-muted, #888888);
@@ -385,6 +417,10 @@ const GLOBAL_CSS = `
     }
     button.di-dash-start-btn {
         border: none;
+        background-color: var(--di-link, #007bff);
+        color: white;
+        cursor: pointer;
+        box-shadow: 0 1px 3px var(--di-shadow-light, rgba(0,0,0,0.1));
         padding: 10px 20px;
         font-size: var(--text-lg, 16px);
         font-weight: 600;
@@ -413,7 +449,12 @@ const GLOBAL_CSS = `
     }
     .di-dash-main-bar {
         height: 100%;
+        background: #2da44e;
         transition: width 0.2s, background 0.3s;
+    }
+    /* Amber while a 429 has the requests paused: waiting, not failing. */
+    .di-dash-main-bar--waiting {
+        background: #e8950c;
     }
     .di-dash-progress-count {
         font-size: var(--text-xs, 11px);
@@ -568,13 +609,8 @@ const GLOBAL_CSS = `
     }
     /* -- "At a glance" (profile-summary-view.ts): dashboard card + popover -- */
     .di-ps-card {
-        background: var(--di-bg, #fff);
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        padding: 15px;
         display: flex;
         align-items: flex-start;
-        margin-bottom: 15px;
     }
     .di-ps-body {
         flex: 1;
@@ -595,6 +631,11 @@ const GLOBAL_CSS = `
         align-items: center;
         justify-content: space-between;
         gap: 8px;
+    }
+    /* On the dashboard the label stands off its sentences, as the labels
+       of the cards beside it. */
+    .di-ps-card .di-ps-head {
+        margin-bottom: 6px;
     }
     /* The arrow that opens the list of lengths. Taller than the label
        beside it: the margins keep the head, and so every widget below,
@@ -898,8 +939,8 @@ const GLOBAL_CSS = `
     @media (pointer: fine) {
         .di-pie-tabs-row button.di-pie-tab { padding: 2px 8px; }
     }
-    /* A date never breaks at its hyphens. */
-    .di-user-history-timeline .di-card-muted { white-space: nowrap; }
+    /* A row wraps in a narrow card, but a date never at its hyphens. */
+    .di-timeline-row .di-card-muted { white-space: nowrap; }
     .di-pie-content {
         flex: 1;
         min-height: 160px;
@@ -916,7 +957,10 @@ const GLOBAL_CSS = `
     .di-pie-loading {
         color: var(--di-chart-axis-secondary, #666);
     }
+    /* The disc is 140px of the 220px drawing: a little of the blank over
+       and under it goes to the card's label. */
     .di-pie-chart {
+        margin: -10px 0;
         cursor: pointer;
     }
     .di-pie-chart--3d {
@@ -943,25 +987,14 @@ const GLOBAL_CSS = `
     .di-pie-legend {
         display: flex;
         flex-direction: column;
+        min-width: 150px;
         margin-left: 20px;
-        /* The drawing's height: ten slices, Others and the title fit in it
-           (the rows' line height is set for that), so the legend neither
-           scrolls nor makes the card taller than the pie needs. */
+        /* The drawing's height: ten slices and Others fit in it (the rows'
+           line height is set for that), so the legend neither scrolls nor
+           makes the card taller than the pie needs. */
         max-height: 220px;
         overflow-y: auto;
         padding-right: 5px;
-    }
-    .di-pie-legend-title {
-        font-size: var(--text-xs, 11px);
-        color: var(--di-text-muted, #888);
-        line-height: 13px;
-        margin-bottom: 4px;
-        text-transform: uppercase;
-        position: sticky;
-        top: 0;
-        background: var(--di-chart-bg, #fff);
-        padding-bottom: 3px;
-        border-bottom: 1px solid var(--di-border-light, #eee);
     }
     .di-pie-legend-row {
         display: flex;
@@ -969,6 +1002,11 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
         line-height: 16px;
         margin-bottom: 2px;
+    }
+    /* One row's own chart is shown: it is the row the chart is of. */
+    .di-pie-legend:has(.di-pie-legend-row--shown)
+      .di-pie-legend-row:not(.di-pie-legend-row--shown) {
+        opacity: 0.35;
     }
     .di-pie-legend-swatch {
         width: 12px;
@@ -978,9 +1016,14 @@ const GLOBAL_CSS = `
         border: 1px solid var(--di-shadow-light, rgba(0,0,0,0.1));
         flex-shrink: 0;
     }
+    /* As wide as the longest name of the list, up to a cap that keeps the
+       legend beside the pie. In a narrow card the names give way, not the
+       shares after them. */
     .di-pie-legend-name {
         color: var(--di-text-secondary, #666);
-        width: 90px;
+        min-width: 60px;
+        max-width: 170px;
+        margin-right: 10px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -991,7 +1034,9 @@ const GLOBAL_CSS = `
     a.di-pie-legend-link:hover,
     a.di-pie-legend-link:active {
         color: var(--di-text-secondary, #666);
-        width: 90px;
+        min-width: 60px;
+        max-width: 170px;
+        margin-right: 10px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1002,6 +1047,14 @@ const GLOBAL_CSS = `
         color: var(--di-text, #333);
         margin-left: auto;
     }
+    /* A slice that closes as the tab changes takes no pointer. */
+    .di-pie-slice--leaving {
+        pointer-events: none;
+    }
+    /* The chart's copy only holds the legend's copy in place. */
+    .di-pie-snapshot-chart {
+        visibility: hidden;
+    }
     .di-pie-snapshot {
         position: absolute;
         top: 0;
@@ -1010,6 +1063,16 @@ const GLOBAL_CSS = `
         height: 100%;
         transform-style: preserve-3d;
         pointer-events: none;
+        opacity: 1;
+        /* The time is TRANSITION_MS of runTabCrossfade (pie-sweep.ts). */
+        transition: opacity 350ms ease;
+    }
+    .di-pie-snapshot--out {
+        opacity: 0;
+    }
+    /* The legend's copy is placed against the content it covers. */
+    .di-pie-content--fading {
+        position: relative;
     }
     .di-pie-tooltip {
         background: rgba(30, 30, 30, 0.95);
@@ -1044,6 +1107,18 @@ const GLOBAL_CSS = `
         font-weight: bold;
         margin-bottom: 4px;
         font-size: var(--text-md, 14px);
+        color: #fff;
+    }
+    /* The slice's colour beside its name, not on it: most are too dark for
+       text on the tooltip. The ring keeps the darkest apart from it. */
+    .di-pie-tip-swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        border-radius: 2px;
+        box-shadow: 0 0 0 1px rgba(255,255,255,0.4);
+        forced-color-adjust: none;
     }
     .di-pie-tip-label--wrap {
         word-wrap: break-word;
@@ -1058,6 +1133,16 @@ const GLOBAL_CSS = `
 
     /* -- User Rankings (Tag Analytics) -- */
     .di-ranking-username:hover { font-weight: bold; }
+    /* A name of a ranking row: all the row but the count, cut only when it
+       is longer than that. */
+    .di-ranking-name {
+        flex: 1;
+        min-width: 0;
+        margin-right: 8px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
     .user-admin { color: var(--di-level-admin, #ed2426); } .user-admin:hover { color: #ff5a5b; }
     .user-moderator { color: var(--di-level-moderator, #00ab2c); } .user-moderator:hover { color: #35c64a; }
     .user-builder { color: #a800aa; } .user-builder:hover { color: #d700d9; }
@@ -1102,8 +1187,27 @@ const GLOBAL_CSS = `
     .di-hover-text-primary { transition: color 0.2s; }
 
     /* -- Layout Utilities -- */
-    .di-card { background: var(--di-card-bg, #f9f9f9); padding: 15px; border-radius: 8px; }
-    .di-card-sm { background: var(--di-card-bg, #f9f9f9); padding: 10px; border-radius: 6px; border: 1px solid var(--di-card-border, #eeeeee); }
+    /* The look of every card of both dashboards; a widget of the user
+       dashboard that is its own card has .di-widget-card, one with a title
+       over it has its own frame. */
+    .di-card,
+    .di-card-sm,
+    .di-widget-card,
+    .di-ps-card,
+    .di-created-tags-card,
+    .di-scatter-box,
+    .di-sig-frame,
+    .di-tag-cloud-card,
+    .di-taste-frame,
+    .di-utype-frame,
+    .di-distribution-card,
+    #history-chart-monthly.di-history {
+        background: var(--di-bg, #ffffff);
+        border: 1px solid var(--di-border-light, #eeeeee);
+        border-radius: 8px;
+        box-sizing: border-box;
+        padding: 15px;
+    }
     .di-flex-col-between { display: flex; flex-direction: column; justify-content: space-between; }
 
     /* -- Tag Cloud Widget -- */
@@ -1118,26 +1222,47 @@ const GLOBAL_CSS = `
         min-height: 200px;
     }
 
-    /* Tag Cloud (ui/tag-cloud-widget.ts). */
-    .di-tag-cloud-card {
-        background: var(--di-bg, #fff);
-        border: 1px solid var(--di-border, #e1e4e8);
-        border-radius: 8px;
-        padding: 15px;
-    }
-    .di-tag-cloud-header {
+    /* The two titles of a widget, on both dashboards. Over a full-width one's
+       card: its name, a thin line, its tabs at the right (sectionHead in
+       ui/dom.ts). In a card of half the width or less: grey capitals. */
+    .di-section-head {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
-        justify-content: space-between;
         align-items: center;
-        margin-bottom: 10px;
+        justify-content: space-between;
+        gap: 6px 10px;
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        color: var(--di-chart-axis, #333);
     }
-    .di-tag-cloud-title {
+    .di-section-title {
+        margin: 0;
+        font-size: var(--text-lg, 16px);
+        color: var(--di-chart-axis, #333);
+    }
+    /* Not the muted grey: on the window that is under 4.5:1. */
+    .di-section-count {
         font-size: var(--text-sm, 12px);
+        font-weight: normal;
         color: var(--di-text-secondary, #666);
-        font-weight: bold;
     }
+    /* On the window, not on a card: the plain tab's grey is the window's. */
+    .di-section-head button.di-pie-tab:not(.active):not(:hover),
+    .di-section-head button.rank-tab[aria-pressed="false"]:not(:hover) {
+        background: var(--di-bg, #fff);
+        box-shadow: inset 0 0 0 1px var(--di-border-input, #ddd);
+    }
+    .di-card-label {
+        margin: 0 0 6px;
+        font-size: var(--text-sm, 12px);
+        font-weight: normal;
+        color: var(--di-text-secondary, #666);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    /* Tag Cloud (ui/tag-cloud-widget.ts). */
     .di-tag-cloud-tabs {
         display: flex;
         flex-wrap: wrap;
@@ -1206,10 +1331,15 @@ const GLOBAL_CSS = `
         /* The dashboard modal's font: it opens over the dashboard. */
         font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
     }
-    .di-layout-editor-title {
+    /* A popover's name: the layout editor's, and each ⚙ popover's. */
+    .di-layout-editor-title,
+    .di-popover-title {
         font-size: var(--text-md, 14px);
         font-weight: 600;
         color: var(--di-text-heading, var(--di-text, #333333));
+    }
+    .di-popover-title {
+        margin-bottom: 8px;
     }
     .di-layout-editor-hint {
         margin: 4px 0 8px;
@@ -1558,23 +1688,6 @@ const GLOBAL_CSS = `
        \`.di-created-tags-table th/td\` (0,1,1); links list the visited /
        hover / active states because Danbooru's \`a:visited\`, \`a:hover\`
        outrank a single class. */
-    .di-created-tags-card {
-        background: var(--di-bg, #fff);
-        border: 1px solid var(--di-border, #e1e4e8);
-        border-radius: 8px;
-        padding: 15px;
-    }
-    .di-created-tags-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 10px;
-    }
-    .di-created-tags-title {
-        font-size: var(--text-sm, 12px);
-        color: var(--di-text-secondary, #666);
-        font-weight: bold;
-    }
     .di-created-tags-status--alias {
         color: #9000df;
         background: #f3e8ff;
@@ -1596,6 +1709,25 @@ const GLOBAL_CSS = `
     a.di-created-tags-alias-link:hover,
     a.di-created-tags-alias-link:active {
         color: #9000df;
+    }
+    /* On the dark card: the same hues as text on a dim tint of them. */
+    [data-di-theme="dark"] .di-created-tags-status--alias {
+        color: #c797ff;
+        background: rgba(199, 151, 255, 0.16);
+    }
+    [data-di-theme="dark"] .di-created-tags-status--deprecated {
+        color: #ff8a8b;
+        background: rgba(255, 138, 139, 0.16);
+    }
+    [data-di-theme="dark"] .di-created-tags-status--active {
+        color: #35c64a;
+        background: rgba(53, 198, 74, 0.16);
+    }
+    [data-di-theme="dark"] a.di-created-tags-alias-link,
+    [data-di-theme="dark"] a.di-created-tags-alias-link:visited,
+    [data-di-theme="dark"] a.di-created-tags-alias-link:hover,
+    [data-di-theme="dark"] a.di-created-tags-alias-link:active {
+        color: #c797ff;
     }
     a.di-created-tags-link,
     a.di-created-tags-link:visited,
@@ -1663,8 +1795,22 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
         cursor: pointer;
     }
+    /* As wide as its line, also at the window's edge. */
+    .tag-pie-tooltip {
+      width: max-content;
+      max-width: calc(100vw - 32px);
+    }
     /* The tag pie's tooltip while a tap holds it open (its base is inline). */
     .di-tag-pie-tappable { pointer-events: auto !important; cursor: pointer; }
+    /* A milestone, its picture at the right (absolute). */
+    .di-milestone-card {
+        position: relative;
+        min-height: 80px;
+        padding: 10px 80px 10px 10px;
+        background: var(--di-bg, #ffffff);
+        border: 1px solid var(--di-border-light, #eeeeee);
+        border-radius: 8px;
+    }
     /* The milestone the tag has not reached yet. */
     .di-tag-next-milestone {
         display: flex;
@@ -1673,7 +1819,7 @@ const GLOBAL_CSS = `
         min-height: 80px;
         padding: 10px;
         border: 1px dashed var(--di-border-input, #d0d7de);
-        border-radius: 6px;
+        border-radius: 8px;
         background: var(--di-card-bg, #f6f8fa);
         color: var(--di-text-secondary, #57606a);
     }
@@ -1716,28 +1862,6 @@ const GLOBAL_CSS = `
     }
 
     /* Taste Timeline (apps/user-widgets/taste-timeline-render.ts). */
-    .di-taste-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-        color: var(--di-chart-axis, #333);
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-    .di-taste-title {
-        margin: 0;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-chart-axis, #333);
-    }
-    .di-taste-frame {
-        padding: 12px 14px;
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        background-color: var(--di-chart-bg, #fff);
-    }
     .di-taste-tabs {
         display: flex;
         gap: 6px;
@@ -1944,31 +2068,11 @@ const GLOBAL_CSS = `
 
     /* Signature Characters (apps/user-widgets/signature-render.ts,
        signature-map.ts). */
-    .di-sig-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-        color: var(--di-chart-axis, #333);
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-    .di-sig-title {
-        margin: 0;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-chart-axis, #333);
-    }
     .di-sig-tabs {
         display: flex;
         gap: 6px;
     }
     .di-sig-frame {
-        padding: 14px;
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        background-color: var(--di-chart-bg, #fff);
         color: var(--di-text, #333);
         font-size: var(--text-sm, 12px);
     }
@@ -2419,18 +2523,7 @@ const GLOBAL_CSS = `
     }
 
     /* Uploader Type (apps/user-widgets/uploader-type-render.ts). */
-    .di-utype-title {
-        margin: 0 0 15px;
-        padding-bottom: 10px;
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        font-size: var(--text-lg, 16px);
-        color: var(--di-chart-axis, #333);
-    }
     .di-utype-frame {
-        padding: 14px;
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        background-color: var(--di-chart-bg, #fff);
         color: var(--di-text, #333);
         font-size: var(--text-sm, 12px);
         --di-utype-explorer: #1baf7a;
@@ -2565,6 +2658,9 @@ const GLOBAL_CSS = `
         margin: 6px 0 0;
         color: var(--di-text-muted, #666);
     }
+    .di-utype-definition {
+        margin: 2px 0 0;
+    }
     /* How the chart is asked, right under it. */
     .di-utype-hint {
         margin: 6px 0 0;
@@ -2622,6 +2718,7 @@ const GLOBAL_CSS = `
         column-gap: 6px;
         padding: 2px 0;
     }
+    /* The name has the line but for its level: the numbers are under it. */
     .di-utype-similar-who {
         display: flex;
         align-items: baseline;
@@ -2629,18 +2726,15 @@ const GLOBAL_CSS = `
         min-width: 0;
         line-height: 20px;
     }
-    /* Its uploads of the year, at the line's end. */
-    .di-utype-similar-count {
-        flex: none;
-        margin-left: auto;
-        color: var(--di-text-muted, #666);
-        font-size: var(--text-xs, 11px);
-    }
     .di-utype-similar-nums {
         grid-column: 2;
         color: var(--di-text-muted, #666);
         font-size: var(--text-xs, 11px);
         line-height: 15px;
+    }
+    .di-utype-similar-num {
+        display: inline-block;
+        white-space: pre;
     }
     a.di-utype-similar-user {
         min-width: 0;
@@ -2782,9 +2876,7 @@ const GLOBAL_CSS = `
         flex-wrap: wrap;
         align-items: center;
         gap: 2px 4px;
-    }
-    .di-utype-key-label {
-        margin-right: 4px;
+        margin-top: 4px;
     }
     /* Each level a switch that marks its dots on the chart. */
     button.di-utype-key-item {
@@ -2792,7 +2884,7 @@ const GLOBAL_CSS = `
         align-items: center;
         gap: 5px;
         min-height: 24px;
-        padding: 2px 8px;
+        padding: 2px 5px;
         border: none;
         border-radius: 12px;
         background: transparent;
@@ -2959,26 +3051,6 @@ const GLOBAL_CSS = `
     }
 
     /* Monthly Activity (apps/user-widgets/monthly-render.ts). */
-    .di-monthly-chart {
-        margin-top: 24px;
-    }
-    /* The title and the G / S / Q / E switches. */
-    .di-monthly-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px 10px;
-        color: var(--di-chart-axis, #333);
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-    .di-monthly-title {
-        margin: 0;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-chart-axis, #333);
-    }
     .di-monthly-ratings {
         display: flex;
         align-items: center;
@@ -3019,14 +3091,19 @@ const GLOBAL_CSS = `
     .di-monthly-chart--rating .di-monthly-column--active .di-monthly-segs {
         opacity: 0.75;
     }
-    .di-monthly-frame {
-        display: flex;
-        width: 100%;
-        position: relative;
+    .di-monthly-card {
         border: 1px solid var(--di-border-light, #eee);
         border-radius: 8px;
         background-color: var(--di-chart-bg, #fff);
         overflow: hidden;
+    }
+    .di-monthly-card > .di-period-strip {
+        margin-top: 8px;
+    }
+    .di-monthly-frame {
+        display: flex;
+        width: 100%;
+        position: relative;
     }
     .di-monthly-y-axis {
         flex-shrink: 0;
@@ -3253,6 +3330,38 @@ const GLOBAL_CSS = `
         color: var(--di-text-muted, #757575);
         line-height: 1.4;
     }
+    /* A value that cannot be taken (ui/field-error.ts). */
+    input[aria-invalid="true"] {
+        outline: 2px solid var(--di-status-error, #cc0000);
+    }
+    .di-field-error {
+        margin: 3px 0;
+        color: var(--di-status-error, #cc0000);
+        font-size: var(--text-xs, 11px);
+        line-height: 15px;
+        text-align: right;
+    }
+    .threshold-row + .di-field-error {
+        margin: -2px 0 6px;
+    }
+    /* Whose levels the graph's settings show. */
+    .di-level-note {
+        margin: -4px 0 8px;
+        color: var(--di-text-secondary, #666666);
+        font-size: var(--text-xs, 11px);
+        line-height: 15px;
+    }
+    button.di-level-shared {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--di-link, #0075f8);
+        font: inherit;
+        cursor: pointer;
+    }
+    button.di-level-shared:hover {
+        text-decoration: underline;
+    }
     /* The popovers' Version group (ui/update-notice.ts). */
     .di-update-current,
     .di-update-newest {
@@ -3351,6 +3460,11 @@ const GLOBAL_CSS = `
         border-radius: 50%;
         background: #d73a49;
     }
+    /* Taller than the screen's room for it (ui/popover-utils.ts). */
+    .di-popover--scrolls {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
     /* Popover Save/Cancel action row (shared: UserAnalyticsApp sync popover
        + TagAnalyticsApp settings popover). Save commits all edits at once;
        Cancel (or outside click) discards them. */
@@ -3401,10 +3515,16 @@ const GLOBAL_CSS = `
         border-radius: 6px;
         transition: all 0.2s;
     }
+    /* The button stands on Danbooru's page, outside our themed containers. */
+    body[data-di-page-theme="dark"] .di-tag-analytics-icon {
+        background: #2a2a44;
+        border-color: #3a3a55;
+    }
 
     /* Modal scaffold (createModal) */
     #tag-analytics-modal > div {
-        background: var(--di-bg, #ffffff);
+        /* As the user dashboard's window looks: a grey behind white cards. */
+        background: var(--di-window, #e8e8ea);
         border-radius: 8px;
         width: 80%;
         max-width: 800px;
@@ -3441,7 +3561,16 @@ const GLOBAL_CSS = `
         margin-bottom: 20px;
         display: flex;
         justify-content: space-between;
-        align-items: flex-end;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    /* Beside the window's close button. */
+    .di-tag-header-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: -6px 34px 0 0;
+        white-space: nowrap;
     }
     /* The tag's name, in Danbooru's colour of its category. */
     .di-tag-title {
@@ -3455,22 +3584,15 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .di-tag-title[data-category="1"] { color: #ff8a8b; }
     [data-di-theme="dark"] .di-tag-title[data-category="3"] { color: #c797ff; }
     [data-di-theme="dark"] .di-tag-title[data-category="4"] { color: #35c64a; }
-    /* ⚙ and 🗑️ after the date. */
-    .di-tag-control {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 24px;
-        min-height: 24px;
-        margin-left: 4px;
-        font-size: 12px;
-        cursor: pointer;
+    .di-tag-pie-counting {
+        text-transform: none;
+        letter-spacing: normal;
     }
     .di-tag-pie-counting,
     .di-tag-refreshing {
         font-size: var(--text-xs, 11px);
         font-weight: normal;
-        color: var(--di-text-muted, #888888);
+        color: var(--di-text-secondary, #666666);
     }
     .di-tag-header-meta {
         display: flex;
@@ -3487,23 +3609,16 @@ const GLOBAL_CSS = `
     }
     .di-tag-header-date {
         font-size: 0.9em;
-        color: var(--di-text-faint, #999999);
+        color: var(--di-text-secondary, #666666);
         white-space: nowrap;
     }
     .di-tag-header-date-updated {
         border-left: 1px solid var(--di-border-input, #dddddd);
         padding-left: 10px;
-        display: flex;
-        align-items: center;
     }
     /* On a line of its own the divider would divide nothing. */
     @media (max-width: 600px) {
         .di-tag-header-date-updated { border-left: none; padding-left: 0; }
-    }
-    #tag-settings-anchor {
-        display: inline-flex;
-        align-items: center;
-        margin-left: 5px;
     }
     .di-tag-header-nsfw {
         display: flex;
@@ -3527,7 +3642,7 @@ const GLOBAL_CSS = `
         display: flex;
         flex-direction: column;
         align-items: center;
-        width: 80px;
+        width: 106px;
         flex-shrink: 0;
     }
     #trending-post-nsfw {
@@ -3592,23 +3707,16 @@ const GLOBAL_CSS = `
     .di-summary-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 20px;
+        gap: 15px;
         margin-bottom: 30px;
     }
     .di-summary-card {
-        min-height: 180px;
         position: relative;
     }
     .di-summary-card-top {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-    }
-    .di-summary-stat-label {
-        font-size: 0.9em;
-        color: var(--di-text-secondary, #666666);
-        font-weight: bold;
-        margin-bottom: 5px;
     }
     .di-summary-stat-value {
         font-size: 2.2em;
@@ -3638,35 +3746,29 @@ const GLOBAL_CSS = `
        the fallback for a page without Danbooru's stylesheet. A
        grid row of half-width widgets; every row goes to one column at
        768px and below (the mobile rules). */
+    /* Cards stand 15px apart, and a title 30px under the card before it:
+       the space is the list's, so any order of the widgets keeps it. */
+    .di-widget-list {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    .di-widget-list > :not(.di-widget-row, :first-child):has(.di-section-head) {
+        padding-top: 15px;
+    }
+    /* A widget that has drawn nothing gives its gap back. It stays in the
+       flow: a chart about to be drawn measures its width there. */
+    .di-widget-list > :empty {
+        margin-top: -15px;
+    }
     .di-widget-row {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
         gap: 15px;
-        margin-bottom: 35px;
-    }
-    .di-widget-spaced {
-        margin-top: 35px;
-    }
-    .di-milestones-host {
-        margin-top: 20px;
     }
     /* User dashboard Milestones (apps/user-widgets/milestones-render.ts). The
        grid keeps its initial max-height inline (the toggle writes it later)
-       and the toggle button keeps background / display inline.
-       (.di-milestones-header is the tag dashboard's, hence -head.) */
-    .di-milestones-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 8px;
-        margin-bottom: 10px;
-    }
-    .di-milestones-title {
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text, #333);
-        margin: 0;
-    }
+       and the toggle button keeps background / display inline. */
     .di-milestones-controls {
         display: flex;
         align-items: center;
@@ -3796,12 +3898,6 @@ const GLOBAL_CSS = `
         margin-top: 3px;
         text-align: right;
     }
-    .di-widget-card {
-        background: var(--di-bg, #fff);
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        padding: 15px;
-    }
     .di-widget-card--column {
         display: flex;
         flex-direction: column;
@@ -3837,7 +3933,6 @@ const GLOBAL_CSS = `
     select.di-popular-select {
         border: none;
         background: transparent;
-        font-weight: bold;
         color: var(--di-chart-axis-secondary, #666);
         cursor: pointer;
         text-transform: uppercase;
@@ -3928,10 +4023,38 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666);
         line-height: 1.5;
     }
+    a.di-popular-uploader {
+        font-weight: bold;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+    }
+    a.di-popular-uploader:hover {
+        text-decoration: underline;
+    }
     .di-popular-tags {
         margin-top: 8px;
         border-top: 1px solid var(--di-border-light, #eee);
         padding-top: 6px;
+    }
+    a.di-popular-tag,
+    a.di-popular-tag:visited,
+    a.di-popular-tag:hover,
+    a.di-popular-tag:active {
+        color: var(--di-cat-artist, #a00);
+        text-decoration: none;
+        /* A tag has no space to break at. */
+        overflow-wrap: anywhere;
+    }
+    a.di-popular-tag.di-popular-tag--copyright {
+        color: var(--di-cat-copyright, #a800aa);
+    }
+    /* Darker than the Tag Cloud's green, which is 3:1 on white: this is
+       small text. */
+    a.di-popular-tag.di-popular-tag--character {
+        color: var(--di-cat-character, #006e19);
+    }
+    a.di-popular-tag:hover {
+        text-decoration: underline;
     }
     /* Scatter plot (apps/user-widgets/scatter-render.ts). What stays inline: the
        display of the downvote bar, reset button, year label, Y=10 hit area
@@ -3944,27 +4067,7 @@ const GLOBAL_CSS = `
        :focus-visible (0,1,0) sets outline and border-color and
        would beat a bare class. The phone rules on .di-scatter-toggle /
        -filter / -downvote win over these with !important. */
-    .di-scatter-wrap {
-        margin-top: 24px;
-        margin-bottom: 20px;
-    }
-    .di-scatter-header {
-        display: flex;
-        align-items: center;
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-    .di-scatter-title {
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text, #333);
-        margin: 0;
-    }
     .di-scatter-box {
-        background: var(--di-chart-bg, #fff);
-        border: 1px solid var(--di-border, #e1e4e8);
-        border-radius: 6px;
-        padding: 15px;
         position: relative;
     }
     .di-scatter-toggle-bar {
@@ -4041,11 +4144,40 @@ const GLOBAL_CSS = `
         font-size: var(--text-xs, 11px);
         transition: all 0.2s;
     }
-    button.di-scatter-reset {
-        position: absolute;
-        bottom: 10px;
-        left: 15px;
+    /* Lies in the canvas's blank bottom, under the years, and leaves the
+       clicks on those to the canvas. */
+    .di-scatter-foot {
+        position: relative;
         z-index: 5;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        min-height: 17px;
+        margin-top: -26px;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text-muted, #666);
+        pointer-events: none;
+    }
+    .di-scatter-lines {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin-left: auto;
+    }
+    .di-scatter-line-key {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .di-scatter-line-mark {
+        height: 12px;
+        border-left: 2px dashed;
+        forced-color-adjust: none;
+    }
+    button.di-scatter-reset {
+        margin: -3px 0;
+        pointer-events: auto;
         border: 1px solid var(--di-border-input, #ddd);
         color: var(--di-text, #333);
         border-radius: 4px;
@@ -4054,14 +4186,8 @@ const GLOBAL_CSS = `
         font-size: var(--text-xs, 11px);
     }
     .di-scatter-year {
-        position: absolute;
-        bottom: 40px;
-        left: 15px;
-        z-index: 4;
-        font-size: var(--text-lg, 16px);
         font-weight: bold;
         color: var(--di-text, #333);
-        pointer-events: none;
     }
     .di-scatter-filter-bar {
         position: absolute;
@@ -4323,12 +4449,6 @@ const GLOBAL_CSS = `
         flex: 1;
         min-width: 0;
     }
-    .di-card-label {
-        font-size: var(--text-sm, 12px);
-        color: var(--di-text-secondary, #666);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-    }
     .di-card-detail {
         font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
@@ -4342,9 +4462,6 @@ const GLOBAL_CSS = `
         gap: 4px;
         border-left: 2px solid var(--di-border-light, #eee);
         padding-left: 12px;
-    }
-    .di-timeline-row {
-        white-space: nowrap;
     }
     /* The timeline takes the height its row has and asks for little itself:
        a long one scrolls instead of stretching the card beside it. */
@@ -4428,38 +4545,14 @@ const GLOBAL_CSS = `
         margin-top: 4px;
     }
     .di-distribution-card {
-        background: var(--di-card-bg, #f9f9f9);
-        padding: 15px;
-        border-radius: 8px;
         min-height: 180px;
         position: relative;
         display: flex;
         flex-direction: column;
     }
-    .di-distribution-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+    .di-distribution-tabs {
         margin-bottom: 10px;
     }
-    .di-distribution-title {
-        font-size: 0.9em;
-        color: var(--di-text-secondary, #666666);
-        font-weight: bold;
-    }
-    .pie-tabs {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 4px;
-    }
-    .pie-tabs-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        justify-content: flex-end;
-    }
-    .pie-tabs-row:empty { display: none; }
     #status-pie-chart-wrapper {
         display: flex;
         align-items: center;
@@ -4476,13 +4569,35 @@ const GLOBAL_CSS = `
     }
     #status-pie-legend {
         margin-left: 15px;
-        font-size: 0.75em;
         flex: 1;
         min-width: 140px;
         /* Ten slices and Others. */
         max-height: 200px;
         overflow-y: auto;
         padding-right: 10px;
+        display: grid;
+        grid-template-columns: 10px minmax(0, 1fr) auto;
+        gap: 4px 8px;
+        align-items: center;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-tag-pie-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+    }
+    #status-pie-legend .di-tag-pie-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: inherit;
+        text-decoration: none;
+    }
+    .di-tag-pie-share {
+        padding-left: 10px;
+        text-align: right;
+        color: var(--di-text, #333333);
     }
     #status-pie-loading {
         position: absolute;
@@ -4497,25 +4612,9 @@ const GLOBAL_CSS = `
     .di-rankings-section {
         margin-bottom: 30px;
     }
-    .di-rankings-header {
-        border-bottom: 2px solid var(--di-border-light, #eeeeee);
-        margin-bottom: 15px;
-        display: flex;
-        gap: 20px;
-        align-items: center;
-    }
-    .di-rankings-title {
-        margin: 0;
-        padding-bottom: 10px;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text-heading, #444444);
-        border-bottom: 3px solid var(--di-link, #007bff);
-        margin-bottom: -2px;
-    }
     .di-rank-tabs {
         display: flex;
-        gap: 10px;
-        margin-bottom: 10px;
+        gap: 4px;
     }
     /* The chosen look of every tab (.di-pie-tab.active). */
     button.rank-tab {
@@ -4549,17 +4648,13 @@ const GLOBAL_CSS = `
     .di-tag-widget-row:empty {
         display: none;
     }
+    /* An artist's page has no Top Artists beside Popular Posts. */
+    .di-tag-widget:only-child {
+        grid-column: 1 / -1;
+    }
     .di-tag-widget > .di-card-sm {
         height: 100%;
         box-sizing: border-box;
-    }
-    .di-top-artists-title {
-        margin: 0 0 10px 0;
-        font-size: var(--text-sm, 12px);
-        color: var(--di-text-secondary, #666);
-        text-align: center;
-        border-bottom: 1px solid var(--di-border-input, #ddd);
-        padding-bottom: 5px;
     }
     .di-top-artist-row {
         display: flex;
@@ -4678,19 +4773,6 @@ const GLOBAL_CSS = `
         margin-bottom: 30px;
         display: none;
     }
-    #tag-analytics-milestones .di-milestones-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 15px;
-    }
-    #tag-analytics-milestones h2 {
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text-heading, #444444);
-        border-left: 4px solid #ffc107;
-        padding-left: 10px;
-        margin: 0;
-    }
     #tag-milestones-toggle {
         background: none;
         border: none;
@@ -4700,7 +4782,7 @@ const GLOBAL_CSS = `
         display: none;
     }
     #milestones-loading {
-        color: var(--di-text-muted, #888888);
+        color: var(--di-text-secondary, #666666);
         text-align: center;
         padding: 20px;
     }
@@ -4715,15 +4797,8 @@ const GLOBAL_CSS = `
     #tag-analytics-charts {
         margin-bottom: 30px;
     }
-    #tag-analytics-charts h2 {
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text-heading, #444444);
-        border-left: 4px solid var(--di-link, #007bff);
-        padding-left: 10px;
-        margin-bottom: 15px;
-    }
     #chart-loading {
-        color: var(--di-text-muted, #888888);
+        color: var(--di-text-secondary, #666666);
         text-align: center;
         padding: 20px;
     }
@@ -4731,24 +4806,55 @@ const GLOBAL_CSS = `
         width: 100%;
     }
 
+    /* The strip of the whole period over a monthly chart that scrolls
+       (ui/period-strip.ts), on both dashboards. */
+    .di-period-strip {
+        display: block;
+        margin-bottom: 4px;
+        cursor: pointer;
+        touch-action: pan-y;
+        user-select: none;
+    }
+    .di-period-strip-area {
+        fill: var(--di-history-total, #c2185b);
+        fill-opacity: 0.16;
+    }
+    .di-period-strip-line {
+        fill: none;
+        stroke: var(--di-history-total, #c2185b);
+        stroke-width: 1.5;
+    }
+    /* With the running total off, the strip is only the period's outline. */
+    .di-period-strip-area,
+    .di-period-strip-line {
+        transition: fill 0.25s ease, stroke 0.25s ease;
+    }
+    .di-history--no-total .di-period-strip-area,
+    .di-monthly-chart--no-total .di-period-strip-area {
+        fill: var(--di-text-muted, #888);
+    }
+    .di-history--no-total .di-period-strip-line,
+    .di-monthly-chart--no-total .di-period-strip-line {
+        stroke: var(--di-text-muted, #888);
+    }
+    .di-period-strip-tick {
+        stroke: var(--di-text-muted, #888);
+        stroke-opacity: 0.25;
+    }
+    .di-period-strip-year {
+        fill: var(--di-text-secondary, #666);
+        font-size: 10px;
+    }
+    .di-period-strip-window {
+        fill: var(--di-link, #007bff);
+        fill-opacity: 0.1;
+        stroke: var(--di-link, #007bff);
+    }
+
     /* The Post History chart (apps/tag-history-chart.ts): monthly bars on
        the left axis, the running total over them on the right one, and a
        strip of the whole period above while the bars scroll. */
-    .di-history-title {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        white-space: nowrap;
-        margin-bottom: 5px;
-        padding-left: 10px;
-        border-left: 4px solid var(--di-link, #007bff);
-        color: var(--di-text-heading, #444);
-        font-size: var(--text-md, 14px);
-        font-weight: bold;
-        text-align: left;
-    }
     .di-history-key {
-        margin-left: auto;
         color: var(--di-text-secondary, #666);
         font-size: var(--text-sm, 12px);
         font-weight: normal;
@@ -4807,8 +4913,7 @@ const GLOBAL_CSS = `
         color: var(--di-history-total, #c2185b);
     }
     .di-history-axis svg,
-    .di-history-scroll svg,
-    .di-history-strip {
+    .di-history-scroll svg {
         display: block;
     }
     .di-history-scroll {
@@ -4868,45 +4973,6 @@ const GLOBAL_CSS = `
     }
     .di-history-star:not(.star-shiny) {
         filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));
-    }
-    .di-history-strip {
-        margin-bottom: 4px;
-        cursor: pointer;
-        touch-action: pan-y;
-        user-select: none;
-    }
-    .di-history-strip-area {
-        fill: var(--di-history-total, #c2185b);
-        fill-opacity: 0.16;
-    }
-    .di-history-strip-line {
-        fill: none;
-        stroke: var(--di-history-total, #c2185b);
-        stroke-width: 1.5;
-    }
-    /* With the running total off, the strip is only the period's outline. */
-    .di-history-strip-area,
-    .di-history-strip-line {
-        transition: fill 0.25s ease, stroke 0.25s ease;
-    }
-    .di-history--no-total .di-history-strip-area {
-        fill: var(--di-text-muted, #888);
-    }
-    .di-history--no-total .di-history-strip-line {
-        stroke: var(--di-text-muted, #888);
-    }
-    .di-history-strip-tick {
-        stroke: var(--di-text-muted, #888);
-        stroke-opacity: 0.25;
-    }
-    .di-history-strip-year {
-        fill: var(--di-text-secondary, #666);
-        font-size: 10px;
-    }
-    .di-history-strip-window {
-        fill: var(--di-link, #007bff);
-        fill-opacity: 0.1;
-        stroke: var(--di-link, #007bff);
     }
     .di-history-tooltip {
         position: absolute;
@@ -4981,15 +5047,11 @@ const GLOBAL_CSS = `
       }
 
       /* Summary cards single column. Every user dashboard row of
-         half-width widgets too, wherever the layout puts it. */
+         half-width widgets too, wherever the layout puts it. The column
+         may shrink below a card's widest line, which gives way inside. */
       .di-summary-grid,
       .di-widget-row {
-        grid-template-columns: 1fr !important;
-      }
-
-      /* Upload card inner vertical stack */
-      .di-upload-card-inner {
-        flex-direction: column !important;
+        grid-template-columns: minmax(0, 1fr) !important;
       }
 
       /* One column: no card beside it to fill, so as tall as its rows. */
@@ -5001,17 +5063,6 @@ const GLOBAL_CSS = `
         max-height: 160px;
       }
 
-      /* Timeline row word wrap */
-      .di-timeline-row {
-        white-space: normal !important;
-        word-break: break-word !important;
-      }
-
-      /* Top posts vertical layout */
-      .di-top-post-layout {
-        flex-direction: column !important;
-        align-items: center !important;
-      }
       .di-top-post-thumb {
         width: 120px !important;
         height: 120px !important;
@@ -5054,8 +5105,9 @@ const GLOBAL_CSS = `
       }
       #ranking-container > .di-card-sm {
         scroll-snap-align: start !important;
-        min-width: calc(100vw - 80px) !important;
-        flex-shrink: 0 !important;
+        /* Short of the full width: the next list shows at the edge. */
+        flex: 0 0 82% !important;
+        box-sizing: border-box;
       }
 
       /* Created tags table scroll */
@@ -5113,28 +5165,50 @@ const GLOBAL_CSS = `
         overflow-x: hidden !important;
       }
 
-      /* Fix 4: UserAnalytics header controls wrap */
+      /* The user dashboard's controls go under its title, as a row of
+         their own: beside it the label wrapped, and the reset button stood
+         a few pixels under the close button. */
+      .di-dash-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+      .di-dash-header > div:first-child {
+        padding-right: 44px;
+      }
       #analytics-header-controls {
-        flex-direction: column !important;
-        align-items: flex-end !important;
-        gap: 8px !important;
+        justify-content: space-between;
+      }
+      .di-dash-nsfw-label {
+        white-space: nowrap;
+        min-height: 36px;
       }
 
-      /* Fix 1: TagAnalytics header icons spacing */
-      .di-tag-header span {
-        flex-wrap: wrap !important;
-      }
-      #tag-settings-anchor {
-        margin-left: 10px !important;
+      /* A row of their own under the dates. */
+      .di-tag-header-controls {
+        margin: 0;
       }
 
-      /* Fix: TagAnalytics close button position (avoid status bar) */
-      #tag-analytics-close {
-        top: 15px !important;
-        right: 15px !important;
-        font-size: 1.8rem !important;
-        min-width: 44px;
-        min-height: 44px;
+      /* The two dashboards' close button stays while the content scrolls
+         under it, and there is no margin for it on a phone: a disc of its
+         own keeps it readable over a picture or a tab. The disc is drawn
+         inside the 44px a finger gets. */
+      button#danbooru-grass-modal-close,
+      button#tag-analytics-close {
+        top: 8px;
+        right: 8px;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        font-size: 24px;
+        line-height: 1;
+        background: radial-gradient(
+          circle closest-side,
+          var(--di-bg, #ffffff) 80%,
+          var(--di-border-input, #dddddd) 82%,
+          var(--di-border-input, #dddddd) 86%,
+          transparent 88%
+        );
       }
 
       /* Fix 2: TagAnalytics milestones grid - 2 columns on mobile. A
@@ -5160,12 +5234,6 @@ const GLOBAL_CSS = `
         width: 45px !important;
         height: 45px !important;
       }
-      /* Mobile cards are shorter (~75-80px); 110px would cut the next row
-         mid-card. Show one full row when collapsed. */
-      #analytics-milestone-container.di-milestone-collapsed {
-        max-height: 90px !important;
-      }
-
       /* Fix 10: Created Tags pagination wrap */
       .di-created-tags-wrap > div:last-child {
         flex-wrap: wrap !important;
@@ -5190,7 +5258,6 @@ const GLOBAL_CSS = `
       }
       button#danbooru-grass-modal-close,
       #tag-analytics-close {
-        font-size: 28px;
         min-width: 44px;
         min-height: 44px;
         display: flex;
@@ -5284,6 +5351,98 @@ const GLOBAL_CSS = `
       }
       .di-switch-label {
         min-height: 36px;
+      }
+      #danbooru-grass-settings,
+      #danbooru-grass-toggle-panel {
+        box-sizing: border-box;
+        min-width: 36px;
+        min-height: 36px;
+        justify-content: center;
+      }
+      #danbooru-grass-container select,
+      #danbooru-grass-settings-popover select,
+      #danbooru-grass-settings-popover .threshold-input,
+      button.di-dash-btn,
+      button.di-created-tags-load-btn,
+      button.di-milestones-toggle,
+      #tag-milestones-toggle,
+      select.di-milestones-step,
+      select.di-popular-select,
+      button.rank-tab {
+        min-height: 36px;
+      }
+      button.rank-tab {
+        padding: 5px 14px;
+      }
+      /* Its links stand one under the other. */
+      .di-popular-tags {
+        line-height: 2;
+      }
+      .di-popular-tabs .di-popular-tab,
+      .di-tag-popular-tabs button.di-tag-popular-tab {
+        min-width: 32px;
+      }
+      /* The menu gives way to the wider buttons beside it. */
+      .di-popular-tabs {
+        flex: none;
+      }
+      .di-popular-picker,
+      select.di-popular-select {
+        min-width: 0;
+      }
+      .di-play-pause-btn {
+        top: 2px;
+        right: 2px;
+        width: 36px;
+        height: 36px;
+      }
+      button.di-tag-popular-icon,
+      a.di-tag-popular-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 36px;
+        min-height: 36px;
+      }
+      /* The settings popovers of the two dashboards. */
+      .di-popover-btn,
+      input.di-setting-input,
+      select.di-setting-select,
+      .di-season-toggle {
+        box-sizing: border-box;
+        min-height: 36px;
+      }
+      #danbooru-grass-settings-popover .di-autotune-btn,
+      #danbooru-grass-settings-popover #grass-purge-btn {
+        min-width: 36px;
+        min-height: 36px;
+      }
+      .di-popover-btn {
+        min-width: 72px;
+        font-size: 13px;
+      }
+      /* The layout editor: a row is a finger high all over, since a miss
+         on its label switches the widget. */
+      .di-layout-editor-row {
+        padding: 2px 0;
+      }
+      .di-layout-editor-label {
+        min-height: 36px;
+      }
+      input.di-layout-editor-switch,
+      .di-layout-editor-lock-icon {
+        width: 18px;
+        height: 18px;
+      }
+      #di-layout-editor button.di-layout-editor-info,
+      #di-layout-editor button.di-layout-editor-handle {
+        width: 36px;
+        height: 36px;
+      }
+      #di-layout-editor button.di-layout-editor-btn {
+        min-width: 72px;
+        min-height: 36px;
+        font-size: 13px;
       }
       /* Room for a finger on the name, its numbers close under it. */
       .di-utype-similar-who,
@@ -5707,6 +5866,10 @@ const GLOBAL_CSS = `
       color: var(--di-text-muted, #888888);
       cursor: default;
     }
+    .di-subtag-tooltip-swatch {
+      flex: 0 0 auto;
+      margin-right: 0;
+    }
     .di-subtag-tooltip-item-name {
       flex: 1 1 auto;
       overflow: hidden;
@@ -5734,6 +5897,19 @@ const GLOBAL_CSS = `
     /* Base chrome (bg/border/shadow/padding/width) comes from
        applyPopoverChrome; palette vars from applyPopoverPalette. The 200ms
        here must match FADE_MS in grass-month-popover.ts. */
+    .di-grass-legend-cell {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+    }
+    /* On touch a cell takes a tap in the room around it, unpainted. The
+       radius counts from the padding's edge: 2px of it is the cell's. */
+    .di-grass-legend--touch > .di-grass-legend-cell {
+        box-sizing: content-box;
+        padding: 8px 4px;
+        border-radius: 6px / 10px;
+        background-clip: content-box;
+    }
     .di-grass-month-popover {
       transition: opacity 200ms ease;
       line-height: 1.45;
@@ -6548,7 +6724,7 @@ const GLOBAL_CSS = `
       gap: 4px 10px;
       margin-top: 8px;
       font-size: 10px;
-      color: var(--di-text-secondary, #aaa);
+      color: var(--di-text-secondary, #666);
     }
     /* Suspicious legend item + its "?" kept on one row. */
     .di-activity-legend-group {
@@ -6637,6 +6813,10 @@ const GLOBAL_CSS = `
       font-size: 11px;
       padding: 4px 0;
     }
+    /* A note under the legend's items takes a line of its own. */
+    .di-activity-legend > .di-activity-empty {
+      flex-basis: 100%;
+    }
 
     /* -- Forced colours --
        In a high-contrast mode (Windows contrast themes) the browser paints
@@ -6713,10 +6893,10 @@ const GLOBAL_CSS = `
         background-size: 320px 118px, auto;
         background-position: right 200px top 0, 0 0;
     }
-    /* Smaller, to stay within the tag header, left of its NSFW switch. */
+    /* Smaller, to stay within the tag header, left of its controls. */
     [data-di-season] > #tag-analytics-content {
         background-size: 190px 70px, 168px 23px;
-        background-position: right 120px top 8px, 0 0;
+        background-position: right 265px top 8px, 0 0;
     }
     /* Danbooru's birthday: the link over the drawing's box (siteDayLinkHtml),
        placed from the content box as the drawing is, 156-243 px into its 320
@@ -6739,12 +6919,12 @@ const GLOBAL_CSS = `
             border-radius: 8px;
         }
     }
-    @media (min-width: 921px) {
+    @media (min-width: 1001px) {
         [data-di-season="siteday"] > #tag-analytics-content .di-siteday-link {
             display: block;
             position: absolute;
             top: 22px;
-            right: 166px;
+            right: 311px;
             width: 52px;
             height: 52px;
             border-radius: 8px;
@@ -6857,7 +7037,7 @@ const GLOBAL_CSS = `
             background-image: none, var(--di-season-garland, none);
         }
     }
-    @media (max-width: 920px) {
+    @media (max-width: 1000px) {
         [data-di-season] > #tag-analytics-content {
             background-image: none, var(--di-season-garland, none);
         }

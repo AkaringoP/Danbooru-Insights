@@ -50,7 +50,7 @@ Pie thumbnails are their own resources (`copyrightThumbs`, `characterThumbs`, `a
 
 ### Loading and traces
 
-- The spinner counts resources (`Loading dashboard · done/total`) and names the ones still loading.
+- The spinner counts resources (`Preparing the dashboard · done / total`) and names the ones still loading. Before the first one is asked for it says `Counting uploads…`: the pre-check of the stored rows against Danbooru's total.
 - Every resource keeps a trace: who asked, state, ms, error.
 - A failed resource is always a console warning naming it, who asked and what was still loading.
 - A load that failed ends with the whole trace.
@@ -66,6 +66,8 @@ An empty list that a loader answers after a failed run is not "none". `Analytics
 | A tag analysis | It says so beside the button and hands the button back |
 | A widget's mount throws, or its resources fail when it is switched on later | "Could not load <title>." in its own place, with a Try again |
 | A Grass year | It says so in the heatmap's place (`renderError`, `#danbooru-grass-error`) |
+| The level changes | User History keeps what it has and adds "Level changes could not be loaded."; the level lines of Monthly Activity and Post Performance are not drawn. Changes saved before are used instead when there are any |
+| A week's or a best post of Popular Posts | "Could not load the post." with a Try again |
 
 The widget's Try again (`showFailure` in `dashboard-widget.ts`) mounts it afresh with a new lifetime.
 
@@ -90,7 +92,9 @@ The app reads the layout once per open (`widgetsInLayout`) and both loads and mo
 
 The half / full pairing (`arrangeHosts`) applies to any order. Every row of half widgets goes to one column at 768px and below (the mobile rules), wherever the layout puts it.
 
-The rows stay separate grids, not one CSS grid. A grid would stop the vertical margins between blocks from collapsing, and `auto-fit` would make three columns on a wide screen.
+The rows stay separate grids, not one CSS grid. In one, `auto-fit` would make three columns on a wide screen.
+
+The space between widgets is the list's (`.di-widget-list`, `styles.ts`), so it is the same in any order: 15px between cards, and 30px over a title. A widget gives itself no margin above or below, and its card takes the look every card shares (the rule that begins with `.di-card`). One that has drawn nothing takes no space.
 
 ## The layout editor
 
@@ -106,7 +110,7 @@ It sits outside the dashboard on purpose: the layout is set before an open, so t
 
 ### Rows of the list
 
-- Each widget has a switch and a drag handle (≡). Below them are "Reset to default" (default order, all on) and Done.
+- Each widget has a switch and a drag handle (≡). Below them are "Reset to default" (default order, all on) and Done. After a reset the button is "Undo reset", which brings back the order and the switches it replaced, until something else is changed.
 - The rows come in two groups, "Shown · N" and "Hidden · N" (the latter left out while empty).
 - A widget switched off moves to the second group, without a handle. Switched on, it goes back to its place in the order (the order keeps hidden ids where they were).
 - A widget locked for the account shows 🔒 and its lock message in place of its switch, and can still be moved. It is never drawn on the dashboard.
@@ -243,7 +247,27 @@ When the user joined, their first and 100th uploads, and every level change sinc
 
 ## Distribution
 
-Pie charts of the uploads by copyright, character, artist, favourite copyright, source site, status, rating, commentary, translation, gender and hair (`pie.ts`, `pie-render.ts`, `pie-helpers.ts`). Where the numbers come from: [Counting](counting.md) and [sync strategies](../.claude/rules/sync-strategies.md).
+Pie charts of the uploads by copyright, character, artist, favourite copyright, source site, status, rating, commentary, translation, gender and hair (`pie.ts`, `pie-render.ts`, `pie-sweep.ts`, `pie-helpers.ts`). Where the numbers come from: [Counting](counting.md) and [sync strategies](../.claude/rules/sync-strategies.md).
+
+### Changing tab
+
+The slices turn into the new tab's, as the tag dashboard's pie does (500 ms): one that stays moves to its new angles, a new one opens from the top, one that goes closes and is removed. The legend crossfades (350 ms) over the chart's place, which its copy holds unseen.
+
+- Only a render of another tab than the one on screen sweeps. The first chart of the dashboard, a count that arrives for the tab shown and the sub-chart under a legend row are drawn at once.
+- A slice that is closing (`closeSlices`, `pie-sweep.ts`) is no slice to the code that looks for them (it loses `danbooru-grass-pie-path`) and takes no pointer: a hover on it would start a transition of its own and leave it on the chart.
+- A tab opened for the first time shows "Loading…" and then opens every slice from the top.
+
+### A copyright's or a character's own parts
+
+A mouse on a legend row (a first tap on a touch screen) turns the pie into that tag's own parts, and a box beside it names them with their slices' colours. The other rows of the legend dim, since their colours are not the pie's now.
+
+### Others
+
+In the Copyright and Character tabs a click on Others, the slice or its name, searches the user's posts with none of the tags drawn: `user:X -a -b …` (`shared/others-search.ts`, Taste Timeline's too).
+
+- Ten tags and `user:` are over the limit of a viewer below Gold, for whom Others is a plain name (`fitsViewerTagLimit`).
+- The search can find more posts than Others counts. A post of two of the tags is in both their counts, and Others is what the counts leave of the uploads.
+- The other tabs' Others is not searched.
 
 ## Popular Posts
 
@@ -252,8 +276,10 @@ The card (`popular-render.ts`) shows one post at a time: Popular this week (the 
 - Each is by rating, with one G / S / Q / E choice for all three, G at first.
 - Q and E are shown while NSFW is on, and give way to G when it goes off.
 - 🔄 asks for another random post of the rating shown only.
+- A week's or a best post whose request failed is drawn as in [Failures](#failures): Try again asks for that choice's posts once more (`askAgain`). A random post that failed says that 🔄 tries again.
 - A rating without a post says, for example, "No Sensitive uploads in the last 7 days."
 - The week's ↗ searches `user:X order:score age:<1w rating:<r>`.
+- The artist, copyright and character tags, five of each at most, are written as Danbooru writes them (`blue_archive`) and wear their category's colour. Each opens `/posts` for that tag alone, without the user's name (`ui/post-tag-lines.ts`, the tag dashboard's card too).
 
 `getTopPostsByType`, `getRecentPopularPosts` and `getRandomPosts` each answer `PostsByRating` (`{g, s, q, e, failed?}`), with one request a rating and two counted terms:
 
@@ -265,6 +291,8 @@ A `recent_popular_posts` value saved as SFW / NSFW (G or S, Q or E) is not drawn
 ## Milestones
 
 The first upload and every milestone after it (every 1k, 2.5k, 5k, 10k or repdigit), with its date and score (`milestones.ts`, `milestones-render.ts`).
+
+Folded, the cards show their first row. The grid's height is that row's, read from the layout, and **Show more** is there whenever a card stands on a later row: how many fit a row follows the window's width, and a row's height the page's line height, so neither is a fixed number. A `ResizeObserver` reads them again, since the dashboard is drawn before it is shown.
 
 ## Monthly Activity
 
@@ -295,7 +323,15 @@ A line over the bars (`.di-monthly-total-line`, in `--di-history-total`, the tag
 
 The key is the line's switch (`button.di-monthly-total-key`, `aria-pressed`, on at first, not saved). Off, the line and its axis fade out over 250 ms (the axis keeps its room, so the months do not move) and the tooltip leaves the total out.
 
-The [tag dashboard](tag-dashboard.md)'s Post History has the same switch (`button.di-history-total-btn`; the choice outlives a redraw, `TagHistoryView`). There the strip above turns grey, and the milestone stars stay in their rows at the top, line or not.
+The [tag dashboard](tag-dashboard.md)'s Post History has the same switch (`button.di-history-total-btn`; the choice outlives a redraw, `TagHistoryView`). There too the strip above turns grey, and the milestone stars stay in their rows at the top, line or not.
+
+### The whole period in a strip
+
+While the months do not fit the card and scroll, a strip at the card's top shows the whole period (`ui/period-strip.ts`, shared with the tag dashboard's Post History): the running total as an area, some years, and a frame on the months in view. Pressing or dragging on it scrolls the chart there.
+
+- It is `aria-hidden`: the chart under it holds everything it shows.
+- It follows the ratings chosen as the line does, on the same scale, and turns grey with the running total off.
+- It is drawn for the scroll box's width and again when that changes (a `ResizeObserver`). A period that fits has none.
 
 ## Taste Timeline
 
@@ -303,8 +339,11 @@ The [tag dashboard](tag-dashboard.md)'s Post History has the same switch (`butto
 
 `tasteTimeline`, full width, after Monthly Activity. One column a year (the first four characters of `created_at`, the account's zone, as the monthly chart), filled to 100% with the shares of the copyrights (or, by a switch, the characters) that were some year's top three, with Others above them. It needs two years with uploads.
 
+Each column is stacked by its own year, the most uploaded at the bottom, so the order can differ from year to year. The legend keeps one order, and a tag keeps its colour.
+
 - The copyright / character switch moves each column's boundary from the old kind's height to the new one's, a column after another, over 450 ms through `motionMs`.
 - A legend item marks its series and dims the rest while a mouse is on it or its link has a keyboard focus. On a touch screen a first tap marks it and a second follows the link.
+- Others is a link too for a viewer whose tag limit takes the search ([Others](#others)). Every link of the legend is of all the years, whichever is chosen.
 - The line beside the switch is short ("Uploads by copyright · any year's top 3") so that both fit a phone.
 
 ### Compare years
@@ -372,6 +411,16 @@ The tags this user uploads more often than Danbooru as a whole does, larger the 
 ## Post Performance
 
 Every upload as a dot by date and score (or general tag count), coloured by rating, with rating and downvote filters (`scatter.ts` and the `scatter-*.ts` files). It is locked under 300 uploads. It starts the fields backfill and shows its progress.
+
+### Under the plot
+
+A line in the canvas's blank bottom (`.di-scatter-foot`) says what the plot answers to ("Drag to list uploads. Click a year to zoom in."; on a touch screen, where a finger scrolls the page, "Tap a year to zoom in.") and names the dashed lines drawn: Joined, Level change, and the day votes were opened to everyone, each only when it is in view. With a year opened the way back and the year stand before the hint.
+
+The count beside the ratings is of what is shown. While a rating, a downvote filter or a marked threshold leaves some out, it says out of how many: "950 of 8,000 uploads" (`shownCount`).
+
+### The line at ten tags
+
+In Tag Count mode the red 10 on the axis opens a box with the uploads under ten tags, by general tags and by tags in all, each a link to its search. Without a year opened the numbers are the account's (`userStats`). With one opened they are that year's, counted from the points (`countUnderTenTags`), and the searches carry `date:<year>-01-01..<year>-12-31`. The count by all tags is the unknown mark when a row of the year was stored before that count was kept.
 
 ### Median band
 

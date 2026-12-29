@@ -4,6 +4,7 @@
  */
 import type {AnalyticsDataManager} from '../../../core/analytics-data-manager';
 import type {TargetUser} from '../../../types';
+import type {TagColors} from './tag-colors';
 import type {WidgetContextBase, WidgetDef} from '../../dashboard-widget';
 import type {UserResourceKey, UserResources} from '../../user-analytics-data';
 
@@ -104,6 +105,8 @@ export interface UserWidgetContext extends WidgetContextBase {
   readonly dataManager: AnalyticsDataManager;
   /** Whether NSFW content is shown, now. */
   nsfwEnabled(): boolean;
+  /** This open's tag colours: a chart of tags asks here for its own. */
+  readonly tagColors: TagColors;
   /** Null when the rows need no backfill. */
   readonly backfill: DashboardBackfill | null;
 }

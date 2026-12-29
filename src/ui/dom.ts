@@ -14,6 +14,17 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * A full-width widget's title over its card, on both dashboards: the name at
+ * the left over a thin line, its tabs or switches at the right. A card of
+ * half the width or less has a `di-card-label` as its first line instead.
+ */
+export function sectionHead(title: string, ...controls: Node[]): HTMLElement {
+  const head = el('div', 'di-section-head');
+  head.append(el('h3', 'di-section-title', title), ...controls);
+  return head;
+}
+
 /** An SVG element with its attributes and, when given, its class and text. */
 export function svgEl<K extends keyof SVGElementTagNameMap>(
   name: K,

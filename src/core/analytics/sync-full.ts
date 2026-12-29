@@ -137,8 +137,10 @@ async function runFullSync(
   onProgress: (current: number, total: number, message?: string) => void,
   options: {pageLimit?: number},
 ): Promise<SyncOutcome> {
-  // Helper to broadcast progress
-  const reportProgress = (c: number, t: number, msg: string = '') => {
+  const notes = fetchNotes();
+  // Tells everyone who listens. Without a message of its own, the fetch
+  // says what it is doing.
+  const reportProgress = (c: number, t: number, msg = notes.text()) => {
     syncState.progress = {current: c, total: t, message: msg};
     if (syncState.onProgress) {
       syncState.onProgress(c, t, msg);
@@ -247,6 +249,7 @@ async function runFullSync(
             manager.notePendingSync(uploaderId, firstResponseAt);
         },
         reportProgress,
+        noteRetry: notes.retry,
         perfStats,
       });
 
@@ -308,6 +311,29 @@ async function runFullSync(
 }
 
 /**
+ * What the fetch says of itself beside its count: that it fetches, or, for
+ * as long as any page is tried again, that one is and which attempt it is.
+ */
+function fetchNotes(): {
+  retry(page: number, attempt: number | null): void;
+  text(): string;
+} {
+  const tries = new Map<number, number>();
+  return {
+    retry(page, attempt) {
+      if (attempt === null) tries.delete(page);
+      else tries.set(page, attempt);
+    },
+    text() {
+      const attempt = Math.max(0, ...tries.values());
+      return attempt
+        ? `A page did not come, trying again (${attempt} of ${SYNC_PAGE_MAX_ATTEMPTS})`
+        : 'Fetching posts';
+    },
+  };
+}
+
+/**
  * Build the worker function used by the syncAllPosts worker pool.
  * Each worker:
  *   1. claims the next page via `claimPage` (shared atomic counter),
@@ -353,6 +379,8 @@ function createSyncPageWorker(
     /** Called with every successful page response (its `Date` header). */
     noteResponse: (resp: Response) => void;
     reportProgress: (c: number, t: number, msg?: string) => void;
+    /** The attempt about to be made for a page, null once it is settled. */
+    noteRetry: (page: number, attempt: number | null) => void;
     perfStats: {pagesCommitted: number};
   },
 ): (workerId: number) => Promise<void> {
@@ -375,6 +403,7 @@ function createSyncPageWorker(
     markSeen,
     noteResponse,
     reportProgress,
+    noteRetry,
     perfStats,
   } = args;
   const WORKER_DELAY = 400; // pause between pages, per worker
@@ -416,12 +445,7 @@ function createSyncPageWorker(
           const q = new URLSearchParams(params);
           const url = `/posts.json?${q.toString()}`;
 
-          const pending = buffer.size;
-          reportProgress(
-            getCurrentNo(),
-            total,
-            `Fetching Page ${currentPage} (Pending: ${pending})...`,
-          );
+          reportProgress(getCurrentNo(), total);
 
           // Retry Logic: see classifySyncFetchError for what is retried.
           let items: DanbooruPost[] | null = null;
@@ -449,8 +473,11 @@ function createSyncPageWorker(
               });
 
               if (kind === 'fatal' || attempts >= SYNC_PAGE_MAX_ATTEMPTS) {
+                noteRetry(currentPage, null);
                 throw err; // Give up or fatal error
               }
+              noteRetry(currentPage, attempts + 1);
+              reportProgress(getCurrentNo(), total);
               const waitMs = syncRetryDelayMs(
                 kind,
                 attempts,
@@ -462,6 +489,7 @@ function createSyncPageWorker(
             }
           }
           pageAttempts = attempts + 1;
+          noteRetry(currentPage, null);
 
           if (!items || items.length === 0) {
             markLast(currentPage);
@@ -632,6 +660,6 @@ async function finalizeSyncMetadata(
   // browser for persistent storage so this user's analytics survive
   // Safari ITP / Chrome eviction heuristics. Idempotent across calls.
   // Not waited for: Firefox asks the user, and the sync would hang on
-  // "Preparing report" until the prompt is answered.
+  // its last stage until the prompt is answered.
   void requestPersistence();
 }

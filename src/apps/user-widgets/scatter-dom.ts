@@ -2,8 +2,14 @@
  * The scatter plot's elements, and the lifetime that lets go of what it holds
  * outside its own subtree.
  */
+import {el, sectionHead} from '../../ui/dom';
 import {actAsButton} from '../../ui/keyboard-button';
-import {RATING_COLORS, RATING_KEYS, RATING_LABELS} from './shared/ratings';
+import {
+  RATING_COLORS,
+  RATING_KEYS,
+  RATING_LABELS,
+  ratingSwitchTitle,
+} from './shared/ratings';
 import type {ScatterMode, ScatterRating} from './scatter-state';
 
 /**
@@ -106,7 +112,10 @@ export interface ScatterDom {
     color: string;
   }>;
 
-  // Bottom-left controls
+  /** Under the plot: what a click or a drag on it does. */
+  hint: HTMLElement;
+  /** Names the dashed lines drawn (filled each render pass). */
+  linesKey: HTMLElement;
   resetBtn: HTMLButtonElement;
   yearLabel: HTMLElement;
 
@@ -149,16 +158,7 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
   const wrapper = document.createElement('div');
   wrapper.className = 'di-scatter-wrap';
 
-  // Header Container
-  const headerContainer = document.createElement('div');
-  headerContainer.className = 'di-scatter-header';
-
-  const headerEl = document.createElement('h3');
-  headerEl.textContent = 'Post Performance';
-  headerEl.className = 'di-scatter-title';
-  headerContainer.appendChild(headerEl);
-
-  wrapper.appendChild(headerContainer);
+  wrapper.appendChild(sectionHead('Post Performance'));
 
   // Widget Box
   const scatterDiv = document.createElement('div');
@@ -251,23 +251,23 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // Reset Scale Button (year drill-down)
   const resetBtn = document.createElement('button');
   resetBtn.textContent = '<';
+  resetBtn.title = 'Back to all uploads';
+  resetBtn.setAttribute('aria-label', 'Back to all uploads');
   resetBtn.className = 'di-scatter-reset';
   resetBtn.style.background = 'var(--di-bg, #fff)';
   resetBtn.style.display = 'none';
-  scatterDiv.appendChild(resetBtn);
 
   // Year Indicator
   const yearLabel = document.createElement('div');
   yearLabel.className = 'di-scatter-year';
   yearLabel.style.display = 'none';
-  scatterDiv.appendChild(yearLabel);
 
   // Filters UI (Top Right)
   const filterContainer = document.createElement('div');
   filterContainer.className = 'di-scatter-filter di-scatter-filter-bar';
 
   const countLabel = document.createElement('span');
-  countLabel.textContent = '...';
+  countLabel.textContent = '…';
   countLabel.className = 'di-scatter-count';
   filterContainer.appendChild(countLabel);
 
@@ -289,7 +289,7 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
     root.appendChild(labelEl);
     root.appendChild(circle);
     // A switch: Tab reaches it, Enter or Space turns the rating on or off.
-    root.title = RATING_LABELS[key];
+    root.title = ratingSwitchTitle(key);
     actAsButton(root, `${label}: ${RATING_LABELS[key]}`);
     root.setAttribute('aria-pressed', 'true');
 
@@ -305,6 +305,13 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
   const canvas = document.createElement('canvas');
   canvas.className = 'di-scatter-canvas';
   canvasContainer.appendChild(canvas);
+
+  // In the canvas's blank bottom, under the years.
+  const hint = el('span', 'di-scatter-hint');
+  const linesKey = el('span', 'di-scatter-lines');
+  const foot = el('div', 'di-scatter-foot');
+  foot.append(resetBtn, yearLabel, hint, linesKey);
+  scatterDiv.appendChild(foot);
   scatterDiv.appendChild(filterContainer);
   // Append downvote AFTER filter so the mobile static-flow stack ends with
   // [toggle][canvas][filter][downvote] (downvote below the bottom badge).
@@ -387,6 +394,8 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
     downvoteButtons,
     countLabel,
     ratingButtons,
+    hint,
+    linesKey,
     resetBtn,
     yearLabel,
     y10Hit,

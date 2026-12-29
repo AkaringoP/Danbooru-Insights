@@ -94,6 +94,42 @@ describe('buildSearchQuery: tag (default)', () => {
   });
 });
 
+describe('buildSearchQuery: Others', () => {
+  const others = (otherThan?: string[]): PieDetails => ({
+    kind: 'tag',
+    tagName: '',
+    isOther: true,
+    count: 7,
+    otherThan,
+  });
+  const as = (level: string) =>
+    vi.stubGlobal('document', {body: {dataset: {currentUserLevel: level}}});
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('leaves out every tag drawn, for a viewer without a limit', () => {
+    as('30');
+    const details = others(['touhou', 'fate_(series)', 'original']);
+    expect(buildSearchQuery(details, 'Others', USER, 'copyright')).toBe(
+      'user:akaringo -touhou -fate_(series) -original',
+    );
+  });
+
+  it("is no search over the viewer's tag limit", () => {
+    const details = others(['touhou', 'fate_(series)', 'original']);
+    for (const level of ['0', '20']) {
+      as(level);
+      expect(buildSearchQuery(details, 'Others', USER, 'copyright')).toBeNull();
+    }
+  });
+
+  it('never searches a tag called "others"', () => {
+    as('30');
+    for (const tab of ['artist', 'fav_copyright', 'source']) {
+      expect(buildSearchQuery(others(), 'Others', USER, tab)).toBeNull();
+    }
+  });
+});
+
 describe('buildSearchQuery: fav_copyright (special prefix)', () => {
   it('uses ordfav: prefix instead of user:', () => {
     const details: PieDetails = {

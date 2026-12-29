@@ -10,7 +10,7 @@ import type {Database} from '../../src/core/database';
 import type {RateLimitedFetch} from '../../src/core/rate-limiter';
 import type {SettingsManager} from '../../src/core/settings';
 import type {TagAnalyticsMeta, TagCountMap} from '../../src/types';
-import {TagAnalyticsApp} from '../../src/apps/tag-analytics-app';
+import {TagAnalyticsApp, newPostsText} from '../../src/apps/tag-analytics-app';
 import {
   TagAnalyticsChartRenderer,
   buildPieSlices,
@@ -109,6 +109,29 @@ describe('fetchCountWithRetry', () => {
       await service.fetchCountWithRetry('touhou has:commentary commentary'),
     ).toBeNull();
     expect(asked()).toEqual([]);
+  });
+});
+
+describe('the posts of the last day', () => {
+  it.each(FAILURES)('are null, not 0, for %s', async (_label, fail) => {
+    const {service} = makeService({'touhou age:..1d': fail});
+    expect(await service.fetchNewPostCount('touhou')).toBeNull();
+  });
+
+  it('are the count when it came, 0 included', async () => {
+    const {service} = makeService({'touhou age:..1d': 0});
+    expect(await service.fetchNewPostCount('touhou')).toBe(0);
+  });
+
+  it('are written with a plus, or as unknown with its reason', () => {
+    expect(newPostsText(1234)).toBe('+1,234');
+    expect(newPostsText(0)).toBe('+0');
+    for (const lost of [null, undefined]) {
+      const host = document.createElement('div');
+      host.innerHTML = newPostsText(lost);
+      expect(host.textContent).toBe('\u2014');
+      expect(host.querySelector('span')!.title).toContain('did not return');
+    }
   });
 });
 
@@ -358,14 +381,17 @@ describe('the pie of a report with unknown counts', () => {
         <div id="status-pie-chart"></div>
         <div id="status-pie-legend"></div>
       </div>
-      <div id="status-pie-loading">Loading data...</div>`;
+      <div id="status-pie-loading">Loading…</div>`;
     new TagAnalyticsChartRenderer().renderPieChart(type, meta(data));
-    const legend = [
-      ...document.querySelectorAll<HTMLElement>('#status-pie-legend a'),
+    const cells = (cls: string) => [
+      ...document.querySelectorAll<HTMLElement>(`#status-pie-legend ${cls}`),
     ];
+    const values = cells('.di-tag-pie-share');
     return {
-      legend: legend.map(a => a.textContent),
-      titles: legend.map(a => a.title),
+      legend: cells('a').map(
+        (a, i) => `${a.textContent} ${values[i].textContent}`,
+      ),
+      titles: values.map(v => v.title),
       paths: document.querySelectorAll('#status-pie-chart path').length,
       loading: document.getElementById('status-pie-loading')!,
       wrapper: document.getElementById('status-pie-chart-wrapper')!,
@@ -376,7 +402,8 @@ describe('the pie of a report with unknown counts', () => {
     const {legend, titles, paths} = renderPie('status', {
       statusCounts: {active: null, deleted: 5, flagged: 9},
     });
-    expect(legend).toEqual(['Flagged (9)', 'Deleted (5)', 'Active (—)']);
+    // The whole is unknown too: counts, not shares of it.
+    expect(legend).toEqual(['Flagged 9', 'Deleted 5', 'Active —']);
     expect(titles[2]).toMatch(/^Unknown:/);
     expect(paths).toBe(2);
   });
@@ -386,11 +413,7 @@ describe('the pie of a report with unknown counts', () => {
     const {legend, titles} = renderPie('translation', {
       translationCounts: {translated: 4, requested: 2, untagged: null},
     });
-    expect(legend).toEqual([
-      'Translated (4)',
-      'Requested (2)',
-      'Untagged (🔒)',
-    ]);
+    expect(legend).toEqual(['Translated 4', 'Requested 2', 'Untagged 🔒']);
     expect(titles[2]).toMatch(/^Locked:/);
   });
 

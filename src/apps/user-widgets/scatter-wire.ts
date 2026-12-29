@@ -15,6 +15,7 @@ import {
   downvotesMissing,
 } from './scatter-state';
 import {type ScatterDom, paintScatterToggle} from './scatter-dom';
+import {countUnderTenTags} from './scatter-scale';
 
 const log = createLogger('Scatter');
 
@@ -158,6 +159,7 @@ export function wireY10Tooltip(
   dom: ScatterDom,
   options: ScatterPlotOptions,
   context: ChartContext,
+  scatterData: ScatterDataPoint[],
   rerender: () => void,
 ): void {
   const closeY10Tooltip = () => {
@@ -210,19 +212,30 @@ export function wireY10Tooltip(
     // Activate highlight mode while tooltip is visible
     state.y10Highlight = true;
     rerender();
-    const {gentags_lt_10, tagcount_lt_10} = options.userStats;
+    // With a year opened the box is about that year, as the dots are: its
+    // numbers are counted from the points, and its searches carry the year.
+    const year = state.selectedYear;
+    const counts = year
+      ? countUnderTenTags(scatterData, state.scale)
+      : {
+          general: options.userStats.gentags_lt_10,
+          total: options.userStats.tagcount_lt_10,
+        };
     const userName = context.targetUser?.normalizedName ?? '';
-    const gentagsUrl = `/posts?tags=${encodeURIComponent(`user:${userName} gentags:<10`)}`;
-    const tagcountUrl = `/posts?tags=${encodeURIComponent(`user:${userName} tagcount:<10`)}`;
+    const dates = year ? ` date:${year}-01-01..${year}-12-31` : '';
+    const search = (term: string) =>
+      `/posts?tags=${encodeURIComponent(`user:${userName} ${term}${dates}`)}`;
+    const shown = (count: number | null) =>
+      count === null ? '—' : count.toLocaleString('en-US');
     dom.y10Tooltip.innerHTML = `
-      <div class="di-scatter-y10-title">Uploads with &lt; 10 tags</div>
+      <div class="di-scatter-y10-title">Uploads with &lt; 10 tags${year ? ` in ${year}` : ''}</div>
       <div class="di-scatter-y10-row di-scatter-y10-row--spaced">
         <span class="di-scatter-y10-label">General &lt; 10:</span>
-        <a href="${gentagsUrl}" target="_blank" class="di-scatter-y10-link">${gentags_lt_10.toLocaleString()} →</a>
+        <a href="${search('gentags:<10')}" target="_blank" class="di-scatter-y10-link">${shown(counts.general)} →</a>
       </div>
       <div class="di-scatter-y10-row">
         <span class="di-scatter-y10-label">Total &lt; 10:</span>
-        <a href="${tagcountUrl}" target="_blank" class="di-scatter-y10-link">${tagcount_lt_10.toLocaleString()} →</a>
+        <a href="${search('tagcount:<10')}" target="_blank" class="di-scatter-y10-link">${shown(counts.total)} →</a>
       </div>
     `;
     const rect = dom.y10Hit.getBoundingClientRect();

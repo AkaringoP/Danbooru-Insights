@@ -18,8 +18,9 @@ search tag limit in [api-endpoints.md](../.claude/rules/api-endpoints.md).
 - **A `null` count is not 0.** Danbooru gives it when counting takes too long and
   keeps it for five minutes. `fetchRemoteCount` throws `CountUnavailableError`:
   not asked again, not cached.
-- A lost slice in Commentary, Translation or Hair length is `unknown`: "—" in the
-  legend and no share of the pie.
+- A lost slice in Commentary, Translation, Gender, Breasts, Hair length or
+  Hair color is `unknown`: "—" in the legend and no share of the pie. A Gender slice is the sum of several counts,
+  and one lost part makes the whole of it unknown.
 - A search over the viewer's tag limit is not sent (`fitsViewerTagLimit`,
   `core/search-terms.ts`) and its slice shows 🔒.
 - On a tag page `fetchCountWithRetry` follows the same rules, gives a lost value
@@ -145,7 +146,7 @@ Milestones widget's Auto and the profile card's "N to the next milestone" use it
   ("400 to the 10,000th upload", User History).
 - The widget's menu offers every 1k, 2.5k, 5k and 10k to everybody, 25k above
   500,000 uploads and 50k above a million (`milestoneIntervals`).
-- Not of these steps: the widget's fixed steps and Repdigit, the monthly chart's
+- Not of these steps: the widget's fixed steps and Repeated digits, the monthly chart's
   stars (every 1,000), and User History's (100, 1,000, every 10,000).
 
 ## A backfill that stopped short

@@ -85,7 +85,7 @@ describe('createSettingsPopover - DOM structure', () => {
 
   it('marks the currently selected theme as active', () => {
     const sm = new SettingsManager();
-    sm.applyTheme('ocean');
+    sm.chooseTheme('ocean');
     const settingsBtn = makeSettingsBtn();
     const {popover} = createSettingsPopover({
       settingsManager: sm,
@@ -243,25 +243,70 @@ describe('createSettingsPopover - close() validation', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('keeps the popover open and toasts when thresholds are invalid', () => {
+  it('stays open and says which level is out of order, under it', () => {
     const {settingsManager, popover, close, closeSettings} = makePopover();
     popover.style.display = 'block';
-
-    // Inject an invalid threshold tuple (non-monotonic) directly so the
-    // close() validator trips on the way out.
-    settingsManager.setThresholds('uploads', [10, 5, 6, 7]);
+    settingsManager.setThresholds('notes', [10, 5, 6, 7]);
 
     close();
 
     expect(popover.style.display).toBe('block');
     expect(closeSettings).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledTimes(1);
-    const call = (showToast as unknown as {mock: {calls: unknown[][]}}).mock
-      .calls[0][0] as {type: string; message: string};
-    expect(call.type).toBe('warn');
-    expect(call.message).toBe(
-      'Uploads: Level 1 (10) must be smaller than Level 2 (5)',
+    // Its metric is shown, whichever was.
+    expect(
+      popover.querySelector<HTMLSelectElement>('select.popover-select')!.value,
+    ).toBe('notes');
+    const [first] = popover.querySelectorAll('input.threshold-input');
+    expect(document.activeElement).toBe(first);
+    expect(first.getAttribute('aria-invalid')).toBe('true');
+    const notes = popover.querySelectorAll('.di-field-error');
+    expect([...notes].map(note => note.textContent)).toEqual([
+      'Must be less than Level 2 (5).',
+    ]);
+    expect(notes[0].previousElementSibling).toBe(first.parentElement);
+  });
+
+  it('says so at the edit, until the levels are in order again', () => {
+    const {popover} = makePopover();
+    const [, second, third] = popover.querySelectorAll<HTMLInputElement>(
+      'input.threshold-input',
     );
+    const enter = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('change'));
+    };
+    const said = () => popover.querySelector('.di-field-error')?.textContent;
+    enter(second, '30');
+    expect(said()).toBe('Must be less than Level 3 (25).');
+    // Another field may put it right.
+    enter(third, '40');
+    expect(said()).toBeUndefined();
+  });
+
+  it('says whose levels they are, and goes back to the shared ones', () => {
+    const {settingsManager, popover, refresh, closeSettings} = makePopover();
+    const note = () => popover.querySelector('.di-level-note')!;
+    expect(note().textContent).toBe('Shared by every profile.');
+    settingsManager.setProfileThresholds(
+      TARGET_USER_ID,
+      'uploads',
+      [2, 6, 11, 19],
+    );
+    refresh();
+    expect(note().textContent).toBe(
+      'For this profile only. Use the shared levels',
+    );
+    note().querySelector('button')!.click();
+    expect(note().textContent).toBe('Shared by every profile.');
+    expect(
+      settingsManager.hasProfileThresholds(TARGET_USER_ID, 'uploads'),
+    ).toBe(false);
+    expect(
+      [...popover.querySelectorAll<HTMLInputElement>('.threshold-input')].map(
+        input => input.value,
+      ),
+    ).toEqual(['1', '10', '25', '50']);
+    expect(closeSettings).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -322,6 +367,34 @@ describe('createSettingsPopover - themes', () => {
     expect([...active]).toEqual([icon(popover, 'ocean')]);
     expect(popover.style.getPropertyValue('--di-bg')).toBe('#1a1a2e');
     expect(flyout().style.getPropertyValue('--di-bg')).toBe('#1a1a2e');
+  });
+
+  it('is used with a keyboard, and closed by Escape', () => {
+    const {popover, settingsManager, settingsBtn} = makePopover();
+    popover.style.display = 'block';
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}),
+      );
+    icon(popover, 'ocean').focus();
+    press('Enter');
+    expect(settingsManager.getTheme()).toBe('ocean');
+    // On to the colours of the theme, and back to it with one of them.
+    const colours = [...flyout().querySelectorAll('[role="button"]')];
+    expect(document.activeElement).toBe(colours[0]);
+    (colours[1] as HTMLElement).focus();
+    press(' ');
+    expect(settingsManager.getGrassIndex('ocean')).toBe(1);
+    expect(document.activeElement).toBe(icon(popover, 'ocean'));
+
+    // Escape closes the colours, then the settings.
+    press('Enter');
+    press('Escape');
+    expect(flyout().style.display).toBe('none');
+    expect(popover.style.display).toBe('block');
+    press('Escape');
+    expect(popover.style.display).toBe('none');
+    expect(document.activeElement).toBe(settingsBtn);
   });
 
   it('is dark under every dark theme and light under every light one', () => {
@@ -410,6 +483,23 @@ describe('createSettingsPopover - staying and closing', () => {
     document.dispatchEvent(new Event('scroll'));
     expect(popover.style.left).toBe('50px');
     expect(popover.style.top).toBe('84px');
+  });
+
+  it('stands over its button when only there it fits', () => {
+    const {popover, settingsBtn} = makePopover();
+    vi.stubGlobal('innerHeight', 800);
+    Object.defineProperty(popover, 'offsetHeight', {get: () => 500});
+    popover.style.display = 'block';
+    const at = (top: number) => {
+      settingsBtn.getBoundingClientRect = () =>
+        ({left: 50, top, bottom: top + 36}) as DOMRect;
+      document.dispatchEvent(new Event('scroll'));
+      return popover.style.top;
+    };
+    expect(at(700)).toBe('196px');
+    expect(at(100)).toBe('140px');
+    // Neither side has the room: under it, where the page can scroll.
+    expect(at(400)).toBe('440px');
   });
 
   it('saves the snap switch', () => {
@@ -515,7 +605,9 @@ describe('createSettingsPopover - the auto-tune schedule', () => {
     every: popover.querySelector<HTMLSelectElement>(
       'select:not(.popover-select)',
     )!,
-    help: popover.querySelector<HTMLElement>('[role="button"]')!,
+    help: popover.querySelector<HTMLElement>(
+      '[aria-label="Schedule interval reference"]',
+    )!,
     tip: [...document.body.children].find(el =>
       el.textContent!.startsWith('Monthly'),
     ) as HTMLElement,
@@ -607,7 +699,7 @@ describe('createSettingsPopover - the cache', () => {
 
     link.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(link.textContent).toBe('[ Hide Stats ]');
+    expect(link.textContent).toBe('[ Hide stats ]');
     expect(content.style.display).toBe('block');
     expect(stored()).toEqual(['IndexedDB', '123', '3 MB']);
 
@@ -617,7 +709,7 @@ describe('createSettingsPopover - the cache', () => {
 
     link.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(link.textContent).toBe('[ Show Stats ]');
+    expect(link.textContent).toBe('[ Show stats ]');
     expect(content.style.display).toBe('none');
     counts.uploads = 300;
     await vi.advanceTimersByTimeAsync(500);

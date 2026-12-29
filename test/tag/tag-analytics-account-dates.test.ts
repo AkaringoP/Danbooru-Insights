@@ -13,6 +13,7 @@ import type {DanbooruPost, TagAnalyticsMeta} from '../../src/types';
 vi.mock('d3', () => ({}));
 
 import {TagAnalyticsApp} from '../../src/apps/tag-analytics-app';
+import {tagHeaderHtml} from '../../src/apps/tag-dashboard-header';
 
 const ORIGINAL_TZ = process.env.TZ;
 
@@ -29,7 +30,6 @@ function inSeoul(): void {
 }
 
 type Internals = {
-  buildDashboardHeader(meta: TagAnalyticsMeta, c: string, l: string): string;
   buildMainGrid(meta: TagAnalyticsMeta): string;
 };
 
@@ -50,14 +50,12 @@ describe('tag dashboard dates', () => {
   it("shows the created and updated dates as the account's days, not the browser's", () => {
     // The account is in US Eastern (no zone on the page), the browser in Seoul.
     inSeoul();
-    const {internals} = makeApp();
-    const html = internals.buildDashboardHeader(
+    const html = tagHeaderHtml(
       {
         name: 'touhou',
         created_at: LATE_UTC,
         updatedAt: Date.parse(LATE_UTC),
       } as TagAnalyticsMeta,
-      '#000',
       'Copyright',
     );
     expect(html).toContain('Created: 2026-11-13');

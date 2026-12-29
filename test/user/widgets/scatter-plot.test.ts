@@ -60,6 +60,8 @@ function recorder() {
     ctx[op] = note(op);
   }
   ctx.setLineDash = (d: number[]) => (dash = d);
+  // Six pixels a letter: enough to place a label, which is all it is for.
+  ctx.measureText = (text: string) => ({width: text.length * 6});
   ctx.restore = () => {
     dash = [];
     ctx.globalAlpha = 1;
@@ -212,6 +214,19 @@ describe('the scatter plot', () => {
     expect(count()).toBe('0 uploads');
   });
 
+  it('writes the last year whole when its middle is at the edge', () => {
+    // The uploads end in June 2026: the label, centred on the year, would
+    // be cut in half by the canvas's edge.
+    const {last} = plot([
+      point(1, at(2024, 2, 1), 5),
+      point(2, at(2026, 5, 25), 5),
+    ]);
+    const label = last().find(d => d.op === 'fillText' && d.text === '2026');
+    expect(label).toBeDefined();
+    // (660 wide; the label is centred on its x, 24 wide by the stand-in.)
+    expect(label!.args[0] + 12).toBeLessThanOrEqual(660);
+  });
+
   it('writes the years short where they would run together', () => {
     const {texts} = plot([
       point(1, at(2005), 100),
@@ -271,17 +286,17 @@ describe('the scatter plot', () => {
       const {button, dots, count} = plot();
       button('S').click();
       expect(dots().map(d => d.fill)).toEqual([RATING_COLORS.s]);
-      expect(count()).toBe('1 upload');
+      expect(count()).toBe('1 of 4 uploads');
       button('E').click();
-      expect(count()).toBe('2 uploads');
+      expect(count()).toBe('2 of 4 uploads');
     });
 
     it('the downvotes keep the uploads with more than that many', () => {
       const {button, count} = plot();
       button('>2').click();
-      expect(count()).toBe('2 uploads');
+      expect(count()).toBe('2 of 4 uploads');
       button('>10').click();
-      expect(count()).toBe('1 upload');
+      expect(count()).toBe('1 of 4 uploads');
       button('>10').click();
       expect(count()).toBe('4 uploads');
       button('>2').click();
@@ -304,7 +319,9 @@ describe('the scatter plot', () => {
 
   describe('a year', () => {
     it('zooms in by its label, and out by the button', () => {
-      const {canvas, mouse, texts, count, button} = plot();
+      const {host, canvas, mouse, texts, count, button} = plot();
+      const hint = () => host.querySelector('.di-scatter-hint')!.textContent;
+      expect(hint()).toBe('Drag to list uploads. Click a year to zoom in.');
       mouse(canvas, 'mousemove', 200, 270);
       expect(canvas.style.cursor).toBe('pointer');
       mouse(canvas, 'mousemove', 200, 200);
@@ -314,6 +331,7 @@ describe('the scatter plot', () => {
       mouse(canvas, 'click', 200, 270);
       expect(texts()).toContain('Jan');
       expect(count()).toBe('2 uploads');
+      expect(hint()).toBe('Drag to list uploads.');
       // Zoomed in, a click on the months is nothing.
       mouse(canvas, 'mousemove', 200, 270);
       expect(canvas.style.cursor).toBe('crosshair');
@@ -321,6 +339,30 @@ describe('the scatter plot', () => {
       expect(texts()).toContain('2023');
       expect(count()).toBe('4 uploads');
     });
+  });
+
+  it('names the lines drawn of the days in view', () => {
+    const named = (options: Parameters<typeof plot>[2]) =>
+      Array.from(
+        plot(FOUR(), {}, options).host.querySelectorAll('.di-scatter-line-key'),
+        key => key.textContent,
+      );
+    expect(named({})).toEqual([]);
+    const change = (year: number) => ({
+      date: new Date(year, 5, 1),
+      fromLevel: 'Member',
+      toLevel: 'Builder',
+    });
+    expect(
+      named({
+        joinDate: new Date(2023, 1, 1).toISOString(),
+        levelChanges: [change(2023), change(2024)] as LevelChangeEvent[],
+      }),
+    ).toEqual(['Joined', 'Level change']);
+    // A day before the first upload is out of view, and so is its line.
+    expect(named({levelChanges: [change(2020)] as LevelChangeEvent[]})).toEqual(
+      [],
+    );
   });
 
   describe('a score on the axis', () => {
@@ -331,7 +373,7 @@ describe('the scatter plot', () => {
       const {host, dots, last, count} = plot();
       hit(host, 30).dispatchEvent(new MouseEvent('mouseenter'));
       expect(dots().map(d => d.alpha)).toEqual([0.2, 1, 0.2, 1]);
-      expect(count()).toBe('2 uploads');
+      expect(count()).toBe('2 of 4 uploads');
       expect(last().some(d => d.dash.join() === '4,4')).toBe(true);
       hit(host, 30).dispatchEvent(new MouseEvent('mouseleave'));
       expect(dots().map(d => d.alpha)).toEqual([1, 1, 1, 1]);
@@ -396,6 +438,34 @@ describe('the scatter plot', () => {
       document.body.click();
       expect(note().style.display).toBe('none');
       expect(dots().map(d => d.alpha)).toEqual([1, 1, 1, 1]);
+    });
+
+    it('is about the year opened: its own numbers, its searches with the year', () => {
+      const posts = FOUR().map(p => ({...p, tc: p.t + 3}));
+      const {host, button, canvas, mouse} = plot(posts, {userStats});
+      button('Tag Count').click();
+      // 2023: one of its two uploads has 5 general tags, 8 in all.
+      mouse(canvas, 'click', 200, 270);
+      tenOf(host).click();
+      expect(note().textContent).toContain('Uploads with < 10 tags in 2023');
+      const links = [...note().querySelectorAll('a')];
+      expect(links.map(a => a.textContent)).toEqual(['1 →', '1 →']);
+      expect(
+        links.map(a => decodeURIComponent(a.getAttribute('href')!)),
+      ).toEqual([
+        '/posts?tags=user:a_b gentags:<10 date:2023-01-01..2023-12-31',
+        '/posts?tags=user:a_b tagcount:<10 date:2023-01-01..2023-12-31',
+      ]);
+    });
+
+    it('gives no number of all tags when a row of the year has none stored', () => {
+      const {host, button, canvas, mouse} = plot(FOUR(), {userStats});
+      button('Tag Count').click();
+      mouse(canvas, 'click', 200, 270);
+      tenOf(host).click();
+      expect([...note().querySelectorAll('a')].map(a => a.textContent)).toEqual(
+        ['1 →', '\u2014 →'],
+      );
     });
 
     it('holds a keyboard between its links until Escape', () => {
@@ -551,7 +621,7 @@ describe('the scatter plot', () => {
       expect(host.textContent).not.toContain('25%');
       expect(count()).toBe('5 uploads');
       button('>2').click();
-      expect(count()).toBe('2 uploads');
+      expect(count()).toBe('2 of 5 uploads');
     });
 
     it('rows that hold the downvotes need no wait', () => {

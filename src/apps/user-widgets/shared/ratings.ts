@@ -28,6 +28,10 @@ export const RATING_LABELS: Record<RatingKey, string> = {
   e: 'Explicit',
 };
 
+/** What a rating's switch is and what a click does ({@link nextRatingSelection}). */
+export const ratingSwitchTitle = (key: RatingKey): string =>
+  `${RATING_LABELS[key]}. With all four on, a click keeps this one alone.`;
+
 /** Which ratings a rating filter lets through. */
 export type RatingSelection = Record<RatingKey, boolean>;
 

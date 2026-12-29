@@ -1007,6 +1007,7 @@ export class TagAnalyticsDataService {
       const val = localStorage.getItem('danbooru_tag_analytics_sync_threshold');
       return val ? parseInt(val, 10) : null;
     } catch {
+      // Storage unavailable: no choice was kept, so the caller's default holds.
       return null;
     }
   }
@@ -1680,7 +1681,7 @@ export class TagAnalyticsDataService {
     rating: PopularPostRating,
   ): Promise<DanbooruPost | null> {
     const tags = popularPostQuery(tagName, mode, rating);
-    const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,created_at,media_asset[variants],rating,score,fav_count,preview_file_url,tag_string_artist,tag_string_copyright,tag_string_character`;
+    const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,created_at,media_asset[variants],rating,score,fav_count,preview_file_url,tag_string_artist,tag_string_copyright,tag_string_character,uploader[id,name,level_string]`;
     try {
       const resp = await this.rateLimiter.fetch(url);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -1693,12 +1694,13 @@ export class TagAnalyticsDataService {
     }
   }
 
-  async fetchNewPostCount(tagName: string): Promise<number> {
+  /** The posts of the last day, or null when the count did not come. */
+  async fetchNewPostCount(tagName: string): Promise<number | null> {
     try {
       return await fetchRemoteCount(this.rateLimiter, `${tagName} age:..1d`);
     } catch (e) {
       log.warn('Failed to fetch new post count', {error: e});
-      return 0;
+      return null;
     }
   }
 

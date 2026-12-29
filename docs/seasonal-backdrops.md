@@ -19,7 +19,7 @@ During a season, `applyDashboardTheme` also calls `applySeasonalBackdrop` (`ui/s
 
 - The dashboard window gets `data-di-season`.
 - A drawing sits at the top right of its content: a CSS background (an SVG data URL), scrolling with the content.
-- The drawing is hidden where it would lie under the header's words: at a browser width of 1120px and below on the user dashboard, 920px on the tag dashboard.
+- The drawing is hidden where it would lie under the header's words: at a browser width of 1120px and below on the user dashboard, 1000px on the tag dashboard.
 - A layer of falling pieces (`.di-season-fall`) lies behind everything, in the side gutters.
 - On the user dashboard the pieces also fall across the middle (as many again, `MIDDLE_SHARE`), behind the opaque widget cards, so they show in the header and between the widgets.
 
@@ -40,7 +40,7 @@ The middle and far pieces are also fainter and slower.
 - The window takes the season's colour (`--di-season-bg`, light and dark each). The widgets keep the light / dark theme's.
 - Light seasons darken the muted text to `#6b6b6b` for contrast.
 - The tag dashboard's window takes the colour too, with a smaller drawing and the pieces in its margins only. Every text there that sits on the window itself passes AA on each season's colour.
-- **Trap:** nothing in the tag dashboard may paint `--di-bg` / `--di-chart-bg` directly on the window.
+- **Trap:** only a bordered card may paint `--di-bg` on the window. The section heads and the header stand on the season's colour itself.
 
 ## Setting and motion
 

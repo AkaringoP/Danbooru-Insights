@@ -139,15 +139,26 @@ describe('Uploader Type', () => {
     expect(text(host)).not.toContain('By the');
   });
 
+  it('says what its type is, in the words of its plane', () => {
+    const says = (data: UploaderType) =>
+      draw({kind: 'data', data}).querySelector('.di-utype-definition')!
+        .textContent;
+    const [works, original] = BOTH.planes;
+    expect(says({...BOTH, planes: [{...works, type: 'Archivist'}]})).toBe(
+      'Archivists: one copyright, many rare characters.',
+    );
+    expect(says({...BOTH, planes: [{...original, type: 'Curator'}]})).toBe(
+      'Curators: many artists, few little-known artists.',
+    );
+  });
+
   it('says when it is of all time, with too few uploads that year', () => {
     const host = draw({kind: 'data', data: {...BOTH, period: 'all'}});
     expect(text(host)).toContain(
       `Uploads of all time: there are too few from ${from} to ${to}.`,
     );
     expect(text(host)).toContain('(13% of all uploads) make them');
-    expect(text(host)).toContain(
-      "some one's uploads of all time, placed among the ",
-    );
+    expect(text(host)).toContain('Placed among the ');
     expect(text(host)).toContain(`200 or more uploads from ${from} to ${to},`);
     expect(
       host.querySelector<HTMLAnchorElement>('a.di-utype-link')!.search,
@@ -320,7 +331,7 @@ describe('Uploader Type', () => {
     );
     expect(text(host)).toContain('Many artists ↔ One artist');
     expect(text(host)).toMatch(
-      /some one's uploads from \S+ to \S+, placed among the \d+ uploaders with 200 or more uploads in that time, at least 100 of them original uploads\./,
+      /Placed among the \d+ uploaders with 200 or more uploads in that time, at least 100 of them original uploads\./,
     );
 
     // Its dots speak of artists.
@@ -373,7 +384,9 @@ describe('Uploader Type', () => {
         ...new Set([...host.querySelectorAll('.di-utype-dot')].map(levelOf)),
       ].sort(),
     );
-    expect(text(host)).toMatch(/User levels:.*ApproverContributorBuilder/);
+    expect(host.querySelector('.di-utype-key')!.textContent).toMatch(
+      /ApproverContributorBuilder/,
+    );
     const here = host.querySelector('.di-utype-quarter--here')!;
     const plot = host.querySelector('.di-utype-plot')!;
     expect(Number(here.getAttribute('x'))).toBeGreaterThan(
@@ -921,9 +934,9 @@ describe('Uploader Type', () => {
     const share = (n: number) => `${Math.round(n * 100)}%`;
     expect(rows[0].textContent).toBe(
       `near one${similar[0].level}` +
-        `≈${similar[0].uploads.toLocaleString('en-US')} uploads that year` +
+        `≈${similar[0].uploads.toLocaleString('en-US')} uploads · ` +
         `${share(similar[0].focusShare)} one copyright · ` +
-        `${share(similar[0].rareShare)} rare characters`,
+        `${share(similar[0].rareShare)} rare`,
     );
     expect(text(host)).toContain(
       `Similar uploadersthe nearest ${WORKS.type}s on the chart`,
@@ -995,11 +1008,11 @@ describe('Uploader Type', () => {
         '.di-utype-side .di-utype-chart + .di-utype-hint',
       )?.textContent;
     expect(hint()).toBe(
-      'Point at a dot to see the uploader, or click a level to mark its dots.',
+      'Point at a dot to see the uploader, click it to open the profile. Click a level to mark its dots.',
     );
     vi.stubGlobal('matchMedia', () => ({matches: true}));
     expect(hint()).toBe(
-      'Tap a dot to see the uploader, or a level to mark its dots.',
+      'Tap a dot to see the uploader, tap it again to open the profile. Tap a level to mark its dots.',
     );
     // Whose uploads are counted is in the note under the key.
     expect(text(draw({kind: 'data', data: DATA}))).toContain(

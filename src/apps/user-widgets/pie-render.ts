@@ -4,6 +4,12 @@ import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import {bodyOffset, createBodyTooltip} from '../../ui/popover-utils';
 import {motionMs} from '../../ui/motion';
 import {
+  CLOSED_SLICE,
+  closeSlices,
+  runTabCrossfade,
+  settleSlices,
+} from './pie-sweep';
+import {
   cancelSubtagTooltipHide,
   hideSubtagTooltip,
   isSubtagTooltipVisible,
@@ -12,7 +18,7 @@ import {
 } from '../../ui/subtag-breakdown-tooltip';
 
 const log = createLogger('UserAnalyticsCharts');
-import {characterLabel, escapeHtml} from '../../utils';
+import {characterLabel, counted, escapeHtml} from '../../utils';
 import {
   buildSearchQuery,
   computePercentages,
@@ -31,8 +37,14 @@ import {
 } from '../../ui/two-step-tap';
 import type {PieDetails, PieSlice} from '../user-analytics-data';
 import type {ChartContext} from './shared/chart-context';
+import {
+  createTagColors,
+  OTHERS_COLOR,
+  TAG_COLORS,
+  type TagColors,
+} from './shared/tag-colors';
 import {RATING_COLORS, RATING_LABELS} from './shared/ratings';
-import {STATUS_COLORS} from './shared/status-colors';
+import {STATUS_COLORS} from '../../core/status-colors';
 import {loadFailedView} from '../../ui/load-failed';
 
 /**
@@ -73,42 +85,36 @@ const PIE_RADIUS = 70;
 // PIE WIDGET: MODULE-LEVEL CONSTANTS
 // ============================================================
 
-/** Default 16-color palette used when the source data does not provide a
- *  custom color (hair_color does; status uses STATUS_COLORS instead). */
-const PIE_PALETTE = [
-  '#e91e63',
-  '#9c27b0',
-  '#673ab7',
-  '#3f51b5',
-  '#2196f3',
-  '#03a9f4',
-  '#00bcd4',
-  '#009688',
-  '#4caf50',
-  '#8bc34a',
-  '#cddc39',
-  '#ffeb3b',
-  '#ffc107',
-  '#ff9800',
-  '#ff5722',
-  '#795548',
-];
-/** The Status pie's colours, by status (`processSlices`). */
-/** Per-tab legend header. Falls back to 'DIST.' for unknown tabs. */
-const LEGEND_TITLES: Record<string, string> = {
-  copyright: 'COPYRIGHTS',
-  character: 'CHARACTERS',
-  fav_copyright: 'FAVORITE COPYRIGHTS',
-  artist: 'ARTISTS',
-  source: 'SOURCES',
-  status: 'STATUS',
-  rating: 'RATINGS',
-  hair_length: 'HAIR LENGTH',
-  hair_color: 'HAIR COLOR',
-  breasts: 'BREASTS',
-  gender: 'GENDER',
-  commentary: 'COMMENTARY',
-  translation: 'TRANSLATION',
+/** The kind of tag a tab's slices are, for their colours: a copyright has
+ *  one colour in both of its tabs, and in Taste Timeline. */
+const COLOR_KIND: Record<string, string> = {fav_copyright: 'copyright'};
+
+/** The tabs whose Others can be searched: the posts with none of the tags drawn. */
+const OTHERS_SEARCHED: ReadonlySet<string> = new Set([
+  'copyright',
+  'character',
+]);
+
+/** The pie's context: the dashboard's, with its tags' colours. */
+interface PieContext extends ChartContext {
+  tagColors?: TagColors;
+}
+
+/** What a tab's legend lists, its name to a screen reader. */
+const LEGEND_NAMES: Record<string, string> = {
+  copyright: 'Copyrights',
+  character: 'Characters',
+  fav_copyright: 'Favorite copyrights',
+  artist: 'Artists',
+  source: 'Sources',
+  status: 'Status',
+  rating: 'Ratings',
+  hair_length: 'Hair length',
+  hair_color: 'Hair color',
+  breasts: 'Breasts',
+  gender: 'Gender',
+  commentary: 'Commentary',
+  translation: 'Translation',
 };
 /**
  * The Source tab while the stored posts lack their sources: counted from
@@ -195,23 +201,35 @@ function sliceLabel(name: string, tab: string): string {
   return tab === 'character' ? characterLabel(name) : name.replace(/_/g, ' ');
 }
 
+/** What a slice's colour is kept by: its tag, or its name without one. */
+function colorKey(item: PieTabItem): string {
+  return (item as DistributionItem).tagName || item.name || '';
+}
+
 /**
  * Map a per-tab PieTabItem[] to the unified PieSlice[] shape consumed by
  * D3 (value+label+color+details). Centralizes the per-tab branching:
  * rating/status get hardcoded color+label tables, hair_color respects the
- * upstream-supplied color, everything else falls back to PIE_PALETTE.
+ * upstream-supplied color, everything else takes its tag's color.
  * Pure.
  */
 export function processSlices(
   data: PieTabItem[],
   currentPieTab: string,
+  tagColors: TagColors = createTagColors(),
 ): PieSlice[] {
+  const drawn = data.filter(d => !d.isOther).map(colorKey);
+  const colors = tagColors(COLOR_KIND[currentPieTab] ?? currentPieTab, drawn);
+  const colorOf = new Map(drawn.map((key, i) => [key, colors[i]]));
+  const otherThan = OTHERS_SEARCHED.has(currentPieTab)
+    ? data.flatMap(d => (!d.isOther && (d as DistributionItem).tagName) || [])
+    : undefined;
   // Over the limit since before the rule: arrow complexity 22.
   // Tab-specific normalization (status
   // colors, rating labels, hair_color passthrough, tag fallbacks). Pure
   // mapping; refactor would be splitting per tab (over-abstraction risk).
   // eslint-disable-next-line complexity
-  return data.map((d: PieTabItem, i: number) => {
+  return data.map((d: PieTabItem) => {
     // Widen to a single shape: the union members from PieTabItem all
     // expose these fields optionally, but the type system doesn't narrow
     // them per-tab here.
@@ -238,6 +256,7 @@ export function processSlices(
       tagName: item.tagName,
       originalTag: item.originalTag,
       isOther: item.isOther,
+      otherThan: item.isOther ? otherThan : undefined,
       count: item.count,
       unknown: item.unknown,
       locked: item.locked,
@@ -305,14 +324,14 @@ export function processSlices(
                   ? STATUS_COLORS[item.name.toLowerCase()]
                   : '') ||
                 (item.isOther
-                  ? '#bdbdbd'
-                  : PIE_PALETTE[i % PIE_PALETTE.length]),
+                  ? OTHERS_COLOR
+                  : (colorOf.get(colorKey(d)) ?? OTHERS_COLOR)),
         details,
       };
     } else {
       let sliceColor = item.isOther
-        ? '#bdbdbd'
-        : PIE_PALETTE[i % PIE_PALETTE.length];
+        ? OTHERS_COLOR
+        : (colorOf.get(colorKey(d)) ?? OTHERS_COLOR);
       if (currentPieTab === 'hair_color' && item.color) {
         sliceColor = item.color;
       }
@@ -401,7 +420,7 @@ export function buildSubChartSlices(
   const slices: PieSlice[] = displaySubs.map((s, i) => ({
     value: s.count,
     label: sliceLabel(s.tagName, tab),
-    color: PIE_PALETTE[i % PIE_PALETTE.length],
+    color: TAG_COLORS[i % TAG_COLORS.length],
     details: {
       kind: 'tag',
       tagName: s.tagName,
@@ -416,7 +435,7 @@ export function buildSubChartSlices(
     slices.push({
       value: totalOthers,
       label: 'Others',
-      color: '#bdbdbd',
+      color: OTHERS_COLOR,
       details: {
         kind: 'tag',
         name: 'Others',
@@ -460,6 +479,7 @@ export function subSlicesToTooltipItems(
     return {
       tagName,
       displayName: s.label,
+      color: s.color,
       count: s.value,
       share: base > 0 ? s.value / base : 0,
       href: isOther
@@ -495,10 +515,9 @@ function legendCount(
 
 /**
  * Build the tooltip body HTML for a single pie slice (thumb + label +
- * count/freq lines). Shared by the desktop mouseover handler and the
- * mobile touch handler so they stay in sync byte-for-byte.
+ * its share and count on one line), the same for a mouse and for a finger.
  */
-function buildSliceTooltipHtml(args: {
+export function buildSliceTooltipHtml(args: {
   details: PieDetails;
   color: string;
   label: string;
@@ -517,26 +536,25 @@ function buildSliceTooltipHtml(args: {
   const safeLabel = escapeHtml(label);
   const isOtherSlice = details.kind === 'tag' && !!details.isOther;
   const approx = details.kind === 'tag' && details.estimated ? '≈' : '';
+  const share = `<strong class="di-pie-tip-value">${approx}${percentage}</strong>`;
+  // The favorites pie counts favorited posts, not the user's uploads.
+  const noun = currentPieTab === 'fav_copyright' ? 'post' : 'upload';
+  // A rating's count is never unknown. A slice without a count otherwise
+  // (Others, or one Danbooru did not give) shows its share alone.
+  const isRating = currentPieTab === 'rating';
+  const hasCount = isRating || (!isOtherSlice && !!details.count);
+  const line = hasCount
+    ? `${share} · ${approx}${counted(details.count, noun)}`
+    : share;
+  const textClass = isRating ? '' : ' class="di-pie-tip-text--narrow"';
+  const labelClass = isRating ? '' : ' di-pie-tip-label--wrap';
 
-  if (currentPieTab === 'rating') {
-    return `
-          <div class="di-pie-tip-row">
-            ${thumbHtml}
-            <div>
-              <div class="di-pie-tip-label" style="color: ${sliceColor};">${safeLabel}</div>
-              <div class="di-pie-tip-line">Count: <strong class="di-pie-tip-value">${details.count.toLocaleString()}</strong></div>
-              <div class="di-pie-tip-line">Ratio: <strong class="di-pie-tip-value">${percentage}</strong></div>
-            </div>
-          </div>
-        `;
-  }
   return `
           <div class="di-pie-tip-row">
             ${thumbHtml}
-            <div class="di-pie-tip-text--narrow">
-              <div class="di-pie-tip-label di-pie-tip-label--wrap" style="color: ${sliceColor};">${safeLabel}</div>
-              <div class="di-pie-tip-line">Freq: <strong class="di-pie-tip-value">${approx}${percentage}</strong></div>
-              ${!isOtherSlice ? `<div class="di-pie-tip-line">Posts: <strong class="di-pie-tip-value">${details.count ? approx + details.count.toLocaleString() : '?'}</strong></div>` : ''}
+            <div${textClass}>
+              <div class="di-pie-tip-label${labelClass}"><span class="di-pie-tip-swatch" style="background: ${sliceColor};"></span>${safeLabel}</div>
+              <div class="di-pie-tip-line">${line}</div>
             </div>
           </div>
         `;
@@ -655,6 +673,8 @@ function bindDesktopPieInteractions(args: {
   currentPieTab: string;
   pctFor: (label: string) => string;
   handlePieClick: (d: d3.PieArcDatum<PieSlice>) => void;
+  /** The slices turn into these (another tab's), not change at once. */
+  sweep: boolean;
 }): void {
   const {
     svg,
@@ -667,18 +687,20 @@ function bindDesktopPieInteractions(args: {
     currentPieTab,
     pctFor,
     handlePieClick,
+    sweep,
   } = args;
   svg
     .selectAll('path')
     .data(pie(validData), (d: D3Any) => d.data.label)
     .join(
-      (enter: D3Any) =>
-        enter
+      (enter: D3Any) => {
+        const paths = enter
           .append('path')
           .attr('class', 'danbooru-grass-pie-path di-pie-slice')
-          .attr('d', arc)
           .attr('fill', (d: D3Any) => d.data.color)
-          .style('opacity', '0.9'),
+          .style('opacity', '0.9');
+        return settleSlices(paths, arc, sweep, () => CLOSED_SLICE);
+      },
       // No fill transition on update: a 500ms tween would interpolate
       // through dark midpoints during sub-mode re-binds (e.g. blue → red
       // through near-black), making fast hover changes flash black.
@@ -688,19 +710,31 @@ function bindDesktopPieInteractions(args: {
       // mouseout never clears `filter: drop-shadow(...)`): without
       // resetting, the path renders dimmed or with a stale halo through
       // the fade-in of a main-pie return.
-      (update: D3Any) =>
-        update
+      (update: D3Any) => {
+        const paths = update
           .attr('class', 'danbooru-grass-pie-path di-pie-slice')
-          .attr('d', arc)
           .attr('fill', (d: D3Any) => d.data.color)
           .style('opacity', '0.9')
-          .style('filter', null),
-      // Explicit exit (matches default but documents the contract):
-      // sub-mode rebinds the entire slice set per hover, so any path
-      // whose label isn't in the new data MUST go away, otherwise the
-      // svg accumulates ghost paths visible as faint slices behind the
-      // active ones.
-      (exit: D3Any) => exit.remove(),
+          .style('filter', null);
+        return settleSlices(
+          paths,
+          arc,
+          sweep,
+          (node: D3Any) => node._current ?? CLOSED_SLICE,
+        );
+      },
+      // A path whose label isn't in the new data MUST go away, otherwise
+      // the svg accumulates ghost paths visible as faint slices behind the
+      // active ones. On a sweep it closes first, no longer a slice to the
+      // code that looks for them and deaf to the mouse: a hover would
+      // start a transition of its own and keep it for good.
+      (exit: D3Any) => {
+        if (!sweep) {
+          exit.remove();
+          return;
+        }
+        closeSlices(exit, arc);
+      },
     )
     .attr('stroke', 'var(--di-chart-bg, #fff)')
     .on(
@@ -1071,7 +1105,6 @@ export function renderPieLegend(args: {
     normalizedName,
     chartModeControl,
   } = args;
-  const legendTitle = LEGEND_TITLES[currentPieTab] ?? 'DIST.';
   const styleTag = legendDiv.querySelector('style')?.outerHTML ?? '';
 
   // Tabs that get the sub-tag breakdown tooltip (Fav_Copy left
@@ -1085,19 +1118,15 @@ export function renderPieLegend(args: {
     .map((d, idx) => {
       const {pct, countTitle} = legendCount(d.details, pctFor(d.label));
       const isOtherSlice = d.details.kind === 'tag' && !!d.details.isOther;
-      let targetUrl = '#';
-
-      if (!isOtherSlice) {
-        const query = buildSearchQuery(
-          d.details,
-          d.label,
-          normalizedName,
-          currentPieTab,
-        );
-        if (query) {
-          targetUrl = `/posts?tags=${encodeURIComponent(query)}`;
-        }
-      }
+      const query = buildSearchQuery(
+        d.details,
+        d.label,
+        normalizedName,
+        currentPieTab,
+      );
+      const targetUrl = query
+        ? `/posts?tags=${encodeURIComponent(query)}`
+        : '#';
 
       const swatchColor = safeColor(d.color);
       const safeLabel = escapeHtml(d.label);
@@ -1116,7 +1145,7 @@ export function renderPieLegend(args: {
                <div${subtagAttr} class="di-pie-legend-row">
                   <div class="di-pie-legend-swatch" style="background:${swatchColor};"></div>
                   ${
-                    isOtherSlice
+                    isOtherSlice && !query
                       ? `<div class="di-pie-legend-name" title="${safeLabel}">${safeLabel}</div>`
                       : `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="di-hover-underline di-pie-legend-link" title="${safeLabel}">${safeLabel}</a>`
                   }
@@ -1128,9 +1157,10 @@ export function renderPieLegend(args: {
   legendDiv.innerHTML =
     styleTag +
     `
-           <div class="di-pie-legend-title">${legendTitle}</div>
            ${listHtml}
       `;
+  legendDiv.setAttribute('role', 'group');
+  legendDiv.setAttribute('aria-label', LEGEND_NAMES[currentPieTab] ?? 'Legend');
 
   if (subtagTooltipEnabled) {
     wireSubtagTooltipHandlers(
@@ -1221,8 +1251,18 @@ function wireSubtagTooltipHandlers(
     pendingExit = setTimeout(() => {
       pendingExit = null;
       hideSubtagTooltip();
-      chartModeControl?.exit();
+      leaveChart();
     }, EXIT_GRACE_MS);
+  };
+  // The row whose sub-chart is shown keeps its strength, the others dim.
+  const markRow = (shown: Element | null) => {
+    for (const row of legendDiv.querySelectorAll('.di-pie-legend-row')) {
+      row.classList.toggle('di-pie-legend-row--shown', row === shown);
+    }
+  };
+  const leaveChart = () => {
+    markRow(null);
+    chartModeControl?.exit();
   };
 
   // Container-scope listeners: the legend rectangle (not individual rows)
@@ -1266,7 +1306,7 @@ function wireSubtagTooltipHandlers(
         cancelPendingExit();
         cancelPendingEnter();
         hideSubtagTooltip();
-        chartModeControl?.exit();
+        leaveChart();
       });
       return;
     }
@@ -1314,6 +1354,7 @@ function wireSubtagTooltipHandlers(
     let touchUsed = false;
 
     const showTooltipAndChart = () => {
+      markRow(row);
       if (hasBreakdown) {
         showSubtagTooltip({
           parentDisplayName: parentName,
@@ -1537,81 +1578,6 @@ async function fetchDistributionForTab(
 }
 
 /**
- * Crossfade snapshot animation for tab switches. Clones the current
- * pieContent children into an absolutely-positioned overlay (so the
- * originals can re-render in place via the d3 join), then fades the
- * overlay out once loadTabFn resolves. Bails (drops the snapshot) if
- * the user has switched to a different tab while the fetch was in
- * flight.
- */
-function runTabCrossfade(args: {
-  pieContent: HTMLElement;
-  mode: string;
-  loadTab: (mode: string) => Promise<void>;
-  getCurrentTab: () => string;
-}): void {
-  const {pieContent, mode, loadTab, getCurrentTab} = args;
-  // Crossfade: same pattern the tag-cloud widget uses (350 ms opacity
-  // transition between two overlapping wrappers). The current children
-  // (chart wrapper + legend) are cloneNode'd into an absolutely
-  // positioned snapshot that overlays the originals; the originals
-  // re-render in place via d3 join behind it; once the new data is
-  // ready, the snapshot fades to 0, revealing the freshly rendered
-  // content underneath. Keeping d3 references on the live chart
-  // wrapper means tooltip / hover bindings survive the transition.
-  const TRANSITION_MS = 350;
-  // Drop any in-flight snapshot from a previous rapid tab tap so we
-  // don't pile up overlays.
-  pieContent.querySelectorAll('.di-pie-snapshot').forEach(n => n.remove());
-  const piStyles = window.getComputedStyle(pieContent);
-  const snapshot = document.createElement('div');
-  snapshot.className = 'di-pie-snapshot';
-  // Fill the parent (pieContent) exactly: `position: absolute` +
-  // 0/0/100%/100% relative to a positioned ancestor avoids any
-  // bounding-rect math / containing-block ambiguity that would upset
-  // the alignment. Innerlay snapshot in pieContent
-  // (not the outer card) so it tracks pieContent's exact rect even
-  // if the dashboard layout shifts. Trade-off: loadTab's uncached
-  // path wipes pieContent.innerHTML, which removes the snapshot
-  // and skips the transition for first-time tab visits: that's
-  // fine because the user still sees a Loading message there.
-  snapshot.style.display = piStyles.display;
-  snapshot.style.flexDirection = piStyles.flexDirection;
-  snapshot.style.alignItems = piStyles.alignItems;
-  snapshot.style.justifyContent = piStyles.justifyContent;
-  // Preserve the parent's 3D context so the cloned chart wrapper
-  // keeps its rotateX(40deg) tilt during the fade.
-  snapshot.style.perspective = piStyles.perspective;
-  snapshot.style.transition = `opacity ${TRANSITION_MS}ms ease`;
-  snapshot.style.opacity = '1';
-  for (const child of Array.from(pieContent.children) as HTMLElement[]) {
-    snapshot.appendChild(child.cloneNode(true) as HTMLElement);
-  }
-  pieContent.style.position = 'relative';
-  pieContent.appendChild(snapshot);
-  // Force layout commit so the browser has a "before" frame
-  // (opacity:1) to interpolate from. Without this, when loadTab
-  // resolves synchronously (cached tab), the microtask + RAF can
-  // batch the opacity 1→0 change with the initial style and skip
-  // the transition entirely.
-  void snapshot.getBoundingClientRect();
-
-  void loadTab(mode).then(() => {
-    if (getCurrentTab() !== mode) {
-      // User switched again before this tab finished: drop the
-      // stale snapshot immediately so it doesn't sit on top of the
-      // newer transition's snapshot.
-      snapshot.remove();
-      return;
-    }
-    requestAnimationFrame(() => {
-      snapshot.style.opacity = '0';
-      setTimeout(() => snapshot.remove(), TRANSITION_MS);
-    });
-  });
-}
-
-/**
  * Renders one frame of the pie chart based on the current tab. Handles the
  * "no data / loading / empty" guards, the per-tab data shaping, the
  * one-time chart scaffolding, the desktop+touch event bindings, and the
@@ -1628,7 +1594,7 @@ function renderPieFrame(args: {
   container: HTMLElement;
   pieData: Record<string, PieTabItem[]>;
   currentPieTab: string;
-  context: ChartContext;
+  context: PieContext;
   handlePieClick: (d: d3.PieArcDatum<PieSlice>) => void;
   /**
    * Callback the chart calls when it enters / exits sub-chart hover
@@ -1643,6 +1609,8 @@ function renderPieFrame(args: {
   loadFailed: () => boolean;
   /** Loads the tab again after a failure. */
   retry: () => void;
+  /** The chart drawn before was another tab's: the slices turn into this one's. */
+  sweep: boolean;
 }): void {
   const {
     container,
@@ -1661,7 +1629,7 @@ function renderPieFrame(args: {
   const pieContent = container.querySelector('.pie-content') as HTMLElement;
 
   if (!data) {
-    pieContent.innerHTML = '<div class="di-pie-message">Loading...</div>';
+    pieContent.innerHTML = '<div class="di-pie-message">Loading…</div>';
     return;
   }
 
@@ -1706,7 +1674,7 @@ function renderPieFrame(args: {
     pieContent.style.perspective = '1000px';
   }
 
-  const processedData = processSlices(data, currentPieTab);
+  const processedData = processSlices(data, currentPieTab, context.tagColors);
   const validData = processedData.filter(
     (d: PieSlice) => Number.isFinite(d.value) && d.value > 0,
   );
@@ -1773,6 +1741,7 @@ function renderPieFrame(args: {
   const applyChartData = (
     slicesToShow: PieSlice[],
     localPctFor: (label: string) => string,
+    sweep = false,
   ) => {
     // Kill in-flight path transitions (e.g. subRowHighlight.reset()'s
     // 150ms `d`/opacity tween fired by an old tooltip's onHide) so they
@@ -1787,6 +1756,7 @@ function renderPieFrame(args: {
       tooltip,
       isTouch,
       currentPieTab,
+      sweep,
       pctFor: localPctFor,
       handlePieClick,
     });
@@ -1820,7 +1790,7 @@ function renderPieFrame(args: {
     }
   };
 
-  applyChartData(validData, pctFor);
+  applyChartData(validData, pctFor, args.sweep);
 
   // Sequential fade for sub-chart enter/exit. Fade chartWrapper out, swap
   // data while invisible, fade back in. The single-frame blank at the
@@ -2013,10 +1983,13 @@ export function renderPieWidget(
   distributions: Record<string, PieTabItem[]>,
   initialNsfwEnabled: boolean,
   dataManager: AnalyticsDataManager,
-  context: ChartContext,
+  widgetContext: PieContext,
   firstUploadDate: Date | null,
   signal?: AbortSignal,
 ): PieWidgetHandle {
+  // One set of colours for every drawing: a slice keeps its own when the
+  // counts come in again in another order.
+  const context = {tagColors: createTagColors(), ...widgetContext};
   // Local state (closure variables)
   const pieData: Record<string, PieTabItem[]> = {...distributions};
   let currentPieTab = 'copyright';
@@ -2227,6 +2200,9 @@ export function renderPieWidget(
     );
   };
 
+  /** The tab whose chart is on screen: a render of another one sweeps. */
+  let drawnTab: string | null = null;
+
   // Thin shim around the module-level renderPieFrame helper; binds the
   // closure state (pieData / currentPieTab / context / handlePieClick) so
   // callers (requestRender, loadTab, the tab-click handler) can keep
@@ -2240,6 +2216,7 @@ export function renderPieWidget(
       context,
       handlePieClick,
       sourcesProgress,
+      sweep: drawnTab !== null && drawnTab !== currentPieTab,
       loadFailed: () => dataManager.loadFailed(`${currentPieTab}_dist`),
       retry: () => {
         const tab = currentPieTab;
@@ -2257,6 +2234,7 @@ export function renderPieWidget(
         }
       },
     });
+    if (pieData[currentPieTab]?.length) drawnTab = currentPieTab;
   };
 
   const updatePieTabs = () => {
@@ -2281,6 +2259,7 @@ export function renderPieWidget(
   // Render initial HTML structure
   container.innerHTML = `
      <div class="di-pie-frame">
+         <div class="di-card-label">Distribution</div>
          <div class="di-pie-header">
              <div class="di-pie-tabs">
                  <div class="di-pie-tabs-row">
@@ -2306,7 +2285,7 @@ export function renderPieWidget(
              </span>
          </div>
          <div class="pie-content di-pie-content" style="display:flex; justify-content:center; align-items:center;">
-             Loading...
+             Loading…
          </div>
      </div>
   `;
@@ -2327,7 +2306,7 @@ export function renderPieWidget(
 
     const pieContent = container.querySelector('.pie-content');
     if (pieContent)
-      pieContent.innerHTML = '<div class="di-pie-loading">Loading...</div>';
+      pieContent.innerHTML = '<div class="di-pie-loading">Loading…</div>';
 
     // Fav_Copy and the remote Artist tab count one search per candidate
     // at the counts lane's 1 req/s: the wait shows how far they are.

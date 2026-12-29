@@ -12,7 +12,7 @@ export const pieWidget: UserWidgetDef = {
   id: 'pie',
   title: 'Distribution',
   description:
-    'Pie charts of the uploads by copyright, character, artist, favourite copyright, source site, status, rating, commentary, translation, gender and hair.',
+    'Pie charts of the uploads by copyright, character, artist, favorite copyright, source site, status, rating, commentary, translation, gender and hair.',
   preview: {light: pieLight, dark: pieDark},
   width: 'half',
   needs: [
@@ -44,7 +44,7 @@ export const pieWidget: UserWidgetDef = {
       distributions,
       ctx.nsfwEnabled(),
       ctx.dataManager,
-      {targetUser: ctx.user},
+      {targetUser: ctx.user, tagColors: ctx.tagColors},
       ctx.resource('summaryStats').firstUploadDate,
       ctx.signal,
     );

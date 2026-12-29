@@ -19,7 +19,7 @@ import {
   settingsGroupHtml,
 } from '../ui/popover-utils';
 import {isTouchDevice} from '../ui/two-step-tap';
-import {showToast} from '../ui/toast';
+import {readNumberSettings} from '../ui/field-error';
 import {updateNoticeGroup} from '../ui/update-notice';
 import type {PreviewOpenMode} from '../types';
 import type {UserAnalyticsApp} from './user-analytics-app';
@@ -72,13 +72,14 @@ export function showSyncSettingsPopover(
       value: currentVal,
       min: 0,
       unit: 'uploads',
-      hint: 'The report opens at once while no more than this many uploads are missing. With more missing, it syncs first; an account of 1,200 uploads or fewer always does.',
+      hint: 'The dashboard opens at once while no more than this many uploads are missing. With more missing, it syncs first; an account of 1,200 uploads or fewer always does.',
     }) + countRefreshSettingHtml(currentCountTtl),
   );
   // A touch screen has the 📋 alone: nothing to choose there.
   const previewSettings = isTouchDevice() ? '' : PREVIEW_OPEN_SELECT_HTML;
   const currentPreviewOpen = settingsManager.getPreviewOpen();
   popover.innerHTML = `
+    <div class="di-popover-title">Settings</div>
     ${syncSettings}
     ${previewSettings}
     ${DASHBOARD_THEME_SELECT_HTML}
@@ -159,22 +160,9 @@ export function showSyncSettingsPopover(
   cancelBtn.onclick = closePopover;
 
   saveBtn.onclick = () => {
-    const syncThreshVal = parseInt(syncThreshInput.value, 10);
-    const countTtlVal = parseInt(countTtlInput.value, 10);
-    if (isNaN(syncThreshVal) || syncThreshVal < 0) {
-      showToast({
-        type: 'warn',
-        message: '“Open without syncing” must be 0 or more.',
-      });
-      return;
-    }
-    if (isNaN(countTtlVal) || countTtlVal < 1) {
-      showToast({
-        type: 'warn',
-        message: '“Refresh counts after” must be 1 minute or more.',
-      });
-      return;
-    }
+    const values = readNumberSettings([syncThreshInput, countTtlInput]);
+    if (!values) return;
+    const [syncThreshVal, countTtlVal] = values;
 
     let needsHeaderRefresh = false;
     if (syncThreshVal !== currentVal) {

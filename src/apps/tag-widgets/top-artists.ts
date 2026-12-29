@@ -1,4 +1,5 @@
 import {el} from '../../ui/dom';
+import {tenthsPercent} from '../../utils';
 /**
  * Top Artists (tag dashboard, v10): the artists who drew a copyright or
  * character tag most, as rank / artist / posts (share of the tag). The list
@@ -31,8 +32,7 @@ const PARTIAL_NOTE =
 
 function shareText(count: number, total: number): string {
   if (total <= 0) return '';
-  const pct = (count / total) * 100;
-  return `(${pct < 0.1 ? '<0.1' : pct.toFixed(1)}%)`;
+  return `(${tenthsPercent(count / total)})`;
 }
 
 function row(
@@ -40,6 +40,7 @@ function row(
   artist: string,
   count: number,
   max: number,
+  estimated: boolean,
   opts: TopArtistsOptions,
 ): HTMLElement {
   const line = el('div', 'di-top-artist-row');
@@ -56,7 +57,7 @@ function row(
   name.append(link);
 
   const value = el('span', 'di-top-artist-count');
-  value.append(el('b', '', count.toLocaleString()));
+  value.append(el('b', '', `${estimated ? '≈' : ''}${count.toLocaleString()}`));
   value.append(
     ' ',
     el('span', 'di-top-artist-share', shareText(count, opts.total)),
@@ -92,7 +93,7 @@ function drawList(
   const max = entries[0][1];
   const list = el('div', 'di-top-artists-list');
   entries.forEach(([artist, n], i) =>
-    list.append(row(i + 1, artist, n, max, opts)),
+    list.append(row(i + 1, artist, n, max, !state.exact, opts)),
   );
   body.append(list);
   if (!state.exact) {
@@ -112,7 +113,7 @@ export function mountTopArtists(
 ): {destroy: () => void} {
   let alive = true;
   const card = el('div', 'di-card-sm di-top-artists');
-  card.append(el('h4', 'di-top-artists-title', 'Top Artists'));
+  card.append(el('h4', 'di-card-label', 'Top Artists'));
   const body = el('div', 'di-top-artists-body');
   body.append(el('div', 'di-top-artists-empty', 'Finding artists…'));
   card.append(body);

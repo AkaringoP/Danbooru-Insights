@@ -25,6 +25,7 @@ import {
   type MountedDashboard,
   type WidgetLifetime,
 } from './dashboard-widget';
+import {createTagColors} from './user-widgets/shared/tag-colors';
 import {USER_WIDGETS} from './user-widgets/registry';
 import {
   createDashboardBackfill,
@@ -131,6 +132,11 @@ export class UserAnalyticsApp {
    *  count-cache TTL, so their per-tag counts converge to fresh after a sync
    *  (the blocking path does not force-refresh them). */
   syncJustRan = false;
+  /**
+   * How this page's last sync ended short: some pages could not be
+   * fetched, or another tab was running it. Null after a whole one.
+   */
+  syncShort: 'failed' | 'elsewhere' | null = null;
   /** The open dashboard's widgets, destroyed when the next render starts. */
   private dashboard: MountedDashboard<UserWidgetContext, UserWidgetDef> | null =
     null;
@@ -206,7 +212,7 @@ export class UserAnalyticsApp {
     this.modal = createModal({
       id: overlayId,
       useFadeTransition: true,
-      dialog: {windowId, label: 'User analytics report'},
+      dialog: {windowId, label: 'User analytics dashboard'},
       resolveTheme: () =>
         resolveEffectiveDashboardTheme(this.settings.getDarkMode()),
       innerHtml: `
@@ -253,11 +259,8 @@ export class UserAnalyticsApp {
     this.syncJustRan = true;
   }
 
-  updateHeaderStatus(
-    progressText: string | null = null,
-    customColor: string | null = null,
-  ) {
-    return userStatusLine.updateHeaderStatus(this, progressText, customColor);
+  updateHeaderStatus(progress: userStatusLine.StatusProgress | null = null) {
+    return userStatusLine.updateHeaderStatus(this, progress);
   }
 
   /** The preview's loading note on the status line, while one is shown. */
@@ -379,6 +382,7 @@ export class UserAnalyticsApp {
       resource: key => resources.value(key),
       dataManager,
       nsfwEnabled: () => nsfw.enabled,
+      tagColors: createTagColors(),
       backfill,
     };
     const {dashboard, mounted} = mountWidgets(
@@ -406,6 +410,7 @@ export class UserAnalyticsApp {
           throw e;
         });
       const line = content.querySelector<HTMLElement>('.di-dash-backfill');
+      // `run` logs its failure, and the next open takes the backfill up again.
       void (line
         ? showBackfillStatus(line, run)
         : run(() => {}).catch(() => {}));
@@ -444,10 +449,9 @@ export class UserAnalyticsApp {
 
       const retry = () => void this.renderDashboard();
 
-      // Show Loading State Immediately. The returned callback is the
-      // live updater for the spinner's headline + detail lines, wired
-      // into the resource load below so the user sees real phases as
-      // they happen instead of a static "Analyzing contributions" line.
+      // The spinner at once. The returned callback rewrites its two lines:
+      // the resource load below reports through it, so the viewer sees
+      // what is loading.
       let reportProgress = paintLoadingSpinner(content);
 
       // Pre-check (local sync stats + remote total) drives the path decision
@@ -478,19 +482,16 @@ export class UserAnalyticsApp {
         // A sync ran → force deferred distributions to revalidate (see below).
         this.syncJustRan = true;
         void this.updateHeaderStatus();
-        // Restore the generic "Generating Report..." spinner before heavy
-        // data fetch. The Quick Sync inner UI replaced the DOM, so capture
-        // a fresh updater for the post-sync resource load.
+        // The spinner is gone under the Quick Sync's view, and its updater
+        // with it: the resource load needs both.
         reportProgress = paintLoadingSpinner(content);
       } else {
         perfMeta.path = 'syncSkipped';
       }
 
-      // Resume gate, decided from the pre-check alone: run after the data
-      // load, it would keep a user left short by a failed sync waiting
-      // through the whole count load before the "Data Synchronization
-      // Required" view appeared. Quick Sync just rewrote the DB, so its
-      // pre-check numbers are stale: that path keeps the post-fetch check.
+      // Asked before the data load, or a user left short by a failed sync
+      // would wait through every count only to be told "Sync needed". A
+      // Quick Sync makes these numbers stale: its check comes after the load.
       const threshold = this.settings.getSyncThreshold();
       if (
         !didQuickSync &&
@@ -530,7 +531,7 @@ export class UserAnalyticsApp {
       if (!loaded) {
         renderFailedView(
           content,
-          'Could not load the report',
+          'Could not load the dashboard',
           retry,
           ' What was already synced is kept.',
         );

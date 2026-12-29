@@ -133,9 +133,10 @@ const HOST_CLASS = 'di-update-host';
 function syncDot(button: HTMLElement): void {
   const update = availableUpdate();
   const dot = button.querySelector('.di-update-dot');
+  const name = button.dataset.diName ?? 'Settings';
   const label = update
-    ? `Settings (version ${update.version} is available)`
-    : 'Settings';
+    ? `${name} (version ${update.version} is available)`
+    : name;
   button.title = label;
   button.setAttribute('aria-label', label);
   if (!update) {
@@ -155,6 +156,8 @@ let listening = false;
  */
 export function markUpdateOn(button: HTMLElement): void {
   button.classList.add(HOST_CLASS);
+  // What the button is called without the notice.
+  button.dataset.diName ??= button.title || 'Settings';
   syncDot(button);
   if (listening) return;
   listening = true;

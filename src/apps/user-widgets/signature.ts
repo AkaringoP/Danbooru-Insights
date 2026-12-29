@@ -48,7 +48,6 @@ export const signatureWidget: UserWidgetDef = {
   width: 'full',
   needs: [],
   mount(host, ctx) {
-    host.classList.add('di-widget-spaced');
     const uploads = new Map<string, number>();
     const options: SignatureViewOptions = {
       userName: ctx.user.normalizedName,

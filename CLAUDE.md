@@ -86,7 +86,7 @@ them all; running one during the work is faster feedback. What each checks:
 - `main` holds releases, `develop` is where work comes together; both stay releasable and take no direct commit. Work happens on `feature/<short-name>` or `hotfix/<short-name>`, from `develop`.
 - `APP_VERSION` in `src/version.ts` is the one place of the version. A release adds its CHANGELOG section with `<a id="vX.Y.Z"></a>` above the heading.
 - The update notice reads the version from the author's forum post, so a release shows as an update once it is written there ([docs/update-notice.md](docs/update-notice.md)).
-- The user manual is the [GitHub wiki](https://github.com/AkaringoP/Danbooru-Insights/wiki), a repository of its own that a cloud session cannot push to: hand the changed pages to the user as files. A change users can see goes into the CHANGELOG and the manual, not into the README.
+- The user manual is the [GitHub wiki](https://github.com/AkaringoP/Danbooru-Insights/wiki), a repository of its own that a cloud session cannot push to: hand the changed pages to the user as files. A page over 18,000 characters goes in parts cut at a heading (`Name-1of2.md`, `Name-2of2.md`): a longer copy loses its end, at 20,000. A change users can see goes into the CHANGELOG and the manual, not into the README.
 
 ## Delegating
 

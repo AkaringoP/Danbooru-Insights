@@ -13,9 +13,17 @@ import type {
 } from '../types';
 import type {Database} from '../core/database';
 import {SettingsManager} from '../core/settings';
-import {createSettingsPopover, applyPopoverPalette} from './settings-popover';
+import {
+  applyPopoverPalette,
+  createSettingsPopover,
+  placeAtSettingsButton,
+} from './settings-popover';
 import {showApprovalsDetail} from './approval-detail-popover';
-import {computeMonthStats, percentChange} from '../core/grass-month-stats';
+import {
+  compareWithMonth,
+  computeMonthStats,
+  daysInMonth,
+} from '../core/grass-month-stats';
 import {resolvePrevDecemberTotal} from '../core/grass-prev-month';
 import {
   isGrassMonthPopoverHidePending,
@@ -26,6 +34,9 @@ import {
   isGrassMonthPopoverVisible,
 } from './grass-month-popover';
 import {calcTooltipPositionByPointer} from './popover-utils';
+import {el} from './dom';
+import {actAsButton} from './keyboard-button';
+import {counted, formatCount} from '../utils';
 import {
   isTouchDevice,
   createTwoStepTap,
@@ -111,6 +122,36 @@ const GRASS_INLINE_CSS = `
             width: 290px;
             transform-origin: top left;
           }
+          /* The drag handles: over the card's edges and corner, seen under
+             the mouse only. */
+          .di-grass-handle {
+            position: absolute;
+            top: 0;
+            width: 10px;
+            height: 100%;
+            cursor: col-resize;
+            z-index: 101;
+            transition: background 0.15s ease;
+          }
+          .di-grass-handle:hover {
+            background: rgba(136, 136, 136, 0.25);
+          }
+          .di-grass-handle--left {
+            left: -5px;
+            border-radius: 0 8px 8px 0;
+          }
+          .di-grass-handle--right {
+            right: -5px;
+            border-radius: 8px 0 0 8px;
+          }
+          .di-grass-handle--move {
+            left: 0;
+            width: 30px;
+            height: 30px;
+            cursor: move;
+            z-index: 102;
+            border-radius: 8px 0 8px 0;
+          }
           .theme-grid {
             display: grid;
             grid-template-columns: repeat(6, 1fr);
@@ -147,6 +188,7 @@ const GRASS_INLINE_CSS = `
             border-radius: 4px;
             border: 1px solid var(--di-border-input, #ddd);
             background-color: var(--di-bg-tertiary, #f0f0f0);
+            color: var(--di-text, #333);
             font-size: 12px;
           }
           .threshold-row {
@@ -200,7 +242,9 @@ const GRASS_INLINE_CSS = `
             display: flex;
             flex-direction: column;
             gap: 4px;
+            box-sizing: border-box;
             width: fit-content;
+            max-width: 100%;
             margin: 0 auto;
             padding: 10px;
             background: var(--grass-bg, rgba(128, 128, 128, 0.05));
@@ -209,9 +253,10 @@ const GRASS_INLINE_CSS = `
           }
           #danbooru-grass-summary-grid {
             display: grid;
-            grid-template-columns: repeat(12, 1fr);
+            /* The cells shrink on a screen too narrow for twelve of them. */
+            grid-template-columns: repeat(12, minmax(0, 22px));
             gap: 4px;
-            width: fit-content;
+            min-width: 0;
           }
           .summary-row-container {
             display: flex;
@@ -222,7 +267,8 @@ const GRASS_INLINE_CSS = `
             display: flex;
             flex-direction: column;
             justify-content: space-around;
-            height: 48px; /* 22px * 2 + 4px gap */
+            align-self: stretch;
+            flex-shrink: 0;
             padding-top: 2px;
           }
           .summary-top-labels {
@@ -238,21 +284,24 @@ const GRASS_INLINE_CSS = `
              font-size: 10px;
              white-space: nowrap;
           }
+          /* Over the middle of the first and the seventh of twelve cells, with
+             their eleven gaps of 4px. */
           .top-label-item {
             position: absolute;
+            left: calc((100% - 44px) / 24);
             transform: translateX(-50%);
           }
+          .top-label-item + .top-label-item {
+            left: calc((100% - 44px) * 13 / 24 + 24px);
+          }
           .large-grass-cell {
-            width: 22px;
-            height: 22px;
+            aspect-ratio: 1;
             background-color: var(--grass-empty-cell, #ebedf0);
             border-radius: 4px;
             transition: background-color 0.2s, transform 0.1s, box-shadow 0.2s;
           }
           .large-grass-cell:hover {
             transform: scale(1.1);
-            background-color: var(--grass-text, #30363d);
-            opacity: 0.15;
             box-shadow: 0 2px 6px rgba(0,0,0,0.1);
           }
           #danbooru-approvals-popover .gallery-btn {
@@ -312,6 +361,29 @@ const GRASS_INLINE_CSS = `
           }
         `;
 
+/**
+ * The colour level (0 to 4) of an hour that holds `count` of the busiest
+ * hour's `max`: fifths of it. The lowest fifth has the empty colour, so that
+ * the busy hours stand out; a cell's tooltip tells its few from none.
+ */
+export function hourlyLevel(count: number, max: number): number {
+  if (count <= 0 || max <= 0) return 0;
+  return Math.min(4, Math.floor((count * 5) / max));
+}
+
+/**
+ * The counts {@link hourlyLevel} draws in `level`, for the legend, or null
+ * when it draws none: a busiest hour under five leaves some levels unused.
+ */
+export function hourlyRange(level: number, max: number): string | null {
+  const from = Math.ceil((max * level) / 5);
+  const to = level === 4 ? max : Math.ceil((max * (level + 1)) / 5) - 1;
+  if (from > to) return null;
+  return from === to
+    ? formatCount(to)
+    : `${formatCount(from)}-${formatCount(to)}`;
+}
+
 /** Inject the grass stylesheet exactly once per page. Idempotent: a second
  *  call is a no-op via the data-id check. */
 function ensureGrassStyles(): void {
@@ -335,7 +407,8 @@ function ensureGrassStyles(): void {
  */
 function renderGrassHeader(args: {
   header: Element;
-  total: number;
+  /** Null while the year is still being fetched: no count is known yet. */
+  total: number | null;
   year: number;
   availableYears: number[];
   onYearChange: (year: number) => void;
@@ -344,7 +417,10 @@ function renderGrassHeader(args: {
   header.innerHTML = '';
 
   const textSpan = document.createElement('span');
-  textSpan.textContent = `${total.toLocaleString()} contributions in `;
+  textSpan.textContent =
+    total === null
+      ? 'Contributions in '
+      : `${counted(total, 'contribution')} in `;
   header.appendChild(textSpan);
 
   if (availableYears && onYearChange) {
@@ -391,8 +467,10 @@ function renderGrassHeader(args: {
  * (search[updater_id]) and pass created_at as Y..Y+1 so the timestamp
  * column resolves to "anywhere in that day" instead of an exact-midnight
  * match (single-date string returned 0 results in practice).
+ *
+ * Exported for tests.
  */
-function buildGrassUrlBuilder(
+export function buildGrassUrlBuilder(
   metric: string,
   sanitizedName: string,
   userIdVal: string | number,
@@ -402,8 +480,10 @@ function buildGrassUrlBuilder(
     switch (metric) {
       case 'uploads':
         return `/posts?tags=user:${sanitizedName}+date:${date}`;
+      // A day's approvals are listed in the popover, and a day without
+      // any has nothing to open.
       case 'approvals':
-        return '#';
+        return null;
       case 'notes': {
         const next = new Date(`${date}T00:00:00Z`);
         next.setUTCDate(next.getUTCDate() + 1);
@@ -1330,7 +1410,7 @@ export class GraphRenderer {
           <div id="grass-controls" style="gap:10px; display:flex;"></div>
         </div>
         <div id="cal-heatmap" style="overflow-x:auto; padding-bottom:5px;"></div>
-        <div id="grass-loading" style="text-align:center; padding:20px; color:#888;">Initializing...</div>
+        <div id="grass-loading" style="text-align:center; padding:20px; color:#888;">Loading…</div>
       `;
 
     // Append handles AFTER innerHTML to prevent them from being overwritten.
@@ -1439,12 +1519,10 @@ export class GraphRenderer {
     const label0 = document.createElement('div');
     label0.className = 'summary-label top-label-item';
     label0.textContent = '0 / 12';
-    label0.style.left = '11px'; // Center of first cell (22px/2)
 
     const label6 = document.createElement('div');
     label6.className = 'summary-label top-label-item';
     label6.textContent = '6 / 18';
-    label6.style.left = `${11 + (22 + 4) * 6}px`; // Center of 7th cell
 
     topLabels.appendChild(label0);
     topLabels.appendChild(label6);
@@ -1582,10 +1660,6 @@ export class GraphRenderer {
     const header = document.getElementById('danbooru-grass-summary-header');
     if (header) header.textContent = `Hourly ${metric} Distribution`;
 
-    // Dynamic Relative Scale (User Request: 5 Segments from 0 to Max)
-    // Range is divided into 5 equal parts (0-20%, 20-40%, 40-60%, 60-80%, 80-100%)
-    // This maps to Levels 0, 1, 2, 3, 4.
-    // Small counts in the bottom 20% will appear as Level 0 (Empty/Gray).
     const max = Math.max(...hourlyCounts, 1);
 
     const isTouch = isTouchDevice();
@@ -1611,7 +1685,7 @@ export class GraphRenderer {
           if (!tooltip || !cellEl) return;
           const cellCount = hourlyCounts[hour] || 0;
           tooltip.style.opacity = '1';
-          tooltip.innerHTML = `<strong>${hour.toString().padStart(2, '0')}:00</strong>, ${cellCount} ${metric}`;
+          tooltip.innerHTML = `<strong>${hour.toString().padStart(2, '0')}:00</strong>, ${counted(cellCount, metric.replace(/s$/, ''))}`;
           this.positionTooltipAboveCell(
             tooltip,
             cellEl.getBoundingClientRect(),
@@ -1630,16 +1704,7 @@ export class GraphRenderer {
 
     cells.forEach((cell, i) => {
       const count = hourlyCounts[i] || 0;
-      let level = 0;
-
-      if (count > 0) {
-        // Calculate level: 0 to 4
-        level = Math.floor((count / max) * 5);
-        // Clamp to max level 4 (for the top 100% case which results in 5)
-        if (level > 4) level = 4;
-      }
-
-      // Apply color
+      const level = hourlyLevel(count, max);
       (cell as HTMLElement).style.background = `var(--grass-level-${level})`;
       // Remove native tooltip
       cell.removeAttribute('title');
@@ -1677,7 +1742,7 @@ export class GraphRenderer {
           if (!tooltip) return;
 
           tooltip.style.opacity = '1';
-          tooltip.innerHTML = `<strong>${i.toString().padStart(2, '0')}:00</strong>, ${count} ${metric}`;
+          tooltip.innerHTML = `<strong>${i.toString().padStart(2, '0')}:00</strong>, ${counted(count, metric.replace(/s$/, ''))}`;
           this.positionTooltipAboveCell(tooltip, cell.getBoundingClientRect());
         };
 
@@ -1691,21 +1756,10 @@ export class GraphRenderer {
     // Update Legend Tooltips with Dynamic Ranges
     const legend = document.getElementById('danbooru-grass-summary-legend');
     if (legend) {
-      const step = max / 5;
       const rects = legend.querySelectorAll('.legend-rect');
       rects.forEach(r => {
         const l = parseInt(r.getAttribute('data-level') ?? '0');
-        let minRange, maxRange;
-
-        if (l === 0) {
-          minRange = 0;
-          maxRange = Math.floor(step);
-        } else {
-          minRange = Math.floor(step * l) + 1;
-          maxRange = Math.floor(step * (l + 1));
-        }
-
-        if (l === 4) maxRange = max; // Clamp max
+        const range = hourlyRange(l, max);
 
         // Remove native tooltip
         r.removeAttribute('title');
@@ -1713,10 +1767,10 @@ export class GraphRenderer {
         // Add custom dark tooltip
         (r as HTMLElement).onmouseenter = _e => {
           const tooltip = document.getElementById('danbooru-grass-tooltip');
-          if (!tooltip) return;
+          if (!tooltip || range === null) return;
 
           tooltip.style.opacity = '1';
-          tooltip.innerHTML = `${minRange} - ${maxRange}`;
+          tooltip.textContent = range;
 
           const rect = r.getBoundingClientRect();
           const tooltipRect = tooltip.getBoundingClientRect();
@@ -1742,7 +1796,7 @@ export class GraphRenderer {
    * @param {boolean} isLoading True to show loading state.
    * @param {string} [message] Optional message to display.
    */
-  setLoading(isLoading: boolean, message: string = 'Initializing...'): void {
+  setLoading(isLoading: boolean, message: string = 'Loading…'): void {
     const el = document.getElementById('grass-loading');
     if (el) {
       el.style.display = isLoading ? 'block' : 'none';
@@ -1796,7 +1850,10 @@ export class GraphRenderer {
     // 3.1 Settings Button (Left)
     const settingsBtn = document.createElement('div');
     settingsBtn.id = 'danbooru-grass-settings';
-    settingsBtn.title = 'Settings';
+    settingsBtn.title = 'Graph settings';
+    actAsButton(settingsBtn, 'Graph settings');
+    settingsBtn.setAttribute('aria-haspopup', 'dialog');
+    settingsBtn.setAttribute('aria-expanded', 'false');
     settingsBtn.style.cssText = `
           padding: 2px 8px;
           border: 1px solid #d0d7de;
@@ -1831,7 +1888,9 @@ export class GraphRenderer {
     // 3.1.2 Toggle Button (Chevron)
     const toggleBtn = document.createElement('div');
     toggleBtn.id = 'danbooru-grass-toggle-panel';
-    toggleBtn.title = 'Show Details';
+    toggleBtn.title = 'Show details';
+    actAsButton(toggleBtn, 'Details');
+    toggleBtn.setAttribute('aria-expanded', 'false');
     toggleBtn.style.cssText = `
           padding: 2px 8px;
           border: 1px solid #d0d7de;
@@ -1933,18 +1992,19 @@ export class GraphRenderer {
     let isExpanded = false;
     toggleBtn.onclick = () => {
       isExpanded = !isExpanded;
+      toggleBtn.setAttribute('aria-expanded', String(isExpanded));
       if (isExpanded) {
         panel.style.height = '150px';
         panel.style.opacity = '1';
         panel.style.padding = '10px';
         toggleBtn.innerHTML = chevronUp;
-        toggleBtn.title = 'Hide Details';
+        toggleBtn.title = 'Hide details';
       } else {
         panel.style.height = '0';
         panel.style.opacity = '0';
         panel.style.padding = '0 10px';
         toggleBtn.innerHTML = chevronDown;
-        toggleBtn.title = 'Show Details';
+        toggleBtn.title = 'Show details';
       }
     };
 
@@ -1973,10 +2033,13 @@ export class GraphRenderer {
         // was closed. Also align the metric dropdown to whatever the
         // user is currently viewing in the main grass.
         refreshSettings(this.currentMetric);
-        const btnRect = settingsBtn.getBoundingClientRect();
-        popover.style.left = btnRect.left + 'px';
-        popover.style.top = btnRect.bottom + 4 + 'px';
         popover.style.display = 'block';
+        settingsBtn.setAttribute('aria-expanded', 'true');
+        placeAtSettingsButton(popover, settingsBtn);
+        // A key's click has no detail: the keyboard goes on inside.
+        if (e.detail === 0) {
+          popover.querySelector<HTMLElement>('.theme-icon.active')?.focus();
+        }
       }
       e.stopPropagation();
     };
@@ -2005,7 +2068,7 @@ export class GraphRenderer {
     const rects = colors
       .map(
         c =>
-          `<div style="width:10px; height:10px; background:${c}; border-radius:2px;"></div>`,
+          `<div class="di-grass-legend-cell" style="background-color:${c};"></div>`,
       )
       .join('');
 
@@ -2103,7 +2166,7 @@ export class GraphRenderer {
               return;
             }
             const link = getUrl(dateStr, count);
-            if (link && link !== '#') window.open(link, '_blank');
+            if (link) window.open(link, '_blank');
             tooltip.style('opacity', 0);
           },
           onReset: () => {
@@ -2127,7 +2190,7 @@ export class GraphRenderer {
         updateGrassTooltip(
           tooltip,
           event,
-          `<strong>${dateStr}</strong>, ${count} ${metric}`,
+          `<strong>${dateStr}</strong>, ${counted(count, metric.replace(/s$/, ''))}`,
         );
       })
       .on('mouseout', () => tooltip.style('opacity', 0))
@@ -2191,7 +2254,7 @@ export class GraphRenderer {
               pageX: touchStartX + window.scrollX,
               pageY: touchStartY + window.scrollY,
             },
-            `<strong>${dateStr}</strong>, ${count} ${metric}`,
+            `<strong>${dateStr}</strong>, ${counted(count, metric.replace(/s$/, ''))}`,
           );
         });
 
@@ -2237,13 +2300,9 @@ export class GraphRenderer {
     const legendDivs = d3.selectAll('#danbooru-grass-legend > div');
 
     if (isTouch) {
-      // Expand hit area on touch: visual swatch stays 10×10 thanks to
-      // box-sizing: content-box. Total tap rect ≈ 24×24.
-      legendDivs.each(function () {
-        const el = this as HTMLElement;
-        el.style.padding = '7px';
-        el.style.boxSizing = 'content-box';
-      });
+      document
+        .getElementById('danbooru-grass-legend')
+        ?.classList.add('di-grass-legend--touch');
 
       this.legendTouchAbort = new AbortController();
       const legendSignal = this.legendTouchAbort.signal;
@@ -2366,45 +2425,10 @@ export class GraphRenderer {
       persistSettings,
     } = args;
 
-    const handle = document.createElement('div');
-    if (type === 'resize') {
-      // Background is faint by default (enough to hint at an interactive
-      // zone without distracting from the heatmap) and darkens on hover
-      // so the user can tell exactly where the drag target is. Rounded on
-      // the inside corners only (outside edge lives on the container edge).
-      const insideRadius = side === 'left' ? '0 8px 8px 0' : '8px 0 0 8px';
-      handle.style.cssText = `
-            position: absolute;
-            top: 0;
-            ${side}: -5px;
-            width: 10px;
-            height: 100%;
-            cursor: col-resize;
-            z-index: 101;
-            background: rgba(136, 136, 136, 0.08);
-            border-radius: ${insideRadius};
-            transition: background 0.15s ease;
-          `;
-      handle.addEventListener('mouseenter', () => {
-        handle.style.background = 'rgba(136, 136, 136, 0.25)';
-      });
-      handle.addEventListener('mouseleave', () => {
-        handle.style.background = 'rgba(136, 136, 136, 0.08)';
-      });
-    } else if (type === 'move') {
-      handle.style.cssText = `
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 30px;
-            height: 30px;
-            cursor: move;
-            z-index: 102;
-            background: rgba(136, 136, 136, 0.1);
-            border-bottom-right-radius: 8px;
-            border-top-left-radius: 8px;
-          `;
-    }
+    const handle = el(
+      'div',
+      `di-grass-handle di-grass-handle--${side ?? 'move'}`,
+    );
 
     // Over the length limit (254 lines). The mousedown handler owns the entire
     // drag session (snapshot start state + onMouseMove + onMouseUp + commit
@@ -2773,7 +2797,8 @@ export class GraphRenderer {
 
   /**
    * Renders the contribution graph.
-   * @param {Object} dataMap `{daily, hourly}`, or a legacy map of date strings to counts.
+   * @param {?Object} dataMap `{daily, hourly}`, or a legacy map of date strings to counts.
+   *     Null for the drawing made before the year is fetched.
    * @param {number} year The year to render.
    * @param {string} metric The metric being displayed.
    * @param {Object} userInfo User info object.
@@ -2787,7 +2812,7 @@ export class GraphRenderer {
   // into pipeline helpers; remaining branches live in renderGraph itself.
   // eslint-disable-next-line complexity
   async renderGraph(
-    dataMap: MetricData | Record<string, number>,
+    dataMap: MetricData | Record<string, number> | null,
     year: number,
     metric: string,
     userInfo: TargetUser | string,
@@ -2797,7 +2822,7 @@ export class GraphRenderer {
     skipScroll = false,
   ): Promise<void> {
     // Handle new data format { daily, hourly } or legacy map
-    let dailyData: Record<string, number> = dataMap as Record<string, number>;
+    let dailyData = (dataMap ?? {}) as Record<string, number>;
     let hourlyData = null;
 
     if (dataMap && (dataMap as MetricData).daily) {
@@ -2825,7 +2850,15 @@ export class GraphRenderer {
     );
     const header = document.querySelector('#danbooru-grass-container h2');
     if (header) {
-      renderGrassHeader({header, total, year, availableYears, onYearChange});
+      // Before the year is fetched a total of 0 would read as a year
+      // without contributions.
+      renderGrassHeader({
+        header,
+        total: dataMap === null ? null : total,
+        year,
+        availableYears,
+        onYearChange,
+      });
     }
 
     const win = window as CalHeatmapAny;
@@ -3144,17 +3177,24 @@ export class GraphRenderer {
       shown = {...shown, ...more};
       showGrassMonthPopover({anchor, stats: shown, themeKey});
     };
-    const {metric, year, month, total} = stats;
+    const {metric, year, month} = stats;
 
     void dataManager
       .storedMonthTotals(metric, user, year - 1)
       .then(lastYear => {
         if (!lastYear?.some(count => count > 0)) return;
         const before = lastYear[month];
+        const against =
+          before > 0
+            ? compareWithMonth(stats, {
+                total: before,
+                days: daysInMonth(year - 1, month),
+              })
+            : null;
         patch({
           lastYearSeries: lastYear,
-          yoyPct: before > 0 ? percentChange(total, before) : undefined,
-          yoyBefore: before > 0 ? before : undefined,
+          yoyPct: against?.pct,
+          yoyBefore: against?.before,
         });
       });
 
@@ -3166,11 +3206,9 @@ export class GraphRenderer {
       year: year - 1,
     }).then(december => {
       if (december === null) return;
-      patch(
-        december > 0
-          ? {momPct: percentChange(total, december), momBefore: december}
-          : {momIsNew: true},
-      );
+      if (december <= 0) return patch({momIsNew: true});
+      const against = compareWithMonth(stats, {total: december, days: 31});
+      patch({momPct: against.pct, momBefore: against.before});
     });
   }
 

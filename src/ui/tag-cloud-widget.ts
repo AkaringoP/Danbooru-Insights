@@ -1,3 +1,4 @@
+import {el, sectionHead} from './dom';
 import {loadFailedView} from './load-failed';
 import * as d3 from 'd3';
 import {createLogger} from '../core/logger';
@@ -148,15 +149,6 @@ export function renderTagCloudWidget(
   if (initialData) cloudData[currentTab] = initialData;
 
   // Build DOM structure
-  container.classList.add('di-tag-cloud-card');
-
-  const header = document.createElement('div');
-  header.className = 'di-tag-cloud-header';
-
-  const title = document.createElement('div');
-  title.className = 'di-tag-cloud-title';
-  title.textContent = 'Tag Cloud';
-
   const tabsDiv = document.createElement('div');
   tabsDiv.className = 'di-tag-cloud-tabs';
 
@@ -170,15 +162,14 @@ export function renderTagCloudWidget(
     tabsDiv.appendChild(btn);
   }
 
-  header.appendChild(title);
-  header.appendChild(tabsDiv);
-  container.appendChild(header);
+  const card = el('div', 'di-tag-cloud-card');
+  container.append(sectionHead('Tag Cloud', tabsDiv), card);
 
   // Cloud container: position relative so SVGs can stack for crossfade
   const cloudContainer = document.createElement('div');
   cloudContainer.className = 'di-tag-cloud-container di-tag-cloud-stage';
   cloudContainer.style.minHeight = `${CLOUD_HEIGHT}px`;
-  container.appendChild(cloudContainer);
+  card.appendChild(cloudContainer);
 
   // Mobile tap tooltip (created once; separate from desktop hover tooltip).
   // On touch, the tooltip itself is the navigation target: pointer-events
@@ -514,7 +505,7 @@ export function renderTagCloudWidget(
     loadingDiv.className = 'di-tag-cloud-layer di-tag-cloud-layer--loading';
     loadingDiv.style.cssText = `opacity:0;transition:opacity ${TRANSITION_MS}ms ease;`;
     loadingDiv.innerHTML =
-      '<span class="di-tag-cloud-loading-text">Loading...</span>';
+      '<span class="di-tag-cloud-loading-text">Loading…</span>';
     cloudContainer.appendChild(loadingDiv);
 
     requestAnimationFrame(() => {

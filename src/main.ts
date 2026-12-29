@@ -70,6 +70,8 @@ function observeDanbooruTheme(settings: SettingsManager): void {
   markPageTheme();
   const observer = new MutationObserver(() => {
     markPageTheme();
+    // A graph without a theme of its own goes with the page.
+    settings.applyTheme(settings.getTheme());
     if (settings.getDarkMode() !== 'auto') return;
     applyDashboardTheme(settings);
   });

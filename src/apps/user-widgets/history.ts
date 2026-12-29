@@ -16,6 +16,8 @@ interface HistoryInput {
   summaryStats: UserResources['summaryStats'];
   timelineMilestones: UserResources['timeline'];
   levelChanges: UserResources['levelChanges']['data'];
+  /** The level changes could not be loaded: none listed is not "none". */
+  levelChangesFailed?: boolean;
 }
 
 interface TimelineEvent {
@@ -138,6 +140,11 @@ export function renderHistoryCard(
   const rows = collectTimelineEvents(data, user, today)
     .map(ev => `<div class="di-timeline-row">${ev.html}</div>`)
     .join('');
+  // Without it the card reads as the history of an account that was never
+  // promoted, and the level lines of the charts are missing for no reason.
+  const lost = data.levelChangesFailed
+    ? '<div class="di-timeline-row di-card-muted">Level changes could not be loaded.</div>'
+    : '';
 
   // A scrollable timeline, as tall as its row of the dashboard allows.
   // Overflowing rows are made discoverable two ways:
@@ -156,7 +163,7 @@ export function renderHistoryCard(
                 <div class="di-card-detail">
        <div class="di-user-history-wrap">
          <div class="di-detail-column di-user-history-timeline" tabindex="0" role="group" aria-label="User history">
-             ${rows}
+             ${rows}${lost}
          </div>
        </div>
     </div>
@@ -179,6 +186,7 @@ export const historyWidget: UserWidgetDef = {
       summaryStats: ctx.resource('summaryStats'),
       timelineMilestones: ctx.resource('timeline'),
       levelChanges: ctx.resource('levelChanges').data,
+      levelChangesFailed: ctx.dataManager.loadFailed('level_change_history'),
     };
     renderHistoryCard(host, data, ctx.user, new Date(), ctx.signal);
   },

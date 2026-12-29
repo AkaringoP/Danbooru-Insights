@@ -100,6 +100,28 @@ test.describe('GraphRenderer.renderGraph', () => {
       .toBe(before.width);
   });
 
+  for (const width of [320, 360]) {
+    test(`the hours stay inside their frame on a ${width}px phone`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({width, height: 800});
+      await page.goto('/test/e2e/harness/grass-renderer.html');
+      await expect(page.locator('body')).toHaveAttribute(
+        'data-harness-ready',
+        'grass-renderer',
+        {timeout: 15_000},
+      );
+      const right = (selector: string) =>
+        page
+          .locator(selector)
+          .last()
+          .evaluate(e => e.getBoundingClientRect().right);
+      const frame = await right('#danbooru-grass-summary-grid-wrapper');
+      expect(frame).toBeLessThan(await right('#danbooru-grass-panel'));
+      expect(await right('.large-grass-cell')).toBeLessThan(frame);
+    });
+  }
+
   test("on a phone, the last days' tooltip stays inside the screen", async ({
     browser,
   }) => {

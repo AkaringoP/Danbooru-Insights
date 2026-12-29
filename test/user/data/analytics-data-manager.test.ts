@@ -1222,7 +1222,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
   });
 
   // If only 5xx were retried, a single HTTP 429 would stop a 46k-post sync at
-  // ~42k and leave the user on "Resume Sync". These pin the retry classes end
+  // ~42k and leave the user on "Resume sync". These pin the retry classes end
   // to end.
   const onePost = [
     {
@@ -1287,11 +1287,19 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     vi.spyOn(adm, 'refreshCriticalStats').mockResolvedValue();
     vi.spyOn(adm, 'cleanupStaleData').mockResolvedValue();
 
-    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn());
+    const progress = vi.fn();
+    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), progress);
 
     expect(page1Calls()).toBe(2);
     expect(outcome).toEqual({complete: true, started: true});
     expect(quotaManager.bulkPutSafe).toHaveBeenCalled();
+    // It says that a page is tried again, and no longer once the page came.
+    const said = progress.mock.calls.map(call => call[2]);
+    const retry = said.indexOf('A page did not come, trying again (2 of 5)');
+    expect(retry).toBeGreaterThan(-1);
+    expect(said[0]).toBe('Fetching posts');
+    expect(said.slice(retry + 1)).toContain('Fetching posts');
+    expect(said.at(-1)).toBe('PREPARING');
   });
 
   it('a 429 retry waits for the rate limiter pause', async () => {
@@ -2577,6 +2585,45 @@ describe('count distributions: unknown slices', () => {
     expect(result.find(r => r.name === 'Medium Hair')).toBeUndefined();
   });
 
+  it('gender: a lost part leaves its slice unknown, not smaller', async () => {
+    const {adm, save} = makeCountAdm({
+      'user:tester 1girl': 50,
+      'user:tester 2girls': null,
+      'user:tester no_humans': 7,
+    });
+
+    const result = await adm.getGenderDistribution(user);
+
+    expect(result.find(r => r.name === 'Girl')).toMatchObject({
+      count: 0,
+      unknown: true,
+    });
+    expect(result.find(r => r.name === 'No Humans')?.count).toBe(7);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('breasts and hair color: a lost count is unknown, not left out', async () => {
+    const {adm, save} = makeCountAdm({
+      'user:tester flat_chest': 30,
+      'user:tester large_breasts': null,
+      'user:tester black_hair': 20,
+      'user:tester blonde_hair': null,
+    });
+
+    const breasts = await adm.getBreastsDistribution(user);
+    const hair = await adm.getHairColorDistribution(user);
+
+    expect(breasts).toMatchObject([
+      {name: 'Flat Chest', count: 30},
+      {name: 'Large Breasts', count: 0, unknown: true},
+    ]);
+    expect(hair).toMatchObject([
+      {name: 'Black Hair', count: 20},
+      {name: 'Blonde Hair', count: 0, unknown: true},
+    ]);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('user stats: a lost count is not stored as 0', async () => {
     const userStats = {
       get: vi.fn(async () => undefined),
@@ -3085,6 +3132,176 @@ describe('getRecentPostsPreview: uploader tag-count (mintag) join', () => {
     const urls = rl.fetch.mock.calls.map((c: [string]) => c[0]);
     expect(urls.some((u: string) => u.includes('/post_versions.json'))).toBe(
       false,
+    );
+  });
+
+  it('rejects when the posts did not come, and when the answer is no list', async () => {
+    const failing = (answer: {
+      ok: boolean;
+      status: number;
+      json: () => Promise<unknown>;
+    }) =>
+      new AnalyticsDataManager(
+        makeSyncDb(makePostsTable()) as never,
+        makeSyncRateLimiter(async () => answer) as never,
+      ).getRecentPostsPreview(makeSyncUser({id: '42', name: 'tester'}), 10);
+
+    await expect(
+      failing({ok: false, status: 500, json: async () => ({})}),
+    ).rejects.toThrow('HTTP 500');
+    await expect(
+      failing({ok: true, status: 200, json: async () => ({success: false})}),
+    ).rejects.toThrow('Not a list');
+  });
+
+  it('draws the posts without their marks when only a lookup fails', async () => {
+    const rl = makeSyncRateLimiter(async (url: string) => {
+      if (url.includes('/post_versions.json') || url.includes('appealed')) {
+        return {ok: false, status: 500, json: async () => ({})};
+      }
+      const body = [{id: 1, rating: 'g', score: 5, tag_count_general: 20}];
+      return {ok: true, status: 200, json: async () => body};
+    });
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable()) as never,
+      rl as never,
+    );
+
+    const previews = await adm.getRecentPostsPreview(
+      makeSyncUser({id: '42', name: 'tester'}),
+      10,
+    );
+    expect(previews.map(p => p.id)).toEqual([1]);
+    expect(previews[0].uploaderTagCount).toBeUndefined();
+  });
+});
+
+describe('getLevelChangeHistory', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const PROMOTED = {
+    created_at: '2022-09-12T00:00:00Z',
+    body: 'You have been promoted to a Gold level account from Member.',
+  };
+  const managerWith = (
+    reply: (url: string) => {
+      ok: boolean;
+      status: number;
+      json: () => Promise<unknown>;
+    },
+  ) =>
+    new AnalyticsDataManager(
+      makeSyncDb(makePostsTable()) as never,
+      makeSyncRateLimiter(async (url: string) => reply(url)) as never,
+    );
+  const ok = (rows: unknown) => ({
+    ok: true,
+    status: 200,
+    json: async () => rows,
+  });
+
+  it('reads the promotions and demotions, oldest first', async () => {
+    const manager = managerWith(url =>
+      ok(url.includes('promoted') ? [PROMOTED] : []),
+    );
+    const changes = await manager.getLevelChangeHistory(makeSyncUser(), true);
+    expect(changes).toMatchObject([
+      {fromLevel: 'Member', toLevel: 'Gold', isPromotion: true},
+    ]);
+    expect(manager.loadFailed('level_change_history')).toBe(false);
+  });
+
+  it.each([
+    ['a refused request', {ok: false, status: 500, json: async () => ({})}],
+    ['an error body', ok({success: false})],
+  ])('marks %s as a failed load, not as no changes', async (_what, bad) => {
+    const manager = managerWith(url =>
+      url.includes('demoted') ? bad : ok([PROMOTED]),
+    );
+    const save = vi.spyOn(manager, 'saveStats');
+    expect(await manager.getLevelChangeHistory(makeSyncUser(), true)).toEqual(
+      [],
+    );
+    expect(manager.loadFailed('level_change_history')).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps the changes saved before when the request fails', async () => {
+    const manager = managerWith(() => ({
+      ok: false,
+      status: 429,
+      json: async () => ({}),
+    }));
+    vi.spyOn(manager, 'getStats').mockResolvedValue([
+      {
+        date: '2022-09-12T00:00:00.000Z',
+        fromLevel: 'Member',
+        toLevel: 'Gold',
+        isPromotion: true,
+      },
+    ]);
+    const changes = await manager.getLevelChangeHistory(makeSyncUser(), true);
+    expect(changes).toHaveLength(1);
+    expect(changes[0].date).toBeInstanceOf(Date);
+    expect(manager.loadFailed('level_change_history')).toBe(false);
+  });
+});
+
+describe('getActivityDistribution: feeds that fail', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const distribution = (dead: (url: string) => boolean) =>
+    new AnalyticsDataManager(
+      makeSyncDb(makePostsTable()) as never,
+      makeSyncRateLimiter(async (url: string) =>
+        dead(url)
+          ? {ok: false, status: 500, json: async () => ({})}
+          : {
+              ok: true,
+              status: 200,
+              json: async () =>
+                url.startsWith('/posts.json')
+                  ? []
+                  : [{id: 7, created_at: '2026-01-01T00:00:00Z'}],
+            },
+      ) as never,
+    ).getActivityDistribution(makeSyncUser(), 200);
+
+  it('counts the feeds that did not load beside the ones that did', async () => {
+    const dist = await distribution(
+      url =>
+        url.startsWith('/note_versions.json') ||
+        url.startsWith('/comments.json'),
+    );
+    expect(dist.failedFeeds).toBe(2);
+    expect(dist.counts.note).toBe(0);
+    expect(dist.counts.wiki).toBe(1);
+  });
+
+  it('has no count of failures when every feed loaded', async () => {
+    expect((await distribution(() => false)).failedFeeds).toBeUndefined();
+  });
+
+  it('rejects when no feed loaded: nothing shown would read as nothing done', async () => {
+    await expect(distribution(() => true)).rejects.toThrow(
+      'No activity feed could be loaded',
     );
   });
 });
@@ -5569,6 +5786,7 @@ describe('one row scan per dashboard open', () => {
       d: Date.parse('2020-03-02T23:59:00.000+09:00'),
       s: 3,
       t: 8,
+      tc: 13,
       r: 's',
       dn: -1,
       del: true,

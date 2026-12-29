@@ -19,9 +19,9 @@ describe('showStatusNote', () => {
   it('takes the line, and gives it back as it was', () => {
     const {line, button, clicks} = statusLine();
     const note = showStatusNote(line, 'blue');
-    note.set('Loading preview · 1/4', 'Waiting for the summary…');
+    note.set('Loading preview · 1 / 4', 'Waiting for the summary…');
     expect(line.textContent).toBe(
-      'Loading preview · 1/4Waiting for the summary…',
+      'Loading preview · 1 / 4Waiting for the summary…',
     );
     expect(line.querySelector('[role="status"]')).not.toBeNull();
     expect(line.style.color).toBe('blue');
@@ -51,7 +51,7 @@ describe('showStatusNote', () => {
   it('keeps its second row when there is nothing to say there', () => {
     const {line} = statusLine();
     const note = showStatusNote(line, 'blue');
-    note.set('Loading preview · 4/4', '');
+    note.set('Loading preview · 4 / 4', '');
     expect(line.querySelector('.di-status-note-sub')?.textContent).toBe(
       '\u00a0',
     );
@@ -62,7 +62,7 @@ describe('showStatusNote', () => {
     const note = showStatusNote(line, 'blue');
     line.innerHTML = '<div>Synced: 200 / 26,112 (1%)</div>';
     line.style.color = 'orange';
-    note.set('Loading preview · 2/4', '');
+    note.set('Loading preview · 2 / 4', '');
     note.end();
     expect(line.textContent).toBe('Synced: 200 / 26,112 (1%)');
     expect(line.style.color).toBe('orange');

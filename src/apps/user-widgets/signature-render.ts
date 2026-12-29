@@ -22,12 +22,13 @@ import {
 } from '../../core/signature-tags';
 import {MAIN_MIN_SHARE, MAIN_MIN_UPLOADS} from '../../core/main-character';
 import {loadFailedView} from '../../ui/load-failed';
+import {fadeIn} from '../../ui/motion';
 import {openListDialog} from '../../ui/list-dialog';
 import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
 import {isFingerClick} from '../../ui/two-step-tap';
 import {formatCount, sharePercent, tagLabel} from '../../utils';
 import {drawSignatureMap, type MapDot} from './signature-map';
-import {el} from '../../ui/dom';
+import {el, sectionHead} from '../../ui/dom';
 
 /** How far from a dot's edge a mouse and a finger still mean it, in px. */
 const MOUSE_REACH = 12;
@@ -98,8 +99,7 @@ function drawHeader(
   kind: SignatureKind,
   onKind: (k: SignatureKind) => void,
 ): HTMLElement {
-  const head = el('div', 'di-sig-head');
-  head.append(el('h3', 'di-sig-title', 'Signature Characters'));
+  const head = sectionHead('Signature Characters');
   if (tabs.length === 0 || (tabs.length === 1 && tabs[0] === 'character')) {
     return head;
   }
@@ -160,6 +160,7 @@ function drawHero(
   picture.target = '_blank';
   picture.rel = 'noopener';
   hero.append(picture);
+  // A picture that did not come is left out: the text beside it says it all.
   void pictureOf(data.pictureIds, options)
     .catch(() => null)
     .then(found => {
@@ -203,6 +204,7 @@ function drawHero(
       : ` of ${formatCount(lead.posts)} posts`,
   );
   if (lead.first) facts.append(` · first one ${lead.first}`);
+  // Without its answer the rank goes unsaid, which claims nothing.
   void options
     .loadRank(lead)
     .catch(() => null)
@@ -234,7 +236,8 @@ const EASED_SHARES = [10_000, 100_000, 1_000_000]
       `${i === 2 ? 'and ' : ''}${neededPercent(signatureShare(posts))} at ${formatCount(posts)}${i === 0 ? ' posts' : ''}`,
   )
   .join(', ');
-const NEARLY_ALL_RULE = `${NEARLY_ALL_MIN_UPLOADS}+ uploads, ${percentOf(NEARLY_ALL_MIN_SHARE)}+ of the posts`;
+/** It names what keeps a tag out: one that meets both rules is a signature. */
+const NEARLY_ALL_RULE = `${NEARLY_ALL_MIN_UPLOADS}+ uploads, ${percentOf(NEARLY_ALL_MIN_SHARE)}+ of the posts, not a signature`;
 
 /** How many tags are in each list, and the uploads they are on. */
 function drawTotals(data: SignatureKindData, uploads: number): HTMLElement {
@@ -258,11 +261,7 @@ function drawTotals(data: SignatureKindData, uploads: number): HTMLElement {
     );
   }
   if (data.nearlyAll.length > 0) {
-    total(
-      formatCount(data.nearlyAll.length),
-      'almost all theirs',
-      NEARLY_ALL_RULE,
-    );
+    total(formatCount(data.nearlyAll.length), 'mostly theirs', NEARLY_ALL_RULE);
   }
   total(
     formatCount(data.covered),
@@ -616,7 +615,7 @@ function drawKind(
         counts,
       },
       {
-        title: 'Almost all theirs',
+        title: 'Mostly theirs',
         rule: NEARLY_ALL_RULE,
         tags: data.nearlyAll,
         kind: data.kind,
@@ -770,6 +769,7 @@ export function renderSignature(
       host
         .querySelector<HTMLElement>('.di-sig-tabs [aria-pressed="true"]')
         ?.focus();
+      fadeIn(frame);
     }
   };
   draw();

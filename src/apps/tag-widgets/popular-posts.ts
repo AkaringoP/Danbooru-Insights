@@ -8,7 +8,7 @@
  * kept by the app for the open; 🔄 asks for another random post.
  */
 import {accountDayOf} from '../../core/monthly-report';
-import {characterLabel, getBestThumbnailUrl} from '../../utils';
+import {getBestThumbnailUrl, getLevelClass} from '../../utils';
 import {THUMB_FALLBACK_CLASS} from '../../ui/thumb-fallback';
 import {
   popularPostsSearch,
@@ -17,6 +17,8 @@ import {
 } from '../tag-analytics-data';
 import type {DanbooruPost} from '../../types';
 import {el} from '../../ui/dom';
+import {fadeIn} from '../../ui/motion';
+import {postTagLines} from '../../ui/post-tag-lines';
 
 /** The card's choices, kept by the app across redraws of the dashboard. */
 export interface PopularPostsState {
@@ -54,27 +56,22 @@ const RATING_LABELS: Record<string, string> = {
   e: 'Explicit',
 };
 
-function tagLine(
-  label: string,
-  tags?: string,
-  write = (name: string) => name.replace(/_/g, ' '),
-): HTMLElement[] {
-  if (!tags) return [];
-  const names = tags.split(' ').filter(Boolean);
-  const shown = names
-    .slice(0, 5)
-    .map(name => write(name))
-    .join(', ');
-  const line = el('div', '');
-  line.append(el('strong', '', `${label}:`));
-  line.append(` ${shown}${names.length > 5 ? '…' : ''}`);
-  return [line];
-}
-
 function detailLine(label: string, value: string): HTMLElement {
   const line = el('div', '');
   line.append(`${label}: `, el('strong', '', value));
   return line;
+}
+
+/** Who uploaded the post, in their level's colour, a link to their profile. */
+function uploaderLine(post: DanbooruPost): HTMLElement[] {
+  if (!post.uploader) return [];
+  const {id, name, level_string: level} = post.uploader;
+  const link = el('a', `di-popular-uploader ${getLevelClass(level)}`, name);
+  link.href = `/users/${id}`;
+  link.target = '_blank';
+  const line = el('div', '');
+  line.append('Uploader: ', link);
+  return [line];
 }
 
 /** The ratings in the tabs' order; the last two show with NSFW on. */
@@ -131,16 +128,13 @@ function drawPost(
   const details = el('div', 'di-popular-details');
   details.append(
     el('div', '', accountDayOf(post.created_at) ?? ''),
+    ...uploaderLine(post),
     detailLine('Score', String(post.score ?? 0)),
     detailLine('Favs', String(post.fav_count ?? '?')),
     detailLine('Rating', RATING_LABELS[post.rating] ?? post.rating),
   );
   const tags = el('div', 'di-popular-tags');
-  tags.append(
-    ...tagLine('Artist', post.tag_string_artist),
-    ...tagLine('Copyright', post.tag_string_copyright),
-    ...tagLine('Character', post.tag_string_character, characterLabel),
-  );
+  tags.append(...postTagLines(post));
   if (tags.childElementCount > 0) details.append(tags);
   info.append(title, details);
   layout.append(thumb, info);
@@ -184,8 +178,8 @@ export function mountPopularPosts(
   refresh.setAttribute('aria-label', 'Another random post');
   const more = el('a', 'di-tag-popular-icon', '↗');
   more.target = '_blank';
-  more.title = 'Search these posts';
-  more.setAttribute('aria-label', 'Search these posts');
+  more.title = 'Open these posts as a search';
+  more.setAttribute('aria-label', 'Open these posts as a search');
   const picker = el('div', 'di-tag-popular-picker');
   picker.append(select, refresh, more);
 
@@ -239,6 +233,7 @@ export function mountPopularPosts(
     failed = post === 'failed';
     sync(nsfwOn);
     drawPost(content, post, noPostText(state.mode, state.rating));
+    fadeIn(content);
   };
 
   let nsfwOn = opts.nsfwEnabled;

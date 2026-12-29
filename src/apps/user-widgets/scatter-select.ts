@@ -5,7 +5,7 @@
 import type {ScatterDataPoint} from '../../types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
 import {isTouchDevice} from '../../ui/two-step-tap';
-import {localDateString} from '../../utils';
+import {counted, localDateString} from '../../utils';
 import {RATING_COLORS, type RatingKey} from './shared/ratings';
 import type {
   ScatterPlotOptions,
@@ -13,7 +13,6 @@ import type {
   ScatterState,
 } from './scatter-state';
 import type {ScatterDom} from './scatter-dom';
-import {uploadsText} from './scatter-scale';
 
 export function wireYearZoom(
   state: ScatterState,
@@ -150,7 +149,7 @@ export function wireDragSelection(
       const d1 = localDateString(new Date(xMin));
       const d2 = localDateString(new Date(xMax));
       const valLabel = state.scale.mode === 'tags' ? 'Tags' : 'Score';
-      dom.rangeLabel.innerHTML = `${d1} – ${d2}<br>${valLabel}: ${Math.round(valMin)} – ${Math.round(valMax)} · ${uploadsText(count)}`;
+      dom.rangeLabel.innerHTML = `${d1} – ${d2}<br>${valLabel}: ${Math.round(valMin)} – ${Math.round(valMax)} · ${counted(count, 'upload')}`;
       dom.rangeLabel.style.display = 'block';
     }, 50);
   };
@@ -356,7 +355,7 @@ export function createScatterPopover(
           <span class="di-scatter-pop-sub">${isTags ? 'Tag Count' : 'Score'}: ${sm1} – ${sm2}</span>
        </div>
        <div class="di-scatter-pop-head-side">
-         <span id="pop-count-label" class="di-scatter-pop-count">${Math.min(visibleLimit, totalCount)} / ${uploadsText(totalCount)}</span>
+         <span id="pop-count-label" class="di-scatter-pop-count">${Math.min(visibleLimit, totalCount)} / ${counted(totalCount, 'upload')}</span>
          <button id="scatter-pop-close" class="di-scatter-pop-close" aria-label="Close" style="background:none;">&times;</button>
        </div>
      </div>
@@ -430,7 +429,7 @@ export function createScatterPopover(
         listContainer.insertAdjacentHTML('beforeend', newHtml);
         attachEvents(listContainer);
 
-        popCountLabel.textContent = `${Math.min(visibleLimit, totalCount)} / ${uploadsText(totalCount)}`;
+        popCountLabel.textContent = `${Math.min(visibleLimit, totalCount)} / ${counted(totalCount, 'upload')}`;
 
         if (visibleLimit >= totalCount) {
           loadMoreContainer.style.display = 'none';

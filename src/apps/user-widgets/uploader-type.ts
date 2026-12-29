@@ -33,12 +33,10 @@ export const uploaderTypeWidget: UserWidgetDef = {
   width: 'full',
   lock: {
     minUploads: UPLOADER_TYPE_MIN_UPLOADS,
-    message:
-      'Uploader Type unlocks at 200 uploads: fewer say little about a habit.',
+    message: 'Shown from 200 uploads: fewer say little about a habit.',
   },
   needs: [],
   mount(host, ctx) {
-    host.classList.add('di-widget-spaced');
     // Drawn anew at each open, and kept while the widget is there.
     const own = Number(ctx.user.id);
     const dots = {

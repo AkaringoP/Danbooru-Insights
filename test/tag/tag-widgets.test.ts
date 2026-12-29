@@ -7,7 +7,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../../src/core/database';
 import type {RateLimitedFetch} from '../../src/core/rate-limiter';
-import type {SettingsManager} from '../../src/core/settings';
+import {SettingsManager} from '../../src/core/settings';
 import type {DanbooruPost, TagAnalyticsMeta} from '../../src/types';
 
 vi.mock('d3', () => ({}));
@@ -142,7 +142,7 @@ describe('mountTopArtists', () => {
       refine: () => new Promise(r => (finish = r)),
     });
     await tick();
-    expect(rows(host)).toEqual(['1. a 300 (30.0%)', '2. b 200 (20.0%)']);
+    expect(rows(host)).toEqual(['1. a ≈300 (30.0%)', '2. b ≈200 (20.0%)']);
     expect(host.querySelector('.di-top-artists-note')?.textContent).toMatch(
       /Counting/,
     );
@@ -244,6 +244,34 @@ describe('mountPopularPosts', () => {
     expect(decodeURIComponent(more.href)).toContain(
       'tags=touhou rating:g status:active',
     );
+  });
+
+  it("links the post's tags to every post of each", async () => {
+    const {host} = setUp();
+    await tick();
+    const link = host.querySelector<HTMLAnchorElement>(
+      'a.di-popular-tag--artist',
+    )!;
+    expect(link.textContent).toBe('zun');
+    expect(link.getAttribute('href')).toBe('/posts?tags=zun');
+  });
+
+  it('names the uploader in their level, and nobody when none came', async () => {
+    const {host, fetch, refresh} = setUp();
+    await tick();
+    expect(host.textContent).not.toContain('Uploader');
+    fetch.mockResolvedValueOnce({
+      ...post(2),
+      uploader: {id: 7, name: '<b>maker</b>', level_string: 'Gold'},
+    });
+    refresh.click();
+    await tick();
+    const link = host.querySelector<HTMLAnchorElement>(
+      'a.di-popular-uploader',
+    )!;
+    expect(link.parentElement!.textContent).toBe('Uploader: <b>maker</b>');
+    expect(link.getAttribute('href')).toBe('/users/7');
+    expect(link.classList).toContain('user-gold');
   });
 
   it('says a post could not be loaded, keeps the month and lets 🔄 retry', async () => {
@@ -365,19 +393,20 @@ describe('mountPopularPosts', () => {
   });
 });
 
+function makeApp(settings = {} as unknown as SettingsManager) {
+  const app = new TagAnalyticsApp(
+    {} as unknown as Database,
+    settings,
+    'touhou',
+    {fetch: vi.fn()} as unknown as RateLimitedFetch,
+  );
+  const patch = vi
+    .spyOn(app.dataService, 'patchCachedReport')
+    .mockResolvedValue();
+  return {app, patch};
+}
+
 describe('the tag dashboard row', () => {
-  function makeApp() {
-    const app = new TagAnalyticsApp(
-      {} as unknown as Database,
-      {} as unknown as SettingsManager,
-      'touhou',
-      {fetch: vi.fn()} as unknown as RateLimitedFetch,
-    );
-    const patch = vi
-      .spyOn(app.dataService, 'patchCachedReport')
-      .mockResolvedValue();
-    return {app, patch};
-  }
   type Internals = {
     _mountTagWidgets(meta: TagAnalyticsMeta): void;
     _destroyTagWidgets(): void;
@@ -497,6 +526,43 @@ describe('the tag dashboard row', () => {
   });
 });
 
+describe('the ⚙ of the tag dashboard', () => {
+  it('opens the settings, closes them, and opens them again', () => {
+    const {app} = makeApp(new SettingsManager());
+    const gear = document.createElement('button');
+    document.body.replaceChildren(gear);
+    gear.onclick = () => app.showSettingsPopover(gear);
+    const open = () =>
+      document.querySelectorAll('#tag-analytics-settings-popover').length;
+    gear.click();
+    expect(open()).toBe(1);
+    gear.click();
+    expect(open()).toBe(0);
+    gear.click();
+    expect(open()).toBe(1);
+    // Closed another way, the next press opens them.
+    document.querySelector<HTMLElement>('#popover-cancel-btn')!.click();
+    expect(open()).toBe(0);
+    gear.click();
+    expect(open()).toBe(1);
+
+    // Escape closes them and not the dashboard, which listens too.
+    const dashboard = vi.fn();
+    document.addEventListener('keydown', dashboard);
+    const escape = () =>
+      gear.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+      );
+    escape();
+    expect(open()).toBe(0);
+    expect(document.activeElement).toBe(gear);
+    expect(dashboard).not.toHaveBeenCalled();
+    escape();
+    expect(dashboard).toHaveBeenCalledTimes(1);
+    document.removeEventListener('keydown', dashboard);
+  });
+});
+
 describe('fetchPopularPost', () => {
   const failing = (response: unknown) =>
     new TagAnalyticsDataService(
@@ -513,6 +579,9 @@ describe('fetchPopularPost', () => {
     expect(some.urls()[0]).toContain(
       encodeURIComponent('touhou order:score rating:g status:active'),
     );
+    // The uploader's name comes with the post, not by a second request.
+    expect(some.urls()).toHaveLength(1);
+    expect(some.urls()[0]).toContain('uploader[id,name,level_string]');
     const none = makeService(() => []);
     expect(
       await none.service.fetchPopularPost('touhou', 'all', 'g'),

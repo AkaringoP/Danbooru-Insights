@@ -2,6 +2,9 @@ import {expect, type Page} from '@playwright/test';
 import {buildSeedPosts, SEED_NOW} from '../fixtures/dashboard-seed';
 import {mockDanbooru, type MockDanbooru} from './mock-danbooru';
 
+/** A window that shows a desktop's whole dashboard without scrolling. */
+export const WHOLE_DASHBOARD = {width: 1280, height: 4800};
+
 /**
  * Opening the populated user dashboard (harness/user-analytics-full.html)
  * for the specs that look at it: the screenshots
@@ -29,6 +32,8 @@ export interface OpenOptions {
   time?: string;
   /** The viewer is the account itself, not somebody else. */
   own?: boolean;
+  /** Nothing stored: a press on 📊 syncs before the report opens. */
+  unsynced?: boolean;
 }
 
 /**
@@ -58,6 +63,7 @@ export async function openDashboard(
   if (options.backfill) params.set('backfill', '');
   if (options.time) params.set('moved', '');
   if (options.own) params.set('own', '');
+  if (options.unsynced) params.set('unsynced', '');
   const query = params.size > 0 ? `?${params}` : '';
   await page.goto(`/test/e2e/harness/user-analytics-full.html${query}`);
   // `attached`, not visible: the open modal locks the body's scrolling,
@@ -132,4 +138,29 @@ export async function pinUploadCard(page: Page, ms: number): Promise<void> {
 export function expectCleanRun(mock: MockDanbooru, errors: string[]): void {
   expect(mock.unhandled, 'requests the mock has no answer for').toEqual([]);
   expect(errors, 'console errors').toEqual([]);
+}
+
+/**
+ * Waits until the pie has stopped turning into the tab chosen: the slices
+ * of the tab before are gone, and those drawn keep their shape.
+ */
+export async function pieSettled(page: Page): Promise<void> {
+  const pie = page.locator(`${CONTENT} [data-widget="pie"] svg.di-pie-svg`);
+  let before = '';
+  await expect
+    .poll(async () => {
+      const now = await pie
+        .locator('path')
+        .evaluateAll(paths =>
+          paths
+            .map(
+              path => `${path.getAttribute('class')} ${path.getAttribute('d')}`,
+            )
+            .join('|'),
+        );
+      const still = now === before && !/(^|\|)di-pie-slice /.test(now);
+      before = now;
+      return still && now !== '';
+    })
+    .toBe(true);
 }

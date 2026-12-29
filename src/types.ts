@@ -86,7 +86,10 @@ export type DarkModePreference = 'auto' | 'light' | 'dark';
 
 /** Persisted user settings stored in localStorage. */
 export interface SettingsData {
+  /** The graph's theme. `light` may be a choice or the one first stored. */
   theme: string;
+  /** Whether the viewer picked `theme` ({@link SettingsData.theme}). */
+  themeChosen?: boolean;
   thresholds: ThresholdMap;
   /** Maps userId → last used metric mode. */
   rememberedModes: Record<string, string>;
@@ -188,7 +191,10 @@ export interface MonthStats {
    * in-memory year) or a zero previous total with no current activity.
    */
   momPct: number | null;
-  /** The previous month's total, what `momPct` is measured against. */
+  /**
+   * What `momPct` is measured against: the previous month's total, or its
+   * daily average when this month is still in progress.
+   */
   momBefore?: number;
   /** Previous total was 0 but this month has activity → show "new" not a %. */
   momIsNew: boolean;
@@ -198,8 +204,13 @@ export interface MonthStats {
    * browser; unset otherwise, and when that month was empty.
    */
   yoyPct?: number;
-  /** That month's total, what `yoyPct` is measured against. */
+  /** That month's total (its daily average for a month in progress). */
   yoyBefore?: number;
+  /**
+   * The month is the current one: its total is not whole yet, so it is
+   * compared with other months by the day.
+   */
+  inProgress: boolean;
   /**
    * The year before, month by month (twelve), under the same conditions;
    * unset also when it had no activity at all.
@@ -362,6 +373,8 @@ export interface ScatterDataPoint {
   s: number;
   /** General tag count. */
   t: number;
+  /** Tag count in all. Undefined for a row stored before it was kept. */
+  tc?: number;
   /** Rating (g/s/q/e). */
   r: string;
   /** Down score (negative integer; undefined if not yet backfilled). */
@@ -730,6 +743,9 @@ export interface DanbooruPost {
   /** Where the post came from, as the uploader gave it (`''` for none). */
   source?: string;
 
+  /** The account, when asked with `only=…,uploader[id,name,level_string]`. */
+  uploader?: {id: number; name: string; level_string: string};
+
   // Backfilled by this project AFTER fetching (not from the API)
   uploader_name?: string;
   uploader_level?: string;
@@ -826,6 +842,8 @@ export interface ActivityDistribution {
    * anchor comes from {@link suspiciousPostIds}).
    */
   oldestAnchorByType: Partial<Record<ActivityType, number>>;
+  /** How many feeds could not be loaded and are missing from the rest. */
+  failedFeeds?: number;
 }
 
 /**
@@ -1257,5 +1275,6 @@ export interface TagAnalyticsMeta {
   latestPost?: DanbooruPost;
   trendingPost?: DanbooruPost;
   trendingPostNSFW?: DanbooruPost;
-  newPostCount?: number;
+  /** The posts of the last day. Null when the count did not come. */
+  newPostCount?: number | null;
 }
