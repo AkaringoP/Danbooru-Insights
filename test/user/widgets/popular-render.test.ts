@@ -238,9 +238,9 @@ describe('renderTopPostsWidget', () => {
         line => line.textContent,
       ),
     ).toEqual([
-      'Artist: some artist',
-      'Copyright: some game',
-      'Character: Ann (some game), Bea, C, D, E…',
+      'Artist: some_artist',
+      'Copyright: some_game',
+      'Character: ann_(some_game), bea, c, d, e…',
     ]);
   });
 

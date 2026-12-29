@@ -4034,6 +4034,8 @@ const GLOBAL_CSS = `
     a.di-popular-tag:active {
         color: var(--di-cat-artist, #a00);
         text-decoration: none;
+        /* A tag has no space to break at. */
+        overflow-wrap: anywhere;
     }
     a.di-popular-tag.di-popular-tag--copyright {
         color: var(--di-cat-copyright, #a800aa);

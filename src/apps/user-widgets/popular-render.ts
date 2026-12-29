@@ -3,7 +3,7 @@ import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import {type PostRating, type PostsByRating} from '../../core/analytics/types';
 
 const log = createLogger('UserAnalyticsCharts');
-import {characterLabel, getBestThumbnailUrl} from '../../utils';
+import {getBestThumbnailUrl} from '../../utils';
 import type {DanbooruPost} from '../../types';
 import type {ChartContext} from './shared/chart-context';
 import {el} from '../../ui/dom';
@@ -38,13 +38,12 @@ function noPostText(
 }
 
 /**
- * A category's tags, each a link to every post of the tag: the card is about
- * one user's uploads, a tag's page is not.
+ * A category's tags as Danbooru writes them, underscores and all, each a link
+ * to every post of the tag, whoever uploaded it.
  */
 function tagLine(
   label: 'Artist' | 'Copyright' | 'Character',
   tags = '',
-  write = (name: string) => name.replace(/_/g, ' '),
 ): HTMLElement[] {
   const names = tags.split(' ').filter(Boolean);
   if (names.length === 0) return [];
@@ -54,7 +53,7 @@ function tagLine(
     const link = el(
       'a',
       `di-popular-tag di-popular-tag--${label.toLowerCase()}`,
-      write(name),
+      name,
     );
     link.href = `/posts?tags=${encodeURIComponent(name)}`;
     link.target = '_blank';
@@ -250,7 +249,7 @@ export function renderTopPostsWidget(
       .append(
         ...tagLine('Artist', data.tag_string_artist),
         ...tagLine('Copyright', data.tag_string_copyright),
-        ...tagLine('Character', data.tag_string_character, characterLabel),
+        ...tagLine('Character', data.tag_string_character),
       );
   };
 
