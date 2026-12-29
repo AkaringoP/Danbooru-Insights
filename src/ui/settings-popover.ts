@@ -2,6 +2,8 @@ import {CONFIG} from '../config';
 import {DataManager} from '../core/data-manager';
 import {createClickOutsideHandler} from './popover-utils';
 import {actAsButton} from './keyboard-button';
+import {el} from './dom';
+import {clearFieldError, showFieldError} from './field-error';
 import {showToast} from './toast';
 import {showThresholdPreviewModal} from './threshold-preview-modal';
 import {
@@ -26,7 +28,9 @@ const POPOVER_LIGHT: Record<string, string> = {
   '--di-bg': '#ffffff',
   '--di-text': '#333',
   '--di-text-heading': '#444',
+  '--di-text-secondary': '#666',
   '--di-text-muted': '#888',
+  '--di-status-error': '#cc0000',
   '--di-btn-text': '#555',
   '--di-border-input': '#ddd',
   '--di-border-light': '#eee',
@@ -41,7 +45,9 @@ const POPOVER_DARK: Record<string, string> = {
   '--di-bg': '#1a1a2e',
   '--di-text': '#e0e0e0',
   '--di-text-heading': '#d0d0d0',
+  '--di-text-secondary': '#aaa',
   '--di-text-muted': '#888',
+  '--di-status-error': '#ff8a8b',
   '--di-btn-text': '#ccc',
   '--di-border-input': '#444466',
   '--di-border-light': '#2e2e48',
@@ -368,6 +374,41 @@ function buildSnapToggle(
   popover.appendChild(snapRow);
 }
 
+/** Whether level `i` (from 0) is not less than the one after it. */
+const notLessThanNext = (levels: Threshold4, i: number) =>
+  i < levels.length - 1 && levels[i] >= levels[i + 1];
+
+/** Says under each level in `editor` that is not less than the next. */
+function markLevelErrors(editor: HTMLElement, levels: Threshold4): void {
+  const inputs = editor.querySelectorAll<HTMLInputElement>('.threshold-input');
+  inputs.forEach((input, i) => {
+    clearFieldError(input);
+    if (!notLessThanNext(levels, i)) return;
+    showFieldError(
+      input,
+      input.parentElement!,
+      `Must be less than Level ${i + 2} (${levels[i + 1]}).`,
+    );
+  });
+}
+
+/** Whose levels these are, with the way from a profile's own to the shared. */
+function levelNote(own: boolean, onShare: () => void): HTMLElement {
+  const note = el('div', 'di-level-note');
+  if (!own) {
+    note.textContent = 'Shared by every profile.';
+    return note;
+  }
+  const share = el('button', 'di-level-shared', 'Use the shared levels');
+  share.type = 'button';
+  share.addEventListener('click', onShare);
+  note.append('For this profile only. ', share);
+  return note;
+}
+
+/** The levels of the default graph, for a page whose theme is not applied. */
+const DEFAULT_LEVELS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
+
 /**
  * Section 2: Thresholds editor (mode select, per-level number inputs, and
  * the auto-tune button + apply/undo flow).
@@ -377,11 +418,8 @@ function buildSnapToggle(
  *
  * Returns refs the public API needs:
  * - `modeSelect` / `renderEditor` are consumed by `refresh(mainMetric?)`
- * - `validateThresholds` is consumed by `handleClose`
+ * - `showInvalid` is consumed by `handleClose`
  */
-/** The levels of the default graph, for a page whose theme is not applied. */
-const DEFAULT_LEVELS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
-
 function buildThresholdsSection(
   popover: HTMLElement,
   options: SettingsPopoverOptions,
@@ -389,24 +427,21 @@ function buildThresholdsSection(
 ): {
   modeSelect: HTMLSelectElement;
   renderEditor: (mode: string) => void;
-  validateThresholds: () => {valid: boolean; msg?: string};
+  showInvalid: () => boolean;
 } {
   const {settingsManager, db, metric, targetUserId, closeSettings} = options;
 
-  const validateThresholds = (): {valid: boolean; msg?: string} => {
-    const modes: Metric[] = ['uploads', 'approvals', 'notes'];
-    for (const m of modes) {
-      const vals = settingsManager.getThresholdsForView(targetUserId, m);
-      for (let i = 0; i < vals.length - 1; i++) {
-        if (vals[i] >= vals[i + 1]) {
-          return {
-            valid: false,
-            msg: `${METRIC_LABEL[m]}: Level ${i + 1} (${vals[i]}) must be smaller than Level ${i + 2} (${vals[i + 1]})`,
-          };
-        }
-      }
-    }
-    return {valid: true};
+  /** Shows the first levels out of order, if any: they keep it open. */
+  const showInvalid = (): boolean => {
+    const metric = (['uploads', 'approvals', 'notes'] as const).find(m => {
+      const levels = settingsManager.getThresholdsForView(targetUserId, m);
+      return levels.some((_, i) => notLessThanNext(levels, i));
+    });
+    if (!metric) return false;
+    modeSelect.value = metric;
+    renderEditor(metric);
+    editor.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    return true;
   };
 
   // Divider above visually separates the general UI options (snap-to-edge)
@@ -450,8 +485,17 @@ function buildThresholdsSection(
   popover.appendChild(editor);
 
   const renderEditor = (mode: string): void => {
-    editor.innerHTML = '';
     const metricMode = mode as Metric;
+    const own = settingsManager.hasProfileThresholds(targetUserId, metricMode);
+    editor.replaceChildren(
+      levelNote(own, () => {
+        settingsManager.clearProfileThreshold(targetUserId, metricMode);
+        renderEditor(metricMode);
+        // The button is gone with its note: the keyboard stays by the levels.
+        modeSelect.focus();
+        closeSettings();
+      }),
+    );
     // WYSIWYG: show whatever is currently active for this profile/metric
     // (per-profile override if set, else global). Edits write back to the
     // same layer, so the inputs and the rendered grass never diverge.
@@ -461,13 +505,15 @@ function buildThresholdsSection(
       const row = document.createElement('div');
       row.className = 'threshold-row';
 
-      const label = document.createElement('span');
+      const label = document.createElement('label');
+      label.htmlFor = `danbooru-grass-level-${idx + 1}`;
       label.textContent = `Level ${idx + 1}:`;
       label.style.width = '50px';
 
       const input = document.createElement('input');
       input.type = 'number';
       input.className = 'threshold-input';
+      input.id = `danbooru-grass-level-${idx + 1}`;
       input.value = String(val);
 
       // Styling
@@ -500,12 +546,14 @@ function buildThresholdsSection(
         }
         markSettingsChanged();
         vals[idx] = newVals[idx];
+        markLevelErrors(editor, vals);
       };
 
       row.appendChild(label);
       row.appendChild(input);
       editor.appendChild(row);
     });
+    markLevelErrors(editor, vals);
   };
 
   modeSelect.addEventListener('change', () => renderEditor(modeSelect.value));
@@ -607,7 +655,7 @@ function buildThresholdsSection(
     });
   }
 
-  return {modeSelect, renderEditor, validateThresholds};
+  return {modeSelect, renderEditor, showInvalid};
 }
 
 /**
@@ -955,19 +1003,8 @@ export function createSettingsPopover(
   // the threshold inputs flip it via the markSettingsChanged callback).
   let settingsChanged = false;
 
-  // validateThresholds is built by buildThresholdsSection; forward-ref'd so
-  // handleClose can capture a stable closure. Always-valid until section 2
-  // builds, which happens synchronously below before any user interaction.
-  let validateThresholds: () => {valid: boolean; msg?: string} = () => ({
-    valid: true,
-  });
-
   const handleClose = (): void => {
-    const check = validateThresholds();
-    if (!check.valid) {
-      showToast({type: 'warn', message: check.msg ?? 'Invalid settings.'});
-      return;
-    }
+    if (thresholdsAPI.showInvalid()) return;
     closeFlyout();
     const hadFocus = popover.contains(document.activeElement);
     popover.style.display = 'none';
@@ -1002,7 +1039,6 @@ export function createSettingsPopover(
   const thresholdsAPI = buildThresholdsSection(popover, options, () => {
     settingsChanged = true;
   });
-  validateThresholds = thresholdsAPI.validateThresholds;
 
   const {schedHelpTip} = buildAutoTuneSection(popover, settingsManager);
   paletteTargets.push(schedHelpTip);

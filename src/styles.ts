@@ -3325,6 +3325,38 @@ const GLOBAL_CSS = `
         color: var(--di-text-muted, #757575);
         line-height: 1.4;
     }
+    /* A value that cannot be taken (ui/field-error.ts). */
+    input[aria-invalid="true"] {
+        outline: 2px solid var(--di-status-error, #cc0000);
+    }
+    .di-field-error {
+        margin: 3px 0;
+        color: var(--di-status-error, #cc0000);
+        font-size: var(--text-xs, 11px);
+        line-height: 15px;
+        text-align: right;
+    }
+    .threshold-row + .di-field-error {
+        margin: -2px 0 6px;
+    }
+    /* Whose levels the graph's settings show. */
+    .di-level-note {
+        margin: -4px 0 8px;
+        color: var(--di-text-secondary, #666666);
+        font-size: var(--text-xs, 11px);
+        line-height: 15px;
+    }
+    button.di-level-shared {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--di-link, #0075f8);
+        font: inherit;
+        cursor: pointer;
+    }
+    button.di-level-shared:hover {
+        text-decoration: underline;
+    }
     /* The popovers' Version group (ui/update-notice.ts). */
     .di-update-current,
     .di-update-newest {

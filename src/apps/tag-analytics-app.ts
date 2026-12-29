@@ -66,6 +66,7 @@ import {
   rankingFailed,
 } from './tag-analytics-charts';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
+import {readNumberSettings} from '../ui/field-error';
 import {showToast} from '../ui/toast';
 import {updateNoticeGroup} from '../ui/update-notice';
 import type {
@@ -1673,31 +1674,13 @@ export class TagAnalyticsApp {
     cancelBtn.onclick = closePopover;
 
     saveBtn.onclick = () => {
-      const days = parseInt(daysInput.value, 10);
-      const threshold = parseInt(thresholdInput.value, 10);
-      const countTtl = parseInt(countTtlInput.value, 10);
-
-      if (isNaN(days) || days < 1) {
-        showToast({
-          type: 'warn',
-          message: '“Keep tag data for” must be 1 day or more.',
-        });
-        return;
-      }
-      if (isNaN(threshold) || threshold < 1) {
-        showToast({
-          type: 'warn',
-          message: '“Analyze again after” must be 1 or more.',
-        });
-        return;
-      }
-      if (isNaN(countTtl) || countTtl < 1) {
-        showToast({
-          type: 'warn',
-          message: '“Refresh counts after” must be 1 minute or more.',
-        });
-        return;
-      }
+      const values = readNumberSettings([
+        daysInput,
+        thresholdInput,
+        countTtlInput,
+      ]);
+      if (!values) return;
+      const [days, threshold, countTtl] = values;
 
       const retentionChanged = days !== currentDays;
       const thresholdChanged = threshold !== currentThreshold;

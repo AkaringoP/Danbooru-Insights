@@ -19,7 +19,7 @@ import {
   settingsGroupHtml,
 } from '../ui/popover-utils';
 import {isTouchDevice} from '../ui/two-step-tap';
-import {showToast} from '../ui/toast';
+import {readNumberSettings} from '../ui/field-error';
 import {updateNoticeGroup} from '../ui/update-notice';
 import type {PreviewOpenMode} from '../types';
 import type {UserAnalyticsApp} from './user-analytics-app';
@@ -160,22 +160,9 @@ export function showSyncSettingsPopover(
   cancelBtn.onclick = closePopover;
 
   saveBtn.onclick = () => {
-    const syncThreshVal = parseInt(syncThreshInput.value, 10);
-    const countTtlVal = parseInt(countTtlInput.value, 10);
-    if (isNaN(syncThreshVal) || syncThreshVal < 0) {
-      showToast({
-        type: 'warn',
-        message: '“Open without syncing” must be 0 or more.',
-      });
-      return;
-    }
-    if (isNaN(countTtlVal) || countTtlVal < 1) {
-      showToast({
-        type: 'warn',
-        message: '“Refresh counts after” must be 1 minute or more.',
-      });
-      return;
-    }
+    const values = readNumberSettings([syncThreshInput, countTtlInput]);
+    if (!values) return;
+    const [syncThreshVal, countTtlVal] = values;
 
     let needsHeaderRefresh = false;
     if (syncThreshVal !== currentVal) {

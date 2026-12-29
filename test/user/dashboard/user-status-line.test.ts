@@ -14,7 +14,6 @@ import {AnalyticsDataManager} from '../../../src/core/analytics-data-manager';
 import {RateLimitedFetch} from '../../../src/core/rate-limiter';
 import {SettingsManager, getCountCacheTtlMin} from '../../../src/core/settings';
 import {createDashboardPreviewPopover} from '../../../src/ui/dashboard-preview-popover';
-import {showToast} from '../../../src/ui/toast';
 import type {Database} from '../../../src/core/database';
 import type {ProfileContext} from '../../../src/core/profile-context';
 import type {ActivityDistribution, TargetUser} from '../../../src/types';
@@ -407,23 +406,28 @@ describe("the ⚙ popover's numbers", () => {
   });
 
   it.each([
-    ['#sync-thresh-input', '-1', '“Open without syncing” must be 0 or more.'],
-    ['#sync-thresh-input', '', '“Open without syncing” must be 0 or more.'],
-    [
-      '#count-ttl-input',
-      '0',
-      '“Refresh counts after” must be 1 minute or more.',
-    ],
+    ['#sync-thresh-input', '-1', 'Must be 0 or more.'],
+    ['#sync-thresh-input', '', 'Must be 0 or more.'],
+    ['#count-ttl-input', '0', 'Must be 1 or more.'],
   ])('out of range (%s: "%s") are not', async (id, value, message) => {
     const {app, type, save} = await open();
     const before = [app.settings.getSyncThreshold(), getCountCacheTtlMin()];
     type(id, value);
     save.click();
-    expect(showToast).toHaveBeenCalledWith({type: 'warn', message});
+    const field = document.querySelector<HTMLInputElement>(id)!;
+    const note = document.querySelector('.di-field-error')!;
+    expect(note.textContent).toBe(message);
+    expect(note.previousElementSibling!.contains(field)).toBe(true);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field);
     expect(isOpen()).toBe(true);
     expect([app.settings.getSyncThreshold(), getCountCacheTtlMin()]).toEqual(
       before,
     );
+    // Typed in again: the message goes.
+    type(id, '5');
+    expect(document.querySelector('.di-field-error')).toBeNull();
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
   });
 
   it('are left as they were by Cancel, Escape or a press outside', async () => {

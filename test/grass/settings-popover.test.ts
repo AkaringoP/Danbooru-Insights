@@ -243,25 +243,70 @@ describe('createSettingsPopover - close() validation', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('keeps the popover open and toasts when thresholds are invalid', () => {
+  it('stays open and says which level is out of order, under it', () => {
     const {settingsManager, popover, close, closeSettings} = makePopover();
     popover.style.display = 'block';
-
-    // Inject an invalid threshold tuple (non-monotonic) directly so the
-    // close() validator trips on the way out.
-    settingsManager.setThresholds('uploads', [10, 5, 6, 7]);
+    settingsManager.setThresholds('notes', [10, 5, 6, 7]);
 
     close();
 
     expect(popover.style.display).toBe('block');
     expect(closeSettings).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledTimes(1);
-    const call = (showToast as unknown as {mock: {calls: unknown[][]}}).mock
-      .calls[0][0] as {type: string; message: string};
-    expect(call.type).toBe('warn');
-    expect(call.message).toBe(
-      'Uploads: Level 1 (10) must be smaller than Level 2 (5)',
+    // Its metric is shown, whichever was.
+    expect(
+      popover.querySelector<HTMLSelectElement>('select.popover-select')!.value,
+    ).toBe('notes');
+    const [first] = popover.querySelectorAll('input.threshold-input');
+    expect(document.activeElement).toBe(first);
+    expect(first.getAttribute('aria-invalid')).toBe('true');
+    const notes = popover.querySelectorAll('.di-field-error');
+    expect([...notes].map(note => note.textContent)).toEqual([
+      'Must be less than Level 2 (5).',
+    ]);
+    expect(notes[0].previousElementSibling).toBe(first.parentElement);
+  });
+
+  it('says so at the edit, until the levels are in order again', () => {
+    const {popover} = makePopover();
+    const [, second, third] = popover.querySelectorAll<HTMLInputElement>(
+      'input.threshold-input',
     );
+    const enter = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('change'));
+    };
+    const said = () => popover.querySelector('.di-field-error')?.textContent;
+    enter(second, '30');
+    expect(said()).toBe('Must be less than Level 3 (25).');
+    // Another field may put it right.
+    enter(third, '40');
+    expect(said()).toBeUndefined();
+  });
+
+  it('says whose levels they are, and goes back to the shared ones', () => {
+    const {settingsManager, popover, refresh, closeSettings} = makePopover();
+    const note = () => popover.querySelector('.di-level-note')!;
+    expect(note().textContent).toBe('Shared by every profile.');
+    settingsManager.setProfileThresholds(
+      TARGET_USER_ID,
+      'uploads',
+      [2, 6, 11, 19],
+    );
+    refresh();
+    expect(note().textContent).toBe(
+      'For this profile only. Use the shared levels',
+    );
+    note().querySelector('button')!.click();
+    expect(note().textContent).toBe('Shared by every profile.');
+    expect(
+      settingsManager.hasProfileThresholds(TARGET_USER_ID, 'uploads'),
+    ).toBe(false);
+    expect(
+      [...popover.querySelectorAll<HTMLInputElement>('.threshold-input')].map(
+        input => input.value,
+      ),
+    ).toEqual(['1', '10', '25', '50']);
+    expect(closeSettings).toHaveBeenCalledTimes(1);
   });
 });
 

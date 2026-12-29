@@ -139,6 +139,8 @@ Two cards in a row are as tall as the taller one, so a card's list must not set 
 
 Toasts (`ui/toast.ts`) are for something that just happened. A question about something on the page is asked beside it, and a fact that stays true is written where it applies.
 
+A value that cannot be taken is said right under its field, never in a toast (`ui/field-error.ts`): the field gets a red outline and `aria-invalid` until it is typed in again. `readNumberSettings` does it for the fields of both ⚙ dialogs, and the graph's levels say it as they are edited ("Must be less than Level 3 (25)."). The graph's settings stay open while levels are out of order.
+
 The graph's tuning suggestions are such a question: `ui/grass-notice.ts`, `#danbooru-grass-notice`, inside the graph's card, one at a time, so it goes under an open dashboard with the graph.
 
 - Leave `duration` out: it is 5 to 10 s by the message's length, and 10 s for an error or a toast with a button.
