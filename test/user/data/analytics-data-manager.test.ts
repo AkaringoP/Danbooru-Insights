@@ -3087,6 +3087,99 @@ describe('getRecentPostsPreview: uploader tag-count (mintag) join', () => {
       false,
     );
   });
+
+  it('rejects when the posts did not come, and when the answer is no list', async () => {
+    const failing = (answer: {
+      ok: boolean;
+      status: number;
+      json: () => Promise<unknown>;
+    }) =>
+      new AnalyticsDataManager(
+        makeSyncDb(makePostsTable()) as never,
+        makeSyncRateLimiter(async () => answer) as never,
+      ).getRecentPostsPreview(makeSyncUser({id: '42', name: 'tester'}), 10);
+
+    await expect(
+      failing({ok: false, status: 500, json: async () => ({})}),
+    ).rejects.toThrow('HTTP 500');
+    await expect(
+      failing({ok: true, status: 200, json: async () => ({success: false})}),
+    ).rejects.toThrow('Not a list');
+  });
+
+  it('draws the posts without their marks when only a lookup fails', async () => {
+    const rl = makeSyncRateLimiter(async (url: string) => {
+      if (url.includes('/post_versions.json') || url.includes('appealed')) {
+        return {ok: false, status: 500, json: async () => ({})};
+      }
+      const body = [{id: 1, rating: 'g', score: 5, tag_count_general: 20}];
+      return {ok: true, status: 200, json: async () => body};
+    });
+    const adm = new AnalyticsDataManager(
+      makeSyncDb(makePostsTable()) as never,
+      rl as never,
+    );
+
+    const previews = await adm.getRecentPostsPreview(
+      makeSyncUser({id: '42', name: 'tester'}),
+      10,
+    );
+    expect(previews.map(p => p.id)).toEqual([1]);
+    expect(previews[0].uploaderTagCount).toBeUndefined();
+  });
+});
+
+describe('getActivityDistribution: feeds that fail', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const distribution = (dead: (url: string) => boolean) =>
+    new AnalyticsDataManager(
+      makeSyncDb(makePostsTable()) as never,
+      makeSyncRateLimiter(async (url: string) =>
+        dead(url)
+          ? {ok: false, status: 500, json: async () => ({})}
+          : {
+              ok: true,
+              status: 200,
+              json: async () =>
+                url.startsWith('/posts.json')
+                  ? []
+                  : [{id: 7, created_at: '2026-01-01T00:00:00Z'}],
+            },
+      ) as never,
+    ).getActivityDistribution(makeSyncUser(), 200);
+
+  it('counts the feeds that did not load beside the ones that did', async () => {
+    const dist = await distribution(
+      url =>
+        url.startsWith('/note_versions.json') ||
+        url.startsWith('/comments.json'),
+    );
+    expect(dist.failedFeeds).toBe(2);
+    expect(dist.counts.note).toBe(0);
+    expect(dist.counts.wiki).toBe(1);
+  });
+
+  it('has no count of failures when every feed loaded', async () => {
+    expect((await distribution(() => false)).failedFeeds).toBeUndefined();
+  });
+
+  it('rejects when no feed loaded: nothing shown would read as nothing done', async () => {
+    await expect(distribution(() => true)).rejects.toThrow(
+      'No activity feed could be loaded',
+    );
+  });
 });
 
 describe('getRecentUploadWindow: live window for the At a glance pane', () => {

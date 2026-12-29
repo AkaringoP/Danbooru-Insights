@@ -826,6 +826,8 @@ export interface ActivityDistribution {
    * anchor comes from {@link suspiciousPostIds}).
    */
   oldestAnchorByType: Partial<Record<ActivityType, number>>;
+  /** How many feeds could not be loaded and are missing from the rest. */
+  failedFeeds?: number;
 }
 
 /**

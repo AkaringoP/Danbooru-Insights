@@ -6637,6 +6637,10 @@ const GLOBAL_CSS = `
       font-size: 11px;
       padding: 4px 0;
     }
+    /* A note under the legend's items takes a line of its own. */
+    .di-activity-legend > .di-activity-empty {
+      flex-basis: 100%;
+    }
 
     /* -- Forced colours --
        In a high-contrast mode (Windows contrast themes) the browser paints

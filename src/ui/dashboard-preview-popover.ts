@@ -63,6 +63,7 @@ import {
 import {createCachedFetcher, type CachedFetcher} from './cached-fetcher';
 import {createBackEntry} from './back-entry';
 import {motionMs} from './motion';
+import {el} from './dom';
 import {resolveEffectiveDashboardTheme} from './theme-palette';
 import {
   SettingsManager,
@@ -499,7 +500,12 @@ function renderActivity(
   ) => string | undefined,
 ): void {
   if (!dist.recent.length) {
-    renderActivityMessage(strip, legend, 'No recent activity.');
+    // With a feed missing, nothing shown is not nothing done.
+    renderActivityMessage(
+      strip,
+      legend,
+      dist.failedFeeds ? 'Activity unavailable.' : 'No recent activity.',
+    );
     return;
   }
   strip.classList.remove('di-activity-loading');
@@ -559,6 +565,9 @@ function renderActivity(
       }
     }
     appendLegendItem(legend, item, type);
+  }
+  if (dist.failedFeeds) {
+    legend.append(el('div', 'di-activity-empty', 'Some feeds did not load.'));
   }
 }
 

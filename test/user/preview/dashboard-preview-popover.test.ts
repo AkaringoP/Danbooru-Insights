@@ -1592,6 +1592,39 @@ describe('createDashboardPreviewPopover: section B (activity)', () => {
     );
     pop.destroy();
   });
+
+  it('says so under the legend when some feeds did not load', async () => {
+    const pop = createDashboardPreviewPopover({
+      anchor: anchorWithRect({}),
+      fetchPosts: async () => samplePosts,
+      fetchActivity: async () => ({
+        ...activityWith([{type: 'upload', ts: 1}], {upload: 1}),
+        failedFeeds: 2,
+      }),
+    });
+    pop.show();
+    await flush();
+    expect(document.querySelectorAll('.di-activity-seg')).toHaveLength(1);
+    expect(
+      document.querySelector('.di-activity-legend > .di-activity-empty')
+        ?.textContent,
+    ).toBe('Some feeds did not load.');
+    pop.destroy();
+  });
+
+  it('does not call it no activity when the feeds that loaded were empty', async () => {
+    const pop = createDashboardPreviewPopover({
+      anchor: anchorWithRect({}),
+      fetchPosts: async () => samplePosts,
+      fetchActivity: async () => ({...activityWith([], {}), failedFeeds: 3}),
+    });
+    pop.show();
+    await flush();
+    expect(document.querySelector('.di-activity-empty')?.textContent).toBe(
+      'Activity unavailable.',
+    );
+    pop.destroy();
+  });
 });
 
 describe('preview popover: At a glance (last 200) section', () => {
