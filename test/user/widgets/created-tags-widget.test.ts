@@ -117,7 +117,7 @@ describe('the table of created tags', () => {
   it('is sorted by posts, the most first, with their number', async () => {
     const {host, column, progress} = await setUp(three());
     expect(progress).toEqual(['Reading page 2']);
-    expect(host.textContent).toContain('Tags created by fixture_user (3)');
+    expect(host.textContent).toContain('Created Tags · 3');
     expect(column(0)).toEqual(['b tag', 'a tag', 'c tag']);
     expect(column(1)).toEqual(['1,234', '99', '5']);
     expect(column(3)).toEqual(['2024-01-03', '2024-01-02', '2024-01-01']);

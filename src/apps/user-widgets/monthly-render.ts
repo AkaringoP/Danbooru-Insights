@@ -14,6 +14,7 @@ import {
 import {compactCount, totalAxisMax} from './shared/axis';
 import type {ChartContext} from './shared/chart-context';
 import * as d3 from 'd3';
+import {sectionHead} from '../../ui/dom';
 import {actAsButton} from '../../ui/keyboard-button';
 import {motionMs} from '../../ui/motion';
 import {buildPeriodStrip, type PeriodStrip} from '../../ui/period-strip';
@@ -344,12 +345,6 @@ function buildMonthlyHead(
   chartDiv: HTMLElement,
   onRatings: (sel: RatingSelection, ms: number) => void,
 ): HTMLElement {
-  const head = document.createElement('div');
-  head.className = 'di-monthly-head';
-  const title = document.createElement('h3');
-  title.className = 'di-monthly-title';
-  title.textContent = 'Monthly Activity';
-
   const key = buildTotalKey(chartDiv);
 
   const bar = document.createElement('div');
@@ -408,8 +403,7 @@ function buildMonthlyHead(
   const controls = document.createElement('div');
   controls.className = 'di-monthly-controls';
   controls.append(key, bar);
-  head.append(title, controls);
-  return head;
+  return sectionHead('Monthly Activity', controls);
 }
 
 /** A dashed line where the account's level changed, by day of the month. */

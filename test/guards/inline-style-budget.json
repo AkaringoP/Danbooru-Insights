@@ -1,6 +1,6 @@
 {
   "apps/tag-analytics-app.ts": 55,
-  "apps/tag-analytics-charts.ts": 138,
+  "apps/tag-analytics-charts.ts": 126,
   "apps/user-analytics-app.ts": 1,
   "apps/user-dashboard-header.ts": 8,
   "apps/user-status-line.ts": 10,

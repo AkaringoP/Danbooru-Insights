@@ -2,6 +2,9 @@ import {expect, type Page} from '@playwright/test';
 import {buildSeedPosts, SEED_NOW} from '../fixtures/dashboard-seed';
 import {mockDanbooru, type MockDanbooru} from './mock-danbooru';
 
+/** A window that shows a desktop's whole dashboard without scrolling. */
+export const WHOLE_DASHBOARD = {width: 1280, height: 4800};
+
 /**
  * Opening the populated user dashboard (harness/user-analytics-full.html)
  * for the specs that look at it: the screenshots

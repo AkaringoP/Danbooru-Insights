@@ -2,6 +2,7 @@
  * The scatter plot's elements, and the lifetime that lets go of what it holds
  * outside its own subtree.
  */
+import {sectionHead} from '../../ui/dom';
 import {actAsButton} from '../../ui/keyboard-button';
 import {RATING_COLORS, RATING_KEYS, RATING_LABELS} from './shared/ratings';
 import type {ScatterMode, ScatterRating} from './scatter-state';
@@ -149,16 +150,7 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
   const wrapper = document.createElement('div');
   wrapper.className = 'di-scatter-wrap';
 
-  // Header Container
-  const headerContainer = document.createElement('div');
-  headerContainer.className = 'di-scatter-header';
-
-  const headerEl = document.createElement('h3');
-  headerEl.textContent = 'Post Performance';
-  headerEl.className = 'di-scatter-title';
-  headerContainer.appendChild(headerEl);
-
-  wrapper.appendChild(headerContainer);
+  wrapper.appendChild(sectionHead('Post Performance'));
 
   // Widget Box
   const scatterDiv = document.createElement('div');

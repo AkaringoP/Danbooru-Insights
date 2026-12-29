@@ -28,7 +28,7 @@ import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
 import {isFingerClick} from '../../ui/two-step-tap';
 import {formatCount, sharePercent, tagLabel} from '../../utils';
 import {drawSignatureMap, type MapDot} from './signature-map';
-import {el} from '../../ui/dom';
+import {el, sectionHead} from '../../ui/dom';
 
 /** How far from a dot's edge a mouse and a finger still mean it, in px. */
 const MOUSE_REACH = 12;
@@ -99,8 +99,7 @@ function drawHeader(
   kind: SignatureKind,
   onKind: (k: SignatureKind) => void,
 ): HTMLElement {
-  const head = el('div', 'di-sig-head');
-  head.append(el('h3', 'di-sig-title', 'Signature Characters'));
+  const head = sectionHead('Signature Characters');
   if (tabs.length === 0 || (tabs.length === 1 && tabs[0] === 'character')) {
     return head;
   }

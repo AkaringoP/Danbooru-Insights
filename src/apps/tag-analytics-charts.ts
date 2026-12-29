@@ -777,6 +777,9 @@ export class TagAnalyticsChartRenderer {
         this.currentMilestones,
         this.historyView,
       );
+      document
+        .getElementById('di-history-key')
+        ?.replaceChildren(this.historyChart.key);
     };
     draw();
 
@@ -812,7 +815,7 @@ export class TagAnalyticsChartRenderer {
       const empty = emptyRankingText(failed);
       return `
           <div class="di-card-sm">
-              <h4 style="margin: 0 0 10px 0; font-size: 0.9em; color: var(--di-text-secondary, #666); text-align: center; border-bottom: 1px solid var(--di-border-input, #ddd); padding-bottom: 5px;">${title}</h4>
+              <h4 class="di-card-label">${title}</h4>
               <div class="di-ranking-empty" style="text-align: center; color: var(--di-text-faint, #999); font-size: 0.8em; padding: 20px 8px;">${empty}</div>
           </div>`;
     }
@@ -870,7 +873,7 @@ export class TagAnalyticsChartRenderer {
 
     return `
       <div class="di-card-sm">
-          <h4 style="margin: 0 0 10px 0; font-size: 0.9em; color: var(--di-text-secondary, #666); text-align: center; border-bottom: 1px solid var(--di-border-input, #ddd); padding-bottom: 5px;">${title}</h4>
+          <h4 class="di-card-label">${title}</h4>
           <div>${list}</div>
       </div>`;
   }

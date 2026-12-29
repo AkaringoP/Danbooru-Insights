@@ -99,22 +99,21 @@ const PIE_PALETTE = [
   '#ff5722',
   '#795548',
 ];
-/** The Status pie's colours, by status (`processSlices`). */
-/** Per-tab legend header. Falls back to 'DIST.' for unknown tabs. */
-const LEGEND_TITLES: Record<string, string> = {
-  copyright: 'COPYRIGHTS',
-  character: 'CHARACTERS',
-  fav_copyright: 'FAVORITE COPYRIGHTS',
-  artist: 'ARTISTS',
-  source: 'SOURCES',
-  status: 'STATUS',
-  rating: 'RATINGS',
-  hair_length: 'HAIR LENGTH',
-  hair_color: 'HAIR COLOR',
-  breasts: 'BREASTS',
-  gender: 'GENDER',
-  commentary: 'COMMENTARY',
-  translation: 'TRANSLATION',
+/** What a tab's legend lists, its name to a screen reader. */
+const LEGEND_NAMES: Record<string, string> = {
+  copyright: 'Copyrights',
+  character: 'Characters',
+  fav_copyright: 'Favorite copyrights',
+  artist: 'Artists',
+  source: 'Sources',
+  status: 'Status',
+  rating: 'Ratings',
+  hair_length: 'Hair length',
+  hair_color: 'Hair color',
+  breasts: 'Breasts',
+  gender: 'Gender',
+  commentary: 'Commentary',
+  translation: 'Translation',
 };
 /**
  * The Source tab while the stored posts lack their sources: counted from
@@ -1093,7 +1092,6 @@ export function renderPieLegend(args: {
     normalizedName,
     chartModeControl,
   } = args;
-  const legendTitle = LEGEND_TITLES[currentPieTab] ?? 'DIST.';
   const styleTag = legendDiv.querySelector('style')?.outerHTML ?? '';
 
   // Tabs that get the sub-tag breakdown tooltip (Fav_Copy left
@@ -1150,9 +1148,10 @@ export function renderPieLegend(args: {
   legendDiv.innerHTML =
     styleTag +
     `
-           <div class="di-pie-legend-title">${legendTitle}</div>
            ${listHtml}
       `;
+  legendDiv.setAttribute('role', 'group');
+  legendDiv.setAttribute('aria-label', LEGEND_NAMES[currentPieTab] ?? 'Legend');
 
   if (subtagTooltipEnabled) {
     wireSubtagTooltipHandlers(
@@ -2237,6 +2236,7 @@ export function renderPieWidget(
   // Render initial HTML structure
   container.innerHTML = `
      <div class="di-pie-frame">
+         <div class="di-card-label">Distribution</div>
          <div class="di-pie-header">
              <div class="di-pie-tabs">
                  <div class="di-pie-tabs-row">

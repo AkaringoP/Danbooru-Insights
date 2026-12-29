@@ -2075,7 +2075,7 @@ export class TagAnalyticsApp {
            <div class="di-card di-flex-col-between di-summary-card">
               <div class="di-summary-card-top">
                   <div>
-                      <div class="di-summary-stat-label">Total Uploads</div>
+                      <div class="di-card-label">Total Uploads</div>
                       <div class="di-summary-stat-value">${totalUploads}</div>
                       <div class="di-summary-stat-trend">
                           ${newPostsText(tagData.newPostCount)} <span class="di-summary-stat-trend-meta">(24h)</span>
@@ -2097,13 +2097,11 @@ export class TagAnalyticsApp {
    * Distribution card (pie chart tabs).
    */
   private buildMainGrid(tagData: TagAnalyticsMeta): string {
-    const topRowPieTabsHtml = `
+    const pieTabsHtml = `
       ${tagData.copyrightCounts ? '<button class="di-pie-tab" data-type="copyright" aria-pressed="false">Copyright</button>' : ''}
       ${tagData.characterCounts ? '<button class="di-pie-tab" data-type="character" aria-pressed="false">Character</button>' : ''}
       <button class="di-pie-tab active" data-type="status" aria-pressed="true">Status</button>
       <button class="di-pie-tab" data-type="rating" aria-pressed="false">Rating</button>
-    `;
-    const bottomRowPieTabsHtml = `
       <button class="di-pie-tab" data-type="commentary" aria-pressed="false">Commentary</button>
       <button class="di-pie-tab" data-type="translation" aria-pressed="false">Translation</button>
     `;
@@ -2116,13 +2114,8 @@ export class TagAnalyticsApp {
 
            <!-- Distribution Card -->
            <div class="di-distribution-card">
-              <div class="di-distribution-header">
-                 <div class="di-distribution-title">Distribution <span id="di-tag-pie-counting" class="di-tag-pie-counting" role="status"></span></div>
-                 <div class="pie-tabs">
-                    <div class="pie-tabs-row">${topRowPieTabsHtml}</div>
-                    <div class="pie-tabs-row">${bottomRowPieTabsHtml}</div>
-                 </div>
-              </div>
+              <div class="di-card-label">Distribution <span id="di-tag-pie-counting" class="di-tag-pie-counting" role="status"></span></div>
+              <div class="di-pie-tabs di-distribution-tabs"><div class="di-pie-tabs-row">${pieTabsHtml}</div></div>
               <div id="status-pie-chart-wrapper">
                  <div id="status-pie-chart"></div>
                  <div id="status-pie-legend"></div>
@@ -2161,8 +2154,8 @@ export class TagAnalyticsApp {
       : null;
     return `
       <div class="di-rankings-section">
-           <div class="di-rankings-header">
-              <h3 class="di-rankings-title">User Rankings</h3>
+           <div class="di-section-head">
+              <h3 class="di-section-title">User Rankings</h3>
               <div class="di-rank-tabs">
                   <button class="rank-tab active" data-role="uploader" aria-pressed="true">Uploaders</button>
                   <button class="rank-tab" data-role="approver" aria-pressed="false">Approvers</button>
@@ -2184,8 +2177,8 @@ export class TagAnalyticsApp {
     return `
       <!-- Milestones Container -->
       <div id="tag-analytics-milestones">
-          <div class="di-milestones-header">
-              <h2>Milestones</h2>
+          <div class="di-section-head">
+              <h3 class="di-section-title">Milestones</h3>
               <button id="tag-milestones-toggle">Show More</button>
           </div>
           <div id="milestones-loading">Checking milestones...</div>
@@ -2194,7 +2187,10 @@ export class TagAnalyticsApp {
 
       <!-- Charts Container -->
       <div id="tag-analytics-charts">
-          <h2>Post History</h2>
+          <div class="di-section-head">
+              <h3 class="di-section-title">Post History</h3>
+              <div id="di-history-key"></div>
+          </div>
           <div id="chart-loading">Loading History Data...</div>
           <div id="history-chart-monthly"></div>
       </div>

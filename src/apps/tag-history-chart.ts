@@ -22,6 +22,8 @@ import {buildPeriodStrip} from '../ui/period-strip';
 
 /** What the dashboard keeps of a drawn chart, to take it down. */
 export interface TagHistoryChart {
+  /** What the two marks stand for, for the title over the chart. */
+  key: HTMLElement;
   /** Removes the tooltip on `<body>` and the listeners outside the chart. */
   destroy(): void;
 }
@@ -61,12 +63,10 @@ function centre(s: Scales, date: string): number {
 }
 
 /**
- * "Monthly Posts" and the key to the two marks, the running total's a
- * switch. The months are the viewer's account's; the dashboard's footer
- * says so.
+ * The key to the two marks, the running total's a switch. The months are the
+ * viewer's account's; the dashboard's footer says so.
  */
-function buildTitle(shown: boolean, onTotal: () => boolean): HTMLElement {
-  const title = el('div', 'di-history-title', 'Monthly Posts');
+function buildKey(shown: boolean, onTotal: () => boolean): HTMLElement {
   const key = el('span', 'di-history-key');
   key.append(el('span', 'di-history-key-bar'), 'Monthly posts');
   const total = el('button', 'di-history-total-btn');
@@ -80,8 +80,7 @@ function buildTitle(shown: boolean, onTotal: () => boolean): HTMLElement {
     total.setAttribute('aria-pressed', String(onTotal()));
   });
   key.append(total);
-  title.appendChild(key);
-  return title;
+  return key;
 }
 
 function buildScales(data: HistoryEntry[], viewWidth: number): Scales {
@@ -323,7 +322,7 @@ function wireMonths(
   scroller: HTMLElement,
   tagName: string,
   view: TagHistoryView,
-): TagHistoryChart {
+): Pick<TagHistoryChart, 'destroy'> {
   const touch = isTouchDevice();
   const tooltip = el(
     'div',
@@ -447,13 +446,12 @@ export function renderTagHistoryChart(
     ? before.scrollWidth - before.clientWidth - before.scrollLeft
     : 0;
 
-  container.replaceChildren(
-    buildTitle(view.total, () => {
-      view.total = !view.total;
-      container.classList.toggle(NO_TOTAL, !view.total);
-      return view.total;
-    }),
-  );
+  container.replaceChildren();
+  const key = buildKey(view.total, () => {
+    view.total = !view.total;
+    container.classList.toggle(NO_TOTAL, !view.total);
+    return view.total;
+  });
   container.classList.add('di-history');
   container.classList.toggle(NO_TOTAL, !view.total);
 
@@ -522,5 +520,8 @@ export function renderTagHistoryChart(
   // report no scroll width yet.
   if (!before) setTimeout(toEnd, 50);
 
-  return wireMonths(data, s, {...months, ...line}, scroller, tagName, view);
+  return {
+    key,
+    ...wireMonths(data, s, {...months, ...line}, scroller, tagName, view),
+  };
 }

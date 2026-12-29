@@ -85,8 +85,8 @@ export async function renderMilestonesWidget(
       currentMilestoneStep,
     );
 
-    let msHtml = '<div class="di-milestones-head">';
-    msHtml += '<h3 class="di-milestones-title">Milestones</h3>';
+    let msHtml = '<div class="di-section-head">';
+    msHtml += '<h3 class="di-section-title">Milestones</h3>';
     msHtml += '<div class="di-milestones-controls">';
 
     const steps: Array<[value: 'auto' | 'repdigit' | number, name: string]> = [

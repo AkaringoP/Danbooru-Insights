@@ -32,7 +32,7 @@ import {
 } from '../../ui/two-step-tap';
 import {formatCount, getLevelClass} from '../../utils';
 import {drawSwitch} from './shared/switch';
-import {el, svgEl} from '../../ui/dom';
+import {el, sectionHead, svgEl} from '../../ui/dom';
 
 const PLOT_HEIGHT = 340;
 /** Room for the vertical axis' name, and for the type names. */
@@ -1144,9 +1144,8 @@ export function renderUploaderType(
   state: UploaderTypeState,
   options: UploaderTypeOptions,
 ): void {
-  const title = el('h3', 'di-utype-title', 'Uploader Type');
   const frame = el('div', 'di-utype-frame');
-  host.replaceChildren(title, frame);
+  host.replaceChildren(sectionHead('Uploader Type'), frame);
   // The listeners of the drawing this one replaces end here, and with the
   // widget.
   drawings.get(host)?.abort();

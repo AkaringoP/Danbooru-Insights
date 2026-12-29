@@ -79,6 +79,20 @@ Inside our themed containers (the dashboards, their popovers, the hover card, th
 
 This is one `:is(…):not([data-di-theme="dark"])` rule after the dark block. The `var()` fallbacks keep their old values for what sits on Danbooru's page (Grass, the status lines), whose theme may be dark.
 
+## Widget titles
+
+Two, on both dashboards:
+
+| Widget | Title |
+|---|---|
+| Full width | 16px bold over the card, a thin line under it, the widget's tabs or switches at the right (`sectionHead` in `ui/dom.ts`, or its classes `di-section-head` and `di-section-title` in markup) |
+| Half the width or less, or a list in a row of lists | 12px grey capitals as the card's first line (`di-card-label`) |
+
+- A title is the widget's name as the layout editor gives it, with a count after it at most ("Created Tags · 5"). Popular Posts' menu is its title, in the label's look.
+- At a glance keeps the label though it is full width: it leads the page.
+- A tab in a section head stands on the window and not on a card, where the plain tab's grey would not show: it is white (the card's colour) with a thin edge.
+- A chart is named once. Its key and its switches go in the head.
+
 ## Font sizes
 
 A user dashboard text size is one of Danbooru's steps, written with the px fallback (the e2e harnesses load no Danbooru stylesheet):

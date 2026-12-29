@@ -125,7 +125,7 @@ describe('renderTasteTimeline', () => {
       fetchPostDetails: async () => null,
     });
     expect(host.querySelectorAll('.di-taste-note')).toHaveLength(1);
-    expect(host.querySelectorAll('.di-taste-head')).toHaveLength(1);
+    expect(host.querySelectorAll('.di-section-head')).toHaveLength(1);
   });
 
   it('needs two years', () => {

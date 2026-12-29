@@ -21,7 +21,7 @@ import type {D3Any} from '../../types';
 import * as d3 from 'd3';
 import {compactCount, totalAxisMax} from './shared/axis';
 import {drawSwitch} from './shared/switch';
-import {svgEl} from '../../ui/dom';
+import {sectionHead, svgEl} from '../../ui/dom';
 
 type Kind = 'copyright' | 'character';
 
@@ -709,12 +709,7 @@ function drawHeader(
   kind: Kind,
   onKind: ((k: Kind) => void) | null,
 ): HTMLElement {
-  const head = document.createElement('div');
-  head.className = 'di-taste-head';
-  const title = document.createElement('h3');
-  title.className = 'di-taste-title';
-  title.textContent = 'Taste Timeline';
-  head.append(title);
+  const head = sectionHead('Taste Timeline');
   if (!onKind) return head;
   const tabs = document.createElement('div');
   tabs.className = 'di-taste-tabs';

@@ -3,6 +3,7 @@ import type {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import type {TargetUser} from '../../types';
 import {createLogger} from '../../core/logger';
 import {escapeHtml} from '../../utils';
+import {el, sectionHead} from '../../ui/dom';
 import {loadFailedView} from '../../ui/load-failed';
 
 const log = createLogger('CreatedTags');
@@ -36,24 +37,18 @@ export function renderCreatedTagsWidget(
   let currentPage = 0;
 
   // Build DOM
-  container.classList.add('di-created-tags-card');
-
-  const header = document.createElement('div');
-  header.className = 'di-created-tags-header';
-
-  const titleDiv = document.createElement('div');
-  titleDiv.className = 'di-created-tags-title';
-  titleDiv.textContent = `Tags created by ${targetUser.name}`;
+  const head = sectionHead('Created Tags');
+  const countSpan = el('span', 'di-section-count');
+  head.querySelector('.di-section-title')?.append(countSpan);
 
   // Sorting is driven by per-column header arrows built in renderTable()
   // (each sortable column shows a ▲/▼ pair). No standalone sort control.
 
-  header.appendChild(titleDiv);
-  container.appendChild(header);
-
   const contentDiv = document.createElement('div');
   contentDiv.className = 'di-created-tags-wrap';
-  container.appendChild(contentDiv);
+  const card = el('div', 'di-created-tags-card');
+  card.append(contentDiv);
+  container.append(head, card);
 
   const getStatusHtml = (item: CreatedTagItem): string => {
     if (item.aliasedTo) {
@@ -203,7 +198,7 @@ export function renderCreatedTagsWidget(
         return;
       }
 
-      titleDiv.textContent = `Tags created by ${targetUser.name} (${items.length.toLocaleString()})`;
+      countSpan.textContent = ` · ${items.length.toLocaleString()}`;
       sortItems();
       renderTable();
     } catch (e) {

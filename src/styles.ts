@@ -949,7 +949,10 @@ const GLOBAL_CSS = `
     .di-pie-loading {
         color: var(--di-chart-axis-secondary, #666);
     }
+    /* The disc is 140px of the 220px drawing: a little of the blank over
+       and under it goes to the card's label. */
     .di-pie-chart {
+        margin: -10px 0;
         cursor: pointer;
     }
     .di-pie-chart--3d {
@@ -976,25 +979,14 @@ const GLOBAL_CSS = `
     .di-pie-legend {
         display: flex;
         flex-direction: column;
+        min-width: 150px;
         margin-left: 20px;
-        /* The drawing's height: ten slices, Others and the title fit in it
-           (the rows' line height is set for that), so the legend neither
-           scrolls nor makes the card taller than the pie needs. */
+        /* The drawing's height: ten slices and Others fit in it (the rows'
+           line height is set for that), so the legend neither scrolls nor
+           makes the card taller than the pie needs. */
         max-height: 220px;
         overflow-y: auto;
         padding-right: 5px;
-    }
-    .di-pie-legend-title {
-        font-size: var(--text-xs, 11px);
-        color: var(--di-text-muted, #888);
-        line-height: 13px;
-        margin-bottom: 4px;
-        text-transform: uppercase;
-        position: sticky;
-        top: 0;
-        background: var(--di-chart-bg, #fff);
-        padding-bottom: 3px;
-        border-bottom: 1px solid var(--di-border-light, #eee);
     }
     .di-pie-legend-row {
         display: flex;
@@ -1011,11 +1003,12 @@ const GLOBAL_CSS = `
         border: 1px solid var(--di-shadow-light, rgba(0,0,0,0.1));
         flex-shrink: 0;
     }
-    /* As wide as the longest name of the list, between the old fixed column
-       and a cap that keeps the legend beside the pie. */
+    /* As wide as the longest name of the list, up to a cap that keeps the
+       legend beside the pie. In a narrow card the names give way, not the
+       shares after them. */
     .di-pie-legend-name {
         color: var(--di-text-secondary, #666);
-        min-width: 90px;
+        min-width: 60px;
         max-width: 170px;
         margin-right: 10px;
         white-space: nowrap;
@@ -1028,7 +1021,7 @@ const GLOBAL_CSS = `
     a.di-pie-legend-link:hover,
     a.di-pie-legend-link:active {
         color: var(--di-text-secondary, #666);
-        min-width: 90px;
+        min-width: 60px;
         max-width: 170px;
         margin-right: 10px;
         white-space: nowrap;
@@ -1185,25 +1178,52 @@ const GLOBAL_CSS = `
         min-height: 200px;
     }
 
+    /* The two titles of a widget, on both dashboards. Over a full-width one's
+       card: its name, a thin line, its tabs at the right (sectionHead in
+       ui/dom.ts). In a card of half the width or less: grey capitals. */
+    .di-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 10px;
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--di-border-light, #eee);
+        color: var(--di-chart-axis, #333);
+    }
+    .di-section-title {
+        margin: 0;
+        font-size: var(--text-lg, 16px);
+        color: var(--di-chart-axis, #333);
+    }
+    /* Not the muted grey: on the window that is under 4.5:1. */
+    .di-section-count {
+        font-size: var(--text-sm, 12px);
+        font-weight: normal;
+        color: var(--di-text-secondary, #666);
+    }
+    /* On the window, not on a card: the plain tab's grey is the window's. */
+    .di-section-head button.di-pie-tab:not(.active):not(:hover),
+    .di-section-head button.rank-tab[aria-pressed="false"]:not(:hover) {
+        background: var(--di-bg, #fff);
+        box-shadow: inset 0 0 0 1px var(--di-border-input, #ddd);
+    }
+    .di-card-label {
+        margin: 0 0 6px;
+        font-size: var(--text-sm, 12px);
+        font-weight: normal;
+        color: var(--di-text-secondary, #666);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
     /* Tag Cloud (ui/tag-cloud-widget.ts). */
     .di-tag-cloud-card {
         background: var(--di-bg, #fff);
         border: 1px solid var(--di-border, #e1e4e8);
         border-radius: 8px;
         padding: 15px;
-    }
-    .di-tag-cloud-header {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 10px;
-    }
-    .di-tag-cloud-title {
-        font-size: var(--text-sm, 12px);
-        color: var(--di-text-secondary, #666);
-        font-weight: bold;
     }
     .di-tag-cloud-tabs {
         display: flex;
@@ -1631,17 +1651,6 @@ const GLOBAL_CSS = `
         border-radius: 8px;
         padding: 15px;
     }
-    .di-created-tags-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 10px;
-    }
-    .di-created-tags-title {
-        font-size: var(--text-sm, 12px);
-        color: var(--di-text-secondary, #666);
-        font-weight: bold;
-    }
     .di-created-tags-status--alias {
         color: #9000df;
         background: #f3e8ff;
@@ -1802,22 +1811,6 @@ const GLOBAL_CSS = `
     }
 
     /* Taste Timeline (apps/user-widgets/taste-timeline-render.ts). */
-    .di-taste-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-        color: var(--di-chart-axis, #333);
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-    .di-taste-title {
-        margin: 0;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-chart-axis, #333);
-    }
     .di-taste-frame {
         padding: 12px 14px;
         border: 1px solid var(--di-border-light, #eee);
@@ -2030,22 +2023,6 @@ const GLOBAL_CSS = `
 
     /* Signature Characters (apps/user-widgets/signature-render.ts,
        signature-map.ts). */
-    .di-sig-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-        color: var(--di-chart-axis, #333);
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-    .di-sig-title {
-        margin: 0;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-chart-axis, #333);
-    }
     .di-sig-tabs {
         display: flex;
         gap: 6px;
@@ -2505,13 +2482,6 @@ const GLOBAL_CSS = `
     }
 
     /* Uploader Type (apps/user-widgets/uploader-type-render.ts). */
-    .di-utype-title {
-        margin: 0 0 15px;
-        padding-bottom: 10px;
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        font-size: var(--text-lg, 16px);
-        color: var(--di-chart-axis, #333);
-    }
     .di-utype-frame {
         padding: 14px;
         border: 1px solid var(--di-border-light, #eee);
@@ -3046,23 +3016,6 @@ const GLOBAL_CSS = `
     .di-monthly-chart {
         margin-top: 24px;
     }
-    /* The title and the G / S / Q / E switches. */
-    .di-monthly-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px 10px;
-        color: var(--di-chart-axis, #333);
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-    .di-monthly-title {
-        margin: 0;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-chart-axis, #333);
-    }
     .di-monthly-ratings {
         display: flex;
         align-items: center;
@@ -3565,6 +3518,10 @@ const GLOBAL_CSS = `
         font-size: 12px;
         cursor: pointer;
     }
+    .di-tag-pie-counting {
+        text-transform: none;
+        letter-spacing: normal;
+    }
     .di-tag-pie-counting,
     .di-tag-refreshing {
         font-size: var(--text-xs, 11px);
@@ -3703,12 +3660,6 @@ const GLOBAL_CSS = `
         justify-content: space-between;
         align-items: flex-start;
     }
-    .di-summary-stat-label {
-        font-size: 0.9em;
-        color: var(--di-text-secondary, #666666);
-        font-weight: bold;
-        margin-bottom: 5px;
-    }
     .di-summary-stat-value {
         font-size: 2.2em;
         font-weight: bold;
@@ -3751,21 +3702,7 @@ const GLOBAL_CSS = `
     }
     /* User dashboard Milestones (apps/user-widgets/milestones-render.ts). The
        grid keeps its initial max-height inline (the toggle writes it later)
-       and the toggle button keeps background / display inline.
-       (.di-milestones-header is the tag dashboard's, hence -head.) */
-    .di-milestones-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 8px;
-        margin-bottom: 10px;
-    }
-    .di-milestones-title {
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text, #333);
-        margin: 0;
-    }
+       and the toggle button keeps background / display inline. */
     .di-milestones-controls {
         display: flex;
         align-items: center;
@@ -3936,7 +3873,6 @@ const GLOBAL_CSS = `
     select.di-popular-select {
         border: none;
         background: transparent;
-        font-weight: bold;
         color: var(--di-chart-axis-secondary, #666);
         cursor: pointer;
         text-transform: uppercase;
@@ -4046,18 +3982,6 @@ const GLOBAL_CSS = `
     .di-scatter-wrap {
         margin-top: 24px;
         margin-bottom: 20px;
-    }
-    .di-scatter-header {
-        display: flex;
-        align-items: center;
-        border-bottom: 1px solid var(--di-border-light, #eee);
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-    .di-scatter-title {
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text, #333);
-        margin: 0;
     }
     .di-scatter-box {
         background: var(--di-chart-bg, #fff);
@@ -4422,13 +4346,6 @@ const GLOBAL_CSS = `
         flex: 1;
         min-width: 0;
     }
-    .di-card-label {
-        font-size: var(--text-sm, 12px);
-        color: var(--di-text-secondary, #666);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 6px;
-    }
     .di-card-detail {
         font-size: var(--text-sm, 12px);
         color: var(--di-text-secondary, #666);
@@ -4536,30 +4453,9 @@ const GLOBAL_CSS = `
         display: flex;
         flex-direction: column;
     }
-    .di-distribution-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+    .di-distribution-tabs {
         margin-bottom: 10px;
     }
-    .di-distribution-title {
-        font-size: 0.9em;
-        color: var(--di-text-secondary, #666666);
-        font-weight: bold;
-    }
-    .pie-tabs {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 4px;
-    }
-    .pie-tabs-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        justify-content: flex-end;
-    }
-    .pie-tabs-row:empty { display: none; }
     #status-pie-chart-wrapper {
         display: flex;
         align-items: center;
@@ -4597,25 +4493,9 @@ const GLOBAL_CSS = `
     .di-rankings-section {
         margin-bottom: 30px;
     }
-    .di-rankings-header {
-        border-bottom: 2px solid var(--di-border-light, #eeeeee);
-        margin-bottom: 15px;
-        display: flex;
-        gap: 20px;
-        align-items: center;
-    }
-    .di-rankings-title {
-        margin: 0;
-        padding-bottom: 10px;
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text-heading, #444444);
-        border-bottom: 3px solid var(--di-link, #007bff);
-        margin-bottom: -2px;
-    }
     .di-rank-tabs {
         display: flex;
-        gap: 10px;
-        margin-bottom: 10px;
+        gap: 4px;
     }
     /* The chosen look of every tab (.di-pie-tab.active). */
     button.rank-tab {
@@ -4652,14 +4532,6 @@ const GLOBAL_CSS = `
     .di-tag-widget > .di-card-sm {
         height: 100%;
         box-sizing: border-box;
-    }
-    .di-top-artists-title {
-        margin: 0 0 10px 0;
-        font-size: var(--text-sm, 12px);
-        color: var(--di-text-secondary, #666);
-        text-align: center;
-        border-bottom: 1px solid var(--di-border-input, #ddd);
-        padding-bottom: 5px;
     }
     .di-top-artist-row {
         display: flex;
@@ -4778,19 +4650,6 @@ const GLOBAL_CSS = `
         margin-bottom: 30px;
         display: none;
     }
-    #tag-analytics-milestones .di-milestones-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 15px;
-    }
-    #tag-analytics-milestones h2 {
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text-heading, #444444);
-        border-left: 4px solid #ffc107;
-        padding-left: 10px;
-        margin: 0;
-    }
     #tag-milestones-toggle {
         background: none;
         border: none;
@@ -4814,13 +4673,6 @@ const GLOBAL_CSS = `
     }
     #tag-analytics-charts {
         margin-bottom: 30px;
-    }
-    #tag-analytics-charts h2 {
-        font-size: var(--text-lg, 16px);
-        color: var(--di-text-heading, #444444);
-        border-left: 4px solid var(--di-link, #007bff);
-        padding-left: 10px;
-        margin-bottom: 15px;
     }
     #chart-loading {
         color: var(--di-text-muted, #888888);
@@ -4879,21 +4731,7 @@ const GLOBAL_CSS = `
     /* The Post History chart (apps/tag-history-chart.ts): monthly bars on
        the left axis, the running total over them on the right one, and a
        strip of the whole period above while the bars scroll. */
-    .di-history-title {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        white-space: nowrap;
-        margin-bottom: 5px;
-        padding-left: 10px;
-        border-left: 4px solid var(--di-link, #007bff);
-        color: var(--di-text-heading, #444);
-        font-size: var(--text-md, 14px);
-        font-weight: bold;
-        text-align: left;
-    }
     .di-history-key {
-        margin-left: auto;
         color: var(--di-text-secondary, #666);
         font-size: var(--text-sm, 12px);
         font-weight: normal;
