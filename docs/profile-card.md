@@ -177,7 +177,7 @@ Up to four badges sit under the card's lines. All but Original are only for a us
 | Badge (in row order) | Rule |
 |---|---|
 | **Major** | The character has 10,000 posts or more on Danbooru. No tiers |
-| **Self-made**, in Major's place | A Major character of which half or more of the posts are the user's (`SELF_MADE_SHARE`, Signature Characters' "almost all theirs") |
+| **Self-made**, in Major's place | A Major character of which half or more of the posts are the user's (`SELF_MADE_SHARE`, Signature Characters' "mostly theirs") |
 | **Original** | 1,000 or more uploads of the copyright `original` that are 25% or more of all the user's. No tiers. With a signature character or without |
 | A star | The user's uploads of the character, in seven tiers |
 | A pair of heads | How many signature characters the user has, in seven tiers |

@@ -234,7 +234,8 @@ const EASED_SHARES = [10_000, 100_000, 1_000_000]
       `${i === 2 ? 'and ' : ''}${neededPercent(signatureShare(posts))} at ${formatCount(posts)}${i === 0 ? ' posts' : ''}`,
   )
   .join(', ');
-const NEARLY_ALL_RULE = `${NEARLY_ALL_MIN_UPLOADS}+ uploads, ${percentOf(NEARLY_ALL_MIN_SHARE)}+ of the posts`;
+/** It names what keeps a tag out: one that meets both rules is a signature. */
+const NEARLY_ALL_RULE = `${NEARLY_ALL_MIN_UPLOADS}+ uploads, ${percentOf(NEARLY_ALL_MIN_SHARE)}+ of the posts, not a signature`;
 
 /** How many tags are in each list, and the uploads they are on. */
 function drawTotals(data: SignatureKindData, uploads: number): HTMLElement {
@@ -258,11 +259,7 @@ function drawTotals(data: SignatureKindData, uploads: number): HTMLElement {
     );
   }
   if (data.nearlyAll.length > 0) {
-    total(
-      formatCount(data.nearlyAll.length),
-      'almost all theirs',
-      NEARLY_ALL_RULE,
-    );
+    total(formatCount(data.nearlyAll.length), 'mostly theirs', NEARLY_ALL_RULE);
   }
   total(
     formatCount(data.covered),
@@ -616,7 +613,7 @@ function drawKind(
         counts,
       },
       {
-        title: 'Almost all theirs',
+        title: 'Mostly theirs',
         rule: NEARLY_ALL_RULE,
         tags: data.nearlyAll,
         kind: data.kind,
