@@ -71,7 +71,7 @@ The status lines have four colours:
 | `--di-status-busy` | Blue: a run in progress is not an error |
 | `--di-status-error` | An error |
 
-Tag categories drawn from script (the Tag Cloud's words) take `--di-cat-general`, `-artist`, `-copyright` and `-character`: Danbooru's light colours as the fallbacks, its dark steps in our dark theme.
+Tag categories drawn from script (the Tag Cloud's words) take `--di-cat-general`, `-artist`, `-copyright` and `-character`: Danbooru's light colours as the fallbacks, its dark steps in our dark theme. The tag links of Popular Posts take them too, with `#006e19` for a character on a light page: Danbooru's own green is 3:1 on white, too little for small text.
 
 The inputs of the graph's levels in ⚙ wear `--grass-level-1` to `-4`, the colours the graph itself is drawn in.
 

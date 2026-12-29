@@ -3,9 +3,10 @@ import {AnalyticsDataManager} from '../../core/analytics-data-manager';
 import {type PostRating, type PostsByRating} from '../../core/analytics/types';
 
 const log = createLogger('UserAnalyticsCharts');
-import {characterLabel, escapeHtml, getBestThumbnailUrl} from '../../utils';
+import {characterLabel, getBestThumbnailUrl} from '../../utils';
 import type {DanbooruPost} from '../../types';
 import type {ChartContext} from './shared/chart-context';
+import {el} from '../../ui/dom';
 import {loadFailedView} from '../../ui/load-failed';
 import {fadeIn} from '../../ui/motion';
 
@@ -36,39 +37,40 @@ function noPostText(
     : `No ${RATING_NAMES[tab]} uploads.`;
 }
 
-/** The card of one post: its picture, numbers and tags. */
+/**
+ * A category's tags, each a link to every post of the tag: the card is about
+ * one user's uploads, a tag's page is not.
+ */
+function tagLine(
+  label: 'Artist' | 'Copyright' | 'Character',
+  tags = '',
+  write = (name: string) => name.replace(/_/g, ' '),
+): HTMLElement[] {
+  const names = tags.split(' ').filter(Boolean);
+  if (names.length === 0) return [];
+  const line = el('div', '');
+  line.append(el('strong', '', `${label}:`));
+  names.slice(0, 5).forEach((name, i) => {
+    const link = el(
+      'a',
+      `di-popular-tag di-popular-tag--${label.toLowerCase()}`,
+      write(name),
+    );
+    link.href = `/posts?tags=${encodeURIComponent(name)}`;
+    link.target = '_blank';
+    line.append(i ? ', ' : ' ', link);
+  });
+  if (names.length > 5) line.append('…');
+  return [line];
+}
+
+/** The card of one post: its picture and numbers, with room for its tags. */
 function postCardHtml(data: DanbooruPost): string {
   const thumbUrl = getBestThumbnailUrl(data);
   // The day as Danbooru wrote it, in the viewer's account time zone.
   const dateStr = String(data.created_at ?? '').slice(0, 10) || 'N/A';
   const link = `/posts/${data.id}`;
   const ratingLabel = RATING_NAMES[data.rating] || data.rating;
-
-  const createTagLine = (
-    label: string,
-    tags: string,
-    write = (name: string) => name.replace(/_/g, ' '),
-  ) => {
-    const names = tags.split(' ').filter(Boolean);
-    if (names.length === 0) return '';
-    const displayTags =
-      names
-        .slice(0, 5)
-        .map(name => write(name))
-        .join(', ') + (names.length > 5 ? '…' : '');
-    return `<div><strong>${label}:</strong> ${escapeHtml(displayTags)}</div>`;
-  };
-
-  const artistLine = createTagLine('Artist', data.tag_string_artist ?? '');
-  const copyrightLine = createTagLine(
-    'Copyright',
-    data.tag_string_copyright ?? '',
-  );
-  const charLine = createTagLine(
-    'Character',
-    data.tag_string_character ?? '',
-    characterLabel,
-  );
 
   return `
     <div class="di-top-post-layout di-popular-layout">
@@ -85,11 +87,7 @@ function postCardHtml(data: DanbooruPost): string {
                 Favs: <strong>${data.fav_count ?? '?'}</strong><br>
                 Rating: <strong>${ratingLabel}</strong>
 
-                <div class="di-popular-tags">
-                    ${artistLine}
-                    ${copyrightLine}
-                    ${charLine}
-                </div>
+                <div class="di-popular-tags"></div>
             </div>
         </div>
     </div>
@@ -247,6 +245,13 @@ export function renderTopPostsWidget(
     }
 
     contentDiv.innerHTML = postCardHtml(data);
+    contentDiv
+      .querySelector('.di-popular-tags')!
+      .append(
+        ...tagLine('Artist', data.tag_string_artist),
+        ...tagLine('Copyright', data.tag_string_copyright),
+        ...tagLine('Character', data.tag_string_character, characterLabel),
+      );
   };
 
   const updateTabs = () => {

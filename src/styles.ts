@@ -4028,6 +4028,24 @@ const GLOBAL_CSS = `
         border-top: 1px solid var(--di-border-light, #eee);
         padding-top: 6px;
     }
+    a.di-popular-tag,
+    a.di-popular-tag:visited,
+    a.di-popular-tag:hover,
+    a.di-popular-tag:active {
+        color: var(--di-cat-artist, #a00);
+        text-decoration: none;
+    }
+    a.di-popular-tag.di-popular-tag--copyright {
+        color: var(--di-cat-copyright, #a800aa);
+    }
+    /* Darker than the Tag Cloud's green, which is 3:1 on white: this is
+       small text. */
+    a.di-popular-tag.di-popular-tag--character {
+        color: var(--di-cat-character, #006e19);
+    }
+    a.di-popular-tag:hover {
+        text-decoration: underline;
+    }
     /* Scatter plot (apps/user-widgets/scatter-render.ts). What stays inline: the
        display of the downvote bar, reset button, year label, Y=10 hit area
        and tooltip, selection box, range label and popover (all written
@@ -5354,6 +5372,10 @@ const GLOBAL_CSS = `
       }
       button.rank-tab {
         padding: 5px 14px;
+      }
+      /* Its links stand one under the other. */
+      .top-post-content .di-popular-tags {
+        line-height: 2;
       }
       .di-popular-tabs .di-popular-tab,
       .di-tag-popular-tabs button.di-tag-popular-tab {

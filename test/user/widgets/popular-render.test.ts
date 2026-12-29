@@ -215,6 +215,35 @@ describe('renderTopPostsWidget', () => {
     }
   });
 
+  it('links each tag to every post of the tag, in its category', () => {
+    const tagged = {
+      ...post(201, 'g'),
+      tag_string_artist: 'some_artist',
+      tag_string_copyright: 'some_game',
+      tag_string_character: 'ann_(some_game) bea c d e f',
+    };
+    const {host} = setUp({recent: {...byRating(200), g: tagged}});
+
+    const links = [
+      ...host.querySelectorAll<HTMLAnchorElement>('a.di-popular-tag'),
+    ];
+    expect(links[0].getAttribute('href')).toBe('/posts?tags=some_artist');
+    expect(links[0].className).toContain('--artist');
+    expect(links[1].className).toContain('--copyright');
+    expect(links[2].className).toContain('--character');
+    expect(links[2].getAttribute('href')).toBe('/posts?tags=ann_(some_game)');
+    expect(links[2].target).toBe('_blank');
+    expect(
+      [...host.querySelectorAll('.di-popular-tags > div')].map(
+        line => line.textContent,
+      ),
+    ).toEqual([
+      'Artist: some artist',
+      'Copyright: some game',
+      'Character: Ann (some game), Bea, C, D, E…',
+    ]);
+  });
+
   it('waits for the random posts without holding the card back', async () => {
     let arrive!: (posts: PostsByRating | null) => void;
     const host = document.createElement('div');

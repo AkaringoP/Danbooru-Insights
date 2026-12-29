@@ -271,6 +271,7 @@ The card (`popular-render.ts`) shows one post at a time: Popular this week (the 
 - A week's or a best post whose request failed is drawn as in [Failures](#failures): Try again asks for that choice's posts once more (`askAgain`). A random post that failed says that 🔄 tries again.
 - A rating without a post says, for example, "No Sensitive uploads in the last 7 days."
 - The week's ↗ searches `user:X order:score age:<1w rating:<r>`.
+- The artist, copyright and character tags, five of each at most, wear their category's colour. Each opens `/posts` for that tag alone, without the user's name.
 
 `getTopPostsByType`, `getRecentPopularPosts` and `getRandomPosts` each answer `PostsByRating` (`{g, s, q, e, failed?}`), with one request a rating and two counted terms:
 
