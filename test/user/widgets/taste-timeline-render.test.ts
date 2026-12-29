@@ -282,7 +282,7 @@ describe('renderTasteTimeline', () => {
     );
   });
 
-  it('searches the Others of the chosen year, from Gold', () => {
+  it('searches the Others of every year, from Gold', () => {
     document.body.dataset.currentUserLevel = '30';
     try {
       const host = draw(timeline());
@@ -295,13 +295,10 @@ describe('renderTasteTimeline', () => {
       const without = timeline()
         .copyright.series.map(s => `-${s.tag}`)
         .join(' ');
-      expect(others()).toBe(
-        `/posts?tags=user:some_user ${without} date:2025-01-01...2026-01-01`,
-      );
+      const all = `/posts?tags=user:some_user ${without}`;
+      expect(others()).toBe(all);
       host.querySelector<HTMLButtonElement>('.di-taste-year')!.click();
-      expect(others()).toBe(
-        `/posts?tags=user:some_user ${without} date:${timeline().years[0]}-01-01...${Number(timeline().years[0]) + 1}-01-01`,
-      );
+      expect(others()).toBe(all);
     } finally {
       document.body.removeAttribute('data-current-user-level');
     }

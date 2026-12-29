@@ -433,7 +433,6 @@ function drawLegend(
   name: Kind,
   userName: string,
   colors: readonly string[],
-  year: string,
 ): HTMLElement {
   const list = document.createElement('ul');
   list.className = 'di-taste-legend';
@@ -452,26 +451,20 @@ function drawLegend(
       seriesKey(null),
       'Others',
       OTHERS_COLOR,
-      othersUrl(kind, userName, year),
+      othersUrl(kind, userName),
     ),
   );
   return list;
 }
 
 /**
- * The uploads of `year` in none of the series, or null when the viewer's tag
- * limit does not take the search. By the year, unlike a series' own link:
- * what Others holds is another thing each year.
+ * The uploads in none of the series, of every year as a series' own link is,
+ * or null when the viewer's tag limit does not take the search.
  */
-function othersUrl(
-  kind: TasteKind,
-  userName: string,
-  year: string,
-): string | null {
+function othersUrl(kind: TasteKind, userName: string): string | null {
   const query = othersSearch(
     userName,
     kind.series.map(s => s.tag),
-    yearTerm(year),
   );
   return query && searchUrl(query);
 }
@@ -813,11 +806,6 @@ export function renderTasteTimeline(
         const detail = drawDetail(data, kind, i, options);
         moveSelection(host, column, selected, i, detail);
         selected = i;
-        const others = legend.querySelector<HTMLAnchorElement>(
-          `[data-series="${seriesKey(null)}"] a`,
-        );
-        const url = othersUrl(data[kind], options.userName, data.years[i]);
-        if (others && url) others.href = url;
       }
       host
         .querySelectorAll<HTMLButtonElement>('.di-taste-year')
@@ -842,7 +830,6 @@ export function renderTasteTimeline(
       kind,
       options.userName,
       colorsOf(kind),
-      data.years[selected],
     );
     legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));

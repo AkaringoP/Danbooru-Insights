@@ -7,7 +7,7 @@ made twice by accident. A new one is a row here, with its reason. "Account" and
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-12-29 | Others opens a search in the Copyright and Character pies and in Taste Timeline, where the viewer's tag limit takes it; the timeline's is of the chosen year. | The owner's proposal: Gold and above have no limit, so every tag drawn can be left out. |
+| 2026-12-29 | Others opens a search in the Copyright and Character pies and in Taste Timeline, where the viewer's tag limit takes it; the timeline's is of all the years. | The owner's proposal: Gold and above have no limit, so every tag drawn can be left out. All the years, because the other names in that legend open all of theirs. |
 | 2026-12-29 | The tags of both dashboards' Popular Posts keep their underscores and open `/posts` for the tag alone, not for the user's posts of it. | The owner's choice. |
 | 2026-12-29 | The tag dashboard's pie legend gives a name and a share; the count is in the slice's tooltip, which a first tap opens on a touch screen and a second one follows to the search. | The counts beside the shares left the names no room on a phone. |
 | 2026-12-29 | A setting that cannot be taken is said under its field, which stays marked until it is typed in again, not in a toast. | A toast is gone before the value is corrected, and does not say which field it means. |

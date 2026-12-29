@@ -263,7 +263,7 @@ A mouse on a legend row (a first tap on a touch screen) turns the pie into that 
 
 ### Others
 
-In the Copyright and Character tabs a click on Others, the slice or its name, searches the user's posts with none of the tags drawn: `user:X -a -b …` (`shared/others-search.ts`, Taste Timeline's too, with the year's `date:`).
+In the Copyright and Character tabs a click on Others, the slice or its name, searches the user's posts with none of the tags drawn: `user:X -a -b …` (`shared/others-search.ts`, Taste Timeline's too).
 
 - Ten tags and `user:` are over the limit of a viewer below Gold, for whom Others is a plain name (`fitsViewerTagLimit`).
 - The search can find more posts than Others counts. A post of two of the tags is in both their counts, and Others is what the counts leave of the uploads.
@@ -343,7 +343,7 @@ Each column is stacked by its own year, the most uploaded at the bottom, so the 
 
 - The copyright / character switch moves each column's boundary from the old kind's height to the new one's, a column after another, over 450 ms through `motionMs`.
 - A legend item marks its series and dims the rest while a mouse is on it or its link has a keyboard focus. On a touch screen a first tap marks it and a second follows the link.
-- Others is a link too for a viewer whose tag limit takes the search ([Others](#others)), to the chosen year's uploads. A series' own link is to all of its uploads.
+- Others is a link too for a viewer whose tag limit takes the search ([Others](#others)). Every link of the legend is of all the years, whichever is chosen.
 - The line beside the switch is short ("Uploads by copyright · any year's top 3") so that both fit a phone.
 
 ### Compare years
