@@ -50,6 +50,7 @@ export async function openDashboard(
     Math.random = () => 0.5;
   });
   const mock = await mockDanbooru(page, buildSeedPosts());
+  await fixVersion(page);
 
   const params = new URLSearchParams();
   if (options.theme) params.set('theme', options.theme);
@@ -71,6 +72,26 @@ export async function openDashboard(
   ).toBeNull();
   if (!options.profile) await dashboardDrawn(page);
   return {mock, errors};
+}
+
+/** The version the pictures were taken with. It need not follow the script's. */
+const PICTURED_VERSION = '10.6.3';
+
+/**
+ * Serves the script with a version that stays the same, so that the footer
+ * does not change every picture of the whole dashboard with each release.
+ */
+async function fixVersion(page: Page): Promise<void> {
+  await page.route('**/src/version.ts*', async route => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const fixed = body.replace(
+      /(APP_VERSION = )(['"])[^'"]+\2/,
+      `$1$2${PICTURED_VERSION}$2`,
+    );
+    expect(fixed, 'version.ts names no version').toContain(PICTURED_VERSION);
+    await route.fulfill({response, body: fixed});
+  });
 }
 
 /** Waits until the open dashboard has drawn and gone quiet. */
