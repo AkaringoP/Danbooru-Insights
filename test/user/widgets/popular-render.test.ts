@@ -192,6 +192,22 @@ describe('renderTopPostsWidget', () => {
     expect(text()).toContain('Could not load the post.');
   });
 
+  it('fades in the post the viewer chose, not the first one drawn', () => {
+    const animate = vi.fn();
+    const original = Element.prototype.animate;
+    Element.prototype.animate = animate as never;
+    try {
+      const {tab, choose} = setUp();
+      expect(animate).not.toHaveBeenCalled();
+      tab('s').click();
+      expect(animate).toHaveBeenCalledTimes(1);
+      choose('most');
+      expect(animate).toHaveBeenCalledTimes(2);
+    } finally {
+      Element.prototype.animate = original;
+    }
+  });
+
   it('waits for the random posts without holding the card back', async () => {
     let arrive!: (posts: PostsByRating | null) => void;
     const host = document.createElement('div');

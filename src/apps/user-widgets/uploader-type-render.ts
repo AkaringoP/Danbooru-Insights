@@ -24,6 +24,7 @@ import {
 } from '../../core/uploader-type-rules';
 import {UPLOADER_TYPE_SAMPLE} from '../../core/uploader-type-sample';
 import {loadFailedView} from '../../ui/load-failed';
+import {fadeIn} from '../../ui/motion';
 import {
   isFingerClick,
   isTouchDevice,
@@ -1193,10 +1194,14 @@ export function renderUploaderType(
       }),
     );
     side.append(bar, box, drawHint());
-    cols.append(
-      drawWords(data, plane, options, id => chart?.point(id), chart.tipId),
-      side,
+    const words = drawWords(
+      data,
+      plane,
+      options,
+      id => chart?.point(id),
+      chart.tipId,
     );
+    cols.append(words, side);
     placeTabs = () => {
       if (tabs) (stacked?.matches ? cols : bar).prepend(tabs);
     };
@@ -1214,11 +1219,13 @@ export function renderUploaderType(
       el('p', 'di-utype-note', dotsNote(data, plane, options)),
       ...(options.ask ? [drawAsk(options.ask)] : []),
     );
-    // The tab clicked was drawn anew: the keyboard stays on it.
+    // The tab clicked was drawn anew: the keyboard stays on it, and what
+    // it changed fades in (not the tabs themselves, which would blink).
     if (focus) {
       cols
         .querySelector<HTMLElement>('.di-utype-tabs [aria-pressed="true"]')
         ?.focus();
+      for (const part of [words, box, key.box]) fadeIn(part);
     }
   };
   paint(

@@ -22,6 +22,7 @@ import {
 } from '../../core/signature-tags';
 import {MAIN_MIN_SHARE, MAIN_MIN_UPLOADS} from '../../core/main-character';
 import {loadFailedView} from '../../ui/load-failed';
+import {fadeIn} from '../../ui/motion';
 import {openListDialog} from '../../ui/list-dialog';
 import {RANK_TAG_ATTR} from '../../ui/tag-rank-card';
 import {isFingerClick} from '../../ui/two-step-tap';
@@ -767,6 +768,7 @@ export function renderSignature(
       host
         .querySelector<HTMLElement>('.di-sig-tabs [aria-pressed="true"]')
         ?.focus();
+      fadeIn(frame);
     }
   };
   draw();

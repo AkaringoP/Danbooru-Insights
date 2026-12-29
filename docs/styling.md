@@ -140,6 +140,12 @@ The post opens as `/posts/<id>?q=<search>` (`pictureUrl`, `pie-helpers.ts`), bec
 - A thumbnail picked from the synced rows is picked again a day later (`thumbAt`, `THUMB_REPICK_MS`): when its pie is next counted, in the pie's one lookup. The old picture stays until the answer, and when none comes.
 - A thumbnail found by a search per slice (a pie the rows cannot count, Fav_Copy) is kept.
 
+## Content replaced in place
+
+A tab or a switch that replaces a whole block fades the new content in (`fadeIn` in `ui/motion.ts`, 160 ms, the Web Animations API): the Signature Characters tabs, Uploader Type's Franchise / Original, the tag dashboard's Uploaders / Approvers, and the post of Popular Posts on both dashboards. Nothing waits for the fade, and the tabs themselves are left out of it, so a click never blinks its own button.
+
+It is for a block drawn anew. A chart that moves its own marks (the pies, Taste Timeline, Monthly Activity) keeps its own transition, and the scatter plot, a canvas, redraws at once. A menu that changes a few numbers needs none.
+
 ## Reduced motion
 
 With the system's "reduce motion" on (`prefers-reduced-motion: reduce`), every transition and animation in our markup ends at once. One `!important` rule over `MOTION_SCOPE` in `styles.ts` (our ids and classes and their descendants, at zero specificity through `:where()`) sets them to 0.01ms, not 0, so code waiting for `transitionend` still gets it.
@@ -147,7 +153,7 @@ With the system's "reduce motion" on (`prefers-reduced-motion: reduce`), every t
 - The spinners keep turning.
 - The upload card keeps turning its panes and its pause, swapping them without the slide (`di-swap-a/b/c`; a pane's keyframes come from `di-upload-card-pane--a/b/c`).
 
-Script-driven motion asks `ui/motion.ts` (`motionMs`): the d3 transitions of the pies and the tag dashboard's charts, and the pie's sub-chart crossfade, which would otherwise hold a blank chart for its half-time. A new d3 `.duration()`, or a timer that waits for a fade, goes through `motionMs`.
+Script-driven motion asks `ui/motion.ts` (`motionMs`): the d3 transitions of the pies and the tag dashboard's charts, `fadeIn`, and the pie's sub-chart crossfade, which would otherwise hold a blank chart for its half-time. A new d3 `.duration()`, or a timer that waits for a fade, goes through `motionMs`.
 
 ## High contrast
 

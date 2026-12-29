@@ -17,6 +17,7 @@ import {
 } from '../tag-analytics-data';
 import type {DanbooruPost} from '../../types';
 import {el} from '../../ui/dom';
+import {fadeIn} from '../../ui/motion';
 
 /** The card's choices, kept by the app across redraws of the dashboard. */
 export interface PopularPostsState {
@@ -239,6 +240,7 @@ export function mountPopularPosts(
     failed = post === 'failed';
     sync(nsfwOn);
     drawPost(content, post, noPostText(state.mode, state.rating));
+    fadeIn(content);
   };
 
   let nsfwOn = opts.nsfwEnabled;

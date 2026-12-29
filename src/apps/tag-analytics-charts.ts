@@ -2,7 +2,7 @@ import * as d3 from 'd3';
 import {createLogger} from '../core/logger';
 import {isAnonymousViewer} from '../core/search-terms';
 import {bodyOffset, createBodyTooltip} from '../ui/popover-utils';
-import {motionMs} from '../ui/motion';
+import {fadeIn, motionMs} from '../ui/motion';
 import {
   createTwoStepTap,
   isTouchDevice,
@@ -896,5 +896,6 @@ export class TagAnalyticsChartRenderer {
           ${this.renderRankingColumn('Last 12 months', rData.year, role, tagData.name, userNames, null, rankingFailed(tagData, rankRole, 'Year'))}
           ${this.renderRankingColumn('First 100 posts', rData.first100, role, tagData.name, userNames, limitId, rankingFailed(tagData, rankRole, 'First'))}
 `;
+    fadeIn(container);
   }
 }
