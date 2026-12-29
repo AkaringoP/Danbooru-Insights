@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {AnalyticsDataManager} from '../../../src/core/analytics-data-manager';
 import {renderMilestonesWidget} from '../../../src/apps/user-widgets/milestones-render';
 import type {MilestoneEntry, TargetUser} from '../../../src/types';
@@ -180,13 +180,48 @@ describe('the milestones widget', () => {
 
   describe('Show More', () => {
     const many = (n: number) => Array.from({length: n}, (_, i) => milestone(i));
+    const ROW = 96;
 
-    it('stays away with six or fewer', async () => {
+    /** A layout of `perRow` cards a row, which jsdom does not compute. */
+    function layOut(perRow: number) {
+      const cards = (grid: Element) => grid.children.length;
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(
+        ROW,
+      );
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(
+        function (this: Element) {
+          const rows = Math.ceil(cards(this) / perRow);
+          return rows * ROW + (rows - 1) * 10;
+        },
+      );
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it('stays away while one row holds every card, the next one too', async () => {
+      layOut(7);
       const {$} = await setUp({list: many(6)});
       expect($('#analytics-milestone-toggle')!.style.display).toBe('none');
     });
 
+    it('is there as soon as a card is on a second row, however few there are', async () => {
+      layOut(2);
+      const {$} = await setUp({list: many(3)});
+      expect($('#analytics-milestone-toggle')!.style.display).toBe('block');
+      expect($('#analytics-milestone-container')!.style.maxHeight).toBe(
+        `${ROW}px`,
+      );
+    });
+
+    it('stays away before the first layout, at a height that holds a row', async () => {
+      const {$} = await setUp({list: many(7)});
+      expect($('#analytics-milestone-toggle')!.style.display).toBe('none');
+      expect($('#analytics-milestone-container')!.style.maxHeight).toBe(
+        '110px',
+      );
+    });
+
     it('opens and closes the rest, and stays open when redrawn', async () => {
+      layOut(5);
       const {$, widget} = await setUp({list: many(7)});
       const btn = () => $('#analytics-milestone-toggle')!;
       const grid = () => $('#analytics-milestone-container')!;
@@ -194,14 +229,16 @@ describe('the milestones widget', () => {
         grid().classList.contains('di-milestone-collapsed');
       expect(btn().style.display).toBe('block');
       expect([btn().textContent, collapsed()]).toEqual(['Show More', true]);
-      expect(grid().style.maxHeight).toBe('110px');
+      expect(grid().style.maxHeight).toBe(`${ROW}px`);
       btn().click();
       expect([btn().textContent, collapsed()]).toEqual(['Show Less', false]);
+      expect(grid().style.maxHeight).toBe(`${2 * ROW + 10}px`);
       await widget.onNsfwChange(true);
       expect([btn().textContent, collapsed()]).toEqual(['Show Less', false]);
       btn().click();
       expect([btn().textContent, collapsed()]).toEqual(['Show More', true]);
-      expect(grid().style.maxHeight).toBe('110px');
+      expect(grid().style.maxHeight).toBe(`${ROW}px`);
+      expect(btn().style.display).toBe('block');
     });
   });
 });

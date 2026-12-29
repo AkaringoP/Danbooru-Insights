@@ -266,6 +266,8 @@ A `recent_popular_posts` value saved as SFW / NSFW (G or S, Q or E) is not drawn
 
 The first upload and every milestone after it (every 1k, 2.5k, 5k, 10k or repdigit), with its date and score (`milestones.ts`, `milestones-render.ts`).
 
+Folded, the cards show their first row. The grid's height is that row's, read from the layout, and **Show More** is there whenever a card stands on a later row: how many fit a row follows the window's width, and a row's height the page's line height, so neither is a fixed number. A `ResizeObserver` reads them again, since the dashboard is drawn before it is shown.
+
 ## Monthly Activity
 
 ### Rating switches

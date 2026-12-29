@@ -8,6 +8,50 @@ import type {ChartContext} from './shared/chart-context';
 // MILESTONES WIDGET
 // ============================================================
 
+/** The folded grid's height before its first layout. */
+const FOLDED_HEIGHT = '110px';
+
+/**
+ * The fold of the cards and its button. Folded, the grid is as tall as its
+ * first row; how many cards that is follows the window's width and the
+ * page's line height, so both the height and whether a button is needed are
+ * read from the layout.
+ * @return The observer that reads the layout again, to disconnect at the
+ *     next drawing.
+ */
+function wireFold(
+  container: HTMLElement,
+  open: boolean,
+  onToggle: (open: boolean) => void,
+): ResizeObserver | null {
+  const btn = container.querySelector('.di-milestones-toggle') as HTMLElement;
+  const grid = container.querySelector('.di-milestones-grid') as HTMLElement;
+  let expanded = open;
+  const fit = () => {
+    grid.classList.toggle('di-milestone-collapsed', !expanded);
+    const row = (grid.firstElementChild as HTMLElement | null)?.offsetHeight;
+    const folded = row ? `${row}px` : FOLDED_HEIGHT;
+    grid.style.maxHeight = expanded ? `${grid.scrollHeight}px` : folded;
+    // Against the row, not the grid's height of the moment: that one is
+    // still on its way while the fold moves.
+    const hides = !!row && grid.scrollHeight > row + 1;
+    btn.style.display = expanded || hides ? 'block' : 'none';
+    btn.textContent = expanded ? 'Show Less' : 'Show More';
+  };
+  btn.onclick = () => {
+    expanded = !expanded;
+    onToggle(expanded);
+    fit();
+  };
+  fit();
+  // The dashboard is drawn before it is shown: the first layout comes
+  // later, and a turned phone or a resized window changes the row.
+  if (typeof ResizeObserver === 'undefined') return null;
+  const layout = new ResizeObserver(fit);
+  layout.observe(grid);
+  return layout;
+}
+
 /**
  * Renders the milestones widget with step selector.
  * @param container The element to render into.
@@ -24,6 +68,7 @@ export async function renderMilestonesWidget(
   let isNsfwEnabled = initialNsfwEnabled;
   let currentMilestoneStep: 'auto' | 'repdigit' | number = 'auto';
   let isMilestoneExpanded = false;
+  let layout: ResizeObserver | null = null;
 
   const renderMilestones = async () => {
     const milestones = await dataManager.getMilestones(
@@ -82,7 +127,7 @@ export async function renderMilestonesWidget(
     }
 
     const containerId = 'analytics-milestone-container';
-    msHtml += `<div id="${containerId}" class="di-milestone-collapsed di-milestones-grid" style="max-height:110px;">`;
+    msHtml += `<div id="${containerId}" class="di-milestone-collapsed di-milestones-grid">`;
 
     milestones.forEach((m: MilestoneEntry) => {
       const p = m.post;
@@ -159,36 +204,10 @@ export async function renderMilestonesWidget(
       };
     }
 
-    if (milestones.length > 6) {
-      const btn = container.querySelector(
-        '#analytics-milestone-toggle',
-      ) as HTMLElement;
-      const milestoneContainer = container.querySelector(
-        `#${containerId}`,
-      ) as HTMLElement;
-      btn.style.display = 'block';
-
-      if (isMilestoneExpanded) {
-        milestoneContainer.classList.remove('di-milestone-collapsed');
-        milestoneContainer.style.maxHeight =
-          milestoneContainer.scrollHeight + 'px';
-        btn.textContent = 'Show Less';
-      }
-
-      btn.onclick = () => {
-        isMilestoneExpanded = !isMilestoneExpanded;
-        if (isMilestoneExpanded) {
-          milestoneContainer.classList.remove('di-milestone-collapsed');
-          milestoneContainer.style.maxHeight =
-            milestoneContainer.scrollHeight + 'px';
-          btn.textContent = 'Show Less';
-        } else {
-          milestoneContainer.classList.add('di-milestone-collapsed');
-          milestoneContainer.style.maxHeight = '110px';
-          btn.textContent = 'Show More';
-        }
-      };
-    }
+    layout?.disconnect();
+    layout = wireFold(container, isMilestoneExpanded, open => {
+      isMilestoneExpanded = open;
+    });
   };
 
   await renderMilestones();
