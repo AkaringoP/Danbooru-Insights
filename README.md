@@ -19,13 +19,13 @@ It works at every account level, with no Gold-only features; a few things need y
 <img width="820" alt="GrassApp: the contribution graph" src="https://github.com/user-attachments/assets/968da1d7-6763-4e93-9c41-902ba39181bf" />
 
 #### UserAnalyticsApp
-<img width="264" align="top" alt="UserAnalyticsApp 1: At a glance, the pie, Popular Posts, Milestones, Monthly Activity and Taste Timeline" src="https://github.com/user-attachments/assets/65fa69c2-7d29-426d-b29c-6190db1e9d40" />
-<img width="264" align="top" alt="UserAnalyticsApp 2: Signature Characters and Uploader Type" src="https://github.com/user-attachments/assets/d641f857-4ebc-460c-a29f-2ab3053221e4" />
-<img width="264" align="top" alt="UserAnalyticsApp 3: Created Tags, Tag Cloud and Post Performance" src="https://github.com/user-attachments/assets/422092b2-649a-43ff-8a65-403ef8bb8928" />
+<img width="264" align="top" alt="UserAnalyticsApp 1: At a glance, the pie, Popular Posts, Milestones, Monthly Activity and Taste Timeline" src="https://github.com/user-attachments/assets/bda96d1d-0b1f-4cbe-9bbd-e0c7686bbd14" />
+<img width="264" align="top" alt="UserAnalyticsApp 2: Signature Characters and Uploader Type" src="https://github.com/user-attachments/assets/0470dac8-ca0c-4966-bd42-e8f63384f25b" />
+<img width="264" align="top" alt="UserAnalyticsApp 3: Created Tags, Tag Cloud and Post Performance" src="https://github.com/user-attachments/assets/38f79089-f40b-4a68-b5b2-98f4fa7365f6" />
 
 #### TagAnalyticsApp
-<img width="400" align="top" alt="TagAnalyticsApp 1: the totals, the pies, the rankings, Top Artists and Popular Posts" src="https://github.com/user-attachments/assets/261fbd08-5bed-46e4-b697-b449108d4017" />
-<img width="400" align="top" alt="TagAnalyticsApp 2: Milestones and Post History" src="https://github.com/user-attachments/assets/17035f4f-cbc5-438d-a868-197a168ed63f" />
+<img width="400" align="top" alt="TagAnalyticsApp 1: the totals, the pies, the rankings, Top Artists and Popular Posts" src="https://github.com/user-attachments/assets/4317f41c-9542-41b1-94ba-d7d3020a9323" />
+<img width="400" align="top" alt="TagAnalyticsApp 2: Milestones and Post History" src="https://github.com/user-attachments/assets/db93af02-5067-4813-b057-1e74a3055edd" />
 
 Click a picture for its full size. They are taken with made-up data.
 
