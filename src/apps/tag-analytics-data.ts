@@ -1693,12 +1693,13 @@ export class TagAnalyticsDataService {
     }
   }
 
-  async fetchNewPostCount(tagName: string): Promise<number> {
+  /** The posts of the last day, or null when the count did not come. */
+  async fetchNewPostCount(tagName: string): Promise<number | null> {
     try {
       return await fetchRemoteCount(this.rateLimiter, `${tagName} age:..1d`);
     } catch (e) {
       log.warn('Failed to fetch new post count', {error: e});
-      return 0;
+      return null;
     }
   }
 

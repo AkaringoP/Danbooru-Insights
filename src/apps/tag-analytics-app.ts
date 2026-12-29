@@ -55,7 +55,11 @@ import {
   mountPopularPosts,
   type PopularPostsState,
 } from './tag-widgets/popular-posts';
-import {TagAnalyticsChartRenderer, rankingFailed} from './tag-analytics-charts';
+import {
+  TagAnalyticsChartRenderer,
+  UNKNOWN_COUNT_TITLE,
+  rankingFailed,
+} from './tag-analytics-charts';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {showToast} from '../ui/toast';
 import {markUpdateOn, updateNoticeGroup} from '../ui/update-notice';
@@ -95,6 +99,18 @@ function tagHistoryZoneNote(): string {
   );
 }
 
+/**
+ * The posts of the last day as the summary card writes them. A count that
+ * did not come is unknown, not "+0": on a busy tag that would say that
+ * nothing was posted today.
+ */
+export function newPostsText(count: number | null | undefined): string {
+  if (count === null || count === undefined) {
+    return `<span class="di-summary-stat-trend-meta" title="${UNKNOWN_COUNT_TITLE}">${'—'}</span>`;
+  }
+  return `+${count.toLocaleString('en-US')}`;
+}
+
 /** What the history and milestones show for a logged-out viewer. */
 const HISTORY_LOCKED_MESSAGE =
   "🔒 Danbooru's reports need a login. Log in to see the monthly history.";
@@ -111,7 +127,7 @@ interface CacheCheckResult {
 interface QuickStatsResult {
   statusCounts: TagCountMap;
   latestPost: DanbooruPost | null;
-  newPostCount: number;
+  newPostCount: number | null;
   trendingPost: DanbooruPost | null;
   trendingPostNSFW: DanbooruPost | null;
   copyrightCounts: Record<string, number> | null;
@@ -1376,7 +1392,8 @@ export class TagAnalyticsApp {
     const cachedRankings = runDelta ? baseData?.rankings : undefined;
     const first100StatsPromise = historyPromise.then(async () => {
       if (first100Override.value) return first100Override.value;
-      if (cachedRankings?.uploader?.first100) {
+      // An empty list is one whose first posts did not come: asked again.
+      if (cachedRankings?.uploader?.first100?.length) {
         initialStats.first100Stats = {
           uploaderRanking: cachedRankings.uploader.first100,
           approverRanking: cachedRankings.approver.first100,
@@ -2059,7 +2076,7 @@ export class TagAnalyticsApp {
                       <div class="di-summary-stat-label">Total Uploads</div>
                       <div class="di-summary-stat-value">${totalUploads}</div>
                       <div class="di-summary-stat-trend">
-                          +${(tagData.newPostCount || 0).toLocaleString()} <span class="di-summary-stat-trend-meta">(24h)</span>
+                          ${newPostsText(tagData.newPostCount)} <span class="di-summary-stat-trend-meta">(24h)</span>
                       </div>
                   </div>
                   <!-- Right Side: Latest & Trending -->
@@ -2152,7 +2169,7 @@ export class TagAnalyticsApp {
            <div id="ranking-container">
               ${this.chartRenderer.renderRankingColumn('All-time', tagData.rankings.uploader.allTime, 'uploader', tagData.name, this.dataService.userNames, null, rankingFailed(tagData, 'uploader', 'All'))}
               ${this.chartRenderer.renderRankingColumn('Last 12 months', tagData.rankings.uploader.year, 'uploader', tagData.name, this.dataService.userNames, null, rankingFailed(tagData, 'uploader', 'Year'))}
-              ${this.chartRenderer.renderRankingColumn('First 100 posts', tagData.rankings.uploader.first100, 'uploader', tagData.name, this.dataService.userNames, hundredthPostId)}
+              ${this.chartRenderer.renderRankingColumn('First 100 posts', tagData.rankings.uploader.first100, 'uploader', tagData.name, this.dataService.userNames, hundredthPostId, rankingFailed(tagData, 'uploader', 'First'))}
            </div>
       </div>
     `;

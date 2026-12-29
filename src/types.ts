@@ -1259,5 +1259,6 @@ export interface TagAnalyticsMeta {
   latestPost?: DanbooruPost;
   trendingPost?: DanbooruPost;
   trendingPostNSFW?: DanbooruPost;
-  newPostCount?: number;
+  /** The posts of the last day. Null when the count did not come. */
+  newPostCount?: number | null;
 }

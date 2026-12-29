@@ -49,7 +49,8 @@ const TRANSLATION_UNTAGGED =
   '*_text -english_text -translation_request -translated';
 
 /** Legend tooltip of a slice whose count could not be had. */
-const UNKNOWN_COUNT_TITLE = 'Unknown: Danbooru did not return this count.';
+export const UNKNOWN_COUNT_TITLE =
+  'Unknown: Danbooru did not return this count.';
 /** Legend tooltip of a slice the viewer's search tag limit keeps from being counted. */
 const LOCKED_COUNT_TITLE =
   'Locked: this count needs a 3-tag search, over your search tag limit. ' +
@@ -215,14 +216,40 @@ const RANKING_FAILED =
   'Danbooru could not return this ranking. It is fetched again on the ' +
   'next analysis.';
 
-/** Whether the `role` ranking for `period` came back failed. */
+/** In place of the First 100 rankings when the first posts did not come. */
+const FIRST_POSTS_FAILED =
+  'Danbooru did not return the first posts. They are fetched again on ' +
+  'the next analysis.';
+
+/** Why a ranking has no list: its report failed, or the first posts did. */
+export type RankingFailure = 'report' | 'posts';
+
+/**
+ * Why the `role` ranking for `period` has nothing to show, or null when it
+ * came. The First 100 lists are counted from the tag's first posts: every
+ * post has an uploader, so no uploader there on a tag that has posts means
+ * the posts did not come, for the approvers' list too.
+ */
 export function rankingFailed(
   tagData: TagAnalyticsMeta,
   role: 'uploader' | 'approver',
-  period: 'All' | 'Year',
-): boolean {
+  period: 'All' | 'Year' | 'First',
+): RankingFailure | null {
+  if (period === 'First') {
+    const firstUploaders = tagData.rankings?.uploader?.first100;
+    return tagData.post_count > 0 && !firstUploaders?.length ? 'posts' : null;
+  }
   const slot: RankingSlot = `${role}${period}`;
-  return !!tagData.rankingsFailed?.includes(slot);
+  return tagData.rankingsFailed?.includes(slot) ? 'report' : null;
+}
+
+/** The sentence in place of a ranking's list. */
+function emptyRankingText(failed: RankingFailure | null): string {
+  if (failed === 'posts') return FIRST_POSTS_FAILED;
+  if (failed === 'report') {
+    return isAnonymousViewer() ? RANKING_FAILED_ANONYMOUS : RANKING_FAILED;
+  }
+  return 'No Data';
 }
 
 /** What a pie with nothing to draw shows instead. */
@@ -778,15 +805,11 @@ export class TagAnalyticsChartRenderer {
       {name: string; level: string; id?: number | string}
     >,
     limitId: string | number | null = null,
-    failed = false,
+    failed: RankingFailure | null = null,
   ): string {
     if (!data || data.length === 0) {
-      // A report Danbooru did not return is not "nobody".
-      const empty = failed
-        ? isAnonymousViewer()
-          ? RANKING_FAILED_ANONYMOUS
-          : RANKING_FAILED
-        : 'No Data';
+      // A list Danbooru did not return is not "nobody".
+      const empty = emptyRankingText(failed);
       return `
           <div class="di-card-sm">
               <h4 style="margin: 0 0 10px 0; font-size: 0.9em; color: var(--di-text-secondary, #666); text-align: center; border-bottom: 1px solid var(--di-border-input, #ddd); padding-bottom: 5px;">${title}</h4>
@@ -871,7 +894,7 @@ export class TagAnalyticsChartRenderer {
     container.innerHTML = `
           ${this.renderRankingColumn('All-time', rData.allTime, role, tagData.name, userNames, null, rankingFailed(tagData, rankRole, 'All'))}
           ${this.renderRankingColumn('Last 12 months', rData.year, role, tagData.name, userNames, null, rankingFailed(tagData, rankRole, 'Year'))}
-          ${this.renderRankingColumn('First 100 posts', rData.first100, role, tagData.name, userNames, limitId)}
+          ${this.renderRankingColumn('First 100 posts', rData.first100, role, tagData.name, userNames, limitId, rankingFailed(tagData, rankRole, 'First'))}
 `;
   }
 }

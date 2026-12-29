@@ -307,7 +307,7 @@ describe('a ranking Danbooru did not return', () => {
 
   const viewer = (level: string) =>
     vi.stubGlobal('document', {body: {dataset: {currentUserLevel: level}}});
-  const column = (failed: boolean) =>
+  const column = (failed: 'report' | 'posts' | null) =>
     new TagAnalyticsChartRenderer().renderRankingColumn(
       'All-time',
       [],
@@ -320,27 +320,48 @@ describe('a ranking Danbooru did not return', () => {
 
   it('says a logged-out viewer needs a login, instead of "No Data"', () => {
     viewer('0');
-    const html = column(true);
+    const html = column('report');
     expect(html).toContain('rankings need a login');
     expect(html).not.toContain('No Data');
   });
 
   it('says it is fetched again for a logged-in viewer', () => {
     viewer('20');
-    expect(column(true)).toContain('could not return this ranking');
+    expect(column('report')).toContain('could not return this ranking');
   });
 
   it('keeps "No Data" for a ranking that came back empty', () => {
     viewer('0');
-    expect(column(false)).toContain('No Data');
+    expect(column(null)).toContain('No Data');
+  });
+
+  it('says the first posts did not come, whoever looks', () => {
+    viewer('0');
+    const html = column('posts');
+    expect(html).toContain('did not return the first posts');
+    expect(html).not.toContain('No Data');
   });
 
   it('reads the failed slots of a report by role and period', () => {
     const meta = {rankingsFailed: ['approverYear']} as TagAnalyticsMeta;
-    expect(rankingFailed(meta, 'approver', 'Year')).toBe(true);
-    expect(rankingFailed(meta, 'approver', 'All')).toBe(false);
-    expect(rankingFailed({} as TagAnalyticsMeta, 'uploader', 'All')).toBe(
-      false,
-    );
+    expect(rankingFailed(meta, 'approver', 'Year')).toBe('report');
+    expect(rankingFailed(meta, 'approver', 'All')).toBeNull();
+    expect(rankingFailed({} as TagAnalyticsMeta, 'uploader', 'All')).toBeNull();
+  });
+
+  it('reads lost first posts from a tag with posts and no first uploader', () => {
+    const report = (posts: number, uploaders: number, approvers: number) =>
+      ({
+        post_count: posts,
+        rankings: {
+          uploader: {first100: Array(uploaders).fill({id: 1, count: 1})},
+          approver: {first100: Array(approvers).fill({id: 2, count: 1})},
+        },
+      }) as unknown as TagAnalyticsMeta;
+    expect(rankingFailed(report(500, 0, 0), 'uploader', 'First')).toBe('posts');
+    expect(rankingFailed(report(500, 0, 0), 'approver', 'First')).toBe('posts');
+    // Nobody approved the first posts: that is an answer.
+    expect(rankingFailed(report(500, 3, 0), 'approver', 'First')).toBeNull();
+    expect(rankingFailed(report(0, 0, 0), 'uploader', 'First')).toBeNull();
   });
 });

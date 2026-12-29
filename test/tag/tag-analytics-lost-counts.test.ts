@@ -10,7 +10,7 @@ import type {Database} from '../../src/core/database';
 import type {RateLimitedFetch} from '../../src/core/rate-limiter';
 import type {SettingsManager} from '../../src/core/settings';
 import type {TagAnalyticsMeta, TagCountMap} from '../../src/types';
-import {TagAnalyticsApp} from '../../src/apps/tag-analytics-app';
+import {TagAnalyticsApp, newPostsText} from '../../src/apps/tag-analytics-app';
 import {
   TagAnalyticsChartRenderer,
   buildPieSlices,
@@ -109,6 +109,29 @@ describe('fetchCountWithRetry', () => {
       await service.fetchCountWithRetry('touhou has:commentary commentary'),
     ).toBeNull();
     expect(asked()).toEqual([]);
+  });
+});
+
+describe('the posts of the last day', () => {
+  it.each(FAILURES)('are null, not 0, for %s', async (_label, fail) => {
+    const {service} = makeService({'touhou age:..1d': fail});
+    expect(await service.fetchNewPostCount('touhou')).toBeNull();
+  });
+
+  it('are the count when it came, 0 included', async () => {
+    const {service} = makeService({'touhou age:..1d': 0});
+    expect(await service.fetchNewPostCount('touhou')).toBe(0);
+  });
+
+  it('are written with a plus, or as unknown with its reason', () => {
+    expect(newPostsText(1234)).toBe('+1,234');
+    expect(newPostsText(0)).toBe('+0');
+    for (const lost of [null, undefined]) {
+      const host = document.createElement('div');
+      host.innerHTML = newPostsText(lost);
+      expect(host.textContent).toBe('\u2014');
+      expect(host.querySelector('span')!.title).toContain('did not return');
+    }
   });
 });
 
