@@ -308,7 +308,15 @@ A line over the bars (`.di-monthly-total-line`, in `--di-history-total`, the tag
 
 The key is the line's switch (`button.di-monthly-total-key`, `aria-pressed`, on at first, not saved). Off, the line and its axis fade out over 250 ms (the axis keeps its room, so the months do not move) and the tooltip leaves the total out.
 
-The [tag dashboard](tag-dashboard.md)'s Post History has the same switch (`button.di-history-total-btn`; the choice outlives a redraw, `TagHistoryView`). There the strip above turns grey, and the milestone stars stay in their rows at the top, line or not.
+The [tag dashboard](tag-dashboard.md)'s Post History has the same switch (`button.di-history-total-btn`; the choice outlives a redraw, `TagHistoryView`). There too the strip above turns grey, and the milestone stars stay in their rows at the top, line or not.
+
+### The whole period in a strip
+
+While the months do not fit the card and scroll, a strip at the card's top shows the whole period (`ui/period-strip.ts`, shared with the tag dashboard's Post History): the running total as an area, some years, and a frame on the months in view. Pressing or dragging on it scrolls the chart there.
+
+- It is `aria-hidden`: the chart under it holds everything it shows.
+- It follows the ratings chosen as the line does, on the same scale, and turns grey with the running total off.
+- It is drawn for the scroll box's width and again when that changes (a `ResizeObserver`). A period that fits has none.
 
 ## Taste Timeline
 

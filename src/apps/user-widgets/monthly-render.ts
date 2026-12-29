@@ -16,6 +16,7 @@ import type {ChartContext} from './shared/chart-context';
 import * as d3 from 'd3';
 import {actAsButton} from '../../ui/keyboard-button';
 import {motionMs} from '../../ui/motion';
+import {buildPeriodStrip, type PeriodStrip} from '../../ui/period-strip';
 import type {D3Any} from '../../types';
 import {
   allRatings,
@@ -83,6 +84,78 @@ function runningTotals(monthly: MonthlyStatEntry[]): RunningTotal[] {
     RATING_KEYS.forEach((k, i) => (byRating[i] += m.ratings[k]));
     return {all, byRating: [...byRating]};
   });
+}
+
+/** The ratings switched on, as the chart keeps them (all before the first). */
+function ratingsOn(chartDiv: HTMLElement | null): RatingSelection {
+  const on = chartDiv?.dataset.ratingsOn ?? RATING_KEYS.join('');
+  return Object.fromEntries(
+    RATING_KEYS.map(k => [k, on.includes(k)]),
+  ) as RatingSelection;
+}
+
+/** Where the months stand, for the strip over them. */
+interface StripPlace {
+  scroller: HTMLElement;
+  drawingWidth: number;
+  left: number;
+  right: number;
+  max: number;
+  months: Array<{date: string; x: number}>;
+}
+
+/**
+ * The strip of the whole period at the card's top, while the months do not
+ * fit and scroll. It is drawn again when the card's width changes. Returns
+ * what moves it to another choice of ratings, as the line under it does.
+ */
+function wirePeriodStrip(
+  chartDiv: HTMLElement,
+  card: HTMLElement,
+  totals: RunningTotal[],
+  place: StripPlace,
+  signal?: AbortSignal,
+): (sel: RatingSelection, ms: number) => void {
+  const {scroller, drawingWidth} = place;
+  const chosen = (sel: RatingSelection) =>
+    totals.map(t =>
+      isAllRatings(sel)
+        ? t.all
+        : RATING_KEYS.reduce(
+            (sum, k, i) => sum + (sel[k] ? t.byRating[i] : 0),
+            0,
+          ),
+    );
+  let strip: PeriodStrip | null = null;
+  let drawing = new AbortController();
+  let drawnFor = 0;
+  const draw = () => {
+    const viewWidth = scroller.clientWidth;
+    if (viewWidth === drawnFor) return;
+    drawnFor = viewWidth;
+    drawing.abort();
+    strip?.svg.remove();
+    strip = null;
+    if (viewWidth <= 0 || viewWidth >= drawingWidth) return;
+    drawing = new AbortController();
+    strip = buildPeriodStrip({
+      ...place,
+      viewWidth,
+      totals: chosen(ratingsOn(chartDiv)),
+      signal: drawing.signal,
+    });
+    card.prepend(strip.svg);
+  };
+  draw();
+  if (typeof ResizeObserver !== 'undefined') {
+    const sizes = new ResizeObserver(draw);
+    sizes.observe(scroller);
+    if (signal?.aborted) sizes.disconnect();
+    else {
+      signal?.addEventListener('abort', () => sizes.disconnect(), {once: true});
+    }
+  }
+  return (sel, ms) => strip?.setTotals(chosen(sel), ms);
 }
 
 /** The running total's axis, fixed at the chart's right. */
@@ -264,9 +337,13 @@ function buildTotalKey(chartDiv: HTMLElement): HTMLButtonElement {
  * ratings stacked, General at the bottom, on the same scale, and the
  * running total follows them. The choice is kept on `chartDiv`
  * (`data-ratings-on`) for the tooltip. Before the switches, the key of the
- * running total's line, which is its switch too.
+ * running total's line, which is its switch too. `onRatings` hears a choice
+ * and how long the move to it takes.
  */
-function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
+function buildMonthlyHead(
+  chartDiv: HTMLElement,
+  onRatings: (sel: RatingSelection, ms: number) => void,
+): HTMLElement {
   const head = document.createElement('div');
   head.className = 'di-monthly-head';
   const title = document.createElement('h3');
@@ -305,7 +382,9 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
         String(sel[b.dataset.rating as RatingKey]),
       );
     }
-    redrawTotalLine(chartDiv, sel, ms === 0 ? 0 : motionMs(TOTAL_LINE_MS));
+    const lineMs = ms === 0 ? 0 : motionMs(TOTAL_LINE_MS);
+    redrawTotalLine(chartDiv, sel, lineMs);
+    onRatings(sel, lineMs);
     const split = 'di-monthly-chart--rating';
     if (isAllRatings(sel)) {
       if (!chartDiv.classList.contains(split)) return;
@@ -331,6 +410,35 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   controls.append(key, bar);
   head.append(title, controls);
   return head;
+}
+
+/** A dashed line where the account's level changed, by day of the month. */
+function levelMarkers(
+  levelChanges: LevelChangeEvent[],
+  monthly: MonthlyStatEntry[],
+  step: number,
+  plot: {left: number; top: number; base: number},
+): string {
+  const [sY, sM] = monthly[0].date.split('-').map(Number);
+  return levelChanges
+    .map(lc => {
+      const pY = lc.date.getFullYear();
+      const pM = lc.date.getMonth() + 1;
+      const daysInMonth = new Date(pY, pM, 0).getDate();
+      const idx =
+        (pY - sY) * 12 + (pM - sM) + (lc.date.getDate() - 1) / daysInMonth;
+      if (idx < 0 || idx > monthly.length) return '';
+      const x = plot.left + step * idx;
+      return `
+        <g class="promotion-marker">
+           <line x1="${x}" y1="${plot.top}" x2="${x}" y2="${plot.base}" stroke="#ff5722" stroke-width="2" stroke-dasharray="4 2"></line>
+           <rect x="${x - 4}" y="${plot.top}" width="8" height="${plot.base - plot.top}" fill="transparent">
+               <title>${localDateString(lc.date)}: ${lc.fromLevel} → ${lc.toLevel}</title>
+           </rect>
+        </g>
+     `;
+    })
+    .join('');
 }
 
 /** The search for a month's uploads: from its first day to the next month's. */
@@ -509,30 +617,11 @@ export async function renderHistoryChart(
   );
   svg += `<path class="di-monthly-total-line" data-base="${base}" data-per-post="${perPost}" d="${totalLine}" />`;
 
-  if (levelChanges && levelChanges.length > 0) {
-    const [sY, sM] = monthly[0].date.split('-').map(Number);
-    levelChanges.forEach((lc: LevelChangeEvent) => {
-      const pY = lc.date.getFullYear();
-      const pM = lc.date.getMonth() + 1;
-      const pD = lc.date.getDate();
-      const monthDiff = (pY - sY) * 12 + (pM - sM);
-      const daysInMonth = new Date(pY, pM, 0).getDate();
-      const frac = (pD - 1) / daysInMonth;
-      const idx = monthDiff + frac;
-
-      if (idx < 0 || idx > monthly.length) return;
-      const x = padLeftScroll + step * idx;
-
-      svg += `
-        <g class="promotion-marker">
-           <line x1="${x}" y1="${padTop}" x2="${x}" y2="${vHeight - padBottom}" stroke="#ff5722" stroke-width="2" stroke-dasharray="4 2"></line>
-           <rect x="${x - 4}" y="${padTop}" width="8" height="${vHeight - padBottom - padTop}" fill="transparent">
-               <title>${localDateString(lc.date)}: ${lc.fromLevel} → ${lc.toLevel}</title>
-           </rect>
-        </g>
-     `;
-    });
-  }
+  svg += levelMarkers(levelChanges, monthly, step, {
+    left: padLeftScroll,
+    top: padTop,
+    base,
+  });
 
   monthly.forEach((mo: MonthlyStatEntry, idx: number) => {
     const mKey = mo.date;
@@ -586,14 +675,34 @@ export async function renderHistoryChart(
   svg += '<circle class="di-monthly-total-dot" r="4" />';
   svg += '</svg>';
 
-  chartDiv.appendChild(buildMonthlyHead(chartDiv));
+  let moveStrip: ReturnType<typeof wirePeriodStrip> | null = null;
+  chartDiv.appendChild(
+    buildMonthlyHead(chartDiv, (sel, ms) => moveStrip?.(sel, ms)),
+  );
   chartWrapper.innerHTML = svg;
   // Month click → that month's post search; hover, keyboard and touch
   // show the month's count (wireMonthColumns).
   wireMonthColumns(chartWrapper, isTouch2, signal);
-  chartDiv.appendChild(mainWrapper);
+  const card = document.createElement('div');
+  card.className = 'di-monthly-card';
+  card.appendChild(mainWrapper);
+  chartDiv.appendChild(card);
 
   container.appendChild(chartDiv);
+  moveStrip = wirePeriodStrip(
+    chartDiv,
+    card,
+    totals,
+    {
+      scroller: chartWrapper,
+      drawingWidth: vWidth,
+      left: yAxisWidth,
+      right: totalAxisWidth,
+      max: totalMax,
+      months: monthly.map((m, idx) => ({date: m.date, x: centreX(idx)})),
+    },
+    signal,
+  );
 
   setTimeout(() => {
     if (chartWrapper) chartWrapper.scrollLeft = chartWrapper.scrollWidth;
@@ -637,14 +746,8 @@ function wireMonthColumns(
     (target as Element | null)?.closest?.('.month-column') ?? null;
   // The ratings shown (all four while every switch is on, when the month
   // shown is the one bar drawn cut by rating).
-  const ratingsShown = (): RatingSelection => {
-    const on =
-      chartWrapper.closest<HTMLElement>('.di-monthly-chart')?.dataset
-        .ratingsOn ?? RATING_KEYS.join('');
-    return Object.fromEntries(
-      RATING_KEYS.map(k => [k, on.includes(k)]),
-    ) as RatingSelection;
-  };
+  const ratingsShown = () =>
+    ratingsOn(chartWrapper.closest<HTMLElement>('.di-monthly-chart'));
   // The month's uploads of the ratings shown: what its bar stands for.
   const openSearch = (column: Element) => {
     const url = column.getAttribute('data-search-url');

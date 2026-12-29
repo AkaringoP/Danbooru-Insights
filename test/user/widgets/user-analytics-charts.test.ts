@@ -893,6 +893,47 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     );
   });
 
+  it('has the whole period in a strip while the months scroll', async () => {
+    const fits = await renderChart();
+    expect(fits.querySelector('.di-period-strip')).toBeNull();
+    const width = vi
+      .spyOn(Element.prototype, 'clientWidth', 'get')
+      .mockReturnValue(400);
+    const container = await renderChart();
+    width.mockRestore();
+    const strip = container.querySelector('.di-monthly-card > svg')!;
+    expect(strip.getAttribute('class')).toBe('di-period-strip');
+    expect(strip.getAttribute('width')).toBe(String(45 + 400 + 40));
+    expect(strip.querySelector('.di-period-strip-year')?.textContent).toBe(
+      '2024',
+    );
+    // Half of the 800px drawing shows, and the frame moves with it.
+    const frame = strip.querySelector('.di-period-strip-window')!;
+    expect(frame.getAttribute('width')).toBe('200');
+    const scroller = container.querySelector('.di-monthly-scroll')!;
+    scroller.scrollLeft = 400;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(frame.getAttribute('x')).toBe('245');
+  });
+
+  it("the strip follows the ratings chosen, like the total's line", async () => {
+    vi.stubGlobal('matchMedia', () => ({matches: true}));
+    const width = vi
+      .spyOn(Element.prototype, 'clientWidth', 'get')
+      .mockReturnValue(400);
+    const container = await renderChart();
+    width.mockRestore();
+    const line = container.querySelector('.di-period-strip-line')!;
+    const all = line.getAttribute('d');
+    const ratings =
+      container.querySelectorAll<HTMLElement>('.di-monthly-rating');
+    ratings[3].click();
+    expect(line.getAttribute('d')).not.toBe(all);
+    ratings[3].click();
+    expect(line.getAttribute('d')).toBe(all);
+    vi.unstubAllGlobals();
+  });
+
   it('opens the ratings shown only', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const container = await renderChart();

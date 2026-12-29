@@ -3103,14 +3103,19 @@ const GLOBAL_CSS = `
     .di-monthly-chart--rating .di-monthly-column--active .di-monthly-segs {
         opacity: 0.75;
     }
-    .di-monthly-frame {
-        display: flex;
-        width: 100%;
-        position: relative;
+    .di-monthly-card {
         border: 1px solid var(--di-border-light, #eee);
         border-radius: 8px;
         background-color: var(--di-chart-bg, #fff);
         overflow: hidden;
+    }
+    .di-monthly-card > .di-period-strip {
+        margin-top: 8px;
+    }
+    .di-monthly-frame {
+        display: flex;
+        width: 100%;
+        position: relative;
     }
     .di-monthly-y-axis {
         flex-shrink: 0;
@@ -4826,6 +4831,51 @@ const GLOBAL_CSS = `
         width: 100%;
     }
 
+    /* The strip of the whole period over a monthly chart that scrolls
+       (ui/period-strip.ts), on both dashboards. */
+    .di-period-strip {
+        display: block;
+        margin-bottom: 4px;
+        cursor: pointer;
+        touch-action: pan-y;
+        user-select: none;
+    }
+    .di-period-strip-area {
+        fill: var(--di-history-total, #c2185b);
+        fill-opacity: 0.16;
+    }
+    .di-period-strip-line {
+        fill: none;
+        stroke: var(--di-history-total, #c2185b);
+        stroke-width: 1.5;
+    }
+    /* With the running total off, the strip is only the period's outline. */
+    .di-period-strip-area,
+    .di-period-strip-line {
+        transition: fill 0.25s ease, stroke 0.25s ease;
+    }
+    .di-history--no-total .di-period-strip-area,
+    .di-monthly-chart--no-total .di-period-strip-area {
+        fill: var(--di-text-muted, #888);
+    }
+    .di-history--no-total .di-period-strip-line,
+    .di-monthly-chart--no-total .di-period-strip-line {
+        stroke: var(--di-text-muted, #888);
+    }
+    .di-period-strip-tick {
+        stroke: var(--di-text-muted, #888);
+        stroke-opacity: 0.25;
+    }
+    .di-period-strip-year {
+        fill: var(--di-text-secondary, #666);
+        font-size: 10px;
+    }
+    .di-period-strip-window {
+        fill: var(--di-link, #007bff);
+        fill-opacity: 0.1;
+        stroke: var(--di-link, #007bff);
+    }
+
     /* The Post History chart (apps/tag-history-chart.ts): monthly bars on
        the left axis, the running total over them on the right one, and a
        strip of the whole period above while the bars scroll. */
@@ -4902,8 +4952,7 @@ const GLOBAL_CSS = `
         color: var(--di-history-total, #c2185b);
     }
     .di-history-axis svg,
-    .di-history-scroll svg,
-    .di-history-strip {
+    .di-history-scroll svg {
         display: block;
     }
     .di-history-scroll {
@@ -4963,45 +5012,6 @@ const GLOBAL_CSS = `
     }
     .di-history-star:not(.star-shiny) {
         filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3));
-    }
-    .di-history-strip {
-        margin-bottom: 4px;
-        cursor: pointer;
-        touch-action: pan-y;
-        user-select: none;
-    }
-    .di-history-strip-area {
-        fill: var(--di-history-total, #c2185b);
-        fill-opacity: 0.16;
-    }
-    .di-history-strip-line {
-        fill: none;
-        stroke: var(--di-history-total, #c2185b);
-        stroke-width: 1.5;
-    }
-    /* With the running total off, the strip is only the period's outline. */
-    .di-history-strip-area,
-    .di-history-strip-line {
-        transition: fill 0.25s ease, stroke 0.25s ease;
-    }
-    .di-history--no-total .di-history-strip-area {
-        fill: var(--di-text-muted, #888);
-    }
-    .di-history--no-total .di-history-strip-line {
-        stroke: var(--di-text-muted, #888);
-    }
-    .di-history-strip-tick {
-        stroke: var(--di-text-muted, #888);
-        stroke-opacity: 0.25;
-    }
-    .di-history-strip-year {
-        fill: var(--di-text-secondary, #666);
-        font-size: 10px;
-    }
-    .di-history-strip-window {
-        fill: var(--di-link, #007bff);
-        fill-opacity: 0.1;
-        stroke: var(--di-link, #007bff);
     }
     .di-history-tooltip {
         position: absolute;
