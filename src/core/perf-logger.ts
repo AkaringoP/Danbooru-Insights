@@ -79,7 +79,7 @@ class PerfLogger {
     try {
       localStorage.setItem(ENABLED_KEY, on ? '1' : '0');
     } catch {
-      // Ignore storage failures; in-memory toggle still applies.
+      // Storage unavailable: the switch holds for this page only.
     }
   }
 
@@ -93,11 +93,10 @@ class PerfLogger {
     if (!this.enabled) return;
     this.marks.set(label, performance.now());
     try {
-      // `performance.mark` is fire-and-forget; failures are non-fatal.
       performance.mark(`${label}:start`, meta ? {detail: meta} : undefined);
     } catch {
-      // Some environments (e.g. very old browsers, sandboxed iframes)
-      // reject custom marks; ignore.
+      // The browser refuses the mark: the span is missing from its
+      // Performance panel, and the log still has it.
     }
   }
 

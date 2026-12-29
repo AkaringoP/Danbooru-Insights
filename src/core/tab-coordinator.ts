@@ -135,7 +135,7 @@ export class TabCoordinator {
     try {
       this.channel?.postMessage(msg);
     } catch {
-      // Channel may be closed — ignore
+      // The channel is closed: this tab is leaving and has no one to tell.
     }
   }
 

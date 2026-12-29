@@ -257,7 +257,7 @@ export async function requestPersistence(): Promise<boolean> {
   try {
     if (localStorage.getItem(PERSIST_FLAG) === '1') return true;
   } catch {
-    // localStorage may throw in sandboxed/private mode — proceed.
+    // Storage unavailable: it is not known whether we asked, so ask.
   }
   if (
     typeof navigator === 'undefined' ||
@@ -273,7 +273,7 @@ export async function requestPersistence(): Promise<boolean> {
       try {
         localStorage.setItem(PERSIST_FLAG, '1');
       } catch {
-        // ignore
+        // Storage unavailable: the next sync asks again, and gets a yes.
       }
     }
     return granted;
@@ -305,7 +305,7 @@ export async function deleteUserData(
   try {
     localStorage.removeItem(`${SYNC_KEY_PREFIX}${uploaderId}`);
   } catch {
-    // localStorage unavailable
+    // Storage unavailable: there is no stamp to remove.
   }
   await db.sync_meta?.delete(uploaderId);
   await db.user_stats?.delete(String(uploaderId));
@@ -351,7 +351,7 @@ export async function evictOldestNonCurrentUser(
       try {
         syncStr = localStorage.getItem(`${SYNC_KEY_PREFIX}${uid}`);
       } catch {
-        // localStorage unavailable — treat as oldest.
+        // Storage unavailable: no stamp, so the user counts as the oldest.
       }
       const meta = await readSyncMeta(db, uid);
       if (Date.now() - (meta?.syncStartedAt ?? 0) < RECENT_SYNC_MS) continue;

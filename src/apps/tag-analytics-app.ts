@@ -254,7 +254,8 @@ export class TagAnalyticsApp {
       }
       statusLabel.style.display = 'inline';
     } catch {
-      // Status display is non-critical, ignore errors
+      // The cache could not be read. Only the label beside the button stays
+      // empty; the button itself analyses the tag as if nothing were kept.
     }
   }
 

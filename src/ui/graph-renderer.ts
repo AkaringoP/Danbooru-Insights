@@ -2895,15 +2895,6 @@ export class GraphRenderer {
       onRefresh,
     });
 
-    // --- GUARD: Empty Data Guard ---
-    // Removed to allow empty graph rendering
-    /*
-    if (source.length === 0) {
-      ...
-      return;
-    }
-    */
-
     const currentThresholds = this.settingsManager.getThresholdsForView(
       String(userIdVal),
       metric as import('../types').Metric,

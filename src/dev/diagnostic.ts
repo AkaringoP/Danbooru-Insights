@@ -1062,7 +1062,7 @@ async function populatePanel(panel: DiagPanel): Promise<void> {
   try {
     db = await openDb();
   } catch {
-    // DB open failed — continue with null db
+    // The database does not open: the panel shows the rest without it.
   }
 
   // 3. System section (always)

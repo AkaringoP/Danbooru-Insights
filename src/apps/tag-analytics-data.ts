@@ -988,7 +988,7 @@ export class TagAnalyticsDataService {
       const val = localStorage.getItem('danbooru_tag_analytics_retention');
       if (val) return parseInt(val, 10);
     } catch {
-      // Fallback to default
+      // Storage unavailable: no choice was kept, so the default holds.
     }
     return 7;
   }

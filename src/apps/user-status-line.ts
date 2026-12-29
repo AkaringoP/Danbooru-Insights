@@ -317,7 +317,7 @@ export function injectButton(app: UserAnalyticsApp): void {
         try {
           await app.initialStatusCheck;
         } catch {
-          // Ignored — errors are already logged in updateHeaderStatus.
+          // updateHeaderStatus has logged it; the click goes on without it.
         }
       }
 
