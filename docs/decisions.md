@@ -7,6 +7,10 @@ made twice by accident. A new one is a row here, with its reason. "Account" and
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-29 | The tags of the user dashboard's Popular Posts open `/posts` for the tag alone, not for the user's posts of it. | The owner's choice. |
+| 2026-12-29 | The tag dashboard's pie legend gives a name and a share; the count is in the slice's tooltip, which a first tap opens on a touch screen and a second one follows to the search. | The counts beside the shares left the names no room on a phone. |
+| 2026-12-29 | A setting that cannot be taken is said under its field, which stays marked until it is typed in again, not in a toast. | A toast is gone before the value is corrected, and does not say which field it means. |
+| 2026-12-29 | The space between widgets belongs to the list, not to each widget. | Each widget had margins of its own, so the gaps changed with the order set in the layout editor. |
 | 2026-12-29 | The tag dashboard has a 🔄 that analyzes the tag at once, and its 🗑 stays in the header. | A report under a day old was brought up to date only after many new posts, and 🗑 deletes one tag's data while ⚙ sets every tag's. |
 | 2026-12-29 | Taste Timeline stacks each year by that year's uploads, not in the legend's order. | The owner asked for it: a year's favourite is then read off the bottom of its column. A tag is followed over the years by its colour and by marking it in the legend. |
 | 2026-12-29 | A tag has one colour in the pie and in Taste Timeline, from the timeline's palette. | A copyright was light blue in one and orange in the other. The pie's old order ran through neighbouring hues that a colour blind reader could not tell apart, and most of its lighter steps cannot carry the timeline's white text. |
