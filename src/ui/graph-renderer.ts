@@ -242,7 +242,9 @@ const GRASS_INLINE_CSS = `
             display: flex;
             flex-direction: column;
             gap: 4px;
+            box-sizing: border-box;
             width: fit-content;
+            max-width: 100%;
             margin: 0 auto;
             padding: 10px;
             background: var(--grass-bg, rgba(128, 128, 128, 0.05));
@@ -251,9 +253,10 @@ const GRASS_INLINE_CSS = `
           }
           #danbooru-grass-summary-grid {
             display: grid;
-            grid-template-columns: repeat(12, 1fr);
+            /* The cells shrink on a screen too narrow for twelve of them. */
+            grid-template-columns: repeat(12, minmax(0, 22px));
             gap: 4px;
-            width: fit-content;
+            min-width: 0;
           }
           .summary-row-container {
             display: flex;
@@ -264,7 +267,8 @@ const GRASS_INLINE_CSS = `
             display: flex;
             flex-direction: column;
             justify-content: space-around;
-            height: 48px; /* 22px * 2 + 4px gap */
+            align-self: stretch;
+            flex-shrink: 0;
             padding-top: 2px;
           }
           .summary-top-labels {
@@ -280,13 +284,18 @@ const GRASS_INLINE_CSS = `
              font-size: 10px;
              white-space: nowrap;
           }
+          /* Over the middle of the first and the seventh of twelve cells, with
+             their eleven gaps of 4px. */
           .top-label-item {
             position: absolute;
+            left: calc((100% - 44px) / 24);
             transform: translateX(-50%);
           }
+          .top-label-item + .top-label-item {
+            left: calc((100% - 44px) * 13 / 24 + 24px);
+          }
           .large-grass-cell {
-            width: 22px;
-            height: 22px;
+            aspect-ratio: 1;
             background-color: var(--grass-empty-cell, #ebedf0);
             border-radius: 4px;
             transition: background-color 0.2s, transform 0.1s, box-shadow 0.2s;
@@ -1511,12 +1520,10 @@ export class GraphRenderer {
     const label0 = document.createElement('div');
     label0.className = 'summary-label top-label-item';
     label0.textContent = '0 / 12';
-    label0.style.left = '11px'; // Center of first cell (22px/2)
 
     const label6 = document.createElement('div');
     label6.className = 'summary-label top-label-item';
     label6.textContent = '6 / 18';
-    label6.style.left = `${11 + (22 + 4) * 6}px`; // Center of 7th cell
 
     topLabels.appendChild(label0);
     topLabels.appendChild(label6);
