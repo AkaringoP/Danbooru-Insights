@@ -30,14 +30,13 @@ const workerLog = createLogger('Analytics:Worker');
  * 200-post page and 400 ms between a worker's pages, 5 workers send about
  * 3.5 requests per second on average: this count, not the limiter's cap,
  * sets a lone sync's pace. The cap (`CONFIG.RATE_LIMITER.rps`, 4.5) only
- * trims the moments when pages come back faster, and those bursts are what
- * Cloudflare's rule in front of Danbooru refuses (about 50 requests per
- * 10 s, T-213).
+ * trims the moments when pages come back faster. What Cloudflare refuses in
+ * front of Danbooru looks like a count per minute, from about 181 requests
+ * in 60 s.
  *
- * It was briefly 4 (T-211, about 2.9 req/s), when the 429s were read as a
- * two-minute budget; that reading was ruled out and the cap took over the
- * job (measured 2026-11-13: 4 workers at a 4.5 cap, no 429 in three full
- * syncs of a 46k-upload account, 100–131 s each).
+ * The server's own time per page decides whether a sync meets that count:
+ * with 4 workers (about 2.9 req/s) under the 4.5 cap, three full syncs of a
+ * 46k-upload account drew no 429 (100–131 s each, 2026-11-13).
  */
 export const SYNC_WORKERS = 5;
 
@@ -45,7 +44,7 @@ export const SYNC_WORKERS = 5;
  * Numbered pages the full sync asks for before it re-anchors the search on
  * `id:>` the last post it has. Danbooru answers 410 past the viewer's page
  * limit (`User.page_limit`: 1000 below Gold, 5000 from Gold), which at 200
- * posts a page used to end a Member's sync of a larger account at 200,000
+ * posts a page would end a Member's sync of a larger account at 200,000
  * posts. 1000 fits every level.
  */
 export const SYNC_SEGMENT_PAGES = 1000;
@@ -55,18 +54,18 @@ const SYNC_PAGE_LIMIT = 200;
 
 /**
  * Pages the full sync's reorder buffer may hold before the workers stop
- * claiming new ones (T-504). Pages commit in order, so one page stuck in
- * its retries let the others pile up behind it without bound; this caps
+ * claiming new ones. Pages commit in order, so without a bound one page
+ * stuck in its retries would let the others pile up behind it; this caps
  * that at 5,000 posts in memory, and the requests sent meanwhile.
  */
 export const SYNC_BUFFER_MAX_PAGES = 25;
 
-/** How often a worker held by a full buffer looks again (T-504). */
+/** How often a worker held by a full buffer looks again. */
 const SYNC_BUFFER_POLL_MS = 250;
 
 /**
- * Resolves once the reorder buffer has room for another page — true — or
- * false when the run ends meanwhile (T-504).
+ * Resolves once the reorder buffer has room for another page (true), or
+ * with false when the run ends meanwhile.
  */
 async function waitForBufferRoom(
   buffer: Map<number, unknown>,
@@ -81,7 +80,7 @@ async function waitForBufferRoom(
 
 /**
  * Syncs all posts for the user using parallel buffered fetching.
- * Orchestrator only — the three private helpers below
+ * Orchestrator only: the three private helpers below
  * (calculateResumeStartId → createSyncPageWorker → finalizeSyncMetadata)
  * carry the actual logic.
  *
@@ -90,7 +89,7 @@ async function waitForBufferRoom(
  * @return {Promise<SyncOutcome>} `complete: false` when the run did not
  *   cover every page: the data is prefix-consistent but partial, so callers
  *   should warn rather than report success, and the next open resumes it.
- *   The two early returns below never fetched anything at all — they carry
+ *   The two early returns below never fetched anything at all: they carry
  *   `started: false` so callers can tell "nothing changed" apart from
  *   "changed, but only partly".
  * @param options.pageLimit Posts per page, {@link SYNC_PAGE_LIMIT} unless
@@ -160,7 +159,7 @@ async function runFullSync(
 
   try {
     // Mid-sync until it completes: the stale-data cleanup keeps the rows
-    // of a run that fails (T-404).
+    // of a run that fails.
     await patchSyncMeta(manager.db, uploaderId, {syncStartedAt});
     manager.forgetLocalRows(uploaderId);
 
@@ -170,10 +169,8 @@ async function runFullSync(
     );
     perfStats.totalPosts = total;
 
-    // 2. Resume Check — find startId + seed currentNo for sequential
-    // `no` field assignment. See helper for the dropped early-return
-    // guard ("startId === 0 && currentNo >= total" was unreachable —
-    // currentNo only becomes positive when startId > 0).
+    // 2. Resume Check: find startId + seed currentNo for sequential
+    // `no` field assignment.
     const resume = await manager.calculateResumeStartId(uploaderId);
     const {startId} = resume;
     let {currentNo} = resume;
@@ -184,11 +181,11 @@ async function runFullSync(
     perfStats.initialCurrentNo = currentNo;
 
     // A run from the start searches from the user's first post, not
-    // `id:>0` (T-508). `startId` keeps meaning "from the start" for the
+    // `id:>0`. `startId` keeps meaning "from the start" for the
     // ghost prune and the completion stamps.
     const anchor = await manager.syncAnchor(userInfo, startId);
 
-    // 3. Worker pool — claim pages, fetch with retry, commit in order.
+    // 3. Worker pool: claim pages, fetch with retry, commit in order.
     // Danbooru refuses numbered pages past the viewer's page limit, so the
     // pool runs one segment of SYNC_SEGMENT_PAGES at a time: when a
     // segment runs out of page numbers with posts still coming, the next
@@ -204,7 +201,7 @@ async function runFullSync(
     let lastSeenId = anchor;
     let segmentStartId = anchor;
     // The server's clock at the first page: the rows reflect Danbooru as
-    // of then at the latest (T-402's change watermark).
+    // of then at the latest (the change watermark).
     let firstResponseAt: number | null = null;
     for (;;) {
       let pageOffset = 1;
@@ -299,7 +296,7 @@ async function runFullSync(
   } finally {
     perfLogger.end('dbi:db:sync:full:total', perfStats);
     // The edge's rule is unknown; a long sync is the best sample of it.
-    // Logged even with no 429, which bounds the limit from below (T-209).
+    // Logged even with no 429, which bounds the limit from below.
     const traffic = manager.rateLimiter.trafficSummary();
     log.info('Sync traffic', {
       edge429s: traffic.edge429s - edge429sAtStart,
@@ -317,7 +314,7 @@ async function runFullSync(
  *   2. fetches with retries on 429 / 5xx / timeout / network errors
  *      (classifySyncFetchError, up to SYNC_PAGE_MAX_ATTEMPTS),
  *   3. buffers the result by page number,
- *   4. drains the buffer in order — bulkPut'ing each batch with
+ *   4. drains the buffer in order, bulkPut'ing each batch with
  *      `no: ++currentNo` sequential numbering.
  *
  * Ordered commit ensures the `no` field is monotonic across the whole
@@ -382,10 +379,9 @@ function createSyncPageWorker(
   } = args;
   const WORKER_DELAY = 400; // pause between pages, per worker
 
-  // T-26 baseline: arrow complexity 20. Worker body — retry/backoff +
-  // buffer commit ordering + sequential `no` assignment + completion
-  // detection. Already a T-25 extracted helper; further split would
-  // fragment the retry state.
+  // Complexity 20, over the limit: retry/backoff, buffer commit ordering,
+  // sequential `no` assignment and completion detection in one worker
+  // body. Splitting it further would fragment the retry state.
   // eslint-disable-next-line complexity
   return async (workerId: number) => {
     const workerLabel = `dbi:db:sync:full:worker.${workerId}`;
@@ -400,7 +396,7 @@ function createSyncPageWorker(
 
     try {
       while (getHasMore()) {
-        // 1. Claim a page — once the buffer has room (T-504): while an
+        // 1. Claim a page, once the buffer has room: while an
         // earlier page is stuck in its retries, the pages behind it wait
         // in memory, and more requests would only add to them.
         if (!(await waitForBufferRoom(buffer, getHasMore))) return;
@@ -427,7 +423,7 @@ function createSyncPageWorker(
             `Fetching Page ${currentPage} (Pending: ${pending})...`,
           );
 
-          // Retry Logic — see classifySyncFetchError for what is retried.
+          // Retry Logic: see classifySyncFetchError for what is retried.
           let items: DanbooruPost[] | null = null;
           let attempts = 0;
           while (attempts < SYNC_PAGE_MAX_ATTEMPTS) {
@@ -477,7 +473,7 @@ function createSyncPageWorker(
 
           // 2. Buffer the result
           buffer.set(currentPage, items);
-          // A short page is the last (T-504): claim no more. Pages already
+          // A short page is the last: claim no more. Pages already
           // in flight past it come back empty.
           if (items.length < limit) {
             markLast(currentPage);
@@ -511,7 +507,7 @@ function createSyncPageWorker(
               pagesCommittedByWorker++;
               perfStats.pagesCommitted++;
 
-              // Update Progress — currentNo is monotonic via bumpCurrentNo
+              // Update Progress: currentNo is monotonic via bumpCurrentNo
               const current = getCurrentNo();
               reportProgress(current, total > current ? total : current);
             }
@@ -525,7 +521,7 @@ function createSyncPageWorker(
             error: e,
           });
           // Stopping here leaves the DB prefix-consistent (ordered commit),
-          // so the next sync resumes cleanly — but the run did NOT cover
+          // so the next sync resumes cleanly, but the run did NOT cover
           // every page. Flag it so the caller skips the "synced" stamp and
           // warns, instead of reporting success over partial data.
           markFailed(currentPage);
@@ -559,7 +555,7 @@ function createSyncPageWorker(
  * backfill complete for full (fresh) syncs, evict stale data from
  * other users, refresh aggregated stats, and request persistent
  * storage (first-time engagement signal). Idempotent across calls
- * — safe to invoke per sync.
+ * (safe to invoke per sync).
  */
 async function finalizeSyncMetadata(
   manager: AnalyticsDataManager,
@@ -590,7 +586,7 @@ async function finalizeSyncMetadata(
   // Completion claims are only written when every page landed. Stamping
   // them after a failed page would tell the next open "this user is fully
   // synced" over partial data, and the resume would never happen. The
-  // stats refresh below still runs — what we did commit is
+  // stats refresh below still runs: what we did commit is
   // prefix-consistent and should be reflected in the UI.
   if (succeeded) {
     // Save "Last Synced Date" metadata
@@ -600,7 +596,7 @@ async function finalizeSyncMetadata(
     // A fresh (startId 0) run wrote every row with the current fields
     // version (`POST_FIELDS_VERSION`). An incremental one touched only the
     // last month: older rows may still lack the fields, and the backfill
-    // brings them up (T-403).
+    // brings them up.
     if (startId === 0) {
       await manager.recordFullSyncMeta(uploaderId, firstResponseAt);
     } else {
@@ -613,12 +609,12 @@ async function finalizeSyncMetadata(
     await manager.noteProfileCount(userInfo, uploaderId);
   }
 
-  // Other users' stale data (cleanupStaleData) is no longer cleaned here:
-  // the app runs it once the dashboard after the sync is painted (T-503).
+  // Other users' stale data (cleanupStaleData) is not cleaned here: the
+  // app runs it once the dashboard after the sync is painted.
 
   // Signal UI: Processing Stats. A failed run reports what it actually
-  // committed — painting total/total here showed "46,894 / 46,894 (100%)"
-  // over a sync that had stopped thousands of posts short.
+  // committed: painting total/total here would show "46,894 / 46,894
+  // (100%)" over a sync that had stopped thousands of posts short.
   reportProgress(
     succeeded ? total : Math.min(committed, total),
     total,
@@ -628,7 +624,7 @@ async function finalizeSyncMetadata(
   // Refresh the critical (cheap, must-be-fresh) stats after sync. If startId
   // was 0, it was a Full Sync; otherwise it's a Partial Sync. Heavy tag
   // distributions freshen post-paint via the dashboard's SWR revalidate.
-  // The rows changed: count them again (T-406).
+  // The rows changed: count them again.
   manager.forgetLocalRows(uploaderId);
   await manager.refreshCriticalStats(userInfo, startId === 0);
 

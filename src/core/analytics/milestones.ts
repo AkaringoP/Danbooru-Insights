@@ -78,9 +78,9 @@ export function getNextMilestone(
 
 /**
  * Fetches milestone rows' thumbnails (`media_asset[variants]` and the
- * preview), 100 ids a request, and stores them on the rows — `variants`
+ * preview), 100 ids a request, and stores them on the rows: `variants` is
  * an empty list for an id Danbooru answered without them or not at all,
- * so the row is not asked again (T-506). A failed request stores nothing.
+ * so the row is not asked again. A failed request stores nothing.
  */
 async function lookUpMilestoneThumbnails(
   manager: AnalyticsDataManager,
@@ -136,7 +136,7 @@ export async function getMilestones(
   const total = await manager.rowCount(uploaderId);
   if (total === 0) return [];
 
-  // Cache key includes step and nsfw flag — thumbnails for NSFW posts are
+  // Cache key includes step and nsfw flag: thumbnails for NSFW posts are
   // only fetched when the flag is on, so results differ per combination.
   //
   // Count-stamped: the milestone list is a pure function of (post count,
@@ -144,20 +144,21 @@ export async function getMilestones(
   // `__count2` key records the count the entries were computed for; on read
   // a mismatch (or a missing/legacy stamp) forces a recompute. This is
   // required because the widget's default 'auto' step is never warmed by a
-  // sync (refreshCriticalStats/SWR only warm step=1000) and getStats has no TTL —
-  // without the stamp the 'auto' list froze at the first-render count while
-  // the widget's live totalPosts/nextTarget kept advancing, corrupting the
-  // progress bar. The entries payload stays a plain MilestoneEntry[] so the
+  // sync (refreshCriticalStats/SWR only warm step=1000) and getStats has
+  // no TTL; without the stamp the 'auto' list would freeze at the
+  // first-render count while the widget's live totalPosts/nextTarget keep
+  // advancing, corrupting the progress bar. The entries payload stays a
+  // plain MilestoneEntry[] so the
   // milestones_1000 SWR direct-read (history-chart stars) is unaffected.
   //
   // Known edge (intentional): the stamp is the count alone, so a re-sync that
   // deletes one older post and adds one (count unchanged, `no` positions
   // shifted) reads as a hit and serves a slightly stale milestone post. It
   // is rare and self-heals on the next count change; a {count, maxId} stamp
-  // would close it but adds a query to every cache-hit path — not worth it.
+  // would close it but adds a query to every cache-hit path: not worth it.
   const cacheKey = `milestones_${customStep}_${isNsfwEnabled ? '1' : '0'}`;
-  // `__count2` since Auto counts in the tag dashboard's steps: a list of the
-  // earlier steps has the old key's stamp only, and is made again.
+  // `__count2`: Auto counts in the tag dashboard's steps. A list saved
+  // under another stamp key was made with other steps, and is made again.
   const stampKey = `${cacheKey}__count2`;
   if (!forceRefresh) {
     const [cached, stamp] = await Promise.all([
@@ -175,14 +176,14 @@ export async function getMilestones(
     .anyOf(targets.map((no: number) => [uploaderId, no]))
     .toArray();
 
-  // Thumbnails are shown for Safe(s) / General(g) posts, or all when NSFW is
-  // on, in the larger sizes (G-3) only a lookup brings: the sync stores no
-  // thumbnail (T-506). A row is looked up once — its `variants` keeps the
-  // answer, an empty list when Danbooru gave none (a banned post for a
-  // viewer below Approver) — until a sync or a catch-up rewrites it.
-  // Before, the test was "no thumbnail URL", and earlier still "no
-  // `variants`" read from a field Danbooru never sends, which sent a
-  // lookup on every recompute (one drew an edge 429 after a full sync).
+  // Thumbnails are shown for Safe(s) / General(g) posts, or all when NSFW
+  // is on, in the larger sizes only a lookup brings: the sync stores no
+  // thumbnail. A row is looked up once: its `variants` keeps the answer,
+  // an empty list when Danbooru gave none (a banned post for a viewer
+  // below Approver), until a sync or a catch-up rewrites it. A test on a
+  // missing thumbnail URL, or on a `variants` field of Danbooru's (it
+  // never sends one), would send a lookup on every recompute (one such
+  // drew an edge 429 after a full sync).
   const missingIds = matches
     .filter(p => isNsfwEnabled || p.rating === 's' || p.rating === 'g')
     .filter(p => p.variants === undefined)

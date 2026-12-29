@@ -69,7 +69,7 @@ function aliasLabel(label: string): string {
 }
 
 /**
- * Normalize all labels in `stats` through `aliasLabel`. Collisions (rare —
+ * Normalize all labels in `stats` through `aliasLabel`. Collisions (rare:
  * would only happen if a bundle already mixed old and new labels) are
  * resolved by keeping the entry with the larger `count`, which is the
  * safer choice for percentile aggregates.

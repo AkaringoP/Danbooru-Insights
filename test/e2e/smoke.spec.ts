@@ -15,8 +15,8 @@ import {
  *   3. The fixture / intercept helpers behave (interceptCountsApi is
  *      installed and called by the page's data-layer code).
  *
- * Visual / behavioural assertions come in Phase 5b (T-16~T-19) once each
- * function under test has its own dedicated spec.
+ * Visual / behavioural assertions come from the dedicated spec of each
+ * function under test.
  */
 
 const HARNESSES = [

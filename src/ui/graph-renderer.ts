@@ -39,7 +39,7 @@ const log = createLogger('GraphRenderer');
 declare const CalHeatmap: new () => CalHeatmapAny;
 
 // ============================================================
-// GRAPH RENDERER — MODULE-LEVEL CONSTANTS & STYLE INJECTION
+// GRAPH RENDERER: MODULE-LEVEL CONSTANTS & STYLE INJECTION
 // ============================================================
 
 /** The message shown in the heatmap's place after a failed load. */
@@ -48,7 +48,7 @@ const GRASS_ERROR_ID = 'danbooru-grass-error';
 /**
  * Inline CSS injected once per page by renderGraph(). Lives at module
  * scope so it's not re-parsed on every render and so the (large) string
- * stays out of the function body during decomposition (T-24).
+ * stays out of the function body.
  */
 const GRASS_INLINE_CSS = `
           /* Container & Header Styling */
@@ -62,7 +62,7 @@ const GRASS_INLINE_CSS = `
             font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
             font-weight: normal !important;
           }
-          /* Controls — always light (GrassApp chrome is theme-independent) */
+          /* Controls: always light (GrassApp chrome is theme-independent) */
           #grass-controls select {
             background-color: #f6f8fa !important;
             color: #24292f !important;
@@ -312,7 +312,7 @@ const GRASS_INLINE_CSS = `
           }
         `;
 
-/** Inject the grass stylesheet exactly once per page. Idempotent — a second
+/** Inject the grass stylesheet exactly once per page. Idempotent: a second
  *  call is a no-op via the data-id check. */
 function ensureGrassStyles(): void {
   const styleId = 'danbooru-grass-styles';
@@ -324,13 +324,13 @@ function ensureGrassStyles(): void {
 }
 
 // ============================================================
-// GRAPH RENDERER — FILE-PRIVATE HELPERS (renderGraph pipeline)
+// GRAPH RENDERER: FILE-PRIVATE HELPERS (renderGraph pipeline)
 // ============================================================
 
 /**
  * Replace the `#danbooru-grass-container h2` contents with the formatted
- * total + an embedded year selector. Called once per render — covered by
- * the T-19 vitest case "updates the contribution-count header with the
+ * total + an embedded year selector. Called once per render, and covered by
+ * the vitest case "updates the contribution-count header with the
  * formatted total".
  */
 function renderGrassHeader(args: {
@@ -383,7 +383,7 @@ function renderGrassHeader(args: {
 /**
  * Build a per-cell URL builder closure. The returned function maps a
  * date string + count to the Danbooru search/notes URL that the cell
- * should navigate to on click. Pure factory — no DOM side effects.
+ * should navigate to on click. Pure factory: no DOM side effects.
  *
  * Note: `noteupdater:X+date:Y` would intersect "posts whose notes X has
  * ever edited" with "posts uploaded on Y", which excludes most actual
@@ -476,7 +476,7 @@ function updateGrassTooltip(
 type D3GrassTooltip = d3.Selection<d3.BaseType, unknown, HTMLElement, unknown>;
 
 /**
- * Build the CalHeatmap paint config object — the same options shape
+ * Build the CalHeatmap paint config object, the same options shape
  * CalHeatmap.paint() expects. Extracted because the renderGraph initial
  * paint and the theme-change re-paint both consume an identical config,
  * and inlining it twice was the largest single block in the function.
@@ -519,7 +519,7 @@ function buildPaintConfig(args: {
 }
 
 // ============================================================
-// GRAPH RENDERER — FILE-PRIVATE HELPERS (injectSkeleton pipeline)
+// GRAPH RENDERER: FILE-PRIVATE HELPERS (injectSkeleton pipeline)
 // ============================================================
 
 /**
@@ -548,7 +548,7 @@ interface GrassLayout {
  *   2. The `<table>` inside the show-page's first column.
  *   3. An H1/H2 whose text is literally "Statistics".
  *
- * Returns `null` if all three fail — the caller logs and bails.
+ * Returns `null` if all three fail; the caller logs and bails.
  */
 function findStatisticsAnchor(): Element | null {
   let stats = document.querySelector(CONFIG.SELECTORS.STATISTICS_SECTION);
@@ -641,7 +641,7 @@ function keepStatsLabelColumn(
 
 /**
  * Find or create the `#danbooru-grass-wrapper` flex row that holds the
- * stats table side-by-side with the grass container. Idempotent — if
+ * stats table side-by-side with the grass container. Idempotent: if
  * the stats element is already wrapped, returns the existing wrapper
  * without re-parenting. Also applies the maxWidth:60% constraint to
  * the stats section so long content (e.g. Previous Names) doesn't push
@@ -655,7 +655,7 @@ function ensureGrassWrapper(stats: Element): HTMLElement {
     if ((stats.parentNode as HTMLElement).id === 'danbooru-grass-wrapper') {
       wrapper = stats.parentNode as HTMLElement;
     } else {
-      // Before the move: afterwards the column no longer has its own width.
+      // Before the move: afterwards the column has lost its own width.
       labels = measureStatsLabelColumn(stats);
       wrapper = document.createElement('div');
       wrapper.id = 'danbooru-grass-wrapper';
@@ -686,12 +686,12 @@ function ensureGrassWrapper(stats: Element): HTMLElement {
 /**
  * Build the trio of width measurers used by applyConstraints and the
  * resize handle. Each one reads the CalHeatmap SVG that gets painted
- * inside `container` after the initial render — so they must be called
+ * inside `container` after the initial render, so they must be called
  * AFTER the first paint or they return null. `resetCaches` is invoked
  * from `reapplyGraphConstraints` so a fresh measurement runs once the
  * SVG is in the DOM.
  *
- * - `measureNaturalWidth`: full 12-month span (container ceiling — never
+ * - `measureNaturalWidth`: full 12-month span (container ceiling: never
  *   wider than this).
  * - `measureCurrentToDecWidth`: current-month → December span; the
  *   magnet-snap target so the graph "sticks" at the width where Dec's
@@ -845,7 +845,7 @@ function createApplyConstraints(args: {
     const statsWidth = (stats as HTMLElement).offsetWidth;
     const gap = 20;
 
-    // When savedLayoutMode is explicitly set, trust it — during a
+    // When savedLayoutMode is explicitly set, trust it: during a
     // mode switch the browser may not have reflowed yet (the old
     // container width keeps it physically wrapped), so the offsetTop
     // check would report stale position and prevent the width from
@@ -868,12 +868,12 @@ function createApplyConstraints(args: {
     }
 
     // Floor: the Hourly panel's width, unless the viewport is narrower
-    // than the panel itself (mobile / small window) — then we yield to
+    // than the panel itself (mobile / small window); then we yield to
     // the viewport so the heatmap doesn't blow past what's available.
     const hourlyMin = measureHourlyMinWidth();
     const minWidth = Math.min(hourlyMin, maxAvailableWidth);
 
-    // Natural SVG width is the absolute ceiling — the container should
+    // Natural SVG width is the absolute ceiling: the container should
     // never be wider than the 12-month heatmap regardless of what was
     // saved (avoids empty space on the right).
     const natural = measureNaturalWidth();
@@ -895,7 +895,7 @@ function createApplyConstraints(args: {
       );
       container.style.transform = `translateX(${clampedX}px)`;
     } else {
-      // No saved width — fit to the heatmap's natural size (12 months),
+      // No saved width: fit to the heatmap's natural size (12 months),
       // capped at maxAvailableWidth. In inline mode that's the space
       // beside stats; in below mode (isWrapped) it's the full wrapper.
       if (natural !== null) {
@@ -913,7 +913,7 @@ function createApplyConstraints(args: {
 /**
  * Re-run applyConstraints + syncPanelPosition every time the wrapper's
  * box size changes, until layout settles (two consecutive identical
- * widths) or 2 seconds elapse — whichever comes first. The wrapper's
+ * widths) or 2 seconds elapse, whichever comes first. The wrapper's
  * offsetWidth can be 0 (or smaller than its final value) on the very
  * first frame while the page is still hydrating; without this observer
  * savedWidth/xOffset would be clamped against an underestimated
@@ -949,8 +949,8 @@ function attachLayoutResizeObserver(args: {
 
 /**
  * Create the body-level `#danbooru-grass-tooltip` element used by both
- * the heatmap cell hover and the legend swatch hover. Idempotent — a
- * second call is a no-op via the id check. Covered by the T-19 case
+ * the heatmap cell hover and the legend swatch hover. Idempotent: a
+ * second call is a no-op via the id check. Covered by the test case
  * "creates the global tooltip element".
  */
 function ensureGlobalTooltip(): void {
@@ -987,7 +987,7 @@ export class GraphRenderer {
    *  flex row via `flex-basis: 100%`. `null` / `'inline'` keeps the default
    *  side-by-side layout. Loaded from `grass_settings` in injectSkeleton. */
   savedLayoutMode: 'inline' | 'below' | null = null;
-  /** Currently displayed year in the heatmap — used by scrollToCurrentMonth
+  /** Currently displayed year in the heatmap, used by scrollToCurrentMonth
    *  so callers outside renderGraph (e.g. the move-handle drag) can align
    *  the horizontal scroll after a layout change. */
   private currentYear: number | null = null;
@@ -1004,7 +1004,7 @@ export class GraphRenderer {
   private currentUserInfo: TargetUser | null = null;
   /** Bumped every time the month popover is opened, so a slow December
    *  lookup can tell whether the popover it was started for is still the one
-   *  on screen. Owned by `openMonthPopover` — nothing else may touch it. */
+   *  on screen. Owned by `openMonthPopover`: nothing else may touch it. */
   private monthPopoverGeneration = 0;
   /** Two-step tap controller for the Hourly Distribution grid on touch
    *  devices. Manages active-cell state + outside-tap dismissal so tooltips
@@ -1019,12 +1019,12 @@ export class GraphRenderer {
   /** Two-step tap controller for the grass legend swatches on touch
    *  devices. Recreated each render cycle so it captures the latest
    *  legendThresholds. Like hourlyTap, navigation-free
-   *  (`navigateOnSameTap: false`) — same-swatch re-tap is a no-op so
+   *  (`navigateOnSameTap: false`): same-swatch re-tap is a no-op so
    *  the range tooltip persists until the user taps outside. */
   private legendTap: TwoStepTapController<number> | null = null;
   /** AbortController grouping the touch listeners attached to legend
-   *  swatches. Aborted at the top of the legend-handler block so v9.5.0+
-   *  fast re-renders don't stack duplicate listeners. */
+   *  swatches. Aborted at the top of the legend-handler block so fast
+   *  re-renders don't stack duplicate listeners. */
   private legendTouchAbort: AbortController | null = null;
   /** Pending post-paint handler-attachment timeout id. Threshold edits +
    *  auto-tune Apply/Undo can trigger renderGraph() faster than the prior
@@ -1042,7 +1042,7 @@ export class GraphRenderer {
   private activeTapMonth: number | null = null;
   /** The current `DanbooruInsights:ThemeChanged` handler. renderGraph runs on
    *  every metric/year switch and each run wires a fresh closure, so the
-   *  previous one is removed before re-registering — otherwise theme changes
+   *  previous one is removed before re-registering; otherwise theme changes
    *  fan out to N stale handlers (each doing its own destroy()+paint()). */
   private themeChangeHandler: (() => void) | null = null;
   /** The heatmap scroll box being kept on the current month, and whether the
@@ -1099,9 +1099,9 @@ export class GraphRenderer {
    *  - its layout passes clear and reset the margins around the graph in one
    *    task to measure. For that moment the scroll box would be wide enough
    *    for the whole year and the browser would clamp its scroll to 0, and
-   *    the box ends at its old width, so nothing reports it (v9.13.2 aligned
-   *    again on the clamp's `scroll` event, one frame later: each pass showed
-   *    January for a frame). The box's width is now held with an inline
+   *    the box ends at its old width, so nothing reports it (aligning again
+   *    on the clamp's `scroll` event would come one frame late: each pass
+   *    would show January for a frame). The box's width is held with an inline
    *    `max-width` equal to its own width, so a pass that widens the
    *    container for a moment leaves the box and its scroll alone. A
    *    ResizeObserver on the box and its container sees a real change (a
@@ -1122,7 +1122,7 @@ export class GraphRenderer {
    * Called after every paint. A new scroll box (every renderGraph makes one)
    * starts afresh; a repaint into the same box (theme change, `keepState`)
    * keeps what the user did.
-   * @param keepState True when the paint kept the old scroll position.
+   * @param keepState True when the paint kept the scroll position it had.
    */
   private followCurrentMonth(keepState: boolean): void {
     const el = document.getElementById('cal-heatmap-scroll');
@@ -1197,9 +1197,9 @@ export class GraphRenderer {
    * @param {string|number} userId The user's ID for settings.
    * @return {Promise<boolean>} Resolves to true if injection was successful.
    */
-  // T-26 baseline: complexity 19. Layout decisions span inline/below mode
+  // Over the complexity limit (19). Layout decisions span inline/below mode
   // × snap-to-edge × measurer cache miss/hit × resize-observer wiring.
-  // Already heavily decomposed in T-24; further split would fragment the
+  // Already heavily decomposed; further split would fragment the
   // GrassLayout struct's mutation contract.
   // eslint-disable-next-line complexity
   async injectSkeleton(
@@ -1233,10 +1233,10 @@ export class GraphRenderer {
     const grassSettings = await dataManager.getGrassSettings(userId);
     this.savedLayoutMode = grassSettings?.layoutMode ?? null;
     // Mutable layout state. `savedWidth`/`savedX` are a mutable view of the
-    // currently-active mode's pair — applyConstraints reads them; the drag
+    // currently-active mode's pair: applyConstraints reads them; the drag
     // handler updates both the per-mode storage and this view on a
     // horizontal drag, or swaps this view to the target mode's pair on a
-    // vertical (mode-change) drag. Persisted as a Dexie `put` — all four
+    // vertical (mode-change) drag. Persisted as a Dexie `put`: all four
     // per-mode fields are always written, since any omission is an
     // effective delete.
     const layout: GrassLayout = {
@@ -1263,7 +1263,7 @@ export class GraphRenderer {
       });
     };
 
-    // Panel's CSS min-width — fallback when the panel element isn't in
+    // Panel's CSS min-width, the fallback when the panel element isn't in
     // the DOM yet (very first frame on a fresh page load).
     const HOURLY_PANEL_MIN_WIDTH = 310;
     const {
@@ -1334,7 +1334,7 @@ export class GraphRenderer {
       `;
 
     // Append handles AFTER innerHTML to prevent them from being overwritten.
-    // The drag/resize/mode-switch logic lives in createGrassHandle below —
+    // The drag/resize/mode-switch logic lives in createGrassHandle below,
     // extracted here so this method stays close to its declared role of
     // "ensure the skeleton DOM exists".
     const sharedHandleArgs = {
@@ -1645,7 +1645,7 @@ export class GraphRenderer {
       cell.removeAttribute('title');
 
       if (isTouch) {
-        // Skip mouseenter/mouseleave on touch — synthetic mouse events fire
+        // Skip mouseenter/mouseleave on touch: synthetic mouse events fire
         // unreliably after taps and leave tooltips stuck.
         (cell as HTMLElement).onmouseenter = null;
         (cell as HTMLElement).onmouseleave = null;
@@ -1754,13 +1754,13 @@ export class GraphRenderer {
 
   /**
    * Build the footer (settings button, details-toggle, settings popover,
-   * and the legend swatches). Idempotent — guarded by the
+   * and the legend swatches). Idempotent: guarded by the
    * `#danbooru-grass-footer` id check so re-renders don't stack chrome.
    * Lives as a private method so it can use `this.settingsManager` /
    * `this.db` / `this.populateSummaryGrid()` etc. without threading them
    * through args.
    */
-  // T-26 baseline: 203 LOC (3 over budget). Builds the footer row (settings
+  // Over the length limit (203 lines). Builds the footer row (settings
   // button + collapsed-summary toggle + flyout popover + legend swatches +
   // summary grid) as one DOM-construction sweep; the parts are coupled via
   // event handlers on shared refs.
@@ -1968,7 +1968,7 @@ export class GraphRenderer {
       if (current === 'block') {
         closeSettings();
       } else {
-        // Pull the latest settings before showing — they may have
+        // Pull the latest settings before showing: they may have
         // changed via the auto-tune suggestion toast while the popover
         // was closed. Also align the metric dropdown to whatever the
         // user is currently viewing in the main grass.
@@ -2021,8 +2021,8 @@ export class GraphRenderer {
    * Schedules the post-paint attachment of every heatmap interaction (cell
    * tooltips/clicks, legend swatches, month-label popover) after CalHeatmap's
    * SVG settles. Extracted so BOTH the initial paint and every theme re-paint
-   * re-attach them — a `destroy()+paint()` throws the old handlers away with
-   * the old SVG (R-01). The 300ms delay matches the original: CalHeatmap
+   * re-attach them: a `destroy()+paint()` throws the old handlers away with
+   * the old SVG. The 300ms delay is there because CalHeatmap's
    * `.paint()` resolves before layout completes, and the selectors need real
    * `.ch-*` nodes. The tracked timeout id lets a faster re-render cancel a
    * stale run before it binds to a destroyed selection.
@@ -2176,7 +2176,7 @@ export class GraphRenderer {
             const dy = touch.clientY - touchStartY;
             if (dx * dx + dy * dy > TAP_THRESHOLD * TAP_THRESHOLD) return;
           }
-          // Tap detected — resolve target from start position
+          // Tap detected: resolve target from start position
           const target = document.elementFromPoint(touchStartX, touchStartY);
           if (!target) return;
           const datum = d3.select(target).datum() as CalHeatmapDatum;
@@ -2226,7 +2226,7 @@ export class GraphRenderer {
       `${t[3]}+ (More)`,
     ];
 
-    // Tear down any prior legend wiring first — fast threshold edits
+    // Tear down any prior legend wiring first: fast threshold edits
     // trigger rapid re-renders, and stacked touch listeners would
     // double-fire taps.
     this.legendTouchAbort?.abort();
@@ -2237,7 +2237,7 @@ export class GraphRenderer {
     const legendDivs = d3.selectAll('#danbooru-grass-legend > div');
 
     if (isTouch) {
-      // Expand hit area on touch — visual swatch stays 10×10 thanks to
+      // Expand hit area on touch: visual swatch stays 10×10 thanks to
       // box-sizing: content-box. Total tap rect ≈ 24×24.
       legendDivs.each(function () {
         const el = this as HTMLElement;
@@ -2268,7 +2268,7 @@ export class GraphRenderer {
             );
           }
         },
-        // Legend has no navigation — same-swatch re-tap is a no-op
+        // Legend has no navigation: same-swatch re-tap is a no-op
         // so the range tooltip persists until the user taps elsewhere
         // or outside.
         onSecondTap: () => {
@@ -2331,11 +2331,11 @@ export class GraphRenderer {
    * inline/below per-mode geometry and the active `savedWidth`/`savedX`
    * pair on mouseup, which `persistSettings` then writes to IndexedDB.
    */
-  // T-26 baseline: 320 LOC. resize-left / resize-right / move handlers
-  // share the mouse-event lifecycle and the GrassLayout struct closure
-  // (T-24 archive details). Splitting further would either duplicate the
+  // Over the length limit (320 lines). resize-left / resize-right / move
+  // handlers share the mouse-event lifecycle and the GrassLayout struct
+  // closure. Splitting further would either duplicate the
   // mousedown/mousemove/mouseup boilerplate or invent a comparator
-  // class — both worse than the current factory shape.
+  // class, both worse than the current factory shape.
   // eslint-disable-next-line max-lines-per-function
   private createGrassHandle(args: {
     type: 'resize' | 'move';
@@ -2368,8 +2368,8 @@ export class GraphRenderer {
 
     const handle = document.createElement('div');
     if (type === 'resize') {
-      // Background is faint by default — enough to hint at an interactive
-      // zone without distracting from the heatmap — and darkens on hover
+      // Background is faint by default (enough to hint at an interactive
+      // zone without distracting from the heatmap) and darkens on hover
       // so the user can tell exactly where the drag target is. Rounded on
       // the inside corners only (outside edge lives on the container edge).
       const insideRadius = side === 'left' ? '0 8px 8px 0' : '8px 0 0 8px';
@@ -2406,7 +2406,7 @@ export class GraphRenderer {
           `;
     }
 
-    // T-26 baseline: arrow 254 LOC. The mousedown handler owns the entire
+    // Over the length limit (254 lines). The mousedown handler owns the entire
     // drag session (snapshot start state + onMouseMove + onMouseUp + commit
     // mode-switch). Inseparable from its closed-over startX/startY/etc.
     // eslint-disable-next-line max-lines-per-function
@@ -2421,20 +2421,20 @@ export class GraphRenderer {
         ) || 0;
 
       // Vertical drag-to-reorder state (move handle only). A drop zone
-      // hint appears — and mode switches on mouseup — only if the user
+      // hint appears, and mode switches on mouseup, only if the user
       // crosses ACTIVATION_THRESHOLD in the direction opposite the
       // current layout mode. Pure horizontal drags are untouched.
       //
       // Hysteresis: activation requires 30px, but once committed the
       // gesture stays active until the user pulls back within 10px of
       // the origin (or reverses direction). Without hysteresis the
-      // user could drift back toward the handle — or release on the
-      // near edge of the hint itself (~27px above startY) — and
+      // user could drift back toward the handle, or release on the
+      // near edge of the hint itself (~27px above startY), and
       // deltaY would drop below threshold right at mouseup, silently
       // cancelling the switch.
       const ACTIVATION_THRESHOLD = 30;
       const DEACTIVATION_THRESHOLD = 10;
-      // Determine the *visual* mode — not just savedLayoutMode —
+      // Determine the *visual* mode, not just savedLayoutMode,
       // because the container may be naturally wrapped (flex-wrap)
       // due to insufficient horizontal space (e.g. long Previous
       // Names) even though savedLayoutMode is null/'inline'.
@@ -2537,7 +2537,7 @@ export class GraphRenderer {
       const snapEnabled = this.settingsManager.getSnapToEdge();
       let snappedToNat = false;
 
-      // T-26 baseline: arrow complexity 33. Vertical-drag mode-switch
+      // Over the complexity limit (33). Vertical-drag mode-switch
       // (inline ↔ below) × horizontal snap-to-edge × wrapping detection ×
       // bounds enforcement, all inside one move handler so the user sees
       // a single continuous gesture. Decomposition would require sharing
@@ -2573,7 +2573,7 @@ export class GraphRenderer {
 
           // Vertical intent: activated past ACTIVATION_THRESHOLD in the
           // direction opposite the current layout. Once committed, the
-          // gesture stays active through small backoffs (hysteresis) —
+          // gesture stays active through small backoffs (hysteresis);
           // only the user clearly returning toward the origin
           // (|deltaY| < DEACTIVATION_THRESHOLD) or reversing direction
           // cancels it. Same-mode direction never activates so no hint
@@ -2595,7 +2595,7 @@ export class GraphRenderer {
           if (verticalIntent) showDropHint(candidateMode);
           else hideDropHint();
         } else if (type === 'resize') {
-          // Natural SVG width caps resize — no point making the
+          // Natural SVG width caps resize: no point making the
           // container wider than the heatmap it holds.
           const natCap = measureNaturalWidth() ?? maxAvailableWidth;
           // Snap target: width from current month to December end.
@@ -2611,7 +2611,7 @@ export class GraphRenderer {
             );
 
             // Magnet snap: ±SNAP_THRESHOLD band around snapEdge. Enter
-            // when within band, exit when outside in either direction —
+            // when within band, exit when outside in either direction,
             // so the user can expand past or shrink past.
             if (snapEnabled && snapEdge <= maxWidth) {
               if (
@@ -2704,7 +2704,7 @@ export class GraphRenderer {
           this.savedLayoutMode = candidateMode;
 
           // Restore the target mode's persisted width/xOffset (or null/0
-          // if the user hasn't customised this mode yet — then
+          // if the user hasn't customised this mode yet; then
           // applyConstraints falls through to natural width). Any
           // horizontal translateX accrued during this vertical drag is
           // discarded intentionally, per the spec.
@@ -2732,7 +2732,7 @@ export class GraphRenderer {
             container.style.alignSelf = '';
           }
           // The restored per-mode width may be narrower than the
-          // heatmap's 12-month span (user previously shrunk via the
+          // heatmap's 12-month span (user shrank it earlier via the
           // resize handle), so re-align the horizontal scroll to the
           // current month the same way a fresh paint does.
           this.scrollToCurrentMonth();
@@ -2758,7 +2758,7 @@ export class GraphRenderer {
         }
         // Fire-and-forget: persistence of layout settings on drag-end.
         // Both branches (mode change and horizontal) need the full
-        // record written — saveGrassSettings is a Dexie `put` and any
+        // record written: saveGrassSettings is a Dexie `put` and any
         // missing field is an effective delete.
         persistSettings();
         syncPanelPosition();
@@ -2782,8 +2782,8 @@ export class GraphRenderer {
    * @param {Function} onRefresh Callback for refresh.
    * @param {boolean=} skipScroll Leave the scroll position alone (the skeleton render).
    */
-  // T-26 baseline: complexity 18. Year-pick × metric routing × footer
-  // build × interaction wiring × auto-tune triggers. Already T-24 decomposed
+  // Over the complexity limit (18). Year-pick × metric routing × footer
+  // build × interaction wiring × auto-tune triggers. Already decomposed
   // into pipeline helpers; remaining branches live in renderGraph itself.
   // eslint-disable-next-line complexity
   async renderGraph(
@@ -2809,7 +2809,7 @@ export class GraphRenderer {
     this.currentYear = year;
     this.currentMetric = metric;
     // Stash for the month-label hover popover (computes per-month stats from
-    // exactly this map — see attachMonthLabelInteractions).
+    // exactly this map, see attachMonthLabelInteractions).
     this.currentDailyData = dailyData || {};
     // January's popover needs a user to look last December up for; the legacy
     // string form carries no id, so synthesise one from the name.
@@ -2895,15 +2895,6 @@ export class GraphRenderer {
       onRefresh,
     });
 
-    // --- GUARD: Empty Data Guard ---
-    // Removed to allow empty graph rendering
-    /*
-    if (source.length === 0) {
-      ...
-      return;
-    }
-    */
-
     const currentThresholds = this.settingsManager.getThresholdsForView(
       String(userIdVal),
       metric as import('../types').Metric,
@@ -2922,7 +2913,7 @@ export class GraphRenderer {
     win.cal
       .paint(makePaintConfig())
       .then(() => {
-        // Heatmap SVG now exists — re-run applyConstraints so the
+        // Heatmap SVG now exists: re-run applyConstraints so the
         // "fit to natural width" branch can actually measure it. On the
         // very first render the initial setTimeout-based apply saw no SVG
         // and fell through to `flex: 1`.
@@ -2939,7 +2930,7 @@ export class GraphRenderer {
           this.reapplyGraphConstraints?.();
         });
 
-        // Listen for theme/grass changes — destroy + re-paint CalHeatmap
+        // Listen for theme/grass changes: destroy + re-paint CalHeatmap
         const onThemeChange = () => {
           try {
             // Preserve scroll position
@@ -2954,8 +2945,8 @@ export class GraphRenderer {
               // so re-apply once the repaint settles.
               this.reapplyGraphConstraints?.();
               // destroy()+paint() replaced the SVG, so cell/legend/month-label
-              // handlers must be re-attached — otherwise the grass goes inert
-              // after a theme change until the next full renderGraph (R-01).
+              // handlers must be re-attached; otherwise the grass goes inert
+              // after a theme change until the next full renderGraph.
               // skipScroll: this path already restored scrollLeft above.
               this.schedulePostPaintInteractions({
                 metric,
@@ -2969,7 +2960,7 @@ export class GraphRenderer {
           }
           this.updateSummaryGrid(hourlyData, metric);
         };
-        // Only the latest renderGraph's handler stays registered (R-01).
+        // Only the latest renderGraph's handler stays registered.
         if (this.themeChangeHandler) {
           window.removeEventListener(
             'DanbooruInsights:ThemeChanged',
@@ -3042,8 +3033,8 @@ export class GraphRenderer {
    * Wires hover (desktop) / tap (mobile) on the heatmap month labels
    * (`.ch-domain-text`) to a per-month stats popover. Labels render in
    * calendar order for `this.currentYear`, so the Nth label = month N
-   * (0-based Jan..Dec) — the same convention as the existing
-   * `.ch-domain:nth-of-type` usage. [D-MAP: verify order on live pages]
+   * (0-based Jan..Dec), the same convention as the existing
+   * `.ch-domain:nth-of-type` usage. [Verify the order on live pages.]
    *
    * Reads only in-memory state (`currentDailyData` / `currentYear` /
    * `currentMetric`) so the popover renders with no extra DB/API call.
@@ -3095,12 +3086,12 @@ export class GraphRenderer {
   }
 
   /**
-   * Open the month popover — the single entry point for both the hover and
+   * Open the month popover, the single entry point for both the hover and
    * tap paths.
    *
    * Owns `monthPopoverGeneration`: every open invalidates whatever the
    * previous one had in flight. Bumping here rather than inside
-   * `patchComparisons` is the point — an empty month starts no lookup, but
+   * `patchComparisons` is the point: an empty month starts no lookup, but
    * *any* month can be the one that replaces another.
    */
   private openMonthPopover(args: {
@@ -3125,7 +3116,7 @@ export class GraphRenderer {
    * A no-op for an empty month (the popover collapses to a "no activity"
    * line, so there is nothing to compare).
    *
-   * Call only via {@link openMonthPopover} — the generation read below is
+   * Call only via {@link openMonthPopover}: the generation read below is
    * meaningless unless that bump already happened.
    */
   private patchComparisons(args: {
@@ -3141,7 +3132,7 @@ export class GraphRenderer {
     const generation = this.monthPopoverGeneration;
     let shown = stats;
     const patch = (more: Partial<MonthStats>) => {
-      // Another label's popover has since opened — patching now would rewrite
+      // Another label's popover has since opened: patching now would rewrite
       // its content with this month's numbers, under this month's anchor.
       if (generation !== this.monthPopoverGeneration) return;
       if (!isGrassMonthPopoverVisible()) return;
@@ -3185,7 +3176,7 @@ export class GraphRenderer {
 
   /**
    * Touch path for the month-label popover: tap a label to open, re-tap the
-   * same label (or tap outside) to dismiss. No two-step needed — the popover
+   * same label (or tap outside) to dismiss. No two-step needed: the popover
    * has no navigation target. Listeners are grouped under a fresh
    * AbortController so re-renders never stack duplicates.
    */

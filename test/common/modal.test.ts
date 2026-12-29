@@ -62,7 +62,7 @@ function tab(shift = false): KeyboardEvent {
   return e;
 }
 
-describe('createModal — dialog', () => {
+describe('createModal: dialog', () => {
   it('marks the window as a labelled modal dialog', () => {
     const {win} = open();
 

@@ -57,8 +57,8 @@ export async function getStatusDistribution(
     'pending',
   ];
 
-  // Local rows (T-406): every status but appealed — an appeal pending on
-  // a deleted post is not a post field, so it stays one count (N-07).
+  // Local rows: every status but appealed. An appeal pending on a
+  // deleted post is not a post field, so it stays one count.
   const local = await manager.getLocalDistributions(uploaderId);
   if (local) {
     const counts = manager.countBatch();
@@ -156,7 +156,7 @@ export async function getRatingDistribution(
     e: 'Explicit',
   };
 
-  // Local rows (T-406): no count at all.
+  // Local rows: no count at all.
   const local = await manager.getLocalDistributions(uploaderId);
   if (local) {
     const result = ratings.map(rating => ({
@@ -242,8 +242,8 @@ export async function getCharacterDistribution(
 
   const normalizedName = userInfo.name.replace(/ /g, '_');
   // limit=1000 (server caps at 500): the sub-tag breakdown wires
-  // user-having from this response, so the default 100-row cutoff was
-  // dropping subs the user actually has but use less often than the
+  // user-having from this response, so the default 100-row cutoff would
+  // drop subs the user actually has but uses less often than the
   // top-100 cutoff (e.g. fate/apocrypha at frequency 0.001). 500 rows
   // covers the long tail without measurable cost (~50 KB response).
   const url = `/related_tag.json?commit=Search&search[category]=4&search[order]=Frequency&search[query]=user:${encodeURIComponent(normalizedName)}&limit=1000`;
@@ -257,9 +257,9 @@ export async function getCharacterDistribution(
     const tags: DanbooruRelatedTag[] = resp.related_tags;
 
     // Dynamic candidate pool by total post count. Large dispersed users
-    // (Fate/Hololive-class) need a wider net than the legacy fixed 10
+    // (Fate/Hololive-class) need a wider net than a fixed 10
     // because `/related_tag.json` frequency is estimated from at most
-    // 5,000 md5-ordered posts — true top-10 character tags can land
+    // 5,000 md5-ordered posts: true top-10 character tags can land
     // outside the 11+ window. See [related-tag-rerank.ts].
     const N = await manager.getTotalPostCount(userInfo);
     const {filtered: filteredCap, raw: rawCap} = charPoolSize(N);
@@ -292,7 +292,7 @@ export async function getCharacterDistribution(
     }));
 
     // Accurate per-tag count fetch. Counts feed `selectTopKByCount`
-    // below — accurate ranks beat the frequency estimate. Concurrency
+    // below, where accurate ranks beat the frequency estimate. Concurrency
     // 6 sits under the rate limiter's 8-slot ceiling and absorbs the
     // wider candidate pool.
     await perfLogger.wrap(
@@ -346,7 +346,7 @@ export async function getCharacterDistribution(
       });
     }
 
-    // Reuse unchanged thumbs before this write replaces the cache (L-2).
+    // Reuse unchanged thumbs before this write replaces the cache.
     await manager.carryOverThumbs(cacheKey, uploaderId, top10);
     const shown = await manager.cacheUnlessPartial(
       cacheKey,
@@ -411,7 +411,7 @@ export async function getCopyrightDistribution(
   }
 
   const normalizedName = userInfo.name.replace(/ /g, '_');
-  // limit=1000: see comment in getCharacterDistribution — needed so the
+  // limit=1000: see comment in getCharacterDistribution, needed so the
   // sub-tag breakdown's user-having signal isn't truncated at row 100.
   const url = `/related_tag.json?commit=Search&search[category]=3&search[order]=Frequency&search[query]=user:${encodeURIComponent(normalizedName)}&limit=1000`;
 
@@ -422,7 +422,7 @@ export async function getCopyrightDistribution(
 
     const tags: DanbooruRelatedTag[] = resp.related_tags;
 
-    // Dynamic candidate pool — see getCharacterDistribution for the
+    // Dynamic candidate pool: see getCharacterDistribution for the
     // rationale. Copy/fav caps lower (40) than character (80) because
     // copyright/franchise tags consolidate harder than character tags.
     const N = await manager.getTotalPostCount(userInfo);
@@ -494,7 +494,7 @@ export async function getCopyrightDistribution(
       });
     }
 
-    // Reuse unchanged thumbs before this write replaces the cache (L-2).
+    // Reuse unchanged thumbs before this write replaces the cache.
     await manager.carryOverThumbs(cacheKey, uploaderId, top10);
     const shown = await manager.cacheUnlessPartial(
       cacheKey,
@@ -522,17 +522,17 @@ export async function getCopyrightDistribution(
 
 /**
  * Mutates `top10` in place to attach `subTags` breakdown rows where the
- * user has sub-tag variants of a displayed parent. Pure data, no DOM —
+ * user has sub-tag variants of a displayed parent. Pure data, no DOM:
  * the UI layer reads `DistributionItem.subTags` to render the legend
- * tooltip (v9.6.0+).
+ * tooltip.
  *
  * Designed to be invoked concurrently with the per-tag count-fetch
  * loop in each distribution method (Copy / Char). Sub-tag
  * candidate fetch is batched and 180d-cached.
  *
  * Per-sub counts are fetched via `/counts/posts.json` with the caller's
- * `countQueryPrefix` (`user:NAME`
- * — the same prefix `getXDistribution` uses for the parent count). The
+ * `countQueryPrefix` (`user:NAME`,
+ * the same prefix `getXDistribution` uses for the parent count). The
  * accurate count avoids the rounding drift that the previous
  * `frequency * resp.post_count` estimate produced (sub-tag totals could
  * sit several percent below the parent's own count for no visible
@@ -546,7 +546,7 @@ export async function attachSubTagBreakdowns(
   counts: CountBatch,
 ): Promise<void> {
   // Tags the user has at all (presence-only signal from /related_tag.json).
-  // Drives which sub candidates are worth a per-sub count fetch — we never
+  // Drives which sub candidates are worth a per-sub count fetch: we never
   // spend a /counts/posts.json call on a sub the user has zero of.
   const userTagNames = new Set<string>();
   for (const item of allUserTags) {
@@ -560,7 +560,7 @@ export async function attachSubTagBreakdowns(
 /**
  * {@link attachSubTagBreakdowns} given the tags the user has and how to
  * count one: `/counts/posts.json` there, the local rows' counts on the
- * local path (T-406).
+ * local path.
  */
 export async function attachSubTagBreakdownsFrom(
   manager: AnalyticsDataManager,
@@ -610,12 +610,11 @@ export async function attachSubTagBreakdownsFrom(
  * Keep the candidates that are not the antecedent of an active
  * implication, in their original (frequency) order.
  *
- * One batched, cached lookup (core/top-level-tags) replaces the old
- * per-candidate `/tag_implications.json` fan-out — up to 53 requests for a
- * 46k-post character pie, 119 across the three related-tag pies, on every
- * refresh. A failed lookup keeps its candidates and caches nothing, where
- * the old path's per-tag catch silently kept variants whenever a request
- * was rate-limited.
+ * One batched, cached lookup (core/top-level-tags), not one
+ * `/tag_implications.json` request per candidate: that would be up to 53
+ * requests for a 46k-post character pie, 119 across the three related-tag
+ * pies, on every refresh. A failed lookup keeps its candidates and caches
+ * nothing, so a rate-limited request does not leave variants in for good.
  */
 export async function filterTopLevelCandidates(
   manager: AnalyticsDataManager,

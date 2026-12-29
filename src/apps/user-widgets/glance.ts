@@ -24,7 +24,7 @@ const log = createLogger('UserAnalytics');
 /**
  * Mounts the card in `parent` and keeps it live: a status-pie revalidate
  * (lifetime deleted / pending / flagged / banned counts) re-renders it in
- * place. Any builder failure only drops the card — the dashboard keeps
+ * place. Any builder failure only drops the card: the dashboard keeps
  * rendering. The listener goes with the dashboard (`listen`).
  */
 export function wireSummaryCard(
@@ -81,7 +81,6 @@ export function wireSummaryCard(
 export const glanceWidget: UserWidgetDef = {
   id: 'glance',
   title: 'At a glance',
-  icon: '🔎',
   description:
     "A short summary of all of this user's uploads: the main copyrights and characters (hover one for its top uploaders), deletions, bans, tagging, pace and streaks.",
   preview: {light: glanceLight, dark: glanceDark},

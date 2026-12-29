@@ -1,5 +1,5 @@
 /**
- * Lifetime habits for the dashboard's At a glance (v10): which series led
+ * Lifetime habits for the dashboard's At a glance: which series led
  * which years, a lean toward the weekend, a weekday or a season, and how
  * many tags the uploads span. Pure: the numbers only, worded by
  * `profile-summary.ts`. No request: the inputs come from the open's one
@@ -172,8 +172,8 @@ export interface SeasonLean {
 
 /**
  * The season with the largest share of a year's uploads on average, or
- * null. Only whole years count — those after the first upload's year and
- * before the latest's — each as much as another, so a year of growth does
+ * null. Only whole years count (those after the first upload's year and
+ * before the latest's), each as much as another, so a year of growth does
  * not tilt the result toward its later months.
  */
 export function seasonShares(days: string[]): SeasonLean | null {

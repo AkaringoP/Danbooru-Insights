@@ -36,10 +36,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('fetchHeavyDistributionsSwr — cold cache', () => {
+describe('fetchHeavyDistributionsSwr: cold cache', () => {
   it('fetches only copyright and character', async () => {
-    // A cold first open used to fire all nine (~250 requests for 46k posts);
-    // fav copyright waited too until T-704 (~37 counts for a hidden tab).
+    // Firing all nine on a cold first open would cost ~250 requests for 46k
+    // posts, ~37 of them fav copyright counts for a hidden tab.
     const dm = makeDataManager([]);
 
     const {distributions, revalidators} = await fetchHeavyDistributionsSwr(
@@ -79,7 +79,7 @@ describe('fetchHeavyDistributionsSwr — cold cache', () => {
     expect(gender?.[1]).toBeTypeOf('function');
   });
 
-  it('fav copyright with a cache shows it at once (T-704)', async () => {
+  it('fav copyright with a cache shows it at once', async () => {
     const dm = makeDataManager(['fav_copyright_dist']);
 
     const {distributions} = await fetchHeavyDistributionsSwr(
@@ -94,7 +94,7 @@ describe('fetchHeavyDistributionsSwr — cold cache', () => {
   });
 });
 
-describe('fetchHeavyDistributionsSwr — a Fav_Copy pie with counts missing', () => {
+describe('fetchHeavyDistributionsSwr: a Fav_Copy pie with counts missing', () => {
   const ESTIMATED = [
     {name: 'a', count: 10},
     {name: 'b', count: 4, estimated: true},

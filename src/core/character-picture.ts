@@ -8,8 +8,7 @@
  */
 import type {PostVariant} from '../types';
 import {getBestThumbnailUrl} from '../utils';
-
-const baseName = (tag: string) => tag.split('_(')[0];
+import {baseName} from './uploader-type-rules';
 
 /**
  * Whether a character tag is `tag` itself, seen on its posts: a costume

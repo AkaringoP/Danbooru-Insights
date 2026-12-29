@@ -42,7 +42,7 @@ export interface PrefetchedDashboardData {
  * When the cache was a miss, `data` is already fresh and `startRevalidate`
  * is undefined.
  *
- * The revalidate *must not* fire during the dashboard's load — it would land
+ * The revalidate *must not* fire during the dashboard's load: it would land
  * in the load's microtask queue and compete with the rate limiter
  * against the (cheap, cached) distribution fetches, inflating render.total.
  * Deferring to post-render keeps the blocking path lean.
@@ -58,12 +58,13 @@ export interface SwrResult<T> {
  * Reads cached data from piestats, prepares (but does not start) a
  * background fetch if found, and blocks only on cache miss.
  *
- * `maxAgeMs` (v9.6.0) — when provided, suppresses the background revalidate
+ * `maxAgeMs`: when provided, suppresses the background revalidate
  * if the cached record is younger than the threshold. Used for count-driven
  * caches (`status_dist`, `rating_dist`) so the SWR pathway honours the same
  * "Count Refresh (min)" TTL as the 11 tryGetCachedStats-based distributions.
  * Without it, every dashboard open fires a background API call regardless
- * of cache age — wasteful when nothing has changed since the last sync.
+ * of cache age, which is wasteful when nothing has changed since the last
+ * sync.
  *
  * Cache age and partial-sync trigger interact: a partial sync (via
  * performPartialSync → refreshCriticalStats with forceRefresh=true) overwrites
@@ -78,7 +79,7 @@ export async function swrStats<T>(
   label: string,
   maxAgeMs?: number,
 ): Promise<SwrResult<T>> {
-  // No uploader id → skip cache entirely, same behaviour as before.
+  // No uploader id → skip the cache entirely.
   if (!uploaderId) {
     const data = await perfLogger.wrap(label, freshFetch);
     return {data};
@@ -134,15 +135,16 @@ type HeavyDistKey =
 
 /**
  * Heavy distributions fetched up front even on a cold cache: the pie opens on
- * copyright, and the at-a-glance card reads copyright and character — both
- * counted from the local rows when they qualify (T-406). The other nine
+ * copyright, and the at-a-glance card reads copyright and character, both
+ * counted from the local rows when they qualify. The other nine
  * (fav copyright, artist, source, gender, breasts, hair ×2, commentary,
  * translation) are left out of the blocking cold-cache load; the pie widget
  * fetches a missing tab when it is first opened (its "Loading..." path), and a
  * tab never opened costs nothing. Artist and source are the exception at
  * fields version 4: `prepareLocalPieTabs` counts them as the dashboard opens.
- * Fav copyright was eager until T-704: its ~37 counts at 1 req/s (a large
- * account) held a cold first open about 30 s for a tab that is not shown.
+ * Fav copyright is not eager: its ~37 counts at 1 req/s (a large
+ * account) would hold a cold first open about 30 s for a tab that is not
+ * shown.
  */
 const EAGER_HEAVY_DISTS: ReadonlySet<HeavyDistKey> = new Set([
   'copyright',
@@ -268,10 +270,10 @@ async function heavyDistSwr(
     if (unfinished) return unfinished;
   }
   // After a sync the per-tag counts may have moved (new uploads, deletions),
-  // so force a post-paint revalidate regardless of the count-cache TTL — the
+  // so force a post-paint revalidate regardless of the count-cache TTL: the
   // pie live-patch converges the shown counts to fresh within seconds without
   // a reopen. On a plain browse-open (no sync) we honour the TTL so repeated
-  // opens don't re-run ~130 count fetches (audit R2 + M-5). Passing
+  // opens don't re-run ~130 count fetches. Passing
   // `undefined` to swrStats skips its fresh-cache short-circuit → always
   // returns a revalidate starter.
   const ttl = forceRevalidate ? undefined : getCountCacheTtlMs();
@@ -333,17 +335,17 @@ function heavyDef(key: HeavyDistKey): HeavyDistDef {
  * starter the caller runs post-paint.
  *
  * Cold cache (first open, or after a full reset): only `EAGER_HEAVY_DISTS`
- * block. A 46k-post account's first dashboard load used to fire ~250
- * requests here, all at once, on top of a 235-page sync — most of the
- * post-sync 429s came from this burst.
+ * block. Blocking on all of them would fire ~250 requests here on a
+ * 46k-post account's first dashboard load, all at once, on top of a
+ * 235-page sync: a burst that draws 429s.
  *
- * These used to be force-refreshed on the blocking sync path (the old
- * `refreshAllStats`); moving them behind the same SWR machinery status/rating
- * already use is what keeps a post-sync open fast. A top-10 distribution
+ * These sit behind the same SWR machinery status/rating use, not on the
+ * blocking sync path, which keeps a post-sync open fast. A top-10
+ * distribution
  * barely shifts when a few posts are added, so the previous sync's cache is
- * shown at once and freshened in the background — thumbnails live-patch via the
+ * shown at once and freshened in the background: thumbnails live-patch via the
  * `DanbooruInsights:DataUpdated` event; slice proportions land on the next
- * open. Audit R2. On a genuine cache miss only the eager ones block; the
+ * open. On a genuine cache miss only the eager ones block; the
  * rest wait for their tab.
  *
  * Exported for the eager/lazy split's regression tests.
@@ -385,10 +387,10 @@ export interface PieTabs {
 }
 
 /**
- * Discriminated union for `PieSlice.details`. Replaces the historic
- * `any` typing so click-handler / legend-link branching can be checked
- * exhaustively at compile time and a typo on `details.rating` /
- * `details.tagName` no longer slides through to a broken URL at runtime.
+ * Discriminated union for `PieSlice.details`, so that click-handler /
+ * legend-link branching can be checked exhaustively at compile time and a
+ * typo on `details.rating` / `details.tagName` cannot slide through to a
+ * broken URL at runtime.
  *
  * - `rating` (rating tab): `getRatingDistribution` returns `{rating, count, label}`.
  * - `status` (status tab): `getStatusDistribution` returns `{name, count, label}`.
@@ -426,13 +428,13 @@ export type PieDetails =
       name?: string;
       /** The count could not be had: legend "—" (`DistributionItem.unknown`). */
       unknown?: boolean;
-      /** Not asked, over the viewer's tag limit: legend "🔒" (T-408). */
+      /** Not asked, over the viewer's tag limit: legend "🔒". */
       locked?: boolean;
       /** Fav_Copy's sample estimate: legend "≈" (`DistributionItem.estimated`). */
       estimated?: boolean;
       /**
-       * Sub-tag breakdown for legend hover/tap (Copy / Char,
-       * v9.6.0+). Source: `DistributionItem.subTags` from the resolver.
+       * Sub-tag breakdown for legend hover/tap (Copy / Char).
+       * Source: `DistributionItem.subTags` from the resolver.
        */
       subTags?: import('../types').SubTagBreakdownEntry[];
     };
@@ -452,7 +454,7 @@ type Got<M extends keyof AnalyticsDataManager> =
     : never;
 
 /**
- * The user dashboard's resources (v10 stage 2), one open's worth. A widget
+ * The user dashboard's resources, one open's worth. A widget
  * names the ones it reads (`UserWidgetDef.needs`); the dashboard loads the
  * union before it mounts them. The SWR ones carry their post-paint
  * revalidate (`startRevalidate`), which the dashboard runs only for the
@@ -482,7 +484,7 @@ export interface UserResources {
   /** Not waited for: the Random tab shows a placeholder until it lands. */
   randomPosts: {promise: Promise<Got<'getRandomPosts'>>};
   milestones1k: SwrResult<Got<'getMilestones'>>;
-  /** One point per synced upload (the open's one scan of the rows, T-501). */
+  /** One point per synced upload (the open's one scan of the rows). */
   scatter: ScatterDataPoint[];
   levelChanges: SwrResult<Got<'getLevelChangeHistory'>>;
   timeline: Got<'getTimelineMilestones'>;
@@ -499,7 +501,7 @@ export type UserResourceKey = keyof UserResources & string;
 
 /** What the user dashboard's resources are made from. */
 interface UserResourceOptions {
-  /** This open's manager: it holds the one scan of the rows (T-501). */
+  /** This open's manager: it holds the one scan of the rows. */
   dataManager: AnalyticsDataManager;
   user: TargetUser;
   /** The pre-check's values, when no sync ran since. */
@@ -568,10 +570,10 @@ function tasteTimelineResource(
 }
 
 /**
- * The dashboard's "At a glance" card judges every synced upload — no live
- * window request on the dashboard path (that lives in the popover) — and
+ * The dashboard's "At a glance" card judges every synced upload (no live
+ * window request on the dashboard path, that lives in the popover) and
  * adds the lifetime habits: the taste shift, the weekday and season lean
- * and the breadth (v10).
+ * and the breadth.
  */
 function glanceResource(
   o: UserResourceOptions,
@@ -638,9 +640,9 @@ function userDashboardResources(
         o.prefetched?.totalCount ??
         timed('totalCount', () => dm.getTotalPostCount(user)),
     },
-    // Status + Rating used to fire 10 API calls on every open (6 status +
-    // 4 rating). SWR-cached with the count-cache TTL, so a sub-TTL cache hit
-    // skips the background revalidate — matches the other count-driven
+    // Status + Rating can take 10 API calls (6 status + 4 rating).
+    // SWR-cached with the count-cache TTL, so a sub-TTL cache hit
+    // skips the background revalidate: matches the other count-driven
     // distributions and honours the "Count Refresh (min)" setting.
     status: {
       label: 'status counts',
@@ -660,7 +662,7 @@ function userDashboardResources(
         );
       },
     },
-    // The heavy tag distributions — SWR (stale cache now, background
+    // The heavy tag distributions: SWR (stale cache now, background
     // revalidate post-paint), off the blocking sync path so a post-sync open
     // stays fast. A genuine cache miss (first open) still reports its
     // per-tag count fetches in the spinner's detail line.
@@ -762,7 +764,7 @@ function userDashboardResources(
     },
     // SWR with the count-cache TTL: without it, `refreshCriticalStats`
     // freshens these on sync and then the post-paint revalidate re-fetches
-    // the very same data seconds later (audit M-5).
+    // the very same data seconds later.
     topPosts: {
       label: 'top posts',
       load: () =>
@@ -779,8 +781,8 @@ function userDashboardResources(
           'recentPopular',
           () => dm.getRecentPopularPosts(user, true),
         );
-        // A value saved before v10.2 holds an SFW and an NSFW post, not
-        // one a rating: it is not drawn, the posts are asked for now.
+        // A value saved by an older release holds an SFW and an NSFW post,
+        // not one a rating: it is not drawn, the posts are asked for now.
         if (got.data && 'g' in got.data) return got;
         return {data: await dm.getRecentPopularPosts(user, true)};
       },
@@ -863,7 +865,7 @@ function yearLeadersOf(
 /** What a dashboard open is given by {@link UserAnalyticsDataService.open}. */
 export interface UserDashboardOpen {
   resources: ResourceStore<UserResources>;
-  /** The manager the resources were made with (T-501). */
+  /** The manager the resources were made with. */
   dataManager: AnalyticsDataManager;
 }
 
@@ -880,7 +882,7 @@ export class UserAnalyticsDataService {
    * @param rateLimiter The app's shared rate limiter. Passing it keeps the
    *   dashboard fetch (and the post-paint SWR revalidate flood) on the
    *   TabCoordinator-managed, 429-backoff-aware limiter instead of a private
-   *   bucket that would blow past Danbooru's server cap (audit H-1).
+   *   bucket that would blow past Danbooru's server cap.
    */
   constructor(db: Database, rateLimiter: RateLimitedFetch) {
     this.db = db;
@@ -888,7 +890,7 @@ export class UserAnalyticsDataService {
   }
 
   /**
-   * A new open: its own manager (one scan of the rows, T-501) and a resource
+   * A new open: its own manager (one scan of the rows) and a resource
    * store over it. `report` drives the loading spinner while the dashboard
    * loads what its widgets need.
    */
@@ -922,7 +924,7 @@ export class UserAnalyticsDataService {
 /**
  * Builds the "At a glance" input. The lifetime baseline is every locally
  * synced upload: the scatter data when it was fetched (≥
- * SCATTER_MIN_UPLOADS), otherwise one local cursor pass — the scatter gate
+ * SCATTER_MIN_UPLOADS), otherwise one local cursor pass: the scatter gate
  * exists because the widget is meaningless that small, not because the read
  * is expensive. Without a live window (dashboard, or a failed popover fetch)
  * the newest local uploads stand in for "recent".
@@ -985,7 +987,7 @@ export function statusTriple(
 /**
  * Popover ("mini report") input: the live newest-200 window (1 request,
  * piestats-cached with the count TTL) judged against whatever is already
- * local — synced posts and the cached status / copyright / character
+ * local: synced posts and the cached status / copyright / character
  * distributions. No other network: a user who was never synced simply gets
  * the window's own health without lifetime comparisons.
  */
@@ -1009,7 +1011,7 @@ export async function buildRecentSummaryInput(
       cached<DistributionItem[]>('character_dist', []),
       cached<DistributionItem[]>('source_dist', []),
     ]);
-  // One entry per synced upload — no spread into Math.min (see numericExtent).
+  // One entry per synced upload: no spread into Math.min (see numericExtent).
   const firstTs = scatterData.length
     ? numericExtent(scatterData.map(p => p.d)).min
     : null;

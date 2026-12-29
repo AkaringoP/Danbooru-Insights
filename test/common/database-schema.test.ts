@@ -1,5 +1,5 @@
 /**
- * Schema v13 (T-401): `posts` keeps only the indexes something reads, and
+ * Schema v13: `posts` keeps only the indexes something reads, and
  * `sync_meta` holds per-user sync state. The schema is read from the
  * declared versions; the database is never opened (no IndexedDB in node).
  */

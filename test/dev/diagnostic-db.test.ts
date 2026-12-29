@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The diagnostic panel's System section on a real IndexedDB
- * (fake-indexeddb): the "Old copy trace" line (T-806). The panel reads the
+ * (fake-indexeddb): the "Old copy trace" line. The panel reads the
  * database raw, without Dexie (rule 13).
  */
 import 'fake-indexeddb/auto';
@@ -95,7 +95,7 @@ describe('diagnostic panel: old copy trace', () => {
     await showDiagnostic();
     expect(line('DB version')).toBe('131');
     expect(line('Old copy trace')).toBe(
-      'version not a multiple of 10, bubble_data present — remove the older copy from the userscript manager',
+      'version not a multiple of 10, bubble_data present: remove the older copy from the userscript manager',
     );
   });
 });

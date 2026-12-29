@@ -1,9 +1,9 @@
 /**
- * Tag page uploader / approver rankings from `/reports/posts.json` (T-205).
+ * Tag page uploader / approver rankings from `/reports/posts.json`.
  *
- * A failed report used to be read as its error body and come back as an
- * empty ranking, which was rendered and then saved over the cached one for
- * a day. A failure is now reported as such, and the cached ranking stays.
+ * A failed report read as its error body would come back as an empty
+ * ranking, rendered and then saved over the cached one for a day. So a
+ * failure is reported as such, and the cached ranking stays.
  */
 import {describe, it, expect, vi, afterEach} from 'vitest';
 import type {Database} from '../../src/core/database';

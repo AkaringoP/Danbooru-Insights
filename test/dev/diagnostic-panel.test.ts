@@ -5,7 +5,7 @@ import {showDiagnostic} from '../../src/dev/diagnostic';
 import {clearCapturedLogs, installLogCapture} from '../../src/dev/log-capture';
 
 // jsdom has no indexedDB, so the panel takes its "DB open failed" path and
-// builds only the System + Logs sections — exactly the DB-independent part
+// builds only the System + Logs sections, exactly the DB-independent part
 // this spec covers.
 
 function button(label: string): HTMLButtonElement {

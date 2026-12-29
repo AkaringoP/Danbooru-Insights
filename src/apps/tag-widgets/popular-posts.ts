@@ -16,6 +16,7 @@ import {
   type PopularPostRating,
 } from '../tag-analytics-data';
 import type {DanbooruPost} from '../../types';
+import {el} from '../../ui/dom';
 
 /** The card's choices, kept by the app across redraws of the dashboard. */
 export interface PopularPostsState {
@@ -41,9 +42,9 @@ export interface PopularPostsOptions {
 }
 
 const MODES: Array<{value: PopularPostMode; label: string}> = [
-  {value: 'month', label: '📅 Popular this month'},
-  {value: 'all', label: '🏆 Most popular of all'},
-  {value: 'random', label: '🎲 Random post'},
+  {value: 'month', label: 'Popular this month'},
+  {value: 'all', label: 'Most popular of all'},
+  {value: 'random', label: 'Random post'},
 ];
 
 const RATING_LABELS: Record<string, string> = {
@@ -53,19 +54,7 @@ const RATING_LABELS: Record<string, string> = {
   e: 'Explicit',
 };
 
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
 function tagLine(
-  icon: string,
   label: string,
   tags?: string,
   write = (name: string) => name.replace(/_/g, ' '),
@@ -77,14 +66,14 @@ function tagLine(
     .map(name => write(name))
     .join(', ');
   const line = el('div', '');
-  line.append(`${icon} `, el('strong', '', `${label}:`));
+  line.append(el('strong', '', `${label}:`));
   line.append(` ${shown}${names.length > 5 ? '…' : ''}`);
   return [line];
 }
 
-function detailLine(icon: string, label: string, value: string): HTMLElement {
+function detailLine(label: string, value: string): HTMLElement {
   const line = el('div', '');
-  line.append(`${icon} ${label}: `, el('strong', '', value));
+  line.append(`${label}: `, el('strong', '', value));
   return line;
 }
 
@@ -141,16 +130,16 @@ function drawPost(
   title.append(titleLink);
   const details = el('div', 'di-popular-details');
   details.append(
-    el('div', '', `📅 ${accountDayOf(post.created_at) ?? ''}`),
-    detailLine('❤️', 'Score', String(post.score ?? 0)),
-    detailLine('⭐', 'Favs', String(post.fav_count ?? '?')),
-    detailLine('🤔', 'Rating', RATING_LABELS[post.rating] ?? post.rating),
+    el('div', '', accountDayOf(post.created_at) ?? ''),
+    detailLine('Score', String(post.score ?? 0)),
+    detailLine('Favs', String(post.fav_count ?? '?')),
+    detailLine('Rating', RATING_LABELS[post.rating] ?? post.rating),
   );
   const tags = el('div', 'di-popular-tags');
   tags.append(
-    ...tagLine('🎨', 'Artist', post.tag_string_artist),
-    ...tagLine('©️', 'Copyright', post.tag_string_copyright),
-    ...tagLine('👤', 'Character', post.tag_string_character, characterLabel),
+    ...tagLine('Artist', post.tag_string_artist),
+    ...tagLine('Copyright', post.tag_string_copyright),
+    ...tagLine('Character', post.tag_string_character, characterLabel),
   );
   if (tags.childElementCount > 0) details.append(tags);
   info.append(title, details);

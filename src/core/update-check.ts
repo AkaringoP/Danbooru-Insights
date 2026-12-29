@@ -52,7 +52,7 @@ export interface AvailableUpdate {
 
 /**
  * The release's section of the CHANGELOG on GitHub. The section carries an
- * anchor of the version alone (`<a id="v10.2.0">`), since its heading ends
+ * anchor of the version alone (`<a id="vX.Y.Z">`), since its heading ends
  * with a title this older copy cannot know; without one the page opens at
  * its top, where the newest release is.
  */
@@ -92,7 +92,7 @@ export function compareVersions(a: string, b: string): number {
 
 /**
  * The versions a text names as a release, each in three parts: "Version
- * 10.2.0", "Version 6.5" or "v10.2.0", at a sentence's end too. A bare
+ * X.Y.Z", "Version X.Y" or "vX.Y.Z", at a sentence's end too. A bare
  * number (a library's, a browser's) is not one, nor a number of four
  * parts.
  */
@@ -247,7 +247,7 @@ async function askForUpdate(
     if (latest) {
       writeStored({at: now, version: latest});
     } else {
-      // The post no longer lists a release where it is looked for: nothing
+      // The post does not list a release where it is looked for: nothing
       // is known, which is not the same as being up to date.
       log.warn('The release post lists no version');
       writeStored({at: now});

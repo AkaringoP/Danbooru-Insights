@@ -236,7 +236,7 @@ describe('buildRecentSummaryInput (popover)', () => {
   });
 });
 
-describe('buildRecentSummaryInput - very large accounts (DA-05)', () => {
+describe('buildRecentSummaryInput - very large accounts', () => {
   it('finds the first upload among 150k local posts without a RangeError', async () => {
     const dm = {
       getRecentUploadWindow: vi.fn(async () => []),

@@ -212,7 +212,7 @@ describe('isGrassMonthPopoverHidePending', () => {
     expect(isGrassMonthPopoverHidePending()).toBe(false);
   });
 
-  it('is true through both dismissal phases — the linger and the fade', () => {
+  it('is true through both dismissal phases: the linger and the fade', () => {
     vi.useFakeTimers();
     open();
 

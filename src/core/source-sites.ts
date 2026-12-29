@@ -1,5 +1,5 @@
 /**
- * Which site a post came from, by the host of its `source` (v10, the Source
+ * Which site a post came from, by the host of its `source` (the Source
  * pie and At a glance). The table is Danbooru's own: the `site` declarations
  * of its source URL parsers (`app/logical/source/url/*.rb`, danbooru
  * `dcf6114`, unchanged at `f7128f8`), each site's domains as Danbooru
@@ -369,8 +369,8 @@ export function domainsOfSiteSearch(terms: string): string[] {
 /**
  * The search for a site's posts, after `user:<name>`: its domains OR'ed
  * (`~source:*x.com* ~source:*twitter.com*`), most posts first, as many as
- * the viewer's tag limit takes with the `user:` term — all from Gold, two
- * for a Member — so the search finds what the slice counts. Where only one
+ * the viewer's tag limit takes with the `user:` term (all from Gold, two
+ * for a Member), so the search finds what the slice counts. Where only one
  * fits (a logged-out viewer), the domain most posts are on, alone: the
  * other domains' posts are counted but not in that search.
  */

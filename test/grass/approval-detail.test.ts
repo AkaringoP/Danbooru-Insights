@@ -178,8 +178,8 @@ describe('the popover of a day of approvals', () => {
       expect(text).toContain('Score: 12');
       expect(text).toContain('Rating: Questionable');
       expect(text).toContain('Artist: some artist');
-      expect(text).toContain('Char: Hatsune Miku');
-      expect(text).not.toContain('Copy:');
+      expect(text).toContain('Character: Hatsune Miku');
+      expect(text).not.toContain('Copyright:');
       expect(card()!.querySelector('img')!.src).toContain('7.jpg');
       link.dispatchEvent(new Event('mouseleave'));
       expect(card()!.style.display).toBe('none');
@@ -238,7 +238,7 @@ describe('the popover of a day of approvals', () => {
         }),
       );
       await hover(link);
-      expect(card()!.textContent).toContain('📅 ?');
+      expect(card()!.textContent).toMatch(/Post #7\s*\?\s*Score/);
       expect(card()!.textContent).toContain('Score: ?');
       expect(card()!.textContent).toContain('<b>x</b>');
       expect(card()!.querySelector('b, img')).toBeNull();

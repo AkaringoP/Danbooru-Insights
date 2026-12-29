@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 /**
- * DOM tests for the sub-tag breakdown tooltip (T-45).
+ * DOM tests for the sub-tag breakdown tooltip.
  *
  * Covers:
  *  - Heading + clickable items + Others bucket DOM structure
  *  - XSS-safe rendering (textContent paths)
  *  - href format and target="_blank"
  *  - show → hide lifecycle (single-instance, idempotent hide)
- *  - buildSubtagTooltipItems URL prefix swap (user: vs ordfav:)
  */
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import {
@@ -175,7 +174,7 @@ describe('showSubtagTooltip', () => {
     const share = document.querySelector('.di-subtag-tooltip-item-share');
     const count = document.querySelector('.di-subtag-tooltip-item-count');
     expect(share!.textContent).toBe('62.3%');
-    // toLocaleString — JSDOM default locale formats with commas.
+    // toLocaleString: JSDOM default locale formats with commas.
     expect(count!.textContent).toMatch(/12[,.]345/);
   });
 
@@ -327,7 +326,7 @@ describe('onPointerEnter / onPointerLeave hooks (v9.8+)', () => {
       onPointerEnter: () => enterCount++,
     });
     const el = document.querySelector<HTMLElement>('.di-subtag-tooltip')!;
-    // jsdom doesn't dispatch hover events on its own — invoke the handler
+    // jsdom doesn't dispatch hover events on its own: invoke the handler
     // the module assigned to el.onmouseenter to verify the wiring.
     el.onmouseenter!.call(el, new MouseEvent('mouseenter'));
     expect(enterCount).toBe(1);
@@ -348,10 +347,9 @@ describe('onPointerEnter / onPointerLeave hooks (v9.8+)', () => {
   });
 
   it('schedules (not immediately fires) tooltip hide on pointer leave', () => {
-    // Behavior change: el.onmouseleave used to call hideSubtagTooltip
-    // synchronously, leaving no window for cursor → row return. v9.8
-    // routes it through scheduleSubtagTooltipHide instead (120ms grace),
-    // matching the comment that's been there since the start.
+    // el.onmouseleave goes through scheduleSubtagTooltipHide (120ms grace): a
+    // synchronous hideSubtagTooltip would leave no window for the cursor to
+    // return to the row.
     const anchor = makeAnchor();
     showSubtagTooltip({
       parentDisplayName: 'idolmaster',
@@ -361,7 +359,7 @@ describe('onPointerEnter / onPointerLeave hooks (v9.8+)', () => {
     expect(isSubtagTooltipVisible()).toBe(true);
     const el = document.querySelector<HTMLElement>('.di-subtag-tooltip')!;
     el.onmouseleave!.call(el, new MouseEvent('mouseleave'));
-    // Still visible immediately after — the hide is scheduled, not synchronous.
+    // Still visible immediately after: the hide is scheduled, not synchronous.
     expect(isSubtagTooltipVisible()).toBe(true);
   });
 });
@@ -524,8 +522,7 @@ describe('hideSubtagTooltip', () => {
   });
 });
 
-// buildSubtagTooltipItems was removed in the chart/tooltip-unification
-// pass (Fix C). The tooltip's items are now built by
-// `subSlicesToTooltipItems` in [user-widgets/pie-render.ts] from the same
-// PieSlice[] the chart renders, so url-prefix / underscore-conversion
-// logic lives there and is covered by the sub-chart-slices tests.
+// The tooltip's items are built by `subSlicesToTooltipItems` in
+// [user-widgets/pie-render.ts] from the same PieSlice[] the chart renders, so
+// url-prefix / underscore-conversion logic lives there and is covered by the
+// sub-chart-slices tests.

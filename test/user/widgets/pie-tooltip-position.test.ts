@@ -44,7 +44,7 @@ describe('pickFittingPosition', () => {
     expect(out).toEqual({left: 50, top: 500});
   });
 
-  it('returns null when no candidate fits — caller applies fallback clamp', () => {
+  it('returns null when no candidate fits, so the caller applies the fallback clamp', () => {
     const out = pickFittingPosition(
       [
         {left: -10, top: 0}, // negative left
@@ -66,7 +66,7 @@ describe('pickFittingPosition', () => {
 
   it('priority order: 4-quadrant before far-side fallback', () => {
     // Simulates a tap where touch-relative quadrant 4 (bottom-right) fits
-    // but quadrants 1-3 don't — the helper should still prefer 4 over the
+    // but quadrants 1-3 don't: the helper should still prefer 4 over the
     // far-side fallback that comes later.
     const out = pickFittingPosition(
       [
@@ -74,7 +74,7 @@ describe('pickFittingPosition', () => {
         {left: 250, top: -50}, // q2 overflows top
         {left: -50, top: 100}, // q3 overflows left
         {left: 50, top: 100}, // q4 fits ✓
-        {left: 0, top: 250}, // far-side left, mid-vertical — would have fit
+        {left: 0, top: 250}, // far-side left, mid-vertical: would have fit
       ],
       120,
       80,
@@ -96,15 +96,15 @@ describe('pickFittingPosition', () => {
     };
     const touchX = 270; // right side of chart
     const touchY = 250; // mid-vertical
-    const farSideLeft = narrowBounds.minLeft; // 8 — tooltip flips to LEFT
+    const farSideLeft = narrowBounds.minLeft; // 8: tooltip flips to LEFT
     const candidates = [
-      // Quadrants — all fail
+      // Quadrants: all fail
       {left: touchX - tw - 15, top: touchY - th - 15}, // L < 8
       {left: touchX + 15, top: touchY - th - 15}, // L+tw > 312
       {left: touchX - tw - 15, top: touchY + 15}, // L < 8
       {left: touchX + 15, top: touchY + 15}, // L+tw > 312
       // Far-side candidates
-      {left: farSideLeft, top: touchY - th / 2}, // 195 — fits
+      {left: farSideLeft, top: touchY - th / 2}, // 195: fits
     ];
     const out = pickFittingPosition(candidates, tw, th, narrowBounds);
     expect(out).toEqual({left: 8, top: 195});
@@ -121,7 +121,7 @@ describe('pickFittingPosition', () => {
     };
     const touchX = 50; // LEFT side of chart
     const touchY = 250;
-    const farSideLeft = narrowBounds.maxRight - tw; // 16 — tooltip flips to RIGHT
+    const farSideLeft = narrowBounds.maxRight - tw; // 16: flips to RIGHT
     const candidates = [
       {left: touchX - tw - 15, top: touchY - th - 15},
       {left: touchX + 15, top: touchY - th - 15},

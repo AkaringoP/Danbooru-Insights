@@ -26,7 +26,7 @@ const RATE_LIMIT_MARGIN_MS = 500;
  *
  * The header is the server-side RateLimiter as JSON:
  * `{"action","rate","burst","cost","minimum_points","enabled",
- *   "limits": {"<key>": <points>, ...}}` — one key per user / IP subnet /
+ *   "limits": {"<key>": <points>, ...}}`, one key per user / IP subnet /
  * session. Points regenerate at `rate` per second and a request is allowed
  * once points ≥ `cost`, so the binding key (lowest points) needs
  * `(cost - points) / rate` seconds. While limited, each further request
@@ -103,12 +103,12 @@ const SLOW_START_MS = 5000;
 const SLOW_START_CONCURRENCY = 2;
 
 /**
- * A 429 inside the slow-start window — the first request or two after a
- * pause — means the pause was shorter than the server's own penalty, not
+ * A 429 inside the slow-start window (the first request or two after a
+ * pause) means the pause was shorter than the server's own penalty, not
  * that our rate is too high. In a 46k-post run the edge limiter answered
  * the first request after a 5 s pause with another 429; treating that as a
  * rate problem cut the throttle and its ceiling to the 25 % floor for the
- * rest of the load. Such a 429 now doubles the pause instead (5 s, 10 s,
+ * rest of the load. So such a 429 doubles the pause (5 s, 10 s,
  * 20 s, … up to `CONFIG.MAX_BACKOFF_MS`) and leaves throttle and ceiling
  * alone. A server-provided wait still wins over the doubling.
  */
@@ -118,9 +118,9 @@ const PAUSE_ESCALATION_FACTOR = 2;
  * Adaptive rate. Each 429 that arrives outside a pause halves the request
  * rate (and concurrency) down to `MIN_THROTTLE` of the configured value;
  * every `THROTTLE_RECOVERY_MS` without a 429 gives back `THROTTLE_STEP`.
- * The edge limiter's real budget is unknown (it was evidently below the
- * 9 req/s configured before v9.12), so the limiter finds a sustainable
- * rate instead of re-hitting the same wall every few seconds.
+ * The edge limiter's real budget is unknown (evidently below 9 req/s,
+ * which drew 429s), so the limiter finds a sustainable rate instead of
+ * re-hitting the same wall every few seconds.
  *
  * Recovery is capped by a ceiling one step below the rate that drew the
  * last 429. Without it the throttle sawtoothed: a 46k-post run held 0.5
@@ -198,7 +198,7 @@ const GENERAL = 'general';
  */
 const SEND_LOG_KEEP_MS = 180_000;
 
-/** Requests dispatched in each window up to one request (T-208, T-209). */
+/** Requests dispatched in each window up to one request. */
 interface TrafficWindows {
   sent1s: number;
   sent10s: number;
@@ -206,7 +206,7 @@ interface TrafficWindows {
   sent120s: number;
 }
 
-/** What the edge has seen from this tab, for the logs (T-209). */
+/** What the edge has seen from this tab, for the logs. */
 export interface TrafficSummary {
   /** Edge 429s (no `X-Rate-Limit`) this tab has received so far. */
   edge429s: number;
@@ -236,7 +236,7 @@ function pathOf(url: string): string {
  *
  * Every request takes a token from one bucket (`CONFIG.RATE_LIMITER`: rate,
  * burst, concurrency), shared by all the apps on the page. On top of that,
- * actions Danbooru limits on their own (counts, reports, related tags — see
+ * actions Danbooru limits on their own (counts, reports, related tags: see
  * core/rate-lane.ts) wait in their own lane until the client's estimate of
  * that server bucket allows them. A lane that has to wait never holds up
  * other traffic: dispatch goes to the oldest request whose lane is ready
@@ -244,8 +244,8 @@ function pathOf(url: string): string {
  *
  * A 429 that carries `X-Rate-Limit` comes from one of those per-action
  * limits and only that lane waits. A 429 without it (the edge in front of
- * Danbooru) pauses everything — the global backoff, slow start and adaptive
- * rate below — and is broadcast to other tabs.
+ * Danbooru) pauses everything (the global backoff, slow start and adaptive
+ * rate below) and is broadcast to other tabs.
  */
 export class RateLimitedFetch {
   maxConcurrency: number;
@@ -304,8 +304,8 @@ export class RateLimitedFetch {
    * When each recent request was dispatched (ms epoch, oldest first), kept
    * for {@link SEND_LOG_KEEP_MS}. Only read by the traffic logs: the edge's
    * rule is unknown, and how many requests went out in the last 1 / 10 /
-   * 60 / 120 s before each 429 — and before each request it let through —
-   * is how to infer it (T-208, T-209).
+   * 60 / 120 s before each 429, and before each request it let through,
+   * is how to infer it.
    */
   private readonly sendLog: number[] = [];
   /** See {@link TrafficSummary.peakOk}; reset by each edge 429. */
@@ -374,7 +374,7 @@ export class RateLimitedFetch {
   }
 
   /**
-   * Set global backoff — pause all request processing until the given timestamp.
+   * Set global backoff: pause all request processing until the given timestamp.
    * Only updates if the new timestamp is later than the current backoff.
    */
   setBackoff(until: number): void {
@@ -382,7 +382,7 @@ export class RateLimitedFetch {
     this.backoffUntil = until;
     // Resume gently: an empty bucket plus a narrow slow-start window, so the
     // backlog that queued up during the pause does not leave as one burst the
-    // moment it ends. Applies to pauses broadcast by other tabs too — they
+    // moment it ends. Applies to pauses broadcast by other tabs too: they
     // share this tab's IP/user budget.
     this.tokens = 0;
     this.slowStartUntil = until + SLOW_START_MS;
@@ -586,8 +586,8 @@ export class RateLimitedFetch {
 
   /**
    * Feeds a response back: lanes re-sync from its `X-Rate-Limit` header,
-   * and a 429 pauses either that lane (header present — a per-action Rails
-   * limit) or everything (no header — the edge).
+   * and a 429 pauses either that lane (header present: a per-action Rails
+   * limit) or everything (no header: the edge).
    */
   private onResponse(
     task: QueueTask,
@@ -639,7 +639,7 @@ export class RateLimitedFetch {
 
   /**
    * Requests dispatched in the 1 / 10 / 60 / 120 s up to and including the
-   * one sent at `sentAt` — the traffic the edge had seen when it answered it.
+   * one sent at `sentAt`: the traffic the edge had seen when it answered it.
    */
   private sentBefore(sentAt: number): TrafficWindows {
     const counts = emptyWindows();
@@ -664,7 +664,7 @@ export class RateLimitedFetch {
     peak.sent120s = Math.max(peak.sent120s, seen.sent120s);
   }
 
-  /** What the edge has seen from this tab; logged when a sync ends (T-209). */
+  /** What the edge has seen from this tab; logged when a sync ends. */
   trafficSummary(): TrafficSummary {
     return {edge429s: this.edge429s, peakOk: {...this.peakOk}};
   }
@@ -703,10 +703,10 @@ export class RateLimitedFetch {
 
   /**
    * Arms the queue's single wakeup `delayMs` from now (lanes included),
-   * unless one is already due no later than that. Every refused dispatch used to arm its
-   * own timer — each fetch(), completion and fill-capacity call that found
-   * no token or an active pause — so a backlog of 250 counts left tens of
-   * thousands of timers that mostly woke up to re-arm (audit DA-13).
+   * unless one is already due no later than that. A timer per refused dispatch
+   * would pile up: each fetch(), completion and fill-capacity call that finds
+   * no token or an active pause would arm one, and a backlog of 250 counts
+   * would leave tens of thousands that mostly wake up to re-arm.
    */
   private scheduleWake(delayMs: number): void {
     const at = Date.now() + delayMs;
@@ -785,7 +785,7 @@ export class RateLimitedFetch {
 
   /**
    * Activate global backoff for as long as the server asked, and notify
-   * listeners (e.g., TabCoordinator — other tabs share the same IP/user
+   * listeners (e.g., TabCoordinator: other tabs share the same IP/user
    * bucket, so they pause for the same span).
    */
   private triggerBackoff(
@@ -836,9 +836,9 @@ export class RateLimitedFetch {
       ceiling: this.throttleCeiling,
       xRateLimit: response.headers?.get?.('x-rate-limit') ?? null,
       url: url.slice(0, 160),
-      // What led up to it, to infer the edge's unknown rule (T-208): the
+      // What led up to it, to infer the edge's unknown rule: the
       // windows of the refused request (upper bound) next to the busiest
-      // windows it let through since its last 429 (lower bound, T-209).
+      // windows it let through since its last 429 (lower bound).
       ...this.sentBefore(sentAt),
       peakOk10s: this.peakOk.sent10s,
       peakOk60s: this.peakOk.sent60s,

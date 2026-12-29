@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The tag page's history wiring (T-303): the history comes whole from
+ * The tag page's history wiring: the history comes whole from
  * `fetchMonthlyHistory`, the first posts are fetched again when it starts
  * before them, a partial history is not saved, and cached reports of
  * other months than the account's time zone are not used. The page has no

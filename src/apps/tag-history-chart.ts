@@ -3,9 +3,6 @@
  * running total drawn over them as a line (right axis), and, when the bars
  * do not fit the width and scroll, a strip of the whole period above them
  * that shows where the view stands and moves it.
- *
- * Until v10 the running total was a chart of its own at the bottom of the
- * dashboard, on a time axis the bars above it did not share.
  */
 import * as d3 from 'd3';
 import {
@@ -20,6 +17,7 @@ import {
   tapAgainHint,
 } from '../ui/two-step-tap';
 import type {D3Any, HistoryEntry, MilestoneEntry} from '../types';
+import {el, svgEl} from '../ui/dom';
 
 /** What the dashboard keeps of a drawn chart, to take it down. */
 export interface TagHistoryChart {
@@ -36,7 +34,6 @@ export interface TagHistoryView {
 /** On the chart while its running total is switched off. */
 const NO_TOTAL = 'di-history--no-total';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const BAR_STEP = 20;
 const HEIGHT = 300;
 const MARGIN = {top: 20, right: 10, bottom: 40, left: 10};
@@ -62,17 +59,6 @@ interface Scales {
 /** The middle of a month's bar, in the plot's coordinates. */
 function centre(s: Scales, date: string): number {
   return (s.x(date) ?? 0) + s.x.bandwidth() / 2;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 /**
@@ -316,17 +302,6 @@ function drawYearAxis(svg: D3Any, s: Scales): void {
     );
 }
 
-function svgEl<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | number>,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attrs)) {
-    node.setAttribute(name, String(value));
-  }
-  return node;
-}
-
 /**
  * The whole period in one strip: the running total as an area, a label on
  * some Januaries, and a frame on the months the chart below is showing.
@@ -501,7 +476,7 @@ function wireMonths(
     marks.dot.classList.remove('di-history-mark--shown');
     tooltip.classList.remove('di-history-tooltip--shown');
   };
-  // The month's own search (T-305): bare dates, which Danbooru reads in
+  // The month's own search: bare dates, which Danbooru reads in
   // the account's zone, as it counted the bar.
   const open = (i: number) => {
     const query = monthPostsQuery(tagName, data[i].date);

@@ -2,9 +2,9 @@
 
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 
-// CalHeatmap is shipped via @require / window-global in production. The
-// graph-renderer references it as `(window as CalHeatmapAny).CalHeatmap`.
-// JSDOM has no such global — we install a chainable mock that records
+// CalHeatmap comes from an @require in production, and graph-renderer reads
+// it by its global name.
+// JSDOM has no such global, so we install a chainable mock that records
 // paint/destroy invocations.
 class MockCalHeatmap {
   paint = vi.fn(() => Promise.resolve(this));
@@ -30,8 +30,8 @@ vi.mock('../../src/ui/approval-detail-popover', () => ({
 // JSDOM's window carries `ontouchstart`, so isTouchDevice() reports true and
 // the renderer would always wire its tap path. Drive it explicitly instead:
 // desktop (false) by default, flipped by the tap-path suite. The two paths
-// differ in more than input — hover has a linger→fade dismissal that tap
-// does not — so each needs its own coverage.
+// differ in more than input: hover has a linger→fade dismissal that tap
+// does not, so each needs its own coverage.
 const {touchMode} = vi.hoisted(() => ({touchMode: {value: false}}));
 vi.mock('../../src/ui/two-step-tap', async importActual => {
   const actual =
@@ -40,8 +40,9 @@ vi.mock('../../src/ui/two-step-tap', async importActual => {
 });
 
 // January's popover asks core for last December's total. Held under test
-// control so the "lookup still in flight while the user moves on" window —
-// the whole point of the generation / dismissal guards — can be opened at will.
+// control so the "lookup still in flight while the user moves on" window
+// (the whole point of the generation / dismissal guards) can be opened at
+// will.
 const {resolvePrevDecemberTotal} = vi.hoisted(() => ({
   resolvePrevDecemberTotal: vi.fn(),
 }));
@@ -119,7 +120,7 @@ describe('GraphRenderer.injectSkeleton', () => {
     expect(document.getElementById('cal-heatmap')).not.toBeNull();
   });
 
-  it('is idempotent — second call is a no-op that preserves the container', async () => {
+  it('is idempotent: second call is a no-op that preserves the container', async () => {
     buildProfileDom();
     const gr = new GraphRenderer(new SettingsManager(), {} as Database);
     const dm = makeDataManager();
@@ -128,10 +129,10 @@ describe('GraphRenderer.injectSkeleton', () => {
     const firstContainer = document.getElementById('danbooru-grass-container');
     expect(firstContainer).not.toBeNull();
 
-    // Second call: no setup work — must not even fetch settings again.
+    // Second call: no setup work, it must not even fetch settings again.
     const result = await gr.injectSkeleton(dm, '42');
     expect(result).toBe(true);
-    // Same node — re-injection would mint a fresh one.
+    // Same node: re-injection would mint a fresh one.
     expect(document.getElementById('danbooru-grass-container')).toBe(
       firstContainer,
     );
@@ -158,9 +159,9 @@ describe('GraphRenderer.injectSkeleton', () => {
 
 // Danbooru sizes the statistics table's label column as a share of the
 // table; inside the flex wrapper the table is narrower, so the column must
-// be given the width it had. JSDOM lays nothing out — the widths are fed in
+// be given the width it had. JSDOM lays nothing out: the widths are fed in
 // here, and test/e2e/profile-layout.spec.ts checks the real geometry.
-describe('GraphRenderer.injectSkeleton — statistics label column', () => {
+describe('GraphRenderer.injectSkeleton: statistics label column', () => {
   const widths = {stats: 1000, label: 150, wrapper: 1000};
   let resizeCallbacks: Array<() => void> = [];
 
@@ -287,7 +288,7 @@ describe('GraphRenderer.renderGraph with mocked CalHeatmap', () => {
   }
 
   it('returns early without painting when #cal-heatmap is missing (skeleton not yet injected)', async () => {
-    // No skeleton — #cal-heatmap absent. The CalHeatmap *instance* is
+    // No skeleton: #cal-heatmap absent. The CalHeatmap *instance* is
     // still created (the constructor call sits above the container
     // lookup in renderGraph), but paint() must not fire because the
     // resulting heatmap would have nowhere to mount.
@@ -394,7 +395,7 @@ describe('GraphRenderer.renderGraph with mocked CalHeatmap', () => {
   });
 });
 
-describe('GraphRenderer month popover — late December lookup', () => {
+describe('GraphRenderer month popover: late December lookup', () => {
   const POPOVER_ID = '#danbooru-grass-month-popover';
   const SVG_NS = 'http://www.w3.org/2000/svg';
   /** Matches HIDE_GRACE_MS + FADE_MS in grass-month-popover.ts. */
@@ -441,7 +442,7 @@ describe('GraphRenderer month popover — late December lookup', () => {
       () => {},
     );
     // renderGraph resolves before paint()'s .then() runs, and that callback is
-    // what schedules the post-paint wiring — so drain microtasks first, or the
+    // what schedules the post-paint wiring, so drain microtasks first, or the
     // 300ms timer does not exist yet to be advanced.
     await flush();
 
@@ -480,7 +481,7 @@ describe('GraphRenderer month popover — late December lookup', () => {
     const labels = await paintWithLabels({'2026-01-10': 5});
 
     hover(labels[0]);
-    // Opens with the total only — December is not in the loaded year.
+    // Opens with the total only: December is not in the loaded year.
     expect(headerText()).toContain('January 2026');
     expect(document.querySelector(`${POPOVER_ID} .di-gmp-mom`)).toBeNull();
 
@@ -578,7 +579,7 @@ describe('GraphRenderer month popover — late December lookup', () => {
   });
 });
 
-describe('GraphRenderer month popover — tap path', () => {
+describe('GraphRenderer month popover: tap path', () => {
   const POPOVER_ID = '#danbooru-grass-month-popover';
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -696,7 +697,7 @@ describe('GraphRenderer month popover — tap path', () => {
   });
 
   it('drops a late December lookup after another month was tapped', async () => {
-    // Same guard as the hover path — the tap path reaches it through the
+    // Same guard as the hover path: the tap path reaches it through the
     // same openMonthPopover, and this pins that it still goes through it.
     let resolveDec!: (v: number | null) => void;
     resolvePrevDecemberTotal.mockReturnValue(
@@ -720,7 +721,7 @@ describe('GraphRenderer month popover — tap path', () => {
   });
 });
 
-describe('GraphRenderer — keeps the current month in view (v9.13.1)', () => {
+describe('GraphRenderer: keeps the current month in view (v9.13.1)', () => {
   /** One observer per observed element, as the stub records them. */
   interface FakeObserver {
     target: Element;

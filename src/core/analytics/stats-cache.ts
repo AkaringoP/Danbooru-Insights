@@ -36,10 +36,10 @@ export interface CountBatch {
  * Cache prelude shared by every distribution-stat fetcher. Skips the cache
  * read when forceRefresh is true or there is no uploaderId to key on.
  *
- * `maxAgeMs` (v9.6) lets count-driven distributions opt in to a TTL —
- * piestats records older than that age return null so the caller
- * refetches. Pass nothing to preserve the legacy "trust until reset"
- * behaviour for non-count caches (top posts, milestones, etc.).
+ * `maxAgeMs` lets count-driven distributions opt in to a TTL: piestats
+ * records older than that age return null so the caller refetches. Pass
+ * nothing to trust a record until reset, for non-count caches (top posts,
+ * milestones, etc.).
  */
 export async function tryGetCachedStats<T>(
   manager: AnalyticsDataManager,
@@ -58,7 +58,7 @@ export async function tryGetCachedStats<T>(
  * succeeded. When some failed (typically a 429 during the post-sync
  * burst), the result holds zeros / nulls that mean "unknown", not "none";
  * saving it would serve the failure as fresh data for the whole cache
- * TTL — a rating pie with Explicit at 0, a Recent Popular widget saying
+ * TTL: a rating pie with Explicit at 0, a Recent Popular widget saying
  * "No posts found". Instead the previous cached value is returned when
  * there is one (else the partial result), nothing is written, and the
  * next open retries.
@@ -103,7 +103,7 @@ export function failedLoad(
  * timeout, network) is retried once: after a 429 the retry queues behind
  * the rate limiter's pause and slow start, so it lands after the burst
  * that caused it. A count still lost after that flips `failed`, and the
- * caller passes it to `cacheUnlessPartial` — a ranking built on a 0 that
+ * caller passes it to `cacheUnlessPartial`: a ranking built on a 0 that
  * means "unknown" (a top character dropped from the pie) must not be cached.
  *
  * Deterministic 4xx failures (e.g. 422 for a search over the viewer's tag

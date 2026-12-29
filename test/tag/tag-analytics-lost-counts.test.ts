@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Tag-page counts that could not be had are unknown, never 0 (T-308).
- * Through v9.11 `fetchCountWithRetry` read any failure as 0, and the 0 was
- * drawn and saved with the report for a day: a 422 (an anonymous viewer's
- * three-tag commentary searches), a 429 twice, or Danbooru's `null`.
+ * Tag-page counts that could not be had are unknown, never 0. A failure
+ * read as 0 by `fetchCountWithRetry` would be drawn and saved with the
+ * report for a day: a 422 (an anonymous viewer's three-tag commentary
+ * searches), a 429 twice, or Danbooru's `null`.
  */
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../../src/core/database';
@@ -259,7 +259,7 @@ describe('saving a report with a lost count', () => {
     const {service} = makeService({}, db);
     const pie = {total: 9, translated: 1, requested: 3};
 
-    // Opened every day, it used to start its 24 hours again each time.
+    // Or a report opened every day would start its 24 hours again each time.
     await service.saveToCache(report(pie), {refreshed: true});
     expect(put.mock.calls[0][0]).toMatchObject({updatedAt: 1});
 

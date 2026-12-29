@@ -21,7 +21,7 @@ function getCurrentBranch(): string {
  * compiled into the output bundle.
  *
  * Resolution order:
- *   1. `DI_PERF=0` or `DI_PERF=1` — explicit override always wins.
+ *   1. `DI_PERF=0` or `DI_PERF=1`: explicit override always wins.
  *   2. Disabled on the `main` branch (release builds).
  *   3. Enabled on every other branch (develop / feature / hotfix).
  *
@@ -40,11 +40,11 @@ export function detectPerfLoggingEnabled(): boolean {
  * should be compiled into the output bundle.
  *
  * Resolution order:
- *   1. `DI_DEBUG=0` or `DI_DEBUG=1` — explicit override always wins.
+ *   1. `DI_DEBUG=0` or `DI_DEBUG=1`: explicit override always wins.
  *   2. Disabled on the `main` branch (release builds).
  *   3. Enabled on every other branch (develop / feature / hotfix).
  *
- * ERROR and WARN are never gated — they always fire in all builds.
+ * ERROR and WARN are never gated: they always fire in all builds.
  * Vite replaces the `__DEBUG_ENABLED__` constant at build time.
  */
 export function detectDebugLoggingEnabled(): boolean {
@@ -58,7 +58,7 @@ export function detectDebugLoggingEnabled(): boolean {
  * updateURL branch) baked into the bundle header.
  *
  * Resolution order:
- *   1. `DI_BUILD_VARIANT=prod` or `=dev` — explicit override always wins.
+ *   1. `DI_BUILD_VARIANT=prod` or `=dev`: explicit override always wins.
  *   2. `prod` on the `main` branch (release builds).
  *   3. `dev` on every other branch (develop / feature / hotfix).
  *

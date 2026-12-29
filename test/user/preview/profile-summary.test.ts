@@ -127,10 +127,10 @@ describe('formatting helpers', () => {
   });
 });
 
-describe('line 1 — anchor + recent health', () => {
+describe('line 1: anchor + recent health', () => {
   it('reports a clean window against the lifetime deletion rate', () => {
     expect(line1(input())).toBe(
-      'Uploading since 2021-03. Last 200 uploads are clean — none deleted ' +
+      'Uploading since 2021-03. Last 200 uploads are clean: none deleted ' +
         '(around their lifetime 0.2%), none banned, none pending, all tagged ' +
         '(avg 20 general tags).',
     );
@@ -147,7 +147,7 @@ describe('line 1 — anchor + recent health', () => {
   it('omits fields the local fallback cannot know', () => {
     const local = win(() => ({pending: undefined, flagged: undefined}));
     expect(line1(input({window: local}))).toBe(
-      'Uploading since 2021-03. Last 200 uploads are clean — none deleted ' +
+      'Uploading since 2021-03. Last 200 uploads are clean: none deleted ' +
         '(around their lifetime 0.2%), none banned, all tagged ' +
         '(avg 20 general tags).',
     );
@@ -255,7 +255,7 @@ describe('line 1 — anchor + recent health', () => {
 
   it('keeps pending as info inside a clean report', () => {
     expect(line1(input({window: some(3, {pending: true}, 0)}))).toContain(
-      'Last 200 uploads are clean — none deleted (around their lifetime ' +
+      'Last 200 uploads are clean: none deleted (around their lifetime ' +
         '0.2%), none banned, 3 pending (2%), all tagged',
     );
   });
@@ -318,7 +318,7 @@ describe('tones', () => {
   });
 });
 
-describe('line 2 — recent vs usual', () => {
+describe('line 2: recent vs usual', () => {
   it('describes pace, streak and steady focus by default', () => {
     expect(line2(input())).toMatch(
       /^Uploading at about 2\.\d× their 12-month pace over the last 30 days, on a \d+-day streak; still centred on blue archive\.$/,
@@ -484,7 +484,7 @@ describe('lifetime scope (dashboard card)', () => {
     expect(
       life(input({lifetimeStatus: {pending: 0, flagged: 0, banned: 0}}), 0),
     ).toBe(
-      'Uploading since 2021-03. All 1,000 uploads are clean — 2 deleted ' +
+      'Uploading since 2021-03. All 1,000 uploads are clean: 2 deleted ' +
         '(0.2%), none banned, none pending, all tagged (avg 20 general tags).',
     );
     expect(
@@ -606,7 +606,7 @@ describe('lifetime focus (dashboard line 1)', () => {
   });
 });
 
-describe('very large accounts (DA-05)', () => {
+describe('very large accounts', () => {
   // Spreading a per-post array into Math.min/max throws RangeError past
   // ~124k elements (Chrome, Node), which made the card vanish for big
   // uploaders. 150k is past that limit in every engine.

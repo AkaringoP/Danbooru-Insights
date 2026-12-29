@@ -25,13 +25,14 @@ export const FAV_COPY_KEY = 'fav_copyright_dist';
 const FAV_COPY_POOL_KEY = 'fav_copyright_pool';
 
 /**
- * The Fav_Copy pie: the copyrights of the user's favourites (v10 rework).
+ * The Fav_Copy pie: the copyrights of the user's favourites.
  *
  * One `/related_tag.json` (`ordfav:X`, category 3) proposes the
  * candidates, the top-level check keeps the series, and one `fav:X <tag>`
  * count per candidate plus one `fav:X` total rank them
  * ({@link buildFavCopyItems}). No sub-series breakdown: its one count per
- * sub-series the favourites hold took minutes at the counts lane's 1 req/s.
+ * sub-series the favourites hold would take minutes at the counts lane's
+ * 1 req/s.
  *
  * What the run learnt is kept beside the pie (`fav_copyright_pool`). A
  * count Danbooru did not return leaves its slice estimated from the
@@ -85,7 +86,7 @@ export async function getFavCopyrightDistribution(
 
     const tags: DanbooruRelatedTag[] = resp.related_tags;
 
-    // Dynamic candidate pool — same shape as getCopyrightDistribution.
+    // Dynamic candidate pool, the same shape as getCopyrightDistribution.
     // N is the fav-owner's *upload* count; the fav-count itself isn't
     // strictly the right scale, but it's the only one we already have
     // cached and it's monotone-correlated with fav breadth in practice.
@@ -142,7 +143,7 @@ async function finishFavCopy(
   const learntNothing =
     pool.total === null && pool.candidates.every(c => c.count === null);
 
-  // Reuse unchanged thumbs before this write replaces the cache (L-2).
+  // Reuse unchanged thumbs before this write replaces the cache.
   await manager.carryOverThumbs(FAV_COPY_KEY, uploaderId, items);
   if (uploaderId && !learntNothing) {
     await manager.saveStats(FAV_COPY_POOL_KEY, uploaderId, pool);

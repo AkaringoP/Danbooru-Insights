@@ -7,9 +7,7 @@
  *
  * This file pins the two constants so that an accidental change (e.g. a
  * thoughtless lint auto-fix or copy-paste) shows up in CI as a deliberate
- * decision — both numbers came from a design discussion (Tag Cloud 100,
- * Scatter 300; see `docs/v10/DanbooruInsights v10: 위젯별 설정
- * Customizing 설계 보고서.md` for rationale).
+ * decision: both numbers were chosen (Tag Cloud 100, Scatter 300).
  */
 import {describe, it, expect} from 'vitest';
 import {

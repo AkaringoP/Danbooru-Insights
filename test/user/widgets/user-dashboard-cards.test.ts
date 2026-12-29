@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The user dashboard's Uploads and User History cards (split out of the old
- * renderSummaryCards in v10 stage 1) and the dashboard's backfill handle.
+ * The user dashboard's Uploads and User History cards and the dashboard's
+ * backfill handle.
  */
 import {describe, it, expect, vi} from 'vitest';
 import {
@@ -65,11 +65,13 @@ describe('collectTimelineEvents', () => {
   it('lists join, first post, round posts, level changes and the latest post, oldest first', () => {
     const lines = collectTimelineEvents(data(), user, TODAY).map(e => e.html);
     expect(lines).toHaveLength(5);
-    expect(lines[0]).toContain('<strong>Join:</strong> 1,626 days ago');
+    expect(lines[0]).toContain('<strong>Joined:</strong> 1,626 days ago');
     expect(lines[1]).toContain('<strong>1st upload:</strong>');
-    expect(lines[2]).toContain('💯 <strong>100th upload:</strong>');
-    expect(lines[3]).toMatch(/⬆️ <strong class="[^"]*">Member<\/strong> → /);
-    expect(lines[4]).toContain('📌 <strong>2,000th upload:</strong> 1 day ago');
+    expect(lines[2]).toContain('<strong>100th upload:</strong>');
+    expect(lines[3]).toMatch(
+      /<strong>Promoted:<\/strong> <strong class="[^"]*">Member<\/strong> → /,
+    );
+    expect(lines[4]).toContain('<strong>2,000th upload:</strong> 1 day ago');
   });
 
   it('calls the latest post just that when the total is unknown', () => {

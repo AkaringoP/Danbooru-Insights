@@ -19,16 +19,16 @@ const WINDOW_DAYS = 180;
 /** Minimum active-day samples required to compute thresholds. */
 export const MIN_ACTIVE_DAYS = 14;
 
-/** Saturate detection threshold — fraction of active days at L1 or L4. */
+/** Saturate detection threshold: fraction of active days at L1 or L4. */
 const SATURATION_RATIO = 0.9;
 
-/** Simulation guard — minimum drop in max-bucket concentration. */
+/** Simulation guard: minimum drop in max-bucket concentration. */
 const MIN_IMPROVEMENT = 0.2;
 
 /**
  * Computes auto-tuned thresholds from active-day counts.
  *
- * Returns null when sample size is below `minSamples` — caller should
+ * Returns null when sample size is below `minSamples`; the caller should
  * keep the existing thresholds in that case.
  */
 export function computeAutoThresholds(
@@ -63,9 +63,9 @@ function nearestRank(sorted: number[], percentile: number): number {
  * Returns only counts where `count > 0`.
  *
  * The rows' primary key is `${userId}_${YYYY-MM-DD}`, so the window is a
- * key range (T-605, audit DA-14): before, every row the user ever had was
- * read and filtered in JS. `￿` keeps a later-dated row in, as the old
- * `date >= cutoff` did; the `userId` check drops another user whose id
+ * key range: only its rows are read, not every row the user ever had. `￿`
+ * keeps a later-dated row in, as a
+ * `date >= cutoff` test would; the `userId` check drops another user whose id
  * only begins like this one (a name with an underscore).
  */
 export async function fetchActiveDayCounts(
@@ -100,7 +100,7 @@ export interface LevelDistribution {
 
 /**
  * Distributes counts across the 5 heatmap buckets using the same mapping
- * as graph-renderer.ts:2118 — `count < t[0]` → empty, `t[0] <= c < t[1]`
+ * as the graph's (`ui/graph-renderer.ts`): `count < t[0]` → empty, `t[0] <= c < t[1]`
  * → L1, etc.
  */
 export function simulateDistribution(
@@ -129,7 +129,7 @@ function maxBucketRatio(dist: LevelDistribution): number {
 /**
  * True if applying `proposed` would reduce max-bucket concentration by
  * at least `minImprovement` compared to `current`. Catches the "would
- * tuning even change anything?" question — a flat-activity user gets
+ * tuning even change anything?" question: a flat-activity user gets
  * the same saturated visual after any tuning, so we shouldn't prompt.
  */
 export function wouldTuningImprove(

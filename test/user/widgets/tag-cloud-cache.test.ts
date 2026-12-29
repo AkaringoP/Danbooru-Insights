@@ -97,7 +97,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('getTagCloudData — cache TTL gate (v9.6.0 hotfix)', () => {
+describe('getTagCloudData: cache TTL gate (v9.6.0 hotfix)', () => {
   it('returns cached data when record is within TTL (default 10 min)', async () => {
     const record: PiestatsRecord = {
       data: CACHED_ITEMS,
@@ -107,7 +107,7 @@ describe('getTagCloudData — cache TTL gate (v9.6.0 hotfix)', () => {
     const rl = makeRateLimiter();
     const adm = new AnalyticsDataManager(db, rl);
 
-    // categoryId=1 (Artist) — bypasses global lookups, simpler to assert
+    // categoryId=1 (Artist): bypasses global lookups, simpler to assert
     const result = await adm.getTagCloudData(makeUser(), 1);
 
     expect(result).toEqual(CACHED_ITEMS);
@@ -117,8 +117,8 @@ describe('getTagCloudData — cache TTL gate (v9.6.0 hotfix)', () => {
   it('refetches when record is older than TTL (the v9.6.0 fix path)', async () => {
     const record: PiestatsRecord = {
       data: CACHED_ITEMS,
-      // 30 min old — well past the 10-min default TTL. Pre-v9.6.0 this
-      // would have served stale data forever.
+      // 30 min old, well past the 10-min default TTL. Without the
+      // gate this would serve stale data forever.
       updated_at: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
     };
     const db = makeDb(record);
@@ -138,7 +138,7 @@ describe('getTagCloudData — cache TTL gate (v9.6.0 hotfix)', () => {
   it('bypasses cache when forceRefresh=true (SWR revalidate path)', async () => {
     const record: PiestatsRecord = {
       data: CACHED_ITEMS,
-      // 1 min old — well within TTL. Cache would be a hit without force.
+      // 1 min old, well within TTL. Cache would be a hit without force.
       updated_at: new Date(Date.now() - 60 * 1000).toISOString(),
     };
     const db = makeDb(record);
@@ -168,7 +168,7 @@ describe('getTagCloudData — cache TTL gate (v9.6.0 hotfix)', () => {
     localStorageMock.setItem('di.count_cache_ttl_min', '60');
     const record: PiestatsRecord = {
       data: CACHED_ITEMS,
-      // 30 min old — past default 10 min but within custom 60 min.
+      // 30 min old: past default 10 min but within custom 60 min.
       updated_at: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
     };
     const db = makeDb(record);

@@ -14,7 +14,6 @@ import {
 const entry = (id: string, width: 'full' | 'half', height = 100): MapEntry => ({
   id,
   title: id,
-  icon: '•',
   width,
   height,
 });

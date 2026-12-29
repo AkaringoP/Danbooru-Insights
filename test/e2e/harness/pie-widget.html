@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Pie Widget Harness — DanbooruInsights e2e</title>
+    <title>Pie Widget Harness (DanbooruInsights e2e)</title>
     <!--
       Isolated visual baseline for renderPieWidget (src/apps/user-widgets/pie-render.ts).
       Mounts the pie widget directly with deterministic fixture data and
       a stub data manager. D3 is loaded from CDN (real implementation)
-      because the screenshot needs the actual SVG pie geometry — that's
-      the part the decomposition in T-23 must not break.
+      because the screenshot needs the actual SVG pie geometry: that's
+      the part a refactor of the renderer must not break.
     -->
     <script src="https://cdn.jsdelivr.net/npm/dexie@4.4.7/dist/dexie.min.js"></script>
     <script src="https://d3js.org/d3.v7.min.js"></script>
@@ -50,7 +50,7 @@
 
         injectGlobalStyles();
 
-        // Deterministic distribution data — three slices for the default
+        // Deterministic distribution data: three slices for the default
         // copyright tab. Numbers chosen so each slice is large enough to
         // be visually distinct at 140 px diameter.
         const distributions = {
@@ -82,7 +82,7 @@
           ],
         };
 
-        // Stub data manager — never invoked on the copyright path because
+        // Stub data manager: never invoked on the copyright path because
         // the data is pre-loaded, but the type signature still needs it.
         const stubFetch = async () => [];
         const dataManager = {

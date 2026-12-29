@@ -107,7 +107,7 @@ interface CacheCheckResult {
   baseData: TagAnalyticsMeta | null;
 }
 
-/** Quick stats fetched in Phase 1 of the large-tag path. */
+/** Quick stats fetched in the first phase of the large-tag path. */
 interface QuickStatsResult {
   statusCounts: TagCountMap;
   latestPost: DanbooruPost | null;
@@ -222,7 +222,7 @@ export class TagAnalyticsApp {
       return; // On network error, silently skip
     }
 
-    // Only inject the button in idle state — no data fetching until user clicks
+    // Only inject the button in idle state: no data fetching until user clicks
     this.injectAnalyticsButton(null);
 
     // Show sync status from cache (IndexedDB read only, no API calls)
@@ -254,7 +254,8 @@ export class TagAnalyticsApp {
       }
       statusLabel.style.display = 'inline';
     } catch {
-      // Status display is non-critical, ignore errors
+      // The cache could not be read. Only the label beside the button stays
+      // empty; the button itself analyses the tag as if nothing were kept.
     }
   }
 
@@ -291,7 +292,7 @@ export class TagAnalyticsApp {
    * Performs the full data fetch and renders the modal when complete.
    * Triggered by the user clicking the analytics button.
    *
-   * Orchestrator — delegates to:
+   * Orchestrator: delegates to:
    *   _checkCache()  → cache-first path (volatile update + early render)
    *   _fetchSmallTag() → small tag (≤1200 posts) local computation
    *   _fetchLargeTag() → large tag multi-phase parallel fetch
@@ -308,7 +309,7 @@ export class TagAnalyticsApp {
       this.injectAnalyticsButton(null, 0, 'Waiting...');
       void this.dataService.cleanupOldCache();
 
-      // 1. Cache check — may serve from cache and return null
+      // 1. Cache check: may serve from cache and return null
       const cacheResult = await this._checkCache();
       if (!cacheResult) return;
       const {runDelta, baseData} = cacheResult;
@@ -412,7 +413,7 @@ export class TagAnalyticsApp {
 
     // Shown as saved, at once: what goes stale within a day (the latest and
     // trending posts, the day's uploads, the status and rating counts) is
-    // asked for behind it. It used to be asked first, 1.4 to 19.5 s.
+    // asked for behind it. Asking first would hold the page 1.4 to 19.5 s.
     this._refreshing = cachedData;
     this.injectAnalyticsButton(cachedData);
     this._showUpdatedStatus(cachedData.updatedAt);
@@ -486,13 +487,13 @@ export class TagAnalyticsApp {
   }
 
   /**
-   * v9.6: refreshes the deferred count overlays (statusCounts +
-   * ratingCounts) of a cached report when the per-user count-cache TTL has
-   * elapsed since their last refresh. Falls back to `updatedAt` for pre-v9.6
-   * records that have no countsUpdatedAt stamp.
+   * Refreshes the deferred count overlays (statusCounts + ratingCounts) of a
+   * cached report when the per-user count-cache TTL has elapsed since their
+   * last refresh. Falls back to `updatedAt` for records saved without a
+   * countsUpdatedAt stamp.
    *
    * A fresh pie that lost a count does not replace a whole cached one, and
-   * the refresh is only stamped when both came back whole (T-308).
+   * the refresh is only stamped when both came back whole.
    */
   private async _refreshCountOverlays(
     cachedData: TagAnalyticsMeta,
@@ -522,7 +523,7 @@ export class TagAnalyticsApp {
    * Stamps the status and rating overlays as refreshed (`countsUpdatedAt`)
    * only when neither lost a count, so what stands in for a lost one (the
    * kept earlier pie, or `null`) is not taken as freshly counted: the
-   * earlier stamp stays and a later open asks again (T-308).
+   * earlier stamp stays and a later open asks again.
    */
   private _markCountsRefreshedIfWhole(
     status: TagCountMap,
@@ -560,7 +561,6 @@ export class TagAnalyticsApp {
         <p style="color:var(--di-text-secondary, #666); margin:0;">${categoryLabel} analytics</p>
       </div>
       <div style="text-align:center; padding:60px 20px; color:var(--di-text-secondary, #666);">
-        <div style="font-size:48px; margin-bottom:20px;">📭</div>
         <h3 style="margin-top:0;">No posts to analyze</h3>
         <p>This tag currently has no posts, so there is nothing to report.</p>
       </div>
@@ -689,8 +689,8 @@ export class TagAnalyticsApp {
     meta.commentaryCounts = commentaryCounts;
     meta.translationCounts = translationCounts;
     meta.ratingCounts = localStatsAllTime.ratingCounts;
-    // v9.6: small-tag path produces statusCounts + ratingCounts in this
-    // turn, so stamp the overlay as fresh — unless a status count was lost.
+    // The small-tag path produces statusCounts + ratingCounts in this
+    // turn, so stamp the overlay as fresh, unless a status count was lost.
     this._markCountsRefreshedIfWhole(meta.statusCounts, meta.ratingCounts);
     meta.precalculatedMilestones = milestones;
     meta.latestPost = latestPost ?? undefined;
@@ -774,7 +774,7 @@ export class TagAnalyticsApp {
         .sort((a, b) => (b[1] as number) - (a[1] as number))
         .slice(0, 20);
 
-      // Batched tag_implications lookup via dataService — shares the
+      // Batched tag_implications lookup via dataService: shares the
       // session + 180d persistent cache with fetchRelatedTagDistribution.
       const flags = await this.dataService.getTopLevelFlags(
         copyrightCandidates.map(([tag]) => tag),
@@ -806,7 +806,7 @@ export class TagAnalyticsApp {
    * Re-renders the pie chart if its currently-active tab matches `type`.
    * Used when the exact related-tag counts, or a saved report's fresh
    * status and rating counts, arrive. No-ops when the user has
-   * navigated to a different tab — the updated `meta` will be consumed on
+   * navigated to a different tab: the updated `meta` will be consumed on
    * their next tab switch.
    */
   private _rerenderPieIfActive(
@@ -822,9 +822,9 @@ export class TagAnalyticsApp {
   /**
    * Large tag path: multi-phase parallel fetch (quick stats → heavy stats → deferred counts).
    */
-  // T-26 baseline: 239 LOC / complexity 34. Multi-phase fetch with
-  // intermediate render checkpoints and 5+ failure branches. Decomposition
-  // candidate; not in Phase 5c scope.
+  // Over the limit since before the rule: 239 LOC / complexity 34.
+  // Multi-phase fetch with intermediate render checkpoints and 5+ failure
+  // branches. Decomposition candidate.
   // eslint-disable-next-line max-lines-per-function, complexity
   private async _fetchLargeTag(
     meta: TagAnalyticsMeta,
@@ -878,17 +878,17 @@ export class TagAnalyticsApp {
       });
     };
 
-    // --- Kick off Phase 1 + Phase 2 in parallel ---
-    // Both phases depend only on `initialStats` / `meta` (already in scope),
-    // so Phase 2 promises start fetching the moment they are created, no
-    // longer blocked behind Phase 1's await. Phase 3 waits on Phase 2's
-    // historyData for its `minDate` anchor, so it stays sequential.
+    // --- Kick off the quick and heavy stats in parallel ---
+    // Both depend only on `initialStats` / `meta` (already in scope), so the
+    // heavy promises start fetching the moment they are created, without
+    // waiting on the quick ones. The ratings wait on the heavy stats'
+    // historyData for their `minDate` anchor, so they stay sequential.
     const tTotal = performance.now();
     log.debug(
       `Starting analysis for tag: ${tagName} (Category: ${meta.category}, Count: ${totalCount})`,
     );
 
-    // Phase 1 start
+    // Quick stats start
     const tGroup1Start = performance.now();
     const quickStatsPromise = this._runQuickStatsPhase(
       tagName,
@@ -898,7 +898,7 @@ export class TagAnalyticsApp {
       trackProgress,
     );
 
-    // Phase 2 start (concurrent with Phase 1)
+    // Heavy stats start (concurrent with the quick ones)
     log.debug('[Phase 2] Starting Rankings & History in parallel...');
 
     // The history first: the milestones and the first-100 rankings wait for
@@ -982,11 +982,10 @@ export class TagAnalyticsApp {
       ).map(trackProgress),
     );
 
-    // --- Phase 1 completes ---
-    // Assemble Phase 1 fields onto meta, but do NOT render yet. We now wait
-    // for Phase 2 and Phase 3 as well so the dashboard appears once, fully
-    // populated (Phase 1/2 parallelism + ranking SWR still shrink the
-    // perceived wait vs. the pre-Phase-1/2-parallel flow).
+    // --- Quick stats complete ---
+    // Assemble their fields onto meta, but do NOT render yet. We wait for the
+    // heavy stats and the ratings as well, so the dashboard appears once,
+    // fully populated (the parallel fetch + ranking SWR shorten the wait).
     const quickStats = await quickStatsPromise;
     log.debug(
       `[Phase 1] Finished Quick Stats in ${(performance.now() - tGroup1Start).toFixed(2)}ms`,
@@ -1002,7 +1001,7 @@ export class TagAnalyticsApp {
     meta.commentaryCounts = quickStats.commentaryCounts;
     meta.translationCounts = quickStats.translationCounts;
 
-    // --- Phase 2 completes ---
+    // --- Heavy stats complete ---
     log.debug('[Phase 2] Awaiting Heavy Stats...');
     const heavyResults = await heavyResultsPromise;
 
@@ -1030,7 +1029,7 @@ export class TagAnalyticsApp {
     const {uploaderAll, approverAll, uploaderYear, approverYear} =
       resolvedRankings;
 
-    // Assembly (Phase 2 fields)
+    // Assembly (heavy stats fields)
     meta.historyData = historyData;
     meta.historyBasis = accountHistoryBasis();
     if (monthlyHistory.locked) meta.historyLocked = true;
@@ -1054,14 +1053,14 @@ export class TagAnalyticsApp {
     // shows the same; the next analysis asks again.
     meta.rankingsFailed = resolvedRankings.failed;
 
-    // --- Phase 3: the ratings, asked for with the rest ---
+    // --- The ratings, asked for with the rest ---
     this.injectAnalyticsButton(null, 95, 'Fetching rating counts... 95%');
     const ratingCounts = await ratingPromise;
     meta.ratingCounts = ratingCounts;
-    // v9.6: Phase 3 freshly populated both statusCounts (Phase 2) and
-    // ratingCounts (this Phase) — mark the overlay so saveToCache stamps
-    // countsUpdatedAt and the TTL refresh on the next open compares
-    // against this moment. Not when one lost a count (T-308).
+    // Both statusCounts (heavy stats) and ratingCounts (just above) are now
+    // fresh: mark the overlay so saveToCache stamps countsUpdatedAt and the
+    // TTL refresh on the next open compares against this moment. Not when
+    // one lost a count.
     this._markCountsRefreshedIfWhole(meta.statusCounts, ratingCounts);
 
     // --- Single render: all phases complete, fully-populated dashboard ---
@@ -1133,7 +1132,7 @@ export class TagAnalyticsApp {
     this._showUpdatedStatus(meta.updatedAt);
     if (monthlyHistory.partial) {
       // Some month's count was lost and shows as 0. Keep the previous
-      // report instead of saving this one for a day (G-4); the next open
+      // report instead of saving this one for a day; the next open
       // fetches again.
       showToast({
         type: 'warn',
@@ -1147,7 +1146,7 @@ export class TagAnalyticsApp {
   }
 
   /**
-   * Phase 1: Fire off quick stat fetches and await them all.
+   * Fires off the quick stat fetches and awaits them all.
    */
   private async _runQuickStatsPhase(
     tagName: string,
@@ -1192,7 +1191,7 @@ export class TagAnalyticsApp {
       Promise.resolve(null);
 
     // Approximations only: the exact counts are fetched when the user
-    // opens the Copy / Char tab (_refineRelatedCountsOnce, T-307).
+    // opens the Copy / Char tab (_refineRelatedCountsOnce).
     meta.relatedCountsExact = {};
     if (meta.category === 1) {
       copyrightPromise = measure(
@@ -1305,10 +1304,10 @@ export class TagAnalyticsApp {
   /**
    * Builds the heavy stat promise chain (history, milestones, first-100 stats).
    *
-   * The history always comes whole from `fetchMonthlyHistory` — one report
-   * for most tags — on a revisit too. The incremental update, the merge
-   * with the cached history and the backward month-by-month scan are gone
-   * (T-303). Milestones still reuse the cached ones on a revisit.
+   * The history always comes whole from `fetchMonthlyHistory` (one report
+   * for most tags), on a revisit too, with no incremental update or merge
+   * with the cached history. Milestones do reuse the cached ones on a
+   * revisit.
    *
    * When the history starts before the first post `fetchInitialStats`
    * found, {@link _refreshFirstPostsIfOlder} updates
@@ -1404,9 +1403,7 @@ export class TagAnalyticsApp {
    * earlier than the first post found, the first posts are fetched again
    * from that month: the first post, the 100th post and the first-100
    * rankings then describe the real start of the tag.
-   *
-   * The condition used to be "the backward month-by-month scan found
-   * older months"; the scan is gone, the history now covers 2005 on.
+   * The history covers 2005 on, so older months show up in it.
    *
    * The search is the history's narrow range that holds the first
    * posts (`firstPostsDateTerm`), and a failure is retried once: the open
@@ -1447,7 +1444,7 @@ export class TagAnalyticsApp {
       // the first-100 rankings of the later posts as if they were the first.
       log.warn(
         'History starts before the first post found, but fetching the ' +
-          'older posts returned none twice — first-100 rankings reflect ' +
+          'older posts returned none twice; first-100 rankings reflect ' +
           'the later posts until the next analysis.',
         {tagName: this.tagName, dateTerm},
       );
@@ -1531,7 +1528,7 @@ export class TagAnalyticsApp {
           type: 'success',
           message: `"${this.tagName}" analytics cleared. Click the analytics button to re-sync.`,
         });
-        // Close the modal — next sync is deferred until the user explicitly
+        // Close the modal: the next sync is deferred until the user explicitly
         // reopens analytics (matches UserAnalyticsApp's reset UX).
         this.toggleModal(false);
       } catch (err) {
@@ -1703,13 +1700,14 @@ export class TagAnalyticsApp {
   }
 
   /**
-   *Injecsts the main analytics button into the page header.
+   * Injects the main analytics button into the page header.
    * Updates the button state (loading/ready) based on data availability.
    * @param {?Object} tagData The analytics data object.
    * @param {number=} progress The loading progress percentage.
    * @param {string=} statusText Optional text to display next to the button.
    */
-  // T-26 baseline: complexity 25. Branches across state (idle/loading/ready)
+  // Over the limit since before the rule: complexity 25. Branches across
+  // state (idle/loading/ready)
   // × placement (header/inline) × progress reporting. Stable, low churn.
   // eslint-disable-next-line complexity
   injectAnalyticsButton(
@@ -1866,8 +1864,8 @@ export class TagAnalyticsApp {
       },
     });
 
-    // Inline styles preserved from the prior hand-rolled createModal — the
-    // tag-analytics CSS only defines the height clamp, so position/backdrop
+    // Inline styles, since the tag-analytics CSS only defines the height
+    // clamp, so position/backdrop
     // come from here. (The grass modal uses richer CSS in styles.ts.)
     const overlay = this.modal.overlay;
     overlay.style.position = 'fixed';
@@ -2121,7 +2119,7 @@ export class TagAnalyticsApp {
    */
   private buildRankingsSection(tagData: TagAnalyticsMeta): string {
     // Always emit the wrapper so progressive rendering can inject the
-    // real content after Phase 2 (heavy stats) without needing to locate
+    // real content after the heavy stats without needing to locate
     // an insertion anchor in the surrounding HTML.
     const inner = tagData.rankings
       ? this.buildRankingsContent(tagData)
@@ -2132,7 +2130,7 @@ export class TagAnalyticsApp {
   /**
    * Inner HTML for the rankings section (header + three columns).
    * Extracted so `_updateRankingsWidget` can drop it into the slot once
-   * Phase 2 data arrives without rebuilding the whole dashboard.
+   * the heavy stats arrive without rebuilding the whole dashboard.
    */
   private buildRankingsContent(tagData: TagAnalyticsMeta): string {
     if (!tagData.rankings) return '';
@@ -2245,23 +2243,23 @@ export class TagAnalyticsApp {
     }
 
     // ----- Per-phase rendering (decoupled predicates) -----
-    // Progressive rendering calls `renderDashboard` once after Phase 1
-    // (Quick Stats) with partial data, then calls the `_updateAfterPhase*`
+    // Progressive rendering calls `renderDashboard` once after the quick
+    // stats with partial data, then calls the `_updateAfterPhase*`
     // helpers as heavier data arrives. Each of the blocks below handles
     // exactly one data dependency so missing data → placeholder, present
     // data → rendered, independent of the other blocks.
 
-    // Pie chart + pie tabs (requires statusCounts only — rating/copyright/
+    // Pie chart + pie tabs (requires statusCounts only: rating/copyright/
     // character/commentary tabs each render their own slice when clicked).
     if (tagData.statusCounts) {
       this.chartRenderer.renderPieChart('status', tagData);
       this._wirePieTabHandlers(tagData);
     }
 
-    // History charts + milestones (Phase 2 data).
+    // History charts + milestones (heavy stats).
     this._renderHistoryAndMilestones(tagData);
 
-    // Ranking tab handlers (Phase 2 data).
+    // Ranking tab handlers (heavy stats).
     if (tagData.rankings) {
       this._wireRankTabHandlers(tagData);
     }
@@ -2390,7 +2388,7 @@ export class TagAnalyticsApp {
 
   /**
    * Renders history charts + milestones given the current tagData state.
-   * No-op if Phase 2 data isn't ready yet — the "Loading…" placeholders
+   * No-op if the heavy stats aren't ready yet: the "Loading…" placeholders
    * in `buildBottomSections` stay visible until a later call supplies it.
    */
   private _renderHistoryAndMilestones(tagData: TagAnalyticsMeta): void {
@@ -2441,8 +2439,8 @@ export class TagAnalyticsApp {
       }
     }
     // When historyData is missing, leave the "Loading History Data…"
-    // placeholder from buildBottomSections visible — Phase 2 update will
-    // either fill it or flip it to "No history data available." below.
+    // placeholder from buildBottomSections visible: the heavy stats' update
+    // will either fill it or flip it to "No history data available." below.
     // A logged-out viewer's history was not asked for: say why instead.
     if (data.length === 0 && tagData.historyLocked) {
       if (loading) loading.textContent = HISTORY_LOCKED_MESSAGE;
@@ -2483,9 +2481,9 @@ export class TagAnalyticsApp {
 
   /**
    * Swaps a related-tag pie's approximations for exact counts the first
-   * time its tab is opened (T-307). They used to be counted in the
-   * background on every analysis, up to 10 counts per pie, whether or not
-   * the tab was ever looked at — the most count-hungry part of a tag page.
+   * time its tab is opened. Counting them in the background on every
+   * analysis would take up to 10 counts per pie, whether or not the tab is
+   * ever looked at: the most count-hungry part of a tag page.
    *
    * Exact counts are kept on the cached report (`relatedCountsExact`), so
    * opening the tab again, now or from the cache later, counts nothing. A

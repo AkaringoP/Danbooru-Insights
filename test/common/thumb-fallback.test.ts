@@ -7,7 +7,7 @@ import {
   installThumbFallback,
 } from '../../src/ui/thumb-fallback';
 
-/** `error` on an <img> does not bubble — mirror the browser. */
+/** `error` on an <img> does not bubble: mirror the browser. */
 function fireImgError(img: Element): void {
   img.dispatchEvent(new Event('error', {bubbles: false}));
 }

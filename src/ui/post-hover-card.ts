@@ -1,4 +1,4 @@
-import {characterLabel, getBestThumbnailUrl} from '../utils';
+import {characterLabel, escapeHtml, getBestThumbnailUrl} from '../utils';
 import type {PostVariant} from '../types';
 import {bodyOffset} from './popover-utils';
 import {isTouchDevice} from './two-step-tap';
@@ -27,7 +27,7 @@ interface PostDetails {
   tag_string_character?: string;
   preview_file_url?: string;
   file_url?: string;
-  /** The sizes, as `fetchPostDetails` asks for them (T-506). */
+  /** The sizes, as `fetchPostDetails` asks for them. */
   media_asset?: {variants?: PostVariant[]};
   variants?: PostVariant[];
 }
@@ -69,21 +69,6 @@ const ensureCard = (): HTMLElement => {
   return el;
 };
 
-const escapeHtml = (s: string): string =>
-  s.replace(
-    /[&<>"']/g,
-    ch =>
-      (
-        ({
-          '&': '&amp;',
-          '<': '&lt;',
-          '>': '&gt;',
-          '"': '&quot;',
-          "'": '&#39;',
-        }) as Record<string, string>
-      )[ch]!,
-  );
-
 const firstTag = (tagString?: string): string => {
   if (!tagString) return '';
   const first = tagString.split(' ').find(t => t.length > 0);
@@ -102,17 +87,17 @@ const buildCardHtml = (post: PostDetails): string => {
   const copyright = firstTag(post.tag_string_copyright);
   const character = characterLabel(firstTag(post.tag_string_character));
 
-  const tagLine = (icon: string, label: string, value: string) =>
+  const tagLine = (label: string, value: string) =>
     value
-      ? `<div style="font-size:11px;color:var(--di-text-heading, #444);"><strong>${icon} ${label}:</strong> ${escapeHtml(value)}</div>`
+      ? `<div style="font-size:11px;color:var(--di-text-heading, #444);"><strong>${label}:</strong> ${escapeHtml(value)}</div>`
       : '';
 
   const tagsBlock =
     artist || copyright || character
       ? `<div style="margin-top:6px;border-top:1px solid var(--di-border-light, #eee);padding-top:6px;display:flex;flex-direction:column;gap:2px;">
-        ${tagLine('🎨', 'Artist', artist)}
-        ${tagLine('©', 'Copy', copyright)}
-        ${tagLine('👤', 'Char', character)}
+        ${tagLine('Artist', artist)}
+        ${tagLine('Copyright', copyright)}
+        ${tagLine('Character', character)}
       </div>`
       : '';
 
@@ -124,10 +109,10 @@ const buildCardHtml = (post: PostDetails): string => {
       <div style="flex:1;min-width:0;">
         <div style="font-weight:bold;color:var(--di-link, #007bff);font-size:13px;">Post #${post.id}</div>
         <div style="font-size:11px;color:var(--di-text-secondary, #666);line-height:1.5;margin-top:2px;">
-          📅 ${dateStr}<br>
-          ❤️ Score: <strong>${score}</strong><br>
-          ⭐ Favs: <strong>${favs}</strong><br>
-          🤔 Rating: <strong>${rating}</strong>
+          ${dateStr}<br>
+          Score: <strong>${score}</strong><br>
+          Favs: <strong>${favs}</strong><br>
+          Rating: <strong>${rating}</strong>
         </div>
       </div>
     </div>
@@ -175,7 +160,7 @@ const positionCard = (
     // Fit on the left
     left = refRect.left + at.left - cardRect.width - gap;
   } else {
-    // Neither side has enough room — pick whichever has more, then clamp
+    // Neither side has enough room: pick whichever has more, then clamp
     if (spaceRight >= spaceLeft) {
       left = refRect.right + at.left + gap;
     } else {

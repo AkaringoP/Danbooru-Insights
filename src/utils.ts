@@ -40,7 +40,7 @@ export function ordinal(n: number): string {
  * array into a call passes every element as an argument, which throws
  * RangeError past roughly 124k elements in Chrome (and at 65,536 in Safari).
  * Per-post arrays of big uploaders reach that, and the "At a glance" card
- * silently vanished for them (audit DA-05).
+ * would silently vanish for them.
  */
 
 /**
@@ -96,7 +96,7 @@ export function getLevelClass(level: string | null): string {
  * Returns the best available thumbnail URL from a Danbooru post object.
  * Priority: 720x720 webp > 360x360 webp > other variants > preview > file.
  * The variants come from `media_asset.variants` (asked as
- * `media_asset[variants]` on the few single-post requests, T-506) or a
+ * `media_asset[variants]` on the few single-post requests) or a
  * stored row's `variants`; without them it is the 180×180 preview.
  */
 export function getBestThumbnailUrl(
@@ -164,6 +164,16 @@ export function characterLabel(tag: string): string {
     words.slice(end)
   );
 }
+
+/** A tag as read: `fate_(series)` → `fate (series)`. */
+export const tagText = (tag: string): string => tag.replace(/_/g, ' ');
+
+/** A tag as read, a character's name with capitals. */
+export const tagLabel = (tag: string, category: string): string =>
+  category === 'character' ? characterLabel(tag) : tagText(tag);
+
+/** 12345 → "12,345", whatever the browser's language. */
+export const formatCount = (n: number): string => n.toLocaleString('en-US');
 
 /**
  * A share as a percentage: whole from 10%, one decimal below, never rounded

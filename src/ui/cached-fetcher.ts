@@ -26,7 +26,7 @@ export interface CachedFetcherOptions<T> {
  * The popover's fetch methods swallow network errors into an *empty* result
  * (`[]` / an empty distribution) rather than rejecting, so without
  * `isCacheable` an offline blip would pin a false-empty for the full TTL:
- * re-hover after the API recovers would still show nothing (R-05). Passing
+ * re-hover after the API recovers would still show nothing. Passing
  * `v => v.length > 0` (or the distribution equivalent) means an empty result
  * is never cached: the next open re-fetches and recovers. A genuinely-empty
  * user just re-fetches each open, which is cheap.

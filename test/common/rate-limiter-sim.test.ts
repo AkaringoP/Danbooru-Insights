@@ -2,19 +2,18 @@
  * Limiter simulation: the real RateLimitedFetch against a model of
  * Danbooru's server-side limits (test/helpers/server-bucket.ts).
  *
- * Re-creates the 2026-11-12 audit's section 3.3 experiment as a standing
- * test (TASK.md T-201). Each scenario drives the limiter with the request
- * shapes the app really produces, under fake timers, and records what the
- * server saw. Each group of checks notes what the audit measured before
- * the change it pins: the cap since T-202 (6 req/s, burst 1; 4.5 req/s
- * since T-213), the "per-action lanes" since T-203.
+ * A standing experiment on the limiter. Each scenario drives it with the
+ * request shapes the app really produces, under fake timers, and records
+ * what the server saw. Each group of checks notes what was measured on
+ * 2026-11-12 without what it pins: the cap (4.5 req/s, burst 1) and the
+ * per-action lanes.
  *
- * The edge (Cloudflare) rule is not public; scenario C tries the audit's
- * "10 per second" assumption, B.max10s covers its "100 per 10 s" one, and
+ * The edge (Cloudflare) rule is not public; scenario C tries a
+ * "10 per second" assumption, B.max10s covers a "100 per 10 s" one, and
  * F tries the "50 per 10 s" that the live 429s of 2026-11-13 pointed at.
  * The 429s of 2026-11-15 ruled that one out too (refused after 20 in
  * 10 s); they look per-minute, from about 181 in 60 s, which no scenario
- * here models (CLAUDE.md "Rate Limiting").
+ * here models (docs/rate-limiting.md).
  */
 import {describe, it, expect, vi, beforeAll, afterAll} from 'vitest';
 import {RateLimitedFetch} from '../../src/core/rate-limiter';
@@ -65,7 +64,7 @@ function seededRandom(seed: number): () => number {
 }
 
 // ---------------------------------------------------------------------------
-// Drivers — request shapes copied from the app. Each returns what it lost.
+// Drivers: request shapes copied from the app. Each returns what it lost.
 // ---------------------------------------------------------------------------
 
 /**
@@ -240,15 +239,15 @@ const GRASS_PAGES = 100; // a 20k-upload year
 const HISTORY_MONTHS = 250; // a tag page's first visit, 2005 to now
 
 /**
- * Scenarios, named as in the audit's table 3.3. Two of the audit's are
- * folded into others: D (edge "100 per 10 s") only differs from B when B
+ * Scenarios. The letters have two gaps, folded into others: D (edge
+ * "100 per 10 s") only differs from B when B
  * reaches 100 requests in some 10 s window, which B.max10s shows directly;
  * H (tag history alone) is T without the 4 rankings, which run on their
  * own queue and do not change the history numbers.
  *
- * Wall time is well under a second. Before the limiter kept a single
- * wakeup per queue (audit DA-13) every refused dispatch armed its own
- * timer, tens of thousands per run, and this file took ~50 s.
+ * Wall time is well under a second, since the limiter keeps a single
+ * wakeup per queue. A timer per refused dispatch would arm tens of
+ * thousands per run, and this file would take ~50 s.
  */
 const results: Record<string, SimResult> = {};
 
@@ -332,16 +331,16 @@ describe('maxInWindow', () => {
 
 // ---------------------------------------------------------------------------
 // Scenarios. The harness checks hold for any limiter; the others pin what
-// T-202 and T-203 fixed, with the audit's "before" numbers in comments.
+// the cap and the lanes fixed, with the numbers without them in comments.
 // ---------------------------------------------------------------------------
 
-describe('limiter simulation — harness', () => {
+describe('limiter simulation: harness', () => {
   it('A: a lone 46k-post sync fetches every page without a 429', () => {
     expect(results.A.lost.sync).toBe(0);
     expect(results.A.log).toHaveLength(SYNC_PAGES);
     expect(results.A.total429).toBe(0);
-    // audit (6 req/s): 43 s, at most 7 per second, 55 per 10 s. At the
-    // 4.5 req/s cap (T-213): ~51 s, because this model answers a page in
+    // At 6 req/s: 43 s, at most 7 per second, 55 per 10 s. At the
+    // 4.5 req/s cap: ~51 s, because this model answers a page in
     // 500 ms and the 5 workers run into the cap. Live pages take about
     // 1 s, so the real sync is paced by its workers and is slower.
     expect(results.A.durations.sync).toBeLessThan(60_000);
@@ -358,12 +357,11 @@ describe('limiter simulation — harness', () => {
   });
 });
 
-describe('limiter simulation — the cap (4.5 req/s, burst 1)', () => {
+describe('limiter simulation: the cap (4.5 req/s, burst 1)', () => {
   it('one tab never sends more than 6 per 1 s or 47 per 10 s', () => {
-    // 1 stored token + 4.5 per second. The point of 4.5 (T-213): stay
-    // under the "about 50 per 10 s" the live 429s suggested then (since
-    // ruled out; the cap stays). At 6 req/s
-    // (G-1) the bounds were 7 and 61.
+    // 1 stored token + 4.5 per second. The point of 4.5: stay under the
+    // "about 50 per 10 s" that the live 429s of 2026-11-13 suggested (ruled
+    // out later; the cap stays). At 6 req/s the bounds are 7 and 61.
     for (const [name, r] of Object.entries(results)) {
       expect(r.max1s, name).toBeLessThanOrEqual(6);
       expect(r.max10s, name).toBeLessThanOrEqual(47);
@@ -371,7 +369,7 @@ describe('limiter simulation — the cap (4.5 req/s, burst 1)', () => {
   });
 
   it('B: overlapping Grass and sync sit at the cap, without 429s', () => {
-    // History: 9 req/s burst 9 gave 16 per 1 s and 98 per 10 s; 6 req/s
+    // For comparison: 9 req/s burst 9 gave 16 per 1 s and 98 per 10 s; 6 req/s
     // burst 1 gave 7 and 61.
     expect(results.B.max1s).toBe(5);
     expect(results.B.max10s).toBe(46);
@@ -382,7 +380,7 @@ describe('limiter simulation — the cap (4.5 req/s, burst 1)', () => {
   });
 
   it('C: the "10 per 1 s" edge assumption draws no 429', () => {
-    // Before G-1: 4 x 429 (audit: 5).
+    // At 9 req/s with a burst of 9: 4 x 429 (5 when measured live).
     expect(results.C.total429).toBe(0);
     expect(results.C.durations).toEqual(results.B.durations);
   });
@@ -397,11 +395,11 @@ describe('limiter simulation — the cap (4.5 req/s, burst 1)', () => {
   });
 });
 
-describe('limiter simulation — per-action lanes (T-203)', () => {
+describe('limiter simulation: per-action lanes', () => {
   it('E: counts wait in their own lane; the sync is not held up', () => {
-    // Before the lanes (one shared queue, a count 429 paused everything):
-    // audit 101 x 429, sync 250 s, 33 counts lost; after G-1 54 x 429,
-    // sync 196 s, 26 lost.
+    // Without the lanes (one shared queue, a count 429 pauses everything):
+    // at 9 req/s 101 x 429, sync 250 s, 33 counts lost; at 6 req/s
+    // 54 x 429, sync 196 s, 26 lost.
     expect(results.E.total429).toBe(0);
     expect(results.E.lost).toEqual({sync: 0, counts: 0});
     // Each count also takes a token from the shared bucket (about 1 of
@@ -412,19 +410,19 @@ describe('limiter simulation — per-action lanes (T-203)', () => {
   });
 
   it('T: a tag page first visit loses no month', () => {
-    // Before: 117 of 250 months lost, each one a 429.
+    // Without the lanes: 117 of 250 months lost, each one a 429.
     expect(results.T.lost.history).toBe(0);
     expect(results.T.total429).toBe(0);
   });
 
   it('T: but 250 counts still take ~4 min at the server limit of 1/s', () => {
     // 14 from the burst (one point kept in reserve), then 1/s. Only fewer
-    // requests helps: the monthly history moves to /reports in Phase 3.
+    // requests helps, which is why the monthly history comes from /reports.
     expect(results.T.durations.history).toBeGreaterThan(230_000);
   });
 
-  it('T: the 4 rankings no longer wait 3 s apart', () => {
-    // Before: a fixed 3 s cooldown, 13.6 s for 4 reports (server burst 15).
+  it('T: the 4 rankings do not wait 3 s apart', () => {
+    // A fixed 3 s cooldown would take 13.6 s for 4 reports (server burst 15).
     expect(results.T.durations.ranking).toBeLessThan(4000);
   });
 });

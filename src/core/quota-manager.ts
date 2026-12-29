@@ -6,7 +6,7 @@
  *   - `bulkPutSafe()` wraps a Dexie `bulkPut` so QuotaExceededError is
  *     caught, an evictor runs, and the call is retried once
  *   - `requestPersistence()` asks the browser for persistent storage
- *   - `evictOldestNonCurrentUser()` is the default LRU evictor — it
+ *   - `evictOldestNonCurrentUser()` is the default LRU evictor: it
  *     deletes the non-current user with the oldest sync timestamp,
  *     and *never* touches the current user
  *   - `unwrapAbortError()` / `classifyWriteError()` read the shapes a
@@ -14,7 +14,7 @@
  *     AbortError, or a BulkError's `failures`)
  *
  * Constraint: `bulkPutSafe` opens its own retry path and therefore MUST
- * NOT be invoked inside an active `db.transaction(...)` callback —
+ * NOT be invoked inside an active `db.transaction(...)` callback:
  * the retry would race the outer transaction and trigger
  * `PrematureCommitError`. In-transaction call sites must keep the raw
  * `bulkPut` and rely on transactional atomicity instead.
@@ -129,7 +129,7 @@ export function unwrapAbortError(e: unknown): {
 const QUOTA = 'QuotaExceededError';
 
 /**
- * What a failed `bulkPut` says about the storage quota (T-809). Dexie 3 and
+ * What a failed `bulkPut` says about the storage quota. Dexie 3 and
  * 4 reject a write over the quota in one of three shapes, by when the
  * browser reports it:
  *   - at the commit, once every request succeeded: `AbortError` with the
@@ -141,8 +141,8 @@ const QUOTA = 'QuotaExceededError';
  *     only on the transaction, which Dexie does not pass on →
  *     `'aborted'`. A transaction aborts for other reasons too (a closing
  *     connection), so this alone does not prove a full disk.
- * Through v9.12 only the first shape (and a bare QuotaExceededError) was
- * recognised: in the others the write failed with no eviction.
+ * Each shape has to be recognised: a write that fails in a missed one gets no
+ * eviction.
  */
 export function classifyWriteError(e: unknown): 'quota' | 'aborted' | 'other' {
   const {name, innerName, failureNames} = unwrapAbortError(e);
@@ -203,7 +203,7 @@ export async function bulkPutSafe<T, TKey>(
  * Without an evictor (a cache not worth anyone's rows) a failed write only
  * fails.
  *
- * NOT safe inside `db.transaction(...)` callbacks — see module docstring.
+ * NOT safe inside `db.transaction(...)` callbacks: see module docstring.
  */
 export async function writeSafe(
   write: () => PromiseLike<unknown>,
@@ -218,7 +218,7 @@ export async function writeSafe(
     const snapshot = await checkQuota();
     if (snapshot.available && snapshot.ratio > QUOTA_PRESSURE_THRESHOLD) {
       lastPreemptiveAt = Date.now();
-      log.warn('Storage quota high — pre-emptive eviction', {
+      log.warn('Storage quota high: pre-emptive eviction', {
         ratio: Number(snapshot.ratio.toFixed(3)),
         usageMB: Math.round(snapshot.usage / 1024 / 1024),
         quotaMB: Math.round(snapshot.quota / 1024 / 1024),
@@ -239,14 +239,14 @@ export async function writeSafe(
       log.error('bulkPut failed', {error: unwrapAbortError(e), records});
       throw e;
     }
-    log.warn('QuotaExceededError on bulkPut — evicting and retrying', {
+    log.warn('QuotaExceededError on bulkPut: evicting and retrying', {
       records,
     });
     await evictor();
   }
 
   // Single retry. Another QuotaExceededError here means eviction did
-  // not free enough — surface the failure rather than loop.
+  // not free enough: surface the failure rather than loop.
   await write();
 }
 
@@ -257,7 +257,7 @@ export async function requestPersistence(): Promise<boolean> {
   try {
     if (localStorage.getItem(PERSIST_FLAG) === '1') return true;
   } catch {
-    // localStorage may throw in sandboxed/private mode — proceed.
+    // Storage unavailable: it is not known whether we asked, so ask.
   }
   if (
     typeof navigator === 'undefined' ||
@@ -273,7 +273,7 @@ export async function requestPersistence(): Promise<boolean> {
       try {
         localStorage.setItem(PERSIST_FLAG, '1');
       } catch {
-        // ignore
+        // Storage unavailable: the next sync asks again, and gets a yes.
       }
     }
     return granted;
@@ -305,7 +305,7 @@ export async function deleteUserData(
   try {
     localStorage.removeItem(`${SYNC_KEY_PREFIX}${uploaderId}`);
   } catch {
-    // localStorage unavailable
+    // Storage unavailable: there is no stamp to remove.
   }
   await db.sync_meta?.delete(uploaderId);
   await db.user_stats?.delete(String(uploaderId));
@@ -325,7 +325,7 @@ export async function deleteUserData(
  * out one whose sync started within a day. Returns the evicted uid, or
  * `null` if no eligible user was found.
  *
- * Hard guarantee: never deletes data for `currentUserId` — the active
+ * Hard guarantee: never deletes data for `currentUserId`: the active
  * profile's analytics correctness must not be sacrificed for the sake
  * of a write.
  */
@@ -351,7 +351,7 @@ export async function evictOldestNonCurrentUser(
       try {
         syncStr = localStorage.getItem(`${SYNC_KEY_PREFIX}${uid}`);
       } catch {
-        // localStorage unavailable — treat as oldest.
+        // Storage unavailable: no stamp, so the user counts as the oldest.
       }
       const meta = await readSyncMeta(db, uid);
       if (Date.now() - (meta?.syncStartedAt ?? 0) < RECENT_SYNC_MS) continue;

@@ -15,7 +15,7 @@ const log = createLogger('UserAnalytics');
 
 /**
  * Fire SWR-revalidate starters as detached microtasks so they don't block
- * the visible render. setTimeout(0) yields to the browser once — enough
+ * the visible render. setTimeout(0) yields to the browser once, enough
  * for paint to commit before the API requests go out. Failures are
  * logged at WARN since the cached value is still on screen.
  */
@@ -34,10 +34,10 @@ function scheduleRevalidateAll(
 
 /**
  * After paint: brings the local rows up to date with the posts changed on
- * Danbooru (T-407), then recounts the pies counted from them and live-patches
+ * Danbooru, then recounts the pies counted from them and live-patches
  * the open dashboard (`DanbooruInsights:DataUpdated`, as the SWR revalidates
  * do). Within the count TTL, or before the rows hold fields version 2, it
- * sends nothing. The recount only runs while the pies are counted locally —
+ * sends nothing. The recount only runs while the pies are counted locally:
  * otherwise a forced refresh would mean dozens of counts.
  */
 function scheduleChangeCatchUp(
@@ -103,8 +103,8 @@ function scheduleChangeCatchUp(
 type UserResourceKeyOf = keyof UserResources & string;
 
 /**
- * Asks for what the dashboard and every widget it will draw need — a locked
- * widget is not drawn and needs nothing — and waits for it.
+ * Asks for what the dashboard and every widget it will draw need (a locked
+ * widget is not drawn and needs nothing) and waits for it.
  * False when some failed: each failure is logged where it happened, the
  * load as a whole with its trace (`dashboard-resources.ts`).
  */
@@ -202,8 +202,8 @@ export function schedulePostPaint(
   signal: AbortSignal,
   syncJustRan: boolean,
 ): void {
-  // Fire SWR revalidations only now that the dashboard is painted — the
-  // cached values are already on screen, so this no longer blocks
+  // Fire SWR revalidations only now that the dashboard is painted: the
+  // cached values are already on screen, so this does not block
   // render.total. Starters are undefined when the cache was within TTL
   // (nothing to do) or the resource was not built, so a fresh open costs
   // nothing here.
@@ -212,7 +212,7 @@ export function schedulePostPaint(
   // visible (copyright) tab revalidates on open; the rest revalidate lazily
   // when the user switches to them. When a revalidate returns changed data
   // it dispatches DataUpdated and the open pie live-patches that tab's
-  // proportions/counts/thumbs in place (no reopen needed — audit R2).
+  // proportions/counts/thumbs in place (no reopen needed).
   const revalidators = builtRevalidators(open.resources);
   schedulePieRevalidate(
     revalidators.pie,
@@ -225,9 +225,9 @@ export function schedulePostPaint(
   // milestones, level history render from their own widgets; the tag cloud
   // widget refreshes on tab switch).
   scheduleRevalidateAll(revalidators.other);
-  // Changed posts since the last catch-up, then the local pies (T-407).
+  // Changed posts since the last catch-up, then the local pies.
   // On this open's manager: the rows it changes must drop that
-  // manager's scan of them (T-501), which the pies here read.
+  // manager's scan of them, which the pies here read.
   scheduleChangeCatchUp(open.dataManager, user, open.resources);
   // After a sync: other users' stale rows, now that this is painted.
   if (syncJustRan) {
@@ -237,8 +237,8 @@ export function schedulePostPaint(
 
 /**
  * Other users' stale rows (`cleanupStaleData`) after a sync, once its
- * dashboard is painted (T-503). Inside the sync it held the dashboard back
- * while it deleted, seconds for a large user.
+ * dashboard is painted. Inside the sync it would hold the dashboard back
+ * while it deletes, seconds for a large user.
  */
 function scheduleStaleCleanup(
   dataManager: AnalyticsDataManager,
@@ -255,8 +255,8 @@ function scheduleStaleCleanup(
  * Like scheduleRevalidateAll but for pie-relevant distributions. Each entry is
  * `[cacheKey, starter]`; when a starter resolves with data that differs from
  * what was painted (non-null), it dispatches DanbooruInsights:DataUpdated so
- * the open pie live-patches that tab's proportions/counts/thumbs — no reopen
- * needed (audit R2 follow-up). `null` (unchanged) or an absent starter (cache
+ * the open pie live-patches that tab's proportions/counts/thumbs, with no
+ * reopen needed. `null` (unchanged) or an absent starter (cache
  * within TTL) dispatch nothing, so a fresh open costs no repaint.
  *
  * Only the visible tab (`priorityCacheKey`) revalidates on open. Most of the
@@ -264,7 +264,7 @@ function scheduleStaleCleanup(
  * limiter, so firing them all on every post-sync open floods the queue (~250
  * calls for a 46k-post user) to converge tabs the user may never open.
  * Instead each non-priority starter is registered *lazily*: the pie dispatches
- * `PieTabActivated` on a tab switch and we revalidate that tab then — once,
+ * `PieTabActivated` on a tab switch and we revalidate that tab then: once,
  * with its "Updating…" badge. A tab that is never viewed never revalidates.
  * The lazy listener lives as long as the dashboard (`signal`).
  *
@@ -319,7 +319,7 @@ export function schedulePieRevalidate(
     const cacheKey = detail?.contentType;
     if (!cacheKey) return;
     const starter = pending.get(cacheKey);
-    if (!starter) return; // already fired, or was within TTL — nothing to do
+    if (!starter) return; // already fired, or was within TTL: nothing to do
     pending.delete(cacheKey);
     void fire(cacheKey, starter);
   };

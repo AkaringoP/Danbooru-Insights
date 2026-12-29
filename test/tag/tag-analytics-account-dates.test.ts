@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Every date on the tag dashboard is a day of the viewer's Danbooru account
- * time zone, like its months and like Danbooru's own (T-305 follow-up).
- * The header and the status label used the browser's calendar; UTC days
- * came between.
+ * time zone, like its months and like Danbooru's own. Neither the browser's
+ * calendar nor UTC days would agree with them.
  */
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../../src/core/database';

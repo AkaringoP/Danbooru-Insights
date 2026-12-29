@@ -15,14 +15,14 @@ import type {ScatterDataPoint, PostRecord} from '../../types';
 import type {AnalyticsDataManager} from '../analytics-data-manager';
 
 /**
- * How long one scan of a user's rows serves the dashboard (T-501). An open
+ * How long one scan of a user's rows serves the dashboard. An open
  * reads it for the summary, the scatter, the monthly chart and the local
  * pies within seconds; the limit bounds how long a write from elsewhere
  * (another tab's sync) could go unseen, and how long the memory is held.
  */
 const ROW_SNAPSHOT_MEMO_MS = 60_000;
 
-/** What the dashboard needs from one pass over a user's rows (T-501). */
+/** What the dashboard needs from one pass over a user's rows. */
 export interface RowSnapshot {
   /** One scatter point per row with a `created_at`, in the index's order. */
   points: ScatterDataPoint[];
@@ -143,9 +143,9 @@ export function rowMemosOf(db: object | null | undefined): RowMemos {
 }
 
 /**
- * Drops what was read from the user's rows — the scan (T-501) and the
- * local pies — after they changed: a sync, a backfill, a catch-up that
- * changed rows, a reset.
+ * Drops what was read from the user's rows (the scan and the local pies)
+ * after they changed: a sync, a backfill, a catch-up that changed rows,
+ * a reset.
  */
 export function forgetLocalRows(
   manager: AnalyticsDataManager,
@@ -170,7 +170,7 @@ export function rowsVersion(
 }
 
 /**
- * The user's rows read once for the dashboard (T-501): the summary, the
+ * The user's rows read once for the dashboard: the summary, the
  * monthly chart, the scatter and the local pies all derive from it, so an
  * open reads `posts` once instead of four times. Kept for
  * {@link ROW_SNAPSHOT_MEMO_MS} and dropped when the rows change

@@ -12,7 +12,7 @@ const log = createLogger('Analytics');
 
 /**
  * `YYYY-MM-DD` of the day before `joinDate` (UTC), or null without a valid
- * date: the lower bound of the first-post lookup (T-508). A day's margin
+ * date: the lower bound of the first-post lookup. A day's margin
  * covers the viewer's time zone, in which Danbooru reads a bare date.
  */
 function dayBeforeJoin(joinDate: Date | undefined): string | null {
@@ -34,7 +34,7 @@ export function syncAnchor(
 
 /**
  * Where a sync from the start begins: one below the user's first post,
- * or 0 (T-508). `user:X order:id id:>0` makes Danbooru walk the primary
+ * or 0. `user:X order:id id:>0` makes Danbooru walk the primary
  * key from id 0 until the user's posts begin; for an account whose
  * uploads start millions of ids in, its first pages took 7–8 s logged in
  * and failed the 3 s logged-out limit with a 500 (browser check,
@@ -43,7 +43,7 @@ export function syncAnchor(
  * `date:>=` the day before the join date, and trusted only when a count
  * finds none of the user's posts below it: a join date scraped wrong
  * (the profile scrape falls back to "now") would otherwise skip the older
- * posts. Any doubt or failure gives 0, the old search.
+ * posts. Any doubt or failure gives 0, a search from `id:>0`.
  */
 export async function findFirstPostAnchor(
   manager: AnalyticsDataManager,
@@ -97,14 +97,9 @@ export async function findFirstPostAnchor(
  * with id ≤ startId", which keeps the sequential post numbers monotonic.
  *
  * Rows whose numbering has a gap ({@link rowNumberingIntact} false) sync
- * from the start instead (T-404): a resume re-fetches only the last
- * month and can never fill an older hole, so "Data Synchronization
- * Required" came back after every resume.
- *
- * Note: the original code had an unreachable `if (startId === 0 &&
- * total > 0 && currentNo >= total) return` early-return guard —
- * currentNo only becomes positive when startId > 0, so the guard
- * literally never fires. T-25 dropped it.
+ * from the start instead: a resume re-fetches only the last month and can
+ * never fill an older hole, so "Data Synchronization Required" would come
+ * back after every resume.
  */
 export async function calculateResumeStartId(
   manager: AnalyticsDataManager,
@@ -118,7 +113,7 @@ export async function calculateResumeStartId(
     .limit(1)
     .toArray();
   let startId = 0;
-  // A catch-up that ran past the page limit (T-407) left changes the rows
+  // A catch-up that ran past the page limit left changes the rows
   // cannot get any other way: start over too.
   const meta =
     newestArr.length > 0
@@ -165,7 +160,7 @@ export async function calculateResumeStartId(
   let currentNo = 0;
   if (startId > 0) {
     // This user's posts at or below startId, counted from the index's
-    // primary keys (T-502): a `.filter()` here read every row of the
+    // primary keys: a `.filter()` here would read every row of the
     // user only to look at its id (about 1 s for 50k rows).
     const ids = await manager.db.posts
       .where('uploader_id')

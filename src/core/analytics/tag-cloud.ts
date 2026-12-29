@@ -27,7 +27,7 @@ const log = createLogger('Analytics');
  * sync path (removed from `refreshCriticalStats`); the General tab warms
  * via the dashboard's SWR revalidate post-paint, and the widget's
  * per-category tab switch re-fetches with `forceRefresh=true`. This keeps
- * the General tab's Lift filter (v9.6.0) current without blocking the open.
+ * the General tab's Lift filter current without blocking the open.
  *
  * @param userInfo The target user.
  * @param categoryId Danbooru tag category (0=General, 1=Artist, 3=Copyright, 4=Character).
@@ -65,7 +65,7 @@ export async function getTagCloudData(
   // Others: select by Frequency (most common tags)
   const order = categoryId === 0 ? 'Cosine' : 'Frequency';
   // General fetches a wider window (50) because the Lift filter below
-  // drops globally-common tags — top 30 by Cosine alone would otherwise
+  // drops globally-common tags: top 30 by Cosine alone would otherwise
   // leave the cloud sparse after filtering.
   const limit = categoryId === 0 ? 50 : 30;
   const url = `/related_tag.json?commit=Search&search[category]=${categoryId}&search[order]=${order}&search[query]=user:${encodeURIComponent(normalizedName)}&limit=${limit}`;

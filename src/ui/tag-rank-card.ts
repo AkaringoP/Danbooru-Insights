@@ -10,15 +10,16 @@
  * card, follows the link. Escape, a scroll and a tap elsewhere close it.
  *
  * The card is one element (`#di-tag-rank-card`, `role="tooltip"`) put in
- * `cardHost` — the page's `<body>`, or the preview popover, so the pointer
+ * `cardHost` (the page's `<body>`, or the preview popover, so the pointer
  * on the card is still inside the popover, or the open dialog the link is
- * in, which covers everything outside it — at viewport coordinates
+ * in, which covers everything outside it) at viewport coordinates
  * (`position: fixed`). It takes the theme of the summary it belongs to.
  * Built with DOM nodes, never HTML strings.
  */
 import type {RankLine, TagRankCardData} from '../core/tag-uploader-rank';
-import {sharePercent} from '../utils';
+import {formatCount, sharePercent} from '../utils';
 import {isTouchDevice, tapAgainHint} from './two-step-tap';
+import {el} from './dom';
 
 const CARD_ID = 'di-tag-rank-card';
 /** The attribute that marks a link as a tag with a card. */
@@ -36,31 +37,18 @@ export interface TagRankCardOptions {
   signal?: AbortSignal;
 }
 
-const fmt = (n: number) => n.toLocaleString('en-US');
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
 function shareLine(data: TagRankCardData): HTMLElement {
   const {tagPosts, userPosts} = data;
   const line = el('div', 'di-trc-card-share');
   if (userPosts !== null && tagPosts) {
     line.append(
       el('strong', '', sharePercent(userPosts / tagPosts)),
-      ` of the tag's ${fmt(tagPosts)} posts (${fmt(userPosts)})`,
+      ` of the tag's ${formatCount(tagPosts)} posts (${formatCount(userPosts)})`,
     );
   } else if (userPosts !== null) {
-    line.textContent = `${fmt(userPosts)} posts of the tag`;
+    line.textContent = `${formatCount(userPosts)} posts of the tag`;
   } else if (tagPosts) {
-    line.textContent = `${fmt(tagPosts)} posts in all`;
+    line.textContent = `${formatCount(tagPosts)} posts in all`;
   } else {
     line.textContent = 'Post counts unavailable.';
   }
@@ -85,7 +73,7 @@ function rankRow(
     el('span', 'di-trc-pos', rank),
     el('span', 'di-trc-name', name),
     bar,
-    el('span', 'di-trc-posts', posts === null ? '—' : fmt(posts)),
+    el('span', 'di-trc-posts', posts === null ? '—' : formatCount(posts)),
   );
   return row;
 }

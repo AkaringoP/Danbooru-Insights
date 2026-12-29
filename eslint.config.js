@@ -1,4 +1,4 @@
-// ESLint v9 flat config — composes the gts (Google TypeScript Style)
+// ESLint v9 flat config: composes the gts (Google TypeScript Style)
 // rules manually because gts@7.0.0's bundled `eslint.config.js` has a
 // broken path (`./src/index.js` instead of `./build/src/index.js`) and
 // fails to load under ESLint v9. Instead we import the actual rule module
@@ -24,17 +24,17 @@ export default defineConfig([
       ...gtsIgnores,
       'dist/',
       'eslint.config.js',
-      // Local build-comparison artifact — hand-edited for perf measurement,
+      // Local build-comparison artifact: hand-edited for perf measurement,
       // not source. Mirrors the .gitignore entry for the same file.
       'danbooruinsights-main.user.js',
-      // Local benchmark workspace — saved baseline userscripts, captured
+      // Local benchmark workspace: saved baseline userscripts, captured
       // DevTools logs, and generated reports. Mirrors the .gitignore entry.
       'bench/',
     ],
   },
   ...gtsRules,
   // Project-wide overrides applied after gts so they take precedence.
-  // The `files` scope must match gts's own TS block — that's where the
+  // The `files` scope must match gts's own TS block, where the
   // `@typescript-eslint` plugin is registered (via `extends: [tseslint.configs.recommended]`).
   // Without this scope, ESLint tries to apply the `@typescript-eslint/*` rule
   // to files where the plugin isn't loaded and aborts with a plugin-not-found error.
@@ -55,10 +55,9 @@ export default defineConfig([
           ignoreRestSiblings: true,
         },
       ],
-      // T-26 — guardrails against the same kind of mega-functions Phase 5c
-      // just decomposed. Tuned so the post-Phase-5c codebase passes; new
-      // violations must be split, not suppressed (per CLAUDE.md
-      // "fix the root cause — do not whitelist").
+      // Guardrails against functions too large to follow. A new violation is
+      // split, not suppressed; the ones older than these rules carry a
+      // disable with its reason.
       'max-lines-per-function': [
         'error',
         {max: 200, skipBlankLines: true, skipComments: true},

@@ -3,7 +3,7 @@
  *
  * Danbooru enforces a Content-Security-Policy without `unsafe-inline` in
  * `script-src` since 2026-11-11 (danbooru commit e0f459e), so an inline
- * `onerror="…"` attribute in HTML we inject no longer runs. Instead, mark
+ * `onerror="…"` attribute in HTML we inject does not run. Instead, mark
  * the `<img>` with {@link THUMB_FALLBACK_CLASS} and call
  * {@link installThumbFallback} on a container that outlives its innerHTML.
  */

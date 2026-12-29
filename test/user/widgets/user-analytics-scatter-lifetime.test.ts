@@ -19,7 +19,7 @@ import type {ScatterDataPoint} from '../../../src/types';
  * and Y=10 tooltip to `<body>`. The dashboard re-renders on every open, so
  * what a plot holds outside its own subtree has to go when the plot does.
  */
-describe('renderScatterPlot — released when it leaves the document', () => {
+describe('renderScatterPlot: released when it leaves the document', () => {
   const CONTEXT = {
     targetUser: {
       name: 'fixture_user',
@@ -167,7 +167,7 @@ describe('renderScatterPlot — released when it leaves the document', () => {
  * points lack their downvote count. The v10 update (sources, artist tags)
  * finds them all there.
  */
-describe('renderScatterPlot — the downvote filter during a backfill', () => {
+describe('renderScatterPlot: the downvote filter during a backfill', () => {
   const CONTEXT = {
     targetUser: {
       name: 'fixture_user',

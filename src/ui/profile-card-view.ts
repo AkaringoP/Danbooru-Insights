@@ -1,8 +1,8 @@
 /**
- * The profile card's DOM (v10 stage 4): drawn at once from what the page
+ * The profile card's DOM: drawn at once from what the page
  * already says (the name and the next milestone; the level, join date and
  * uploads are left to the profile page beside it), then
- * filled when {@link ProfileCardData} arrives — the picture, the top
+ * filled when {@link ProfileCardData} arrives with the picture, the top
  * character and copyright, the ratings, how much of the signature character's
  * posts are the user's (or of their uploads the main one is), the monthly line.
  * The signature character's badges are
@@ -16,7 +16,7 @@ import {
   type ProfileCardData,
 } from '../core/profile-card';
 import {createBadges} from './card-badges';
-import {characterLabel, ordinal, sharePercent} from '../utils';
+import {characterLabel, ordinal, sharePercent, tagText} from '../utils';
 import {createSparkline} from './sparkline';
 
 const RATING_NAMES: Record<CardRating, string> = {
@@ -59,11 +59,6 @@ function searchLink(tags: string, text: string): HTMLAnchorElement {
   a.rel = 'noopener';
   a.textContent = text;
   return a;
-}
-
-/** A tag as read: underscores as spaces. */
-function tagText(tag: string): string {
-  return tag.replace(/_/g, ' ');
 }
 
 /** A share in percent: one decimal under 10%, whole above. */

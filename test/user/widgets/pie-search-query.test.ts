@@ -7,7 +7,7 @@ import type {PieDetails} from '../../../src/apps/user-analytics-data';
 
 const USER = 'akaringo';
 
-describe('buildSearchQuery — rating', () => {
+describe('buildSearchQuery: rating', () => {
   it.each(['g', 's', 'q', 'e'] as const)('returns user:NAME rating:%s', r => {
     const details: PieDetails = {kind: 'rating', rating: r, count: 1};
     expect(buildSearchQuery(details, 'X', USER, 'rating')).toBe(
@@ -21,7 +21,7 @@ describe('buildSearchQuery — rating', () => {
   });
 });
 
-describe('buildSearchQuery — status', () => {
+describe('buildSearchQuery: status', () => {
   it('returns user:NAME status:active', () => {
     const details: PieDetails = {kind: 'status', name: 'active', count: 5};
     expect(buildSearchQuery(details, 'Active', USER, 'status')).toBe(
@@ -35,7 +35,7 @@ describe('buildSearchQuery — status', () => {
   });
 });
 
-describe('buildSearchQuery — tag (default)', () => {
+describe('buildSearchQuery: tag (default)', () => {
   it('uses tagName when present', () => {
     const details: PieDetails = {
       kind: 'tag',
@@ -94,7 +94,7 @@ describe('buildSearchQuery — tag (default)', () => {
   });
 });
 
-describe('buildSearchQuery — fav_copyright (special prefix)', () => {
+describe('buildSearchQuery: fav_copyright (special prefix)', () => {
   it('uses ordfav: prefix instead of user:', () => {
     const details: PieDetails = {
       kind: 'tag',
@@ -114,7 +114,7 @@ describe('buildSearchQuery — fav_copyright (special prefix)', () => {
   });
 });
 
-describe('buildSearchQuery — guards', () => {
+describe('buildSearchQuery: guards', () => {
   it('returns null when targetName is empty', () => {
     const details: PieDetails = {kind: 'rating', rating: 'g', count: 1};
     expect(buildSearchQuery(details, 'General', '', 'rating')).toBeNull();

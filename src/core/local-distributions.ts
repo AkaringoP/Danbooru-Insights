@@ -1,9 +1,9 @@
 /**
  * The user dashboard's count-based distributions, computed from the local
- * `posts` rows instead of `/counts/posts.json` (T-405, used by T-406).
+ * `posts` rows instead of `/counts/posts.json`.
  * Pure: one pass over a user's rows of fields version 2 (`core/post-record`);
- * the tag-flag counts (T-703) need version 3, the source and artist counts
- * version 4.
+ * the tag-flag counts need version 3, the source and artist counts version
+ * 4.
  */
 import type {PostRecord} from '../types';
 import {TAG_FLAG_NAMES} from './post-tag-flags';
@@ -48,7 +48,7 @@ export interface LocalDistributions {
   /** Posts with fewer than 10 tags in all (`tagcount:<10`). */
   tagcountUnder10: number;
 
-  // From the tag flags (`PostRecord.tf`, fields version 3, T-703).
+  // From the tag flags (`PostRecord.tf`, fields version 3).
   /** Rows holding tag flags; the flag counts stand only when it is `rows`. */
   flaggedRows: number;
   /** Posts per flagged tag, by name (`TAG_FLAG_NAMES`). */
@@ -83,7 +83,7 @@ export interface LocalDistributionCounter {
  *
  * A row's tag strings are split on any run of whitespace; a tag is counted
  * once per post. A row without a total tag count (`tc`) is left out of
- * `tagcountUnder10` rather than read as 0 — the caller only counts locally
+ * `tagcountUnder10` rather than read as 0: the caller only counts locally
  * when every row holds fields version 2.
  */
 export function createLocalDistributionCounter(): LocalDistributionCounter {

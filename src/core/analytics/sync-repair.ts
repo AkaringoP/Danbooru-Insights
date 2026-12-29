@@ -142,27 +142,28 @@ async function finishCutOffSync(
 
 /**
  * Drop this user's rows above `startId` that the just-completed sync did
- * not return — posts that vanished from Danbooru's search since the last
+ * not return: posts that vanished from Danbooru's search since the last
  * run: expunged (permanently destroyed), or no longer credited to this
  * uploader.
  *
  * Plain *deleted* posts are not ghosts: Danbooru's default search includes
- * them (no `status:` metatag needed — verified 2026-10-29 against this
+ * them (no `status:` metatag needed: verified 2026-10-29 against this
  * sync's own query), so the re-fetch overwrites their row with
- * `is_deleted: true`. Only a post the search no longer returns at all
- * leaves a ghost. Without this pass the old row survives
+ * `is_deleted: true`. Only a post the search does not return at all
+ * leaves a ghost. Without this pass the ghost's row survives
  * while the posts that outlived it are renumbered, so its stale `no`
  * collides with a live post's: `[uploader_id+no]` milestone lookups pick
  * whichever row Dexie hands back first, local counts drift above the
  * remote count (making the needsSync check too lenient), and the scatter
  * plots a post that no longer exists. Only the >1200-post worker path is
- * affected — quickSync clears the user first, so it never accumulates ghosts.
+ * affected: quickSync clears the user first, so it never accumulates
+ * ghosts.
  *
  * Ordering matters: this runs only after a clean run (`markFailed` never
  * fired) and only when at least one page committed. A partial run has not
  * seen every page, so a post missing from `seenIds` may simply be one we
- * never asked for — pruning on that evidence would delete live data. This
- * is also why the reconcile happens *after* the fetch rather than as a
+ * never asked for, and pruning on that evidence would delete live data.
+ * This is also why the reconcile happens *after* the fetch rather than as a
  * delete-then-refetch before it: nothing is removed until the replacement
  * data is already committed, so an interrupted sync can never leave a hole.
  *
@@ -201,11 +202,11 @@ export async function pruneGhostPosts(
 
 /**
  * After a sync that wrote every one of the user's rows from the first
- * post on (T-402): the rows hold the current fields version
+ * post on: the rows hold the current fields version
  * (`POST_FIELDS_VERSION`), reflect Danbooru as of the run's first response,
  * and carry `created_at` strings in the viewer's current time zone. A resume
  * sync, which re-fetches only the last month, changes none of the three. The
- * sync is over: its in-progress mark goes (T-404).
+ * sync is over: its in-progress mark goes.
  */
 export async function recordFullSyncMeta(
   manager: AnalyticsDataManager,

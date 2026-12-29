@@ -7,7 +7,7 @@
  * questions still gets consistent ones back.
  *
  * It models only what the dashboard asks. A search term or an endpoint it
- * does not know is recorded in `unhandled`, which the specs assert empty —
+ * does not know is recorded in `unhandled`, which the specs assert empty:
  * a new kind of request then fails the test instead of silently reading as
  * "no results".
  */
@@ -762,8 +762,8 @@ function isApiRequest(url: URL): boolean {
 /**
  * Makes the page's modules use the `d3` global the harness loaded from the
  * CDN, as the built userscript does (`externalGlobals`). The dev server
- * otherwise gives them the npm module, which d3-cloud — a script that adds
- * `layout.cloud` to the global — never reaches, and the tag cloud throws.
+ * otherwise gives them the npm module, which d3-cloud (a script that adds
+ * `layout.cloud` to the global) never reaches, and the tag cloud throws.
  *
  * The replacement module re-exports every name of the global; the names
  * come from the same UMD build in `node_modules`.

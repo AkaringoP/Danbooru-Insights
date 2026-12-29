@@ -1,5 +1,5 @@
 /**
- * Unit tests for the global-tag-stats cache helpers (T-35).
+ * Unit tests for the global-tag-stats cache helpers.
  *
  * Covers: cache hit, cache miss → fetch, TTL expiry, parse failure /
  * malformed payload fallbacks, and the localStorage serialization round-trip

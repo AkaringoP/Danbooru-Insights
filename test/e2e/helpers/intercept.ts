@@ -6,7 +6,7 @@
  * The fixtures themselves live in `test/e2e/fixtures/`; this module only
  * wires them to the URL patterns each app actually hits at runtime.
  *
- * Designed to be additive — call as many of these as your spec needs, in
+ * Designed to be additive: call as many of these as your spec needs, in
  * any order. Each intercept matches a distinct URL pattern, so there is
  * no precedence ambiguity.
  */
@@ -37,7 +37,7 @@ async function fulfillJson(route: Route, body: unknown): Promise<void> {
 }
 
 /**
- * Intercepts `/counts/posts.json` — the endpoint behind `fetchRemoteCount`.
+ * Intercepts `/counts/posts.json`, the endpoint behind `fetchRemoteCount`.
  * Returns a single `{counts: {posts: count}}` shape for every match.
  */
 export async function interceptCountsApi(
@@ -79,7 +79,7 @@ export async function interceptRelatedTagApi(
 }
 
 /**
- * Intercepts `/tag_implications.json` — used by isTopLevelTag and the
+ * Intercepts `/tag_implications.json`, used by isTopLevelTag and the
  * batched `getTopLevelFlags` path. Empty array means "no implications,
  * tag is top-level".
  */

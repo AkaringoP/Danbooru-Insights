@@ -59,7 +59,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('resolvePrevDecemberTotal — tier 1: completed year in the DB', () => {
+describe('resolvePrevDecemberTotal: tier 1: completed year in the DB', () => {
   it('sums the cached daily rows and never touches the network', async () => {
     const dm = makeDataManager({yearComplete: true, dailySum: 438});
 
@@ -115,7 +115,7 @@ describe('resolvePrevDecemberTotal — tier 1: completed year in the DB', () => 
   });
 });
 
-describe('resolvePrevDecemberTotal — tier 2: localStorage memo', () => {
+describe('resolvePrevDecemberTotal: tier 2: localStorage memo', () => {
   it('reuses a memoised total instead of refetching', async () => {
     const dm = makeDataManager({remoteCount: async () => 438});
 
@@ -151,7 +151,7 @@ describe('resolvePrevDecemberTotal — tier 2: localStorage memo', () => {
   });
 });
 
-describe('resolvePrevDecemberTotal — tier 3: network', () => {
+describe('resolvePrevDecemberTotal: tier 3: network', () => {
   it('uploads: a single count query over an exclusive December range', async () => {
     const dm = makeDataManager({remoteCount: async () => 438});
 
@@ -238,7 +238,7 @@ describe('resolvePrevDecemberTotal — tier 3: network', () => {
 
     expect(total).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(3);
-    // Nothing memoised — the answer was never established.
+    // Nothing memoised: the answer was never established.
     expect(vi.mocked(localStorage.setItem)).not.toHaveBeenCalled();
   });
 

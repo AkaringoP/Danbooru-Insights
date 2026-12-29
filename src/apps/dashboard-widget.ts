@@ -57,7 +57,6 @@ export interface WidgetDef<C extends WidgetContextBase> {
   /** Stable id: the key a saved layout will use (stage 3). */
   readonly id: string;
   readonly title: string;
-  readonly icon: string;
   readonly width: WidgetWidth;
   readonly lock?: WidgetLock;
   /**

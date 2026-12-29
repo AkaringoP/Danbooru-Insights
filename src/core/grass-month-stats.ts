@@ -4,7 +4,7 @@
  * All functions here are DOM- and network-free: they operate on a single
  * year's `daily` map (the same `Record<YYYY-MM-DD, count>` the heatmap was
  * painted from) so the popover can render synchronously with zero extra
- * API/DB calls. See PLAN.md §4 for the stat definitions.
+ * API/DB calls.
  */
 
 import {Metric, MonthStats} from '../types';
@@ -83,7 +83,7 @@ function denominatorDaysFor(year: number, month: number, today: Date): number {
  * Sized to the days that have actually happened: a future month draws
  * nothing, and the in-progress month stops at the elapsed day rather than
  * trailing a run of zeroes that only mean "hasn't happened yet". It extends
- * past that day when a bucket carries activity beyond it — the daily keys
+ * past that day when a bucket carries activity beyond it: the daily keys
  * lean UTC, so a user behind it can already have tomorrow's bucket, the same
  * skew `denominatorDays` clamps for.
  *
@@ -204,7 +204,7 @@ export function computeMonthStats(
   // The denominator is local-`today`-based while the daily keys come from the
   // data pipeline (UTC-leaning). A user ahead of UTC can already have a
   // "tomorrow" key in the in-progress month, so activeDays could exceed the
-  // elapsed-day count — clamp so the ratio never reads e.g. "16 / 15 days".
+  // elapsed-day count: clamp, so the ratio never reads e.g. "16 / 15 days".
   denominatorDays = Math.max(denominatorDays, activeDays);
 
   const series = buildSeries(daily, year, month, today, denominatorDays);
@@ -214,7 +214,7 @@ export function computeMonthStats(
   const average =
     denominatorDays > 0 ? Math.round((total / denominatorDays) * 10) / 10 : 0;
 
-  // Month-over-month vs the previous month — only when the previous month is
+  // Month-over-month vs the previous month, only when the previous month is
   // in the same (in-memory) year. January's previous month is last December,
   // which is not loaded, so it stays null (D-JAN: shown as total only).
   let momPct: number | null = null;

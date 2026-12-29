@@ -1,14 +1,15 @@
 /**
  * "At a glance" rendering, shared by two hosts:
- *  - the dashboard card ({@link mountProfileSummaryCard}) — a full-width card
+ *  - the dashboard card ({@link mountProfileSummaryCard}): a full-width card
  *    above the summary grid, built from every synced upload;
- *  - the preview popover's top section — the newest-200 view (the popover
+ *  - the preview popover's top section: the newest-200 view (the popover
  *    calls {@link renderSummaryText} into its own container).
  *
  * Built with DOM nodes (textContent / setAttribute), never HTML strings, so
  * tag names and titles cannot inject markup.
  */
 import type {ProfileSummary, SummaryDetail, SummaryPart} from '../types';
+import {svgEl} from './dom';
 import {RANK_TAG_ATTR} from './tag-rank-card';
 
 const CARD_CLASS = 'di-ps-card';
@@ -60,19 +61,14 @@ export interface SummaryDetailMenu {
   change(next: SummaryDetail): void;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 /** A small arrow pointing down: the sign of a menu. */
 function chevron(): SVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 12 12');
-  svg.setAttribute('width', '12');
-  svg.setAttribute('height', '12');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'di-ps-detail-arrow');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', 'M2.5 4.5 6 8l3.5-3.5');
-  svg.append(path);
+  const svg = svgEl(
+    'svg',
+    {viewBox: '0 0 12 12', width: 12, height: 12, 'aria-hidden': 'true'},
+    'di-ps-detail-arrow',
+  );
+  svg.append(svgEl('path', {d: 'M2.5 4.5 6 8l3.5-3.5'}));
   return svg;
 }
 
@@ -212,9 +208,6 @@ export function mountProfileSummaryCard(
   const card = document.createElement('div');
   card.className = CARD_CLASS;
 
-  const icon = document.createElement('div');
-  icon.className = 'di-ps-icon';
-  icon.textContent = '🔎';
   const body = document.createElement('div');
   body.className = 'di-ps-body';
   const label = document.createElement('div');
@@ -229,7 +222,7 @@ export function mountProfileSummaryCard(
   head.append(label);
   if (menu) head.append(detailMenu(menu));
   body.append(head, text);
-  card.append(icon, body);
+  card.append(body);
   parent.insertBefore(card, parent.firstChild);
   return card;
 }

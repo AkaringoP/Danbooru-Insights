@@ -31,7 +31,7 @@ export async function renderMilestonesWidget(
       isNsfwEnabled,
       currentMilestoneStep,
     );
-    // Local DB count — same source `getMilestones` uses internally to build
+    // Local DB count: same source `getMilestones` uses internally to build
     // its target sequence. Avoids an extra API call.
     const uploaderId = parseInt(context.targetUser?.id ?? '0');
     const totalPosts = uploaderId ? await dataManager.rowCount(uploaderId) : 0;
@@ -41,7 +41,7 @@ export async function renderMilestonesWidget(
     );
 
     let msHtml = '<div class="di-milestones-head">';
-    msHtml += '<h3 class="di-milestones-title">🏆 Milestones</h3>';
+    msHtml += '<h3 class="di-milestones-title">Milestones</h3>';
     msHtml += '<div class="di-milestones-controls">';
 
     const steps: Array<[value: 'auto' | 'repdigit' | number, name: string]> = [
@@ -113,7 +113,7 @@ export async function renderMilestonesWidget(
     // **Option C** (alternative, not used): compute prev as "the milestone
     // immediately before next in the theoretical sequence" via a pure
     // helper like `getPrevMilestone(total, mode)`. The two options produce
-    // identical results in practice — they only diverge in pathological
+    // identical results in practice: they only diverge in pathological
     // cases where a milestone post failed to fetch from the DB. Switch to
     // option C only if we ever decouple the progress card from the fetched
     // post list (e.g. show the placeholder before milestones load).

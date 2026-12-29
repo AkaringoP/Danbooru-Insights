@@ -117,7 +117,7 @@ export interface SettingsPopoverResult {
  * The grid lives inside the popover; the flyout (per-theme grass-color
  * variant picker) is attached to document.body so it can position freely.
  * Theme clicks repaint the popover palette by mutating the *shared*
- * `paletteTargets` array — `buildAutoTuneSection` later pushes its own
+ * `paletteTargets` array: `buildAutoTuneSection` later pushes its own
  * help-tooltip into the same array, and the click handler picks up the
  * extended list automatically.
  *
@@ -160,7 +160,7 @@ function buildThemeSection(
 
   const currentTheme = settingsManager.getTheme();
 
-  // Grass Color Flyout — created here (rather than after the grid loop)
+  // Grass Color Flyout: created here (rather than after the grid loop)
   // so theme-icon onclick closures can reference it.
   const grassFlyout = document.createElement('div');
   grassFlyout.id = 'danbooru-grass-flyout';
@@ -314,7 +314,7 @@ function buildThemeSection(
 }
 
 /**
- * Section 1c: Snap-to-Edge toggle. Self-contained — only reads/writes the
+ * Section 1c: Snap-to-Edge toggle. Self-contained: only reads/writes the
  * `snapToEdge` SettingsManager flag, no cross-section dependencies.
  */
 function buildSnapToggle(
@@ -503,11 +503,11 @@ function buildThresholdsSection(
         currentMetric,
       );
       // Skip the modal entirely when the proposed values match what's
-      // already active — applying would be a no-op.
+      // already active: applying would be a no-op.
       if (proposed.every((v, i) => v === current[i])) {
         showToast({
           type: 'info',
-          message: `${METRIC_LABEL[currentMetric]} thresholds already match the recent activity — nothing to change.`,
+          message: `${METRIC_LABEL[currentMetric]} thresholds already match the recent activity: nothing to change.`,
         });
         return;
       }
@@ -604,7 +604,7 @@ function buildAutoTuneSection(
   schedLabelLeft.style.cssText =
     'font-size:11px;color:var(--di-text, #333);cursor:pointer;user-select:none;';
   const schedSelect = document.createElement('select');
-  // Intentionally NOT using `popover-select` — that class forces width:100%
+  // Intentionally NOT using `popover-select`: that class forces width:100%
   // and a bottom margin which break this row's checkbox / label / dropdown
   // alignment. Inline styles match the surrounding 11px text height.
   schedSelect.style.cssText =
@@ -644,7 +644,7 @@ function buildAutoTuneSection(
     persistSchedule();
   };
 
-  // Help icon — clarifies that each interval triggers on the 1st of the
+  // Help icon: clarifies that each interval triggers on the 1st of the
   // relevant period rather than counting forward from when the toggle was
   // turned on. Custom tooltip (not native `title`) so it works on touch
   // devices via tap.
@@ -697,7 +697,7 @@ function buildAutoTuneSection(
     schedHelpTip.style.display = 'none';
   };
 
-  // Stop tooltip clicks from bubbling — otherwise the popover's
+  // Stop tooltip clicks from bubbling; otherwise the popover's
   // "close on outside click" handler treats them as outside (the tooltip
   // lives in document.body) and dismisses the popover with the tooltip.
   schedHelpTip.addEventListener('click', e => {
@@ -911,7 +911,7 @@ export function createSettingsPopover(
 
   // validateThresholds is built by buildThresholdsSection; forward-ref'd so
   // handleClose can capture a stable closure. Always-valid until section 2
-  // builds — which happens synchronously below before any user interaction.
+  // builds, which happens synchronously below before any user interaction.
   let validateThresholds: () => {valid: boolean; msg?: string} = () => ({
     valid: true,
   });
@@ -931,7 +931,7 @@ export function createSettingsPopover(
     }
   };
 
-  // Section builders run in DOM order. paletteTargets is a shared ref —
+  // Section builders run in DOM order. paletteTargets is a shared ref:
   // section 1's theme-icon click handler reads from it at click time, so
   // pushes from section 2b take effect on the next click without rewiring.
   const paletteTargets: HTMLElement[] = [popover];

@@ -6,7 +6,7 @@
  *
  * The bug: `updateView()` read the shared `currentMetric`/`currentYear`
  * bindings *after* awaiting `getMetricData`, so a run that lost the race
- * painted its (old) data with the (new) labels — an uploads-labelled graph
+ * painted its (old) data with the (new) labels: an uploads-labelled graph
  * showing approvals counts. The fix snapshots the selection per run and
  * supersedes stale runs via a generation token.
  */
@@ -66,7 +66,7 @@ describe('GrassApp updateView supersede (issue #4)', () => {
       }),
       fetchPromotionDate: vi.fn(async () => null),
       clearCache: vi.fn(async () => undefined),
-      // The visit record and the daily cache sweep (T-606).
+      // The visit record and the daily cache sweep.
       noteGrassVisit: vi.fn(async () => undefined),
       sweepGrassCache: vi.fn(async () => 0),
     };
@@ -213,7 +213,7 @@ describe('GrassApp updateView supersede (issue #4)', () => {
     expect(finalCall![2]).toBe('uploads');
   });
 
-  // G-7: the report button waits while Grass loads. The gate follows the
+  // The report button waits while Grass loads. The gate follows the
   // spinner of the *current* run only.
   describe('load gate', () => {
     it('is on while the current run loads and off once it paints', async () => {

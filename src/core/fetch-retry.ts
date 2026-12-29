@@ -1,7 +1,7 @@
 /**
  * How a page fetch that failed is retried: shared by the full sync
- * (`AnalyticsDataManager`) and Grass's page fetches (`DataManager`,
- * T-603). Its own module because the first imports the second.
+ * (`AnalyticsDataManager`) and Grass's page fetches (`DataManager`). Its own
+ * module because the first imports the second.
  */
 
 /** Total fetch attempts per page in the full-sync worker pool and Grass. */
@@ -15,8 +15,8 @@ export type SyncFetchErrorKind = 'rate-limit' | 'transient' | 'fatal';
  *
  * - `rate-limit`: HTTP 429. The shared rate limiter already paused the whole
  *   queue (global backoff), so the page is worth retrying after that pause.
- *   This used to be fatal, so one 429 deep into a 46k-post sync stopped the
- *   whole run at ~42k and left the user on a "Resume Sync" screen.
+ *   Treated as fatal, one 429 deep into a 46k-post sync would stop the whole
+ *   run and leave the user on a "Resume Sync" screen.
  * - `transient`: 5xx, the 30 s timeout abort, a dropped connection, or a
  *   truncated/HTML body that fails JSON parsing.
  * - `fatal`: any other 4xx, or an error we do not recognise. Retrying cannot

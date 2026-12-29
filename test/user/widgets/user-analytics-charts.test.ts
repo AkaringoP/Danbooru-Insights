@@ -40,7 +40,7 @@ const TARGET_USER: TargetUser = {
   level_string: 'Member',
 };
 
-/** Stub data manager — every fetch method resolves to an empty array so any
+/** Stub data manager: every fetch method resolves to an empty array so any
  *  async loadTab() call settles cleanly without surfacing as an unhandled
  *  rejection in the test runner. */
 function makeStubDataManager(): AnalyticsDataManager {
@@ -419,9 +419,8 @@ describe('renderPieWidget - onNsfwChange callback', () => {
 describe('renderPieWidget - DanbooruInsights:DataUpdated subscription', () => {
   it('live-patches the active tab: re-renders from a matching DataUpdated event', async () => {
     // The live-patch handler replaces pieData[tab] with the event's fresh data
-    // and re-renders the active tab (audit R2 follow-up), so a background
-    // revalidate lands on the open dashboard without a reopen. d3 is mocked, so
-    // we stay on the pre-d3 path by sending a zero-count row: renderPieContent
+    // and re-renders the active tab, so a background revalidate lands on the
+    // open dashboard without a reopen. d3 is mocked, so we stay on the pre-d3 path by sending a zero-count row: renderPieContent
     // short-circuits to "Nothing to show here" in place of the failure, proving
     // the fresh data was ingested and the active tab re-rendered.
     const container = makeContainer();
@@ -488,7 +487,7 @@ describe('renderPieWidget - tab click handler', () => {
     renderPieWidget(
       container,
       // Pre-load empty arrays so loadTab takes the "no fetch needed" path
-      // and renderPieContent short-circuits on data.length===0 — keeps the
+      // and renderPieContent short-circuits on data.length===0: it keeps the
       // test off the d3 render path (which is covered by the Playwright
       // baseline). Without these the tab click would resolve loadTab via
       // the stub data manager and reach the d3 call sites mocked as {}.
@@ -521,10 +520,10 @@ describe('renderPieWidget - tab click handler', () => {
   });
 });
 
-describe('renderPieWidget — lazy-revalidate event contract', () => {
+describe('renderPieWidget: lazy-revalidate event contract', () => {
   /**
    * The pie and the app talk over three CustomEvents. Both endpoints are
-   * plain strings — the tab name, the piestats cacheKey, the event name —
+   * plain strings (the tab name, the piestats cacheKey, the event name),
    * so TypeScript cannot catch a rename on one side. The app's half
    * (schedulePieRevalidate) is covered in user-analytics-app.test.ts; this
    * pins the pie's half so the pair cannot drift apart silently.
@@ -597,7 +596,7 @@ describe('renderPieWidget — lazy-revalidate event contract', () => {
       );
 
     // A background refresh of a tab the user is not looking at must stay
-    // invisible — otherwise the badge claims the shown counts are pending.
+    // invisible, otherwise the badge claims the shown counts are pending.
     refreshing('character_dist', true);
     expect(badge.classList.contains('is-active')).toBe(false);
 
@@ -644,7 +643,7 @@ describe('renderPieWidget — lazy-revalidate event contract', () => {
   });
 });
 
-describe('renderPieWidget — lazy tab loading', () => {
+describe('renderPieWidget: lazy tab loading', () => {
   // On a cold cache six tabs arrive without data and load when opened.
   // Hair_L / Hair_C had no branch in the on-open fetcher and silently
   // rendered "Nothing to show here".
@@ -701,7 +700,7 @@ describe('renderPieWidget — lazy tab loading', () => {
   });
 });
 
-describe('pie legend — unknown slices (T-204)', () => {
+describe('pie legend: unknown slices', () => {
   // A count the server would not give (422 over the viewer's tag limit, a
   // null) is an `unknown` slice: "—" in the legend, not a 0.0% that reads
   // as "none", and no share of the pie.
@@ -735,7 +734,7 @@ describe('pie legend — unknown slices (T-204)', () => {
   });
 });
 
-describe('pie legend — Fav_Copy estimated slices (v10)', () => {
+describe('pie legend: Fav_Copy estimated slices (v10)', () => {
   const DATA = [
     {name: 'fate', tagName: 'fate', count: 300},
     {name: 'touhou', tagName: 'touhou', count: 200, estimated: true},
@@ -971,7 +970,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
       Number(bar.getAttribute('y')) + Number(bar.getAttribute('height'));
     const h = (r: Element) => Number(r.getAttribute('height'));
     const y = (r: Element) => Number(r.getAttribute('y'));
-    // Feb: G 1, S 1, Q 1, E 2 of 5 — E is two fifths of the bar.
+    // Feb: G 1, S 1, Q 1, E 2 of 5: E is two fifths of the bar.
     expect(h(febSegs[3])).toBeCloseTo(
       (Number(bar.getAttribute('height')) * 2) / 5,
       6,
@@ -995,7 +994,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     // With all four on, all four (the month is drawn cut by rating).
     expect(tooltip()!.textContent).toBe(
-      'Feb 2024 — 5 uploadsG 1 · S 1 · Q 1 · E 2Cumulative: 8',
+      'Feb 2024: 5 uploadsG 1 · S 1 · Q 1 · E 2Cumulative: 8',
     );
     expect(
       overlay
@@ -1010,7 +1009,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     buttons[3].click();
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(tooltip()!.textContent).toBe(
-      'Feb 2024 — 5 uploadsG 1 · E 2Cumulative: 5',
+      'Feb 2024: 5 uploadsG 1 · E 2Cumulative: 5',
     );
   });
 
@@ -1031,7 +1030,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     overlay.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
     expect(shown()).toBe(true);
     expect(tooltip()!.textContent).toBe(
-      'Jan 2024 — 3 uploadsG 2 · S 1 · Q 0 · E 0Cumulative: 3',
+      'Jan 2024: 3 uploadsG 2 · S 1 · Q 0 · E 0Cumulative: 3',
     );
     overlay.dispatchEvent(
       new MouseEvent('mouseout', {bubbles: true, relatedTarget: container}),
@@ -1067,7 +1066,7 @@ describe('renderHistoryChart - month column click (CSP-safe)', () => {
     expect(open).not.toHaveBeenCalled();
     expect(shown()).toBe(true);
     expect(tooltip()!.textContent).toBe(
-      'Jan 2024 — 3 uploadsG 2 · S 1 · Q 0 · E 0Cumulative: 3Tap again to open',
+      'Jan 2024: 3 uploadsG 2 · S 1 · Q 0 · E 0Cumulative: 3Tap again to open',
     );
 
     tooltip()!.dispatchEvent(new MouseEvent('click', {bubbles: true}));

@@ -106,7 +106,7 @@ export function placePopoverBeside(popover: HTMLElement, target: Element) {
  * `calcPopoverPosition` spills past the viewport edge (the page disables
  * horizontal scrolling on mobile, so the spill is unreachable).
  *
- * `popoverWidth` is the popover's measured width (after CSS clamps) — the
+ * `popoverWidth` is the popover's measured width (after CSS clamps): the
  * caller is expected to do an initial paint at opacity:0, then read
  * `el.getBoundingClientRect().width` to pass it in. `left` is clamped to a
  * minimum of 8px from the viewport's left edge so very wide popovers on
@@ -252,7 +252,7 @@ export interface ClickOutsideOptions {
  * and `document.removeEventListener`.
  *
  * Why the caller manages attachment: the existing inline sites do this in
- * different ways — some defer with `setTimeout(0)` to avoid an immediate
+ * different ways: some defer with `setTimeout(0)` to avoid an immediate
  * self-close from the opening click, some use a longer delay (100ms),
  * some use `mousedown` instead of `click`. Centralising attachment would
  * force a single policy and break those nuances.
@@ -366,7 +366,7 @@ export function countRefreshSettingHtml(minutes: number): string {
  * The dashboard's look, the same group in both settings popovers.
  *
  * Callers read/write `#dark-mode-select` and `#seasonal-backdrop-toggle`
- * directly — both are part of the deferred Save/Cancel commit batch in
+ * directly: both are part of the deferred Save/Cancel commit batch in
  * both popovers, so a shared "bind change → setDarkMode" helper would be
  * wrong: changes must only apply when the user clicks Save.
  */
@@ -416,8 +416,8 @@ export const PREVIEW_OPEN_SELECT_HTML = settingsGroupHtml(
  * per chart family (pie vs area vs tag cloud).
  *
  * Reuses the existing element if one with `className` is already in the
- * body — matches the d3 `selectAll(...).data([0]).join('div')` idempotency
- * the original sites relied on, without coupling this module to d3.
+ * body, which matches the idempotency of d3's
+ * `selectAll(...).data([0]).join('div')` without coupling this module to d3.
  */
 export function createBodyTooltip(className: string): HTMLDivElement {
   const existing = document.body.querySelector<HTMLDivElement>(`.${className}`);

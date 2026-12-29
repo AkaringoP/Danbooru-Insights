@@ -10,19 +10,16 @@ import type {PieDetails} from '../user-analytics-data';
 
 /**
  * Builds the Danbooru `?tags=` query string for a pie slice click /
- * legend-link target. Single source of truth — both `handlePieClick`
- * and the legend builder call this so their URLs stay in sync (the
- * "Mirror handlePieClick's logic" duplication was a long-standing
- * footgun where one branch could drift from the other).
+ * legend-link target. Single source of truth: both `handlePieClick`
+ * and the legend builder call this so their URLs stay in sync (two
+ * copies of the logic could drift from each other).
  *
- * Returns `null` when the slice can't produce a usable query — e.g.
+ * Returns `null` when the slice can't produce a usable query, e.g.
  * missing `targetName`, missing `details.rating`, or an empty tag.
  *
  * Note on label fallback: when a tag slice has no `tagName` we
  * normalize the display label (`"Long Hair"` → `"long_hair"`) before
- * using it. The historical legend builder used the raw label, which
- * would 404 on multi-word labels — consolidating here makes the
- * legend match the click handler's (correct) behavior.
+ * using it: the raw label would 404 on multi-word labels.
  */
 export function buildSearchQuery(
   details: PieDetails,
@@ -89,7 +86,7 @@ export function pictureUrl(
 }
 
 /**
- * Largest Remainder Method — formats a list of numbers as percentage
+ * Largest Remainder Method: formats a list of numbers as percentage
  * strings whose numeric values sum to exactly 100 (within `decimals`
  * precision). Each entry is independently rounded down to `decimals`
  * places and the leftover is distributed to the entries with the
@@ -132,8 +129,8 @@ export function computePercentages(values: number[], decimals = 1): string[] {
 
 /**
  * Whitelists hex colors (`#rgb`, `#rrggbb`, `#rrggbbaa`). Anything else
- * — including CSS keywords, `var(...)` references, or attacker-controlled
- * strings like `red; background-image:url(javascript:...)` — is replaced
+ * (including CSS keywords, `var(...)` references, or attacker-controlled
+ * strings like `red; background-image:url(javascript:...)`) is replaced
  * with `#999`. Used wherever a slice color flows from data into a `style`
  * attribute (legend swatch, tooltip header), since `hair_color` carries
  * backend-derived colors.
@@ -153,7 +150,7 @@ export function safeColor(c: unknown): string {
  */
 export function safeThumbUrl(u: unknown): string | null {
   const s = String(u ?? '');
-  // Reject any whitespace / quote / angle-bracket characters anywhere — they
+  // Reject any whitespace / quote / angle-bracket characters anywhere: they
   // have no place in a real CDN URL and would let an attacker break out of
   // a `src="..."` attribute even before escapeHtml gets a chance.
   return /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*donmai\.us\/[^\s"'<>]+$/i.test(
@@ -182,7 +179,7 @@ export interface TooltipBounds {
  * Picks the first candidate whose bounding box (origin + width/height)
  * fits entirely inside `bounds`. Used by the mobile pie-chart tooltip
  * to honor a "no horizontal scroll, full tooltip visible" UX without
- * shrinking the tooltip itself — callers supply candidates in priority
+ * shrinking the tooltip itself: callers supply candidates in priority
  * order (e.g. four touch-relative quadrants, then chart-wrapper-centered
  * fallbacks). Returns `null` if no candidate fits; the caller should
  * apply a last-resort hard clamp in that case.

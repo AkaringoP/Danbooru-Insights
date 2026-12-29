@@ -49,16 +49,16 @@ export interface ScatterScale {
 }
 
 /**
- * Mutable scatter widget state. All closure-captured variables from the
- * original monolithic `renderScatterPlot` live here so helpers can be
- * extracted as top-level functions that take an explicit state argument.
+ * Mutable scatter widget state. The variables `renderScatterPlot`'s helpers
+ * share live here, so that helpers can be top-level functions that take an
+ * explicit state argument.
  *
  * Mutation pattern: helpers receive the same `ScatterState` reference and
- * mutate it in place. This preserves the original closure-capture semantics
- * exactly — the only thing that changes is *where* the variables live, not
- * *how* they are read/written. A functional/immutable approach was
- * considered and rejected (would force defensive copying everywhere and
- * make accidental behavior drift more likely).
+ * mutate it in place, with the semantics of closure capture: only *where*
+ * the variables live differs, not *how* they are read/written. A
+ * functional/immutable approach was considered and rejected (would force
+ * defensive copying everywhere and make accidental behavior drift more
+ * likely).
  */
 export interface ScatterState {
   // Mode + filters
@@ -72,7 +72,7 @@ export interface ScatterState {
    * Currently selected Y-grid threshold value (Score or Tag Count mode).
    * When non-null, points with `yVal >= activeYThreshold` are highlighted
    * and a dashed line is drawn at that y. Mutually exclusive with
-   * `y10Highlight` — when both could apply, threshold wins.
+   * `y10Highlight`: when both could apply, threshold wins.
    */
   activeYThreshold: number | null;
   /** Whether the median / quartile band is drawn over the points. */

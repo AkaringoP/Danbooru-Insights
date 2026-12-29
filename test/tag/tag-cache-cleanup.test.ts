@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Tag cache cleanup (T-309). Through v9.11 `cleanupOldCache` deleted only
- * expired `tag_analytics` reports: their `tag_monthly_counts` rows stayed
- * forever, and `tag_implications_cache` rows past their 180-day TTL were
- * skipped on read but never removed.
+ * Tag cache cleanup. Deleting only the expired `tag_analytics` reports would
+ * leave their `tag_monthly_counts` rows forever, and
+ * `tag_implications_cache` rows past their 180-day TTL, which reads skip,
+ * would never be removed.
  */
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../../src/core/database';
@@ -81,7 +81,7 @@ const report = (tagName: string, ageDays: number): Row => ({
   data: {},
 });
 
-/** A month row; `legacy` = written before T-303, without `basis`. */
+/** A month row; `legacy` = a row of an older release, without `basis`. */
 const month = (
   tag: string,
   yearMonth: string,
@@ -143,7 +143,7 @@ describe('cleanupOldCache: daily sweep', () => {
       month('gone_tag', '2019-01', 8),
       // No report yet, fetched just now: a first visit still running.
       month('new_tag', '2019-01', 0),
-      // Viewer-time-zone months (before T-303): never read, so dropped.
+      // Viewer-time-zone months of an older release: never read, so dropped.
       month('live_tag', '2018-12', 1, true),
     ];
     const implications = [

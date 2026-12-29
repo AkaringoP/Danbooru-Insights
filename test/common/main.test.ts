@@ -13,7 +13,7 @@ vi.mock('../../src/apps/tag-analytics-app', () => ({TagAnalyticsApp: vi.fn()}));
 
 let detectCurrentTag: () => string | null;
 
-// Mutable location/document objects — tests mutate pathname/dataset directly
+// Mutable location/document objects: tests mutate pathname/dataset directly
 const mockLocation = {pathname: '/'};
 const mockDocument = {
   readyState: 'loading', // Prevents main() from auto-executing on import

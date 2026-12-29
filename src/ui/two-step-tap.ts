@@ -11,8 +11,8 @@
  * Whether the page should behave as on a touch device (tap paths, the 📋
  * mini-report button, no hover popovers). Shared across all widgets.
  *
- * Asks whether the primary pointer can hover — `(hover: none)`, the same
- * test as the `@media (hover: hover)` rules in styles.ts — rather than
+ * Asks whether the primary pointer can hover (`(hover: none)`, the same
+ * test as the `@media (hover: hover)` rules in styles.ts) rather than
  * whether touch is available. A PC whose Windows reports a touch point (a
  * pen tablet driver, a touch-capable monitor or digitizer) has
  * `navigator.maxTouchPoints > 0`, and Firefox there got the phone UI with
@@ -47,18 +47,18 @@ export function tapAgainHint(): HTMLElement {
 
 /**
  * Detects an intentional "tap" (touchstart + touchend on roughly the same
- * spot, within a short time) — distinct from a scroll/swipe.
+ * spot, within a short time), distinct from a scroll/swipe.
  *
  * Why we can't just use the synthetic `click` event for tap detection:
  * after a tap the browser dispatches `mouseover`/`mousedown`/`mouseup`/
  * `click` at the touch endpoint. If the widget showed a tooltip on
  * `touchstart` under the finger, the synthetic `click` lands on the
- * tooltip immediately and would trigger any tooltip click handler — the
+ * tooltip immediately and would trigger any tooltip click handler: the
  * user perceives "one tap, two actions". TapTracker forces both the
  * preview gesture and the navigation gesture to require a complete,
  * unmoved tap on each respective element.
  *
- * Thresholds: 10 px move budget, 600 ms time budget — typical iOS/Android
+ * Thresholds: 10 px move budget, 600 ms time budget, typical iOS/Android
  * tap detection values, generous enough for shaky thumbs without
  * swallowing real swipes.
  */
@@ -118,7 +118,7 @@ export class TapTracker {
 
 export interface TwoStepTapOptions<T> {
   /**
-   * Elements that constitute "inside" — taps outside all of these reset state.
+   * Elements that constitute "inside": taps outside all of these reset state.
    * Evaluated lazily (function) because elements may not exist at creation time.
    */
   insideElements: () => (Element | null)[];
@@ -134,7 +134,7 @@ export interface TwoStepTapOptions<T> {
   isEqual?: (a: T, b: T) => boolean;
   /**
    * If false, a second tap on the same datum is a no-op (preview persists)
-   * — navigation must come exclusively from `navigateActive()` (typically a
+   * and navigation must come exclusively from `navigateActive()` (typically a
    * tooltip click). Default: true (existing two-step behavior).
    *
    * For things that open nothing (Grass's hours and its legend), whose
@@ -150,7 +150,7 @@ export interface TwoStepTapController<T> {
    * - Otherwise → sets as active, fires onFirstTap, returns false.
    *
    * When switching from one datum to another, only onFirstTap is called
-   * (no intermediate onReset) — the widget's onFirstTap handler is
+   * (no intermediate onReset): the widget's onFirstTap handler is
    * responsible for resetting previous visual state if needed.
    */
   tap(datum: T): boolean;

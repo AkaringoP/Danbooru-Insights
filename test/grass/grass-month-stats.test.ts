@@ -8,7 +8,7 @@ import {
 // Fixed reference "now": July 15, 2026 (month index 6).
 const TODAY = new Date(2026, 6, 15);
 
-describe('computeMonthStats — core stats', () => {
+describe('computeMonthStats: core stats', () => {
   it('past month: total / activeDays / busiest / average / ratio', () => {
     const daily = {
       '2026-06-01': 5,
@@ -106,7 +106,7 @@ describe('computeMonthStats — core stats', () => {
   });
 });
 
-describe('computeMonthStats — month-over-month', () => {
+describe('computeMonthStats: month-over-month', () => {
   it('positive delta vs previous month', () => {
     const daily = {'2026-05-10': 10, '2026-06-10': 18};
     const s = computeMonthStats(daily, 2026, 5, {
@@ -154,7 +154,7 @@ describe('computeMonthStats — month-over-month', () => {
   });
 });
 
-describe('computeMonthStats — sparkline series', () => {
+describe('computeMonthStats: sparkline series', () => {
   it('past month: one slot per calendar day, indexed from the 1st', () => {
     const daily = {'2026-06-01': 5, '2026-06-10': 10, '2026-06-30': 2};
     const s = computeMonthStats(daily, 2026, 5, {
@@ -169,7 +169,7 @@ describe('computeMonthStats — sparkline series', () => {
   });
 
   it('in-progress month stops at today instead of trailing fake zeroes', () => {
-    // TODAY is July 15 — drawing all 31 slots would end the chart with a
+    // TODAY is July 15: drawing all 31 slots would end the chart with a
     // fortnight of zeroes that only mean "hasn't happened yet".
     const daily = {'2026-07-01': 4, '2026-07-15': 9};
     const s = computeMonthStats(daily, 2026, 6, {
@@ -236,7 +236,7 @@ describe('computeMonthStats — sparkline series', () => {
   });
 });
 
-describe('computeMonthStats — year trend series', () => {
+describe('computeMonthStats: year trend series', () => {
   it('finished year: one total per month, indexed from January', () => {
     const daily = {
       '2025-01-05': 10,
@@ -256,7 +256,7 @@ describe('computeMonthStats — year trend series', () => {
   });
 
   it('current year stops at the month in progress', () => {
-    // TODAY is July 2026 — months after it have not happened.
+    // TODAY is July 2026: months after it have not happened.
     const s = computeMonthStats({'2026-07-01': 4}, 2026, 6, {
       today: TODAY,
       metric: 'uploads',

@@ -2,13 +2,13 @@
  * Cross-browser body scroll lock used by full-screen modals.
  *
  * Plain `document.body.style.overflow = 'hidden'` is unreliable on iOS
- * Safari and some Android Chrome builds — the user can still rubber-band
+ * Safari and some Android Chrome builds: the user can still rubber-band
  * past the modal or trigger underlying page scroll. The standard
  * workaround is to set `position: fixed` on the body with the saved
  * scrollY as a negative `top`, which freezes the page underneath.
  *
  * The lock supports nesting (e.g. UserAnalytics modal opens, then a
- * sub-modal opens) via a refcount — the outermost lock/unlock pair is
+ * sub-modal opens) via a refcount: the outermost lock/unlock pair is
  * the one that actually toggles the styles.
  */
 

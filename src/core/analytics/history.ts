@@ -23,7 +23,7 @@ const log = createLogger('Analytics');
 
 /**
  * Uploads per day key, all time and since `oneYearAgo`, with the first and
- * last upload — the summary's pass over a {@link RowSnapshot}.
+ * last upload: the summary's pass over a {@link RowSnapshot}.
  */
 function tallyUploadDays(
   points: ScatterDataPoint[],
@@ -130,9 +130,9 @@ export async function getSyncStats(
   if (!uploaderId) return {count: 0, lastSync: null};
 
   // Walks the [uploader_id+created_at] compound index (DB v11) from the
-  // newest post backwards and stops at the first hit — so the latest entry
+  // newest post backwards and stops at the first hit, so the latest entry
   // for this specific user is resolved in O(log n) instead of scanning the
-  // full posts table (which also previously risked returning another
+  // full posts table (a scan not keyed by user could also return another
   // user's latest created_at).
   const [count, lastEntry] = await Promise.all([
     manager.rowCount(uploaderId),
@@ -171,7 +171,7 @@ export async function getSummaryStats(
   const oneYearAgo = new Date();
   oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
 
-  // From the open's one scan of the rows (T-501), in the same row order.
+  // From the open's one scan of the rows, in the same row order.
   const {points, days} = await manager.getRowSnapshot(uploaderId);
   if (points.length === 0) return empty();
 
@@ -214,7 +214,7 @@ export async function getMonthlyStats(
   const counts: Record<string, number> = {}; // "2023-01": 5
   const ratings = new Map<string, MonthlyStatEntry['ratings']>();
 
-  // From the open's one scan of the rows (T-501): a day key's first seven
+  // From the open's one scan of the rows: a day key's first seven
   // characters are `created_at`'s ("YYYY-MM"); `days[i]` is `points[i]`'s.
   const {days, points} = await manager.getRowSnapshot(uploaderId);
   days.forEach((day, i) => {
@@ -286,7 +286,7 @@ export async function getUserStats(
   const userId = userInfo.id;
   if (!userId) return null;
 
-  // Local rows (T-406): always current, no count; stored as before so the
+  // Local rows: always current, no count; stored all the same, so the
   // cache stays filled for when the rows cannot be used.
   const local = await manager.getLocalDistributions(parseInt(userId));
   if (local) {
@@ -439,7 +439,7 @@ export async function getLevelChangeHistory(
     Array<Omit<LevelChangeEvent, 'date'> & {date: string}>
   >(cacheKey, uploaderId, forceRefresh);
   if (cached) {
-    // Dates were JSON-stringified to strings when cached — revive them.
+    // Dates were JSON-stringified to strings when cached: revive them.
     return cached.map(e => ({...e, date: new Date(e.date)}));
   }
 
@@ -547,7 +547,7 @@ export async function getLevelChangeHistory(
 
 /**
  * Fetches milestone posts for the timeline (100th, 1000th, 10000th, N*10000th).
- * Lightweight — no thumbnail fetch, date only.
+ * Lightweight: no thumbnail fetch, date only.
  * @param {!Object} userInfo The user's info object.
  * @return {!Promise<!Array<!TimelineMilestone>>}
  */

@@ -74,8 +74,8 @@ describe('getTopLevelFlags', () => {
   });
 
   it('keeps candidates but caches nothing when the lookup is rate-limited', async () => {
-    // A 429 JSON body used to parse as "no implications": every candidate
-    // marked top-level and, on the tag page, cached for 180 days.
+    // A 429 JSON body read as "no implications" would mark every candidate
+    // top-level and, on the tag page, cache that for 180 days.
     const {getTopLevelFlags} = await load();
     const db = makeDb();
     const rl = {
