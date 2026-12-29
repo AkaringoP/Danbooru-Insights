@@ -32,7 +32,7 @@ import {
 import type {PieDetails, PieSlice} from '../user-analytics-data';
 import type {ChartContext} from './shared/chart-context';
 import {RATING_COLORS, RATING_LABELS} from './shared/ratings';
-import {STATUS_COLORS} from './shared/status-colors';
+import {STATUS_COLORS} from '../../core/status-colors';
 import {loadFailedView} from '../../ui/load-failed';
 
 /**

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {TagAnalyticsChartRenderer} from '../../src/apps/tag-analytics-charts';
-import {STATUS_COLORS} from '../../src/apps/user-widgets/shared/status-colors';
+import {STATUS_COLORS} from '../../src/core/status-colors';
 import type {TagAnalyticsMeta} from '../../src/types';
 
 const META = {

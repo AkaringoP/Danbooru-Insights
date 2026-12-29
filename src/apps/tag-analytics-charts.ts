@@ -26,7 +26,7 @@ import {
 } from './tag-analytics-data';
 
 import {RATING_COLORS, RATING_LABELS} from './user-widgets/shared/ratings';
-import {STATUS_COLORS} from './user-widgets/shared/status-colors';
+import {STATUS_COLORS} from '../core/status-colors';
 import {
   renderTagHistoryChart,
   type TagHistoryChart,

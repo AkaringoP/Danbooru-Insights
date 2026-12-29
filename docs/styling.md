@@ -51,7 +51,7 @@ There is one palette each, read by both dashboards' pies, the monthly chart, the
 | Palette | Constant | File |
 |---|---|---|
 | Ratings | `RATING_COLORS` | `user-widgets/shared/ratings.ts` |
-| Statuses | `STATUS_COLORS` | `user-widgets/shared/status-colors.ts` |
+| Statuses | `STATUS_COLORS` | `core/status-colors.ts` (the Status pies and the preview's borders) |
 
 The status lines have four colours:
 

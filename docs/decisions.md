@@ -7,6 +7,7 @@ made twice by accident. A new one is a row here, with its reason. "Account" and
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-29 | One colour a post status everywhere: Danbooru's blue, red and grey for pending, flagged and deleted, gold for banned, pink for appealed. | A deleted post was red in the pie and grey in the preview, and flagged and deleted were two reds that could not be told apart. Gold and pink were the pair that stayed apart from the rest under simulated colour blindness. |
 | 2026-12-29 | A tab that replaces a whole block fades the new content in for 160 ms; charts keep their own transitions and the scatter plot has none. | Four tabs changed their content with no sign that the click did anything, beside others that moved. |
 | 2026-12-29 | The dashboard still opens only when everything is ready, all at once; the status line says in finer steps what the sync is doing. | An early window with widgets filling in was turned down. |
 | 2026-12-29 | The month in progress is compared with other months by its daily average ("▼ 5% a day vs November"), and the profile card's monthly line ends at the last whole month. | Its total against a whole month's read as a fall on every day but the last. |
