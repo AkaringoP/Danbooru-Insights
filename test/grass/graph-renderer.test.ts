@@ -325,6 +325,23 @@ describe('GraphRenderer.renderGraph with mocked CalHeatmap', () => {
     expect(header?.textContent).toContain('11 contributions in ');
   });
 
+  it('gives no count on the first drawing, made before the year is fetched', async () => {
+    const gr = await setupRenderer();
+    await gr.renderGraph(
+      null,
+      2026,
+      'uploads',
+      'fixture_user',
+      [2026, 2025],
+      () => {},
+      () => {},
+      true,
+    );
+    const header = document.querySelector('#danbooru-grass-container h2');
+    expect(header?.textContent).toMatch(/^Contributions in /);
+    expect(header?.textContent).not.toContain('0 contributions');
+  });
+
   it('renders the year-selector with one option per availableYears entry', async () => {
     const gr = await setupRenderer();
     await gr.renderGraph(

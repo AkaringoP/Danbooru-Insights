@@ -335,7 +335,8 @@ function ensureGrassStyles(): void {
  */
 function renderGrassHeader(args: {
   header: Element;
-  total: number;
+  /** Null while the year is still being fetched: no count is known yet. */
+  total: number | null;
   year: number;
   availableYears: number[];
   onYearChange: (year: number) => void;
@@ -344,7 +345,10 @@ function renderGrassHeader(args: {
   header.innerHTML = '';
 
   const textSpan = document.createElement('span');
-  textSpan.textContent = `${total.toLocaleString()} contributions in `;
+  textSpan.textContent =
+    total === null
+      ? 'Contributions in '
+      : `${total.toLocaleString()} contributions in `;
   header.appendChild(textSpan);
 
   if (availableYears && onYearChange) {
@@ -2773,7 +2777,8 @@ export class GraphRenderer {
 
   /**
    * Renders the contribution graph.
-   * @param {Object} dataMap `{daily, hourly}`, or a legacy map of date strings to counts.
+   * @param {?Object} dataMap `{daily, hourly}`, or a legacy map of date strings to counts.
+   *     Null for the drawing made before the year is fetched.
    * @param {number} year The year to render.
    * @param {string} metric The metric being displayed.
    * @param {Object} userInfo User info object.
@@ -2787,7 +2792,7 @@ export class GraphRenderer {
   // into pipeline helpers; remaining branches live in renderGraph itself.
   // eslint-disable-next-line complexity
   async renderGraph(
-    dataMap: MetricData | Record<string, number>,
+    dataMap: MetricData | Record<string, number> | null,
     year: number,
     metric: string,
     userInfo: TargetUser | string,
@@ -2797,7 +2802,7 @@ export class GraphRenderer {
     skipScroll = false,
   ): Promise<void> {
     // Handle new data format { daily, hourly } or legacy map
-    let dailyData: Record<string, number> = dataMap as Record<string, number>;
+    let dailyData = (dataMap ?? {}) as Record<string, number>;
     let hourlyData = null;
 
     if (dataMap && (dataMap as MetricData).daily) {
@@ -2825,7 +2830,15 @@ export class GraphRenderer {
     );
     const header = document.querySelector('#danbooru-grass-container h2');
     if (header) {
-      renderGrassHeader({header, total, year, availableYears, onYearChange});
+      // Before the year is fetched a total of 0 would read as a year
+      // without contributions.
+      renderGrassHeader({
+        header,
+        total: dataMap === null ? null : total,
+        year,
+        availableYears,
+        onYearChange,
+      });
     }
 
     const win = window as CalHeatmapAny;

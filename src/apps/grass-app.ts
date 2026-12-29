@@ -145,7 +145,7 @@ export class GrassApp {
       try {
         // Initial render for layout (skeleton: scroll deferred to final render)
         await renderer.renderGraph(
-          {},
+          null,
           year,
           metric,
           targetUser,
@@ -173,7 +173,10 @@ export class GrassApp {
           // A superseded run's progress must not overwrite the newer
           // run's loading message.
           if (isCurrent())
-            renderer.setLoading(true, `Fetching... ${count} items`);
+            renderer.setLoading(
+              true,
+              `Fetching... ${count.toLocaleString('en-US')} items`,
+            );
         };
 
         const data = await dataManager.getMetricData(
