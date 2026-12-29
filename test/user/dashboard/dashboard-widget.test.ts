@@ -30,7 +30,7 @@ function def(
   },
   lock?: Def['lock'],
 ): Def {
-  return {id, title: id, icon: '•', width, mount, lock};
+  return {id, title: id, width, mount, lock};
 }
 
 function setup(totalUploads = 1000) {

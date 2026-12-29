@@ -87,17 +87,17 @@ const buildCardHtml = (post: PostDetails): string => {
   const copyright = firstTag(post.tag_string_copyright);
   const character = characterLabel(firstTag(post.tag_string_character));
 
-  const tagLine = (icon: string, label: string, value: string) =>
+  const tagLine = (label: string, value: string) =>
     value
-      ? `<div style="font-size:11px;color:var(--di-text-heading, #444);"><strong>${icon} ${label}:</strong> ${escapeHtml(value)}</div>`
+      ? `<div style="font-size:11px;color:var(--di-text-heading, #444);"><strong>${label}:</strong> ${escapeHtml(value)}</div>`
       : '';
 
   const tagsBlock =
     artist || copyright || character
       ? `<div style="margin-top:6px;border-top:1px solid var(--di-border-light, #eee);padding-top:6px;display:flex;flex-direction:column;gap:2px;">
-        ${tagLine('🎨', 'Artist', artist)}
-        ${tagLine('©', 'Copy', copyright)}
-        ${tagLine('👤', 'Char', character)}
+        ${tagLine('Artist', artist)}
+        ${tagLine('Copyright', copyright)}
+        ${tagLine('Character', character)}
       </div>`
       : '';
 
@@ -109,10 +109,10 @@ const buildCardHtml = (post: PostDetails): string => {
       <div style="flex:1;min-width:0;">
         <div style="font-weight:bold;color:var(--di-link, #007bff);font-size:13px;">Post #${post.id}</div>
         <div style="font-size:11px;color:var(--di-text-secondary, #666);line-height:1.5;margin-top:2px;">
-          📅 ${dateStr}<br>
-          ❤️ Score: <strong>${score}</strong><br>
-          ⭐ Favs: <strong>${favs}</strong><br>
-          🤔 Rating: <strong>${rating}</strong>
+          ${dateStr}<br>
+          Score: <strong>${score}</strong><br>
+          Favs: <strong>${favs}</strong><br>
+          Rating: <strong>${rating}</strong>
         </div>
       </div>
     </div>

@@ -43,7 +43,7 @@ export function renderCreatedTagsWidget(
 
   const titleDiv = document.createElement('div');
   titleDiv.className = 'di-created-tags-title';
-  titleDiv.textContent = `🆕 Tags created by ${targetUser.name}`;
+  titleDiv.textContent = `Tags created by ${targetUser.name}`;
 
   // Sorting is driven by per-column header arrows built in renderTable()
   // (each sortable column shows a ▲/▼ pair). No standalone sort control.
@@ -59,15 +59,15 @@ export function renderCreatedTagsWidget(
     if (item.aliasedTo) {
       const aliasDisplay = item.aliasedTo.replace(/_/g, ' ');
       const aliasHref = encodeURIComponent(item.aliasedTo);
-      return `<span class="di-created-tags-status di-created-tags-status--alias">🔀 <a href="/wiki_pages/${aliasHref}" target="_blank" class="di-created-tags-alias-link">${escapeHtml(aliasDisplay)}</a></span>`;
+      return `<span class="di-created-tags-status di-created-tags-status--alias">Alias of <a href="/wiki_pages/${aliasHref}" target="_blank" class="di-created-tags-alias-link">${escapeHtml(aliasDisplay)}</a></span>`;
     }
     if (item.isDeprecated) {
-      return '<span class="di-created-tags-status di-created-tags-status--deprecated">⚠️ Deprecated</span>';
+      return '<span class="di-created-tags-status di-created-tags-status--deprecated">Deprecated</span>';
     }
     if (item.postCount === 0) {
-      return '<span class="di-created-tags-status di-created-tags-status--empty">➖ Empty</span>';
+      return '<span class="di-created-tags-status di-created-tags-status--empty">Empty</span>';
     }
-    return '<span class="di-created-tags-status di-created-tags-status--active">✅ Active</span>';
+    return '<span class="di-created-tags-status di-created-tags-status--active">Active</span>';
   };
 
   const sortItems = () => {
@@ -203,7 +203,7 @@ export function renderCreatedTagsWidget(
         return;
       }
 
-      titleDiv.textContent = `🆕 Tags created by ${targetUser.name} (${items.length.toLocaleString()})`;
+      titleDiv.textContent = `Tags created by ${targetUser.name} (${items.length.toLocaleString()})`;
       sortItems();
       renderTable();
     } catch (e) {

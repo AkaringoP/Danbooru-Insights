@@ -32,7 +32,6 @@ import {el} from './dom';
 export interface LayoutEditorItem {
   readonly id: string;
   readonly title: string;
-  readonly icon: string;
   /** Set when the widget is locked for this account: why, in a sentence. */
   readonly lockedMessage?: string;
   /** What it shows, for the row's card. */
@@ -142,7 +141,6 @@ function mapEntries(
       {
         id,
         title: item.title,
-        icon: item.icon,
         width: item.width ?? 'full',
         height: item.height ?? DEFAULT_HEIGHT,
         picture: item.picture,
@@ -261,9 +259,7 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
       });
       label.append(toggle);
     }
-    const icon = el('span', 'di-layout-editor-icon', item.icon);
-    icon.setAttribute('aria-hidden', 'true');
-    label.append(icon, el('span', 'di-layout-editor-name', item.title));
+    label.append(el('span', 'di-layout-editor-name', item.title));
     if (fresh.has(id)) label.append(el('span', 'di-layout-editor-new', 'NEW'));
 
     // The handle: dragged (attachRowDrag, on the shown list), or ↑ ↓ while
@@ -387,7 +383,6 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
     const item = byId.get(id)!;
     return {
       title: item.title,
-      icon: item.icon,
       description: item.description ?? '',
       picture: item.picture,
       lockedMessage: item.lockedMessage,

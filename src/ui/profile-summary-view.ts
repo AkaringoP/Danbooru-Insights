@@ -208,9 +208,6 @@ export function mountProfileSummaryCard(
   const card = document.createElement('div');
   card.className = CARD_CLASS;
 
-  const icon = document.createElement('div');
-  icon.className = 'di-ps-icon';
-  icon.textContent = '🔎';
   const body = document.createElement('div');
   body.className = 'di-ps-body';
   const label = document.createElement('div');
@@ -225,7 +222,7 @@ export function mountProfileSummaryCard(
   head.append(label);
   if (menu) head.append(detailMenu(menu));
   body.append(head, text);
-  card.append(icon, body);
+  card.append(body);
   parent.insertBefore(card, parent.firstChild);
   return card;
 }

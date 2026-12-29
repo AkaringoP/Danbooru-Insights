@@ -81,7 +81,6 @@ export function wireSummaryCard(
 export const glanceWidget: UserWidgetDef = {
   id: 'glance',
   title: 'At a glance',
-  icon: '🔎',
   description:
     "A short summary of all of this user's uploads: the main copyrights and characters (hover one for its top uploaders), deletions, bans, tagging, pace and streaks.",
   preview: {light: glanceLight, dark: glanceDark},

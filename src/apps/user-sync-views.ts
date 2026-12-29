@@ -183,7 +183,6 @@ export function renderResumeSyncView(
     msg = `To generate the report, we need to fetch all post metadata for <strong>${escapeHtml(app.context.targetUser.name)}</strong>.`;
 
   syncDiv.innerHTML = `
-        <div class="di-dash-emoji">💾</div>
         <h3 class="di-dash-view-title">Data Synchronization Required</h3>
         <p>${msg}</p>
         <p class="di-dash-resume-note">

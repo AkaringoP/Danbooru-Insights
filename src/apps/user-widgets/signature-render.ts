@@ -99,7 +99,7 @@ function drawHeader(
   onKind: (k: SignatureKind) => void,
 ): HTMLElement {
   const head = el('div', 'di-sig-head');
-  head.append(el('h3', 'di-sig-title', '✍️ Signature Characters'));
+  head.append(el('h3', 'di-sig-title', 'Signature Characters'));
   if (tabs.length === 0 || (tabs.length === 1 && tabs[0] === 'character')) {
     return head;
   }

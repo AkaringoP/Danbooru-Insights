@@ -621,7 +621,6 @@ export function toggleLayoutEditor(
     items: USER_WIDGETS.map(w => ({
       id: w.id,
       title: w.title,
-      icon: w.icon,
       description: w.description,
       picture: dark ? w.preview.dark : w.preview.light,
       width: w.width,

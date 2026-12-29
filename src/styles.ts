@@ -365,10 +365,6 @@ const GLOBAL_CSS = `
         padding: 60px 20px;
         color: var(--di-text-secondary, #666666);
     }
-    .di-dash-emoji {
-        font-size: 48px;
-        margin-bottom: 20px;
-    }
     /* A heading sets its own colour: Danbooru's h1…h6 rule puts
        --header-color on the element, the page theme's, which need not be
        the dashboard's (a dark dashboard on a light Danbooru). */
@@ -579,12 +575,6 @@ const GLOBAL_CSS = `
         display: flex;
         align-items: flex-start;
         margin-bottom: 15px;
-    }
-    .di-ps-icon {
-        font-size: var(--text-xxl, 28px);
-        margin-right: 15px;
-        margin-top: 5px;
-        flex-shrink: 0;
     }
     .di-ps-body {
         flex: 1;
@@ -1250,8 +1240,7 @@ const GLOBAL_CSS = `
         color: var(--di-text, #333333);
         cursor: pointer;
     }
-    .di-layout-editor-row--off .di-layout-editor-name,
-    .di-layout-editor-row--off .di-layout-editor-icon {
+    .di-layout-editor-row--off .di-layout-editor-name {
         opacity: 0.5;
     }
     input.di-layout-editor-switch {
@@ -1349,17 +1338,6 @@ const GLOBAL_CSS = `
     .di-layout-map-block--active .di-layout-map-img {
         opacity: 1;
     }
-    .di-layout-map-icon {
-        position: relative;
-        padding: 1px 3px;
-        border-radius: 3px;
-        background: rgba(255, 255, 255, 0.8);
-        font-size: var(--text-xs, 11px);
-        line-height: 1;
-    }
-    [data-di-theme="dark"] .di-layout-map-icon {
-        background: rgba(20, 21, 32, 0.75);
-    }
     /* A row's drag handle (ui/layout-editor-drag.ts); ↑ ↓ while focused.
        Only the handle keeps a finger from scrolling the page. */
     #di-layout-editor button.di-layout-editor-handle {
@@ -1444,9 +1422,6 @@ const GLOBAL_CSS = `
         }
     }
     .di-layout-preview-title {
-        display: flex;
-        align-items: center;
-        gap: 6px;
         font-size: var(--text-sm, 12px);
         font-weight: 600;
         color: var(--di-text-heading, var(--di-text, #333333));
@@ -1601,7 +1576,7 @@ const GLOBAL_CSS = `
         font-weight: bold;
     }
     .di-created-tags-status--alias {
-        color: #8250df;
+        color: #9000df;
         background: #f3e8ff;
     }
     .di-created-tags-status--deprecated {
@@ -3883,6 +3858,8 @@ const GLOBAL_CSS = `
     button.di-popular-icon-btn--link {
         font-size: var(--text-md, 14px);
         margin-left: 2px;
+        color: var(--di-text-secondary, #666);
+        opacity: 1;
     }
     .di-popular-tabs {
         display: flex;
@@ -4342,11 +4319,6 @@ const GLOBAL_CSS = `
     .di-pie-host {
         color: var(--di-text-muted, #888);
     }
-    .di-card-icon {
-        font-size: var(--text-xxl, 28px);
-        margin-right: 15px;
-        margin-top: 5px;
-    }
     .di-card-body {
         flex: 1;
         min-width: 0;
@@ -4405,9 +4377,6 @@ const GLOBAL_CSS = `
         position: relative;
         min-height: 106px;
     }
-    .di-uploads-icon {
-        flex-shrink: 0;
-    }
     .di-uploads-stack {
         position: relative;
         flex-grow: 1;
@@ -4419,8 +4388,10 @@ const GLOBAL_CSS = `
         font-weight: bold;
         color: var(--di-text, #333);
     }
-    .di-uploads-detail--bare {
-        margin-left: -12px;
+    /* The line at its left stands between a number and its details. */
+    .di-uploads-detail--bare .di-detail-column {
+        border-left: none;
+        padding-left: 0;
     }
     .di-upload-card-pane {
         grid-area: 1 / 1;

@@ -18,7 +18,6 @@ const CATEGORY_KEYS: Record<number, string> = {
 export const tagCloudWidget: UserWidgetDef = {
   id: 'tagCloud',
   title: 'Tag Cloud',
-  icon: '🏷️',
   description:
     'The tags this user uploads more often than Danbooru as a whole does, larger the more they stand out, by category: general, artist, copyright, character.',
   preview: {light: tagCloudLight, dark: tagCloudDark},

@@ -231,7 +231,7 @@ describe('mountPopularPosts', () => {
     expect(refresh.hidden).toBe(true);
 
     // The menu's words are the user dashboard's.
-    expect(select.options[2].textContent).toBe('🎲 Random post');
+    expect(select.options[2].textContent).toBe('Random post');
     select.value = 'random';
     select.dispatchEvent(new Event('change'));
     expect(fetch).toHaveBeenLastCalledWith('random', 'g', false);

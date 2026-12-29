@@ -561,7 +561,6 @@ export class TagAnalyticsApp {
         <p style="color:var(--di-text-secondary, #666); margin:0;">${categoryLabel} analytics</p>
       </div>
       <div style="text-align:center; padding:60px 20px; color:var(--di-text-secondary, #666);">
-        <div style="font-size:48px; margin-bottom:20px;">📭</div>
         <h3 style="margin-top:0;">No posts to analyze</h3>
         <p>This tag currently has no posts, so there is nothing to report.</p>
       </div>

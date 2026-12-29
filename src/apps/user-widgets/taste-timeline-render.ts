@@ -713,7 +713,7 @@ function drawHeader(
   head.className = 'di-taste-head';
   const title = document.createElement('h3');
   title.className = 'di-taste-title';
-  title.textContent = '🎭 Taste Timeline';
+  title.textContent = 'Taste Timeline';
   head.append(title);
   if (!onKind) return head;
   const tabs = document.createElement('div');

@@ -70,7 +70,6 @@ export function renderZeroUploadsView(
   const empty = document.createElement('div');
   empty.classList.add('di-dash-empty');
   empty.innerHTML = `
-          <div class="di-dash-emoji">📭</div>
           <h3 class="di-dash-view-title">No uploads to analyze</h3>
           <p>This user has not uploaded any posts yet, so there is nothing to report.</p>
         `;
@@ -93,7 +92,6 @@ export function renderFailedView(
             <h2 class="di-dash-title">Analytics Dashboard</h2>
           </div></div>
           <div class="di-dash-empty" role="alert">
-            <div class="di-dash-emoji">⚠️</div>
             <h3 class="di-dash-view-title">${title}</h3>
             <p>Danbooru did not answer, or refused a request.${note}</p>
             <button type="button" class="di-dash-start-btn di-dash-retry">Try again</button>
@@ -168,11 +166,11 @@ export function buildDashboardHeader(
       dBtn.onclick = async () => {
         if (
           confirm(
-            '⚠ FULL RESET WARNING ⚠\n\nThis will DELETE all local analytics data for this user and require a full re-sync.\n\nContinue?',
+            'Reset this user’s report?\n\nThis deletes all analytics data stored for them in this browser, and the next report needs a full sync.',
           )
         ) {
           const label = dBtn.innerHTML;
-          dBtn.innerHTML = '⌛';
+          dBtn.innerHTML = '…';
           if (!(await app.dataManager.clearUserData(app.context.targetUser))) {
             dBtn.innerHTML = label;
             showToast({

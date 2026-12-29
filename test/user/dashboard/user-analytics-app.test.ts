@@ -226,7 +226,7 @@ describe('UserAnalyticsApp.renderDashboard - loading state', () => {
 });
 
 describe('UserAnalyticsApp.renderDashboard - zero-uploads branch', () => {
-  it('renders the empty-state header + 📭 message + footer', async () => {
+  it('renders the empty-state header + message + footer', async () => {
     const {app, content} = makeApp();
     stubDataManager(app.dataManager, {
       syncStats: {count: 0, lastDate: null},
@@ -240,8 +240,7 @@ describe('UserAnalyticsApp.renderDashboard - zero-uploads branch', () => {
     expect(h2?.textContent).toContain('Analytics Dashboard');
     expect(content.textContent).toContain(TARGET_USER.name);
 
-    // Empty-state marker: the 📭 emoji is the canonical signal.
-    expect(content.textContent).toContain('📭');
+    expect(content.textContent).toContain('No uploads to analyze');
     expect(content.textContent).toContain('No uploads to analyze');
 
     // Footer is appended for parity with the full dashboard.

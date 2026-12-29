@@ -26,7 +26,6 @@ import {el} from './dom';
 /** What the card shows for one row. */
 export interface WidgetPreviewContent {
   readonly title: string;
-  readonly icon: string;
   readonly description: string;
   /** The example picture's URL (a data URL). */
   readonly picture?: string;
@@ -123,12 +122,8 @@ export function attachWidgetPreviews(
   };
 
   const fill = (content: WidgetPreviewContent) => {
-    const title = el('div', 'di-layout-preview-title');
-    const icon = el('span', 'di-layout-preview-icon', content.icon);
-    icon.setAttribute('aria-hidden', 'true');
-    title.append(icon, el('span', '', content.title));
     const parts: HTMLElement[] = [
-      title,
+      el('div', 'di-layout-preview-title', content.title),
       el('p', 'di-layout-preview-text', content.description),
     ];
     if (content.lockedMessage !== undefined) {

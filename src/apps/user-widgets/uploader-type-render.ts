@@ -1136,7 +1136,7 @@ export function renderUploaderType(
   state: UploaderTypeState,
   options: UploaderTypeOptions,
 ): void {
-  const title = el('h3', 'di-utype-title', '🧭 Uploader Type');
+  const title = el('h3', 'di-utype-title', 'Uploader Type');
   const frame = el('div', 'di-utype-frame');
   host.replaceChildren(title, frame);
   // The listeners of the drawing this one replaces end here, and with the

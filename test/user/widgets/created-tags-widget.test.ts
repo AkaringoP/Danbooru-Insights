@@ -148,10 +148,10 @@ describe('the table of created tags', () => {
       tag('gone', 0, '2024-01-01'),
     ]);
     expect(column(2)).toEqual([
-      '✅ Active',
-      '⚠️ Deprecated',
-      '🔀 new <name>',
-      '➖ Empty',
+      'Active',
+      'Deprecated',
+      'Alias of new <name>',
+      'Empty',
     ]);
     const links = [...host.querySelectorAll('tbody tr:nth-child(3) a')];
     expect(links.map(a => a.getAttribute('href'))).toEqual([

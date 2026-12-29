@@ -170,7 +170,6 @@ export function renderTopPostsWidget(
 
     const createTagLine = (
       label: string,
-      icon: string,
       tags: string,
       write = (name: string) => name.replace(/_/g, ' '),
     ) => {
@@ -181,22 +180,16 @@ export function renderTopPostsWidget(
           .slice(0, 5)
           .map(name => write(name))
           .join(', ') + (names.length > 5 ? '…' : '');
-      return `<div>${icon} <strong>${label}:</strong> ${escapeHtml(displayTags)}</div>`;
+      return `<div><strong>${label}:</strong> ${escapeHtml(displayTags)}</div>`;
     };
 
-    const artistLine = createTagLine(
-      'Artist',
-      '🎨',
-      data.tag_string_artist ?? '',
-    );
+    const artistLine = createTagLine('Artist', data.tag_string_artist ?? '');
     const copyrightLine = createTagLine(
       'Copyright',
-      '©️',
       data.tag_string_copyright ?? '',
     );
     const charLine = createTagLine(
       'Character',
-      '👤',
       data.tag_string_character ?? '',
       characterLabel,
     );
@@ -211,10 +204,10 @@ export function renderTopPostsWidget(
                   <a class="di-popular-title-link" href="${link}" target="_blank">Post #${data.id}</a>
               </div>
               <div class="di-popular-details">
-                  📅 ${dateStr}<br>
-                  ❤️ Score: <strong>${data.score}</strong><br>
-                  ⭐ Favs: <strong>${data.fav_count || '?'}</strong><br>
-                  🤔 Rating: <strong>${ratingLabel}</strong>
+                  ${dateStr}<br>
+                  Score: <strong>${data.score}</strong><br>
+                  Favs: <strong>${data.fav_count || '?'}</strong><br>
+                  Rating: <strong>${ratingLabel}</strong>
 
                   <div class="di-popular-tags">
                       ${artistLine}
@@ -253,15 +246,15 @@ export function renderTopPostsWidget(
      <div class="di-popular-header">
         <div class="di-popular-picker">
            <select id="analytics-top-post-select" class="di-popular-select" aria-label="Post to show">
-              <option value="recent">🔥 Popular this week</option>
-              <option value="most">🏆 Most popular of all</option>
-              <option value="random">🎲 Random post</option>
+              <option value="recent">Popular this week</option>
+              <option value="most">Most popular of all</option>
+              <option value="random">Random post</option>
            </select>
             <button id="analytics-random-refresh" class="di-popular-icon-btn di-popular-icon-btn--refresh" style="display:none; background:transparent;" title="Load New Random Post">
                  🔄
              </button>
             <button id="analytics-more-post-link" class="di-popular-icon-btn di-popular-icon-btn--link" style="background:transparent;" title="See more posts">
-                 ↗️
+                 ↗
              </button>
          </div>
         <div id="top-post-tabs-gsqe" class="di-popular-tabs" role="group" aria-label="Rating">

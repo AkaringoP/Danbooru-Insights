@@ -10,7 +10,6 @@ import {renderTasteTimeline} from './taste-timeline-render';
 export const tasteTimelineWidget: UserWidgetDef = {
   id: 'tasteTimeline',
   title: 'Taste Timeline',
-  icon: '🎭',
   description:
     "Each year's uploads split by the copyrights, or the characters, that led some year. A year shows its top three and its best-scored upload.",
   preview: {light: tasteTimelineLight, dark: tasteTimelineDark},

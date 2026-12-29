@@ -271,7 +271,7 @@ function buildMonthlyHead(chartDiv: HTMLElement): HTMLElement {
   head.className = 'di-monthly-head';
   const title = document.createElement('h3');
   title.className = 'di-monthly-title';
-  title.textContent = '📅 Monthly Activity';
+  title.textContent = 'Monthly Activity';
 
   const key = buildTotalKey(chartDiv);
 

@@ -9,7 +9,6 @@ import createdTagsLight from './shared/previews/createdTags-light.webp?inline';
 export const createdTagsWidget: UserWidgetDef = {
   id: 'createdTags',
   title: 'Created Tags',
-  icon: '🆕',
   description:
     "The tags this user created, from NNTBot's tag reports. Loaded when asked.",
   preview: {light: createdTagsLight, dark: createdTagsDark},

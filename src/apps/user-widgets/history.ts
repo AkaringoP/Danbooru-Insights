@@ -49,39 +49,37 @@ export function collectTimelineEvents(
     const joinDate = new Date(user.created_at);
     events.push({
       date: joinDate,
-      html: eventLine('🎊 <strong>Join:</strong>', joinDate, today),
+      html: eventLine('<strong>Joined:</strong>', joinDate, today),
     });
   }
 
   if (firstUploadDate) {
     events.push({
       date: firstUploadDate,
-      html: eventLine(
-        '🚀 <strong>1st upload:</strong>',
-        firstUploadDate,
-        today,
-      ),
+      html: eventLine('<strong>1st upload:</strong>', firstUploadDate, today),
     });
   }
 
   // Round-numbered posts (100th, 1000th, 10000th, ...)
-  const milestoneIcons: Record<number, string> = {100: '💯'};
   for (const m of timelineMilestones) {
-    const icon = milestoneIcons[m.index] ?? '🏅';
     const label = `${ordinal(m.index)} upload`;
     events.push({
       date: m.date,
-      html: eventLine(`${icon} <strong>${label}:</strong>`, m.date, today),
+      html: eventLine(`<strong>${label}:</strong>`, m.date, today),
     });
   }
 
   for (const lc of levelChanges) {
-    const icon = lc.isPromotion ? '⬆️' : '⬇️';
+    const change = lc.isPromotion ? 'Promoted' : 'Demoted';
     const from = `<strong class="${getLevelClass(lc.fromLevel)}">${lc.fromLevel}</strong>`;
     const to = `<strong class="${getLevelClass(lc.toLevel)}">${lc.toLevel}</strong>`;
     events.push({
       date: lc.date,
-      html: eventLine(`${icon} ${from} → ${to}`, lc.date, today),
+      html: eventLine(
+        `<strong>${change}:</strong> ${from} → ${to}`,
+        lc.date,
+        today,
+      ),
     });
   }
 
@@ -92,7 +90,7 @@ export function collectTimelineEvents(
     events.push({
       date: lastUploadDate,
       html: eventLine(
-        `📌 <strong>${latestLabel}:</strong>`,
+        `<strong>${latestLabel}:</strong>`,
         lastUploadDate,
         today,
       ),
@@ -153,7 +151,6 @@ export function renderHistoryCard(
     'di-history-host',
   );
   card.innerHTML = `
-             <div class="di-card-icon">📅</div>
              <div class="di-card-body">
                 <div class="di-card-label">User History</div>
                 <div class="di-card-detail">
@@ -171,7 +168,6 @@ export function renderHistoryCard(
 export const historyWidget: UserWidgetDef = {
   id: 'history',
   title: 'User History',
-  icon: '📅',
   description:
     'When the user joined, their first and 100th uploads, and every level change since.',
   preview: {light: historyLight, dark: historyDark},

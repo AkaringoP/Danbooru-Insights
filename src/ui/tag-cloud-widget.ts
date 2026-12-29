@@ -155,7 +155,7 @@ export function renderTagCloudWidget(
 
   const title = document.createElement('div');
   title.className = 'di-tag-cloud-title';
-  title.textContent = '🏷️ Tag Cloud';
+  title.textContent = 'Tag Cloud';
 
   const tabsDiv = document.createElement('div');
   tabsDiv.className = 'di-tag-cloud-tabs';

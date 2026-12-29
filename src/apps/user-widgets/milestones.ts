@@ -9,7 +9,6 @@ import milestonesLight from './shared/previews/milestones-light.webp?inline';
 export const milestonesWidget: UserWidgetDef = {
   id: 'milestones',
   title: 'Milestones',
-  icon: '🏆',
   description:
     'The first upload and every milestone after it (every 1k, 2.5k, 5k, 10k or repdigit), with its date and score.',
   preview: {light: milestonesLight, dark: milestonesDark},

@@ -154,7 +154,7 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
   headerContainer.className = 'di-scatter-header';
 
   const headerEl = document.createElement('h3');
-  headerEl.textContent = '📊 Post Performance';
+  headerEl.textContent = 'Post Performance';
   headerEl.className = 'di-scatter-title';
   headerContainer.appendChild(headerEl);
 

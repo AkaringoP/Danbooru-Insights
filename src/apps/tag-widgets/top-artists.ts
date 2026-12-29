@@ -112,7 +112,7 @@ export function mountTopArtists(
 ): {destroy: () => void} {
   let alive = true;
   const card = el('div', 'di-card-sm di-top-artists');
-  card.append(el('h4', 'di-top-artists-title', '🎨 Top Artists'));
+  card.append(el('h4', 'di-top-artists-title', 'Top Artists'));
   const body = el('div', 'di-top-artists-body');
   body.append(el('div', 'di-top-artists-empty', 'Finding artists…'));
   card.append(body);

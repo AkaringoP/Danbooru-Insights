@@ -14,12 +14,11 @@ import {
 } from '../../../src/ui/dashboard-layout-editor';
 
 const ITEMS: LayoutEditorItem[] = [
-  {id: 'glance', title: 'At a glance', icon: '🔎'},
-  {id: 'pie', title: 'Distribution', icon: '🥧'},
+  {id: 'glance', title: 'At a glance'},
+  {id: 'pie', title: 'Distribution'},
   {
     id: 'cloud',
     title: 'Tag Cloud',
-    icon: '🏷️',
     lockedMessage: 'Tag cloud unlocks at 100 uploads.',
   },
 ];
@@ -290,16 +289,14 @@ describe('layout editor: map of the dashboard', () => {
     {
       id: 'glance',
       title: 'At a glance',
-      icon: '🔎',
       width: 'full',
       height: 100,
     },
-    {id: 'uploads', title: 'Uploads', icon: '🖼️', width: 'half', height: 140},
-    {id: 'pie', title: 'Distribution', icon: '🥧', width: 'half', height: 300},
+    {id: 'uploads', title: 'Uploads', width: 'half', height: 140},
+    {id: 'pie', title: 'Distribution', width: 'half', height: 300},
     {
       id: 'cloud',
       title: 'Tag Cloud',
-      icon: '🏷️',
       width: 'full',
       height: 380,
       lockedMessage: 'Tag cloud unlocks at 100 uploads.',
