@@ -601,6 +601,11 @@ const GLOBAL_CSS = `
         justify-content: space-between;
         gap: 8px;
     }
+    /* On the dashboard the label stands off its sentences, as the labels
+       of the cards beside it. */
+    .di-ps-card .di-ps-head {
+        margin-bottom: 6px;
+    }
     /* The arrow that opens the list of lengths. Taller than the label
        beside it: the margins keep the head, and so every widget below,
        where it was without it. */
@@ -4371,6 +4376,7 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666);
         text-transform: uppercase;
         letter-spacing: 0.5px;
+        margin-bottom: 6px;
     }
     .di-card-detail {
         font-size: var(--text-sm, 12px);
@@ -5156,11 +5162,23 @@ const GLOBAL_CSS = `
         overflow-x: hidden !important;
       }
 
-      /* Fix 4: UserAnalytics header controls wrap */
+      /* The user dashboard's controls go under its title, as a row of
+         their own: beside it the label wrapped, and the reset button stood
+         a few pixels under the close button. */
+      .di-dash-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+      .di-dash-header > div:first-child {
+        padding-right: 44px;
+      }
       #analytics-header-controls {
-        flex-direction: column !important;
-        align-items: flex-end !important;
-        gap: 8px !important;
+        justify-content: space-between;
+      }
+      .di-dash-nsfw-label {
+        white-space: nowrap;
+        min-height: 36px;
       }
 
       /* Fix 1: TagAnalytics header icons spacing */
