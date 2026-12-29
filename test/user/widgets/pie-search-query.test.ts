@@ -94,6 +94,20 @@ describe('buildSearchQuery: tag (default)', () => {
   });
 });
 
+describe('buildSearchQuery: Others', () => {
+  it('never searches a tag called "others"', () => {
+    const details: PieDetails = {
+      kind: 'tag',
+      tagName: '',
+      isOther: true,
+      count: 7,
+    };
+    for (const tab of ['artist', 'fav_copyright', 'source']) {
+      expect(buildSearchQuery(details, 'Others', USER, tab)).toBeNull();
+    }
+  });
+});
+
 describe('buildSearchQuery: fav_copyright (special prefix)', () => {
   it('uses ordfav: prefix instead of user:', () => {
     const details: PieDetails = {

@@ -15,7 +15,7 @@ import type {PieDetails} from '../user-analytics-data';
  * copies of the logic could drift from each other).
  *
  * Returns `null` when the slice can't produce a usable query, e.g.
- * missing `targetName`, missing `details.rating`, or an empty tag.
+ * missing `targetName`, missing `details.rating`, an empty tag, or Others.
  *
  * Note on label fallback: when a tag slice has no `tagName` we
  * normalize the display label (`"Long Hair"` → `"long_hair"`) before
@@ -35,24 +35,35 @@ export function buildSearchQuery(
     case 'status':
       if (!details.name) return null;
       return `user:${targetName} status:${details.name}`;
-    case 'tag': {
-      if (tab === 'fav_copyright') {
-        const tag = details.tagName || fallbackLabel;
-        if (!tag) return null;
-        return `ordfav:${targetName} ${tag}`;
-      }
-      let tag: string;
-      if (details.originalTag) tag = details.originalTag;
-      else if (details.tagName === 'untagged_commentary')
-        tag = 'has:commentary -commentary -commentary_request';
-      else if (details.tagName === 'untagged_translation')
-        tag = '*_text -english_text -translation_request -translated';
-      else if (details.tagName) tag = details.tagName;
-      else tag = fallbackLabel.toLowerCase().replace(/ /g, '_');
-      if (!tag) return null;
-      return `user:${targetName} ${tag}`;
-    }
+    case 'tag':
+      return tagSliceQuery(details, fallbackLabel, targetName, tab);
   }
+}
+
+/** {@link buildSearchQuery} for the slices that stand for a tag, or for Others. */
+function tagSliceQuery(
+  details: Extract<PieDetails, {kind: 'tag'}>,
+  fallbackLabel: string,
+  targetName: string,
+  tab: string,
+): string | null {
+  // Others is no tag: nothing is called that.
+  if (details.isOther) return null;
+  if (tab === 'fav_copyright') {
+    const tag = details.tagName || fallbackLabel;
+    if (!tag) return null;
+    return `ordfav:${targetName} ${tag}`;
+  }
+  let tag: string;
+  if (details.originalTag) tag = details.originalTag;
+  else if (details.tagName === 'untagged_commentary')
+    tag = 'has:commentary -commentary -commentary_request';
+  else if (details.tagName === 'untagged_translation')
+    tag = '*_text -english_text -translation_request -translated';
+  else if (details.tagName) tag = details.tagName;
+  else tag = fallbackLabel.toLowerCase().replace(/ /g, '_');
+  if (!tag) return null;
+  return `user:${targetName} ${tag}`;
 }
 
 /**
