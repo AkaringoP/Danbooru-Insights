@@ -503,20 +503,22 @@ export async function getGenderDistribution(
       if (reportSubStatus) reportSubStatus(`Fetching Gender: ${item.name}`);
       try {
         if (item.subQueries) {
+          // One lost part leaves the sum unknown, not smaller.
           const subCounts = await Promise.all(
-            item.subQueries.map((q: string) => counts.lookup(q).catch(() => 0)),
+            item.subQueries.map((q: string) => counts.lookup(q)),
           );
           results[item.idx].count = subCounts.reduce((sum, n) => sum + n, 0);
         } else if (item.query) {
           results[item.idx].count = await counts.lookup(item.query);
         }
       } catch (e: unknown) {
+        results[item.idx].unknown = true;
         log.debug('Failed to fetch gender count', {error: e});
       }
     },
   );
 
-  const filtered = results.filter(r => r.count > 0);
+  const filtered = results.filter(r => r.count > 0 || r.unknown);
   const shown = await manager.cacheUnlessPartial(
     cacheKey,
     uploaderId,

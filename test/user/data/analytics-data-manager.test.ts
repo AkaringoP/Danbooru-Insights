@@ -2585,6 +2585,23 @@ describe('count distributions: unknown slices', () => {
     expect(result.find(r => r.name === 'Medium Hair')).toBeUndefined();
   });
 
+  it('gender: a lost part leaves its slice unknown, not smaller', async () => {
+    const {adm, save} = makeCountAdm({
+      'user:tester 1girl': 50,
+      'user:tester 2girls': null,
+      'user:tester no_humans': 7,
+    });
+
+    const result = await adm.getGenderDistribution(user);
+
+    expect(result.find(r => r.name === 'Girl')).toMatchObject({
+      count: 0,
+      unknown: true,
+    });
+    expect(result.find(r => r.name === 'No Humans')?.count).toBe(7);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('user stats: a lost count is not stored as 0', async () => {
     const userStats = {
       get: vi.fn(async () => undefined),
