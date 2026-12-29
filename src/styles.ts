@@ -1795,6 +1795,11 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
         cursor: pointer;
     }
+    /* As wide as its line, also at the window's edge. */
+    .tag-pie-tooltip {
+      width: max-content;
+      max-width: calc(100vw - 32px);
+    }
     /* The tag pie's tooltip while a tap holds it open (its base is inline). */
     .di-tag-pie-tappable { pointer-events: auto !important; cursor: pointer; }
     /* A milestone, its picture at the right (absolute). */
@@ -4546,7 +4551,7 @@ const GLOBAL_CSS = `
         overflow-y: auto;
         padding-right: 10px;
         display: grid;
-        grid-template-columns: 10px minmax(0, 1fr) auto auto;
+        grid-template-columns: 10px minmax(0, 1fr) auto;
         gap: 4px 8px;
         align-items: center;
         font-size: var(--text-sm, 12px);
@@ -4564,16 +4569,9 @@ const GLOBAL_CSS = `
         color: inherit;
         text-decoration: none;
     }
-    .di-tag-pie-count,
-    .di-tag-pie-share {
-        text-align: right;
-    }
-    .di-tag-pie-count {
-        padding-left: 8px;
-        color: var(--di-text-muted, #888888);
-    }
     .di-tag-pie-share {
         padding-left: 10px;
+        text-align: right;
         color: var(--di-text, #333333);
     }
     #status-pie-loading {

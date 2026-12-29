@@ -1,7 +1,11 @@
 import * as d3 from 'd3';
 import {createLogger} from '../core/logger';
 import {isAnonymousViewer} from '../core/search-terms';
-import {bodyOffset, createBodyTooltip} from '../ui/popover-utils';
+import {
+  bodyOffset,
+  calcTooltipPositionByPointer,
+  createBodyTooltip,
+} from '../ui/popover-utils';
 import {fadeIn, motionMs} from '../ui/motion';
 import {
   createTwoStepTap,
@@ -13,6 +17,7 @@ import {milestoneLabel} from '../core/milestone-steps';
 import {accountDayOf} from '../core/monthly-report';
 import {
   characterLabel,
+  counted,
   escapeHtml,
   getLevelClass,
   getBestThumbnailUrl,
@@ -255,15 +260,40 @@ function emptyRankingText(failed: RankingFailure | null): string {
 }
 
 /**
- * The pie's legend, four cells a slice: swatch, name, count and share. With
- * a count unknown the whole is too, so no share is written.
+ * What the legend writes of a slice, and says when hovered: its share, or
+ * its count when another's is unknown, since the whole is unknown then.
  */
+function sliceValue(
+  slice: PieSlice,
+  total: number | null,
+  estimated: boolean,
+): {text: string; title: string} {
+  if (slice.count === null) {
+    return slice.locked
+      ? {text: '🔒', title: LOCKED_COUNT_TITLE}
+      : {text: '—', title: UNKNOWN_COUNT_TITLE};
+  }
+  const about = estimated ? '≈' : '';
+  const posts = `${about}${counted(slice.count, 'post')}`;
+  return {
+    text:
+      about +
+      (total
+        ? tenthsPercent(slice.count / total)
+        : slice.count.toLocaleString()),
+    title: estimated ? `${posts}. ${ESTIMATED_COUNT_TITLE}` : posts,
+  };
+}
+
+/** The pie's legend, three cells a slice: swatch, name and share. */
 function pieLegend(
   slices: PieSlice[],
   opts: {
     color: (key: string) => string;
     estimated: boolean;
     href: (key: string) => string;
+    /** Ties a drawn slice's name and share to it. */
+    bind: (key: string, name: HTMLElement, share: HTMLElement) => void;
   },
 ): HTMLElement[] {
   const total = slices.some(s => s.count === null)
@@ -274,25 +304,58 @@ function pieLegend(
     swatch.style.backgroundColor = opts.color(s.key);
 
     const name = el('a', 'di-tag-pie-name', s.name);
-    name.title = s.name;
     if (s.key !== 'others') {
       name.href = opts.href(s.key);
       name.target = '_blank';
       name.classList.add('di-hover-text-primary');
     }
 
-    const count = el('span', 'di-tag-pie-count');
-    if (s.count === null) {
-      count.textContent = s.locked ? '🔒' : '—';
-      count.title = s.locked ? LOCKED_COUNT_TITLE : UNKNOWN_COUNT_TITLE;
-    } else {
-      count.textContent = `${opts.estimated ? '≈' : ''}${s.count.toLocaleString()}`;
-      if (opts.estimated) count.title = ESTIMATED_COUNT_TITLE;
-    }
-    const share = el('b', 'di-tag-pie-share');
-    if (total) share.textContent = tenthsPercent((s.count ?? 0) / total);
-    return [swatch, name, count, share];
+    const {text, title} = sliceValue(s, total, opts.estimated);
+    const share = el('b', 'di-tag-pie-share', text);
+    share.title = title;
+    // A drawn slice's tooltip has the whole name.
+    if (s.count === null) name.title = s.name;
+    else opts.bind(s.key, name, share);
+    return [swatch, name, share];
   });
+}
+
+/** The colours of a pie's slices: a kind's own, or one a tag in turn. */
+function pieColors(type: string): (key: string) => string {
+  const fixed: Record<string, Record<string, string>> = {
+    status: STATUS_COLORS,
+    rating: RATING_COLORS,
+    commentary: {
+      commentary: '#007bff',
+      commentary_request: '#ffc107',
+      [COMMENTARY_UNTAGGED]: '#6c757d',
+    },
+    translation: {
+      translated: '#28a745',
+      translation_request: '#ffc107',
+      [TRANSLATION_UNTAGGED]: '#6c757d',
+    },
+  };
+  const own = fixed[type];
+  if (own) return key => own[key] ?? '#999';
+  const inTurn = d3.scaleOrdinal(d3.schemeCategory10);
+  return key => (key === 'others' ? '#888' : inTurn(key));
+}
+
+/** Puts the tooltip at a pointer (in the window), whole in the window. */
+function placeTooltip(
+  tooltip: HTMLElement,
+  pointer: {pageX: number; pageY: number},
+): void {
+  // The page does not scroll under a dashboard: the window's coordinates
+  // are the page's, and the body's offset is added to what comes out.
+  const {top, left} = calcTooltipPositionByPointer(
+    pointer,
+    tooltip.offsetWidth,
+    tooltip.offsetHeight,
+  );
+  tooltip.style.left = `${left + bodyOffset().left}px`;
+  tooltip.style.top = `${top + bodyOffset().top}px`;
 }
 
 /** What a pie with nothing to draw shows instead. */
@@ -387,29 +450,7 @@ export class TagAnalyticsChartRenderer {
 
     const estimated = isEstimatedPie(type, tagData);
 
-    // Colors
-    const ratingColors: Record<string, string> = RATING_COLORS;
-    // Dynamic colors for tags
-    const ordinalColor = d3.scaleOrdinal(d3.schemeCategory10);
-
-    const getColor = (key: string) => {
-      if (type === 'status') return STATUS_COLORS[key] || '#999';
-      if (type === 'rating') return ratingColors[key] || '#999';
-      if (type === 'commentary') {
-        if (key === 'commentary') return '#007bff'; // Blue
-        if (key === 'commentary_request') return '#ffc107'; // Yellow/Orange
-        if (key === 'has:commentary -commentary -commentary_request')
-          return '#6c757d'; // Grey
-      }
-      if (type === 'translation') {
-        if (key === 'translated') return '#28a745'; // Green
-        if (key === 'translation_request') return '#ffc107'; // Yellow/Orange
-        if (key === '*_text -english_text -translation_request -translated')
-          return '#6c757d'; // Grey
-      }
-      if (key === 'others') return '#888'; // Grey for Others
-      return ordinalColor(key);
-    };
+    const getColor = pieColors(type);
 
     const pie = (d3.pie() as D3Any).value((d: D3Any) => d.count).sort(null);
     const arc = (d3.arc() as D3Any)
@@ -525,50 +566,82 @@ export class TagAnalyticsChartRenderer {
     // A tapped slice keeps its tooltip whatever the emulated mouse does.
     const held = () => (this.pieTap?.active ?? null) !== null;
 
+    let pointer = {pageX: 0, pageY: 0};
+    const place = () => placeTooltip(tooltip.node()!, pointer);
+    const follow = (event: MouseEvent) => {
+      pointer = {pageX: event.clientX, pageY: event.clientY};
+      place();
+    };
+    const point = (slice: D3Any, event: MouseEvent) => {
+      if (held()) rest(g.selectAll('path'));
+      slice
+        .transition()
+        .duration(motionMs(200))
+        .attr('d', arcHover)
+        .style('opacity', 1);
+      const {name, count} = slice.datum().data;
+      const percent = Math.round((count / totalValue) * 100);
+      show(tooltip.transition().duration(motionMs(200)));
+      tooltip.html(
+        `<strong>${escapeHtml(name)}</strong>: ${estimated ? '≈' : ''}${count.toLocaleString()} (${percent}%)`,
+      );
+      follow(event);
+    };
+    const leave = (slice: D3Any) => {
+      if (held()) return;
+      rest(slice);
+      tooltip.transition().duration(motionMs(200)).style('opacity', 0);
+    };
+    const press = (key: string) => {
+      if (key === 'others') {
+        // Nothing to open; its tooltip takes the tapped slice's place.
+        this.pieTap?.reset();
+        if (this.pieTap) show(tooltip.interrupt());
+        return;
+      }
+      if (this.pieTap) this.pieTap.tap(key);
+      else openSlice(key);
+    };
+
     // RE-ATTACH EVENTS (Merge Enter + Update)
     g.selectAll('path')
-      .on('mouseover', function (this: D3Any, event: D3Any, d: D3Any) {
-        if (held()) rest(g.selectAll('path'));
-        d3.select(this)
-          .transition()
-          .duration(motionMs(200))
-          .attr('d', arcHover)
-          .style('opacity', 1);
-        const percent = Math.round((d.data.count / totalValue) * 100);
-        show(tooltip.transition().duration(motionMs(200)));
-        tooltip
-          .html(
-            `<strong>${escapeHtml(d.data.name)}</strong>: ${estimated ? '≈' : ''}${d.data.count.toLocaleString()} (${percent}%)`,
-          )
-          .style('left', event.clientX + bodyOffset().left + 10 + 'px')
-          .style('top', event.clientY + bodyOffset().top - 20 + 'px');
+      .on('mouseover', function (this: D3Any, event: MouseEvent) {
+        point(d3.select(this), event);
       })
-      .on('mousemove', (event: D3Any) => {
-        tooltip
-          .style('left', event.clientX + bodyOffset().left + 10 + 'px')
-          .style('top', event.clientY + bodyOffset().top - 20 + 'px');
-      })
+      .on('mousemove', follow)
       .on('mouseout', function (this: D3Any) {
-        if (held()) return;
-        rest(d3.select(this));
-        tooltip.transition().duration(motionMs(200)).style('opacity', 0);
+        leave(d3.select(this));
       })
-      .on('click', (_event: D3Any, d: D3Any) => {
-        if (d.data.key === 'others') {
-          // Nothing to open; its tooltip takes the tapped slice's place.
-          this.pieTap?.reset();
-          if (this.pieTap) show(tooltip.interrupt());
-          return;
-        }
-        if (this.pieTap) this.pieTap.tap(d.data.key);
-        else openSlice(d.data.key);
-      });
-    this.bindPieTap(svg.node(), tooltip.node(), openSlice, hide);
+      .on('click', (_event: MouseEvent, d: D3Any) => press(d.data.key));
+    this.bindPieTap([svg.node(), legendContainer], tooltip.node(), {
+      open: openSlice,
+      hide,
+      place,
+    });
+
+    /** A legend row shows its slice as the slice itself does. */
+    const bind = (key: string, name: HTMLElement, share: HTMLElement) => {
+      const slice = g
+        .selectAll('path')
+        .filter((d: D3Any) => d.data.key === key);
+      name.addEventListener('mouseover', e => point(slice, e));
+      name.addEventListener('mousemove', follow);
+      name.addEventListener('mouseout', () => leave(slice));
+      if (!this.pieTap) return;
+      for (const cell of [name, share]) {
+        cell.addEventListener('click', e => {
+          e.preventDefault();
+          point(slice, e);
+          press(key);
+        });
+      }
+    };
 
     legendContainer?.replaceChildren(
       ...pieLegend(slices, {
         color: getColor,
         estimated,
+        bind,
         href: key =>
           `/posts?tags=${encodeURIComponent(sliceQuery(type, tagData.name, key))}`,
       }),
@@ -576,15 +649,18 @@ export class TagAnalyticsChartRenderer {
   }
 
   /**
-   * On a touch screen the first tap on a slice shows its tooltip (the tap's
-   * own mouseover draws it), a second one on it, or on the tooltip, opens
-   * its search, and a tap elsewhere closes it.
+   * On a touch screen the first tap on a slice or its legend row shows its
+   * tooltip, a second one on it, or on the tooltip, opens its search, and a
+   * tap elsewhere closes it.
    */
   private bindPieTap(
-    svg: Element | null,
+    pie: (Element | null)[],
     tooltip: HTMLElement | null,
-    open: (key: string) => void,
-    hide: () => void,
+    slices: {
+      open: (key: string) => void;
+      hide: () => void;
+      place: () => void;
+    },
   ): void {
     this.pieTap?.destroy();
     this.pieTap = null;
@@ -593,17 +669,18 @@ export class TagAnalyticsChartRenderer {
     tooltip.onclick = null;
     if (!isTouchDevice()) return;
     const close = () => {
-      hide();
+      slices.hide();
       tooltip.classList.remove('di-tag-pie-tappable');
     };
     this.pieTap = createTwoStepTap<string>({
-      insideElements: () => [svg, tooltip],
+      insideElements: () => [...pie, tooltip],
       onFirstTap: () => {
         tooltip.append(tapAgainHint());
         tooltip.classList.add('di-tag-pie-tappable');
+        slices.place();
       },
       onSecondTap: key => {
-        open(key);
+        slices.open(key);
         close();
       },
       onReset: close,

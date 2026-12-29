@@ -16,7 +16,10 @@ It looks as the user dashboard does: a grey window (`--di-window`), and white ca
 
 ### The pie's legend
 
-Four columns: swatch, name, count and share (one decimal, "<0.1%" below that). With a count unknown the whole is unknown too, so the share column is empty.
+Three columns: swatch, name and share (one decimal, "<0.1%" below that, "≈" before an estimate). The count is in the tooltip of the slice and of its row, since beside the share it cut the names short on a phone.
+
+- A row shows its slice as the slice itself does: resting the mouse on its name, or the first tap on it. A second tap opens the search.
+- With a count unknown the whole is unknown too, so the known slices show their counts in place of shares.
 
 ## The row and its life cycle
 

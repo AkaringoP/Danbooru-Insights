@@ -49,6 +49,29 @@ describe('the tag pie on a phone', () => {
     );
   });
 
+  it('shows the count on a tap on a legend row, and opens it on the second', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    new TagAnalyticsChartRenderer().renderPieChart('character', META);
+    const [name, others] = document.querySelectorAll('.di-tag-pie-name');
+    const share = document.querySelector('.di-tag-pie-share')!;
+    const tap = (cell: Element) => {
+      const click = new MouseEvent('click', {bubbles: true, cancelable: true});
+      cell.dispatchEvent(click);
+      // The row's link does not open by itself.
+      expect(click.defaultPrevented).toBe(true);
+    };
+    tap(name);
+    expect(tooltip().textContent).toContain('Hakurei Reimu: ≈300');
+    expect(tooltip().textContent).toContain('Tap again to open');
+    await vi.waitFor(() => expect(tooltip().style.opacity).toBe('1'));
+    expect(open).not.toHaveBeenCalled();
+    tap(share);
+    expect(open).toHaveBeenCalledTimes(1);
+    tap(others);
+    expect(tooltip().textContent).toContain('Others: ≈50');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('opens nothing for Others, nor the slice tapped before it', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     new TagAnalyticsChartRenderer().renderPieChart('character', META);
@@ -62,17 +85,23 @@ describe('the tag pie on a phone', () => {
   it('marks estimates, and counted slices not', () => {
     const legend = () =>
       Array.from(
-        document.querySelectorAll('#status-pie-legend .di-tag-pie-count'),
-        c => c.textContent,
+        document.querySelectorAll<HTMLElement>('.di-tag-pie-share'),
+        b => [b.textContent, b.title.split('.')[0]],
       );
     const charts = new TagAnalyticsChartRenderer();
     charts.renderPieChart('character', META);
-    expect(legend()).toEqual(['≈300', '≈50']);
+    expect(legend()).toEqual([
+      ['≈85.7%', '≈300 posts'],
+      ['≈14.3%', '≈50 posts'],
+    ]);
     charts.renderPieChart('character', {
       ...META,
       relatedCountsExact: {character: true},
     });
-    expect(legend()).toEqual(['300', '50']);
+    expect(legend()).toEqual([
+      ['85.7%', '300 posts'],
+      ['14.3%', '50 posts'],
+    ]);
   });
 
   it('gives each slice its share of the whole', () => {
