@@ -110,7 +110,7 @@ It sits outside the dashboard on purpose: the layout is set before an open, so t
 
 ### Rows of the list
 
-- Each widget has a switch and a drag handle (≡). Below them are "Reset to default" (default order, all on) and Done.
+- Each widget has a switch and a drag handle (≡). Below them are "Reset to default" (default order, all on) and Done. After a reset the button is "Undo reset", which brings back the order and the switches it replaced, until something else is changed.
 - The rows come in two groups, "Shown · N" and "Hidden · N" (the latter left out while empty).
 - A widget switched off moves to the second group, without a handle. Switched on, it goes back to its place in the order (the order keeps hidden ids where they were).
 - A widget locked for the account shows 🔒 and its lock message in place of its switch, and can still be moved. It is never drawn on the dashboard.

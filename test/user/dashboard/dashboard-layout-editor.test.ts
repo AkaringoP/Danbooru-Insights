@@ -158,6 +158,27 @@ describe('layout editor: changes', () => {
     expect(changes[0].order).toEqual(['glance', 'pie', 'cloud']);
     expect(changes[0].hidden.size).toBe(0);
   });
+
+  it('undoes a reset, until something else is changed', () => {
+    const {editor, press, rows, changes} = open({
+      state: {order: ['cloud', 'pie', 'glance'], hidden: new Set(['pie'])},
+    });
+    const reset = editor.querySelector<HTMLButtonElement>(
+      '.di-layout-editor-btn:not(.di-layout-editor-btn--done)',
+    )!;
+    reset.click();
+    expect(reset.textContent).toBe('Undo reset');
+    reset.click();
+    expect(reset.textContent).toBe('Reset to default');
+    expect(changes.at(-1)!.order).toEqual(['cloud', 'pie', 'glance']);
+    expect([...changes.at(-1)!.hidden]).toEqual(['pie']);
+
+    reset.click();
+    press('glance', 'ArrowDown');
+    expect(reset.textContent).toBe('Reset to default');
+    reset.click();
+    expect(rows()).toEqual(['glance', 'pie', 'cloud']);
+  });
 });
 
 describe('layout editor: opening and closing', () => {

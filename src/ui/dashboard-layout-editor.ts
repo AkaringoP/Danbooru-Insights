@@ -4,7 +4,7 @@
  * its handle to another place (or, on the handle, moves it with ↑ ↓; the
  * drag is `layout-editor-drag.ts`). Every change is handed to `onChange` at once (the app saves it and
  * applies it to the open dashboard); "Reset to default" puts the default
- * order back with every widget on.
+ * order back with every widget on, and is "Undo reset" until the next change.
  *
  * A widget locked for the account (too few uploads) shows 🔒 and why in
  * place of its switch: it is not drawn whatever the switch says, and its
@@ -200,7 +200,7 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   const hint = el(
     'div',
     'di-layout-editor-hint',
-    'Turn widgets on or off and change their order. Applies to every profile.',
+    'Turn widgets on or off and change their order. Saved as you go, for every profile.',
   );
   // The rows in two groups: the widgets shown, in order, and those
   // switched off, below them in the order they hold.
@@ -224,7 +224,13 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   body.append(main, map);
   popover.append(body);
 
-  const commit = () => options.onChange({order: [...order], hidden});
+  /** The layout a reset replaced, until the next change. */
+  let beforeReset: {order: string[]; hidden: Set<string>} | null = null;
+  const commit = (replaced: typeof beforeReset = null) => {
+    beforeReset = replaced;
+    reset.textContent = replaced ? 'Undo reset' : 'Reset to default';
+    options.onChange({order: [...order], hidden});
+  };
 
   /**
    * One row, built once: a move reorders the rows and a reset updates them,
@@ -344,10 +350,12 @@ export function toggleLayoutEditor(options: LayoutEditorOptions): void {
   });
 
   reset.addEventListener('click', () => {
-    order = items.map(item => item.id);
-    hidden = new Set();
+    const undo = beforeReset;
+    const replaced = undo ? null : {order, hidden};
+    order = undo?.order ?? items.map(item => item.id);
+    hidden = undo?.hidden ?? new Set();
     refresh();
-    commit();
+    commit(replaced);
   });
 
   document.body.appendChild(popover);
