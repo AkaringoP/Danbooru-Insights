@@ -8,7 +8,7 @@
  * kept by the app for the open; 🔄 asks for another random post.
  */
 import {accountDayOf} from '../../core/monthly-report';
-import {characterLabel, getBestThumbnailUrl} from '../../utils';
+import {getBestThumbnailUrl} from '../../utils';
 import {THUMB_FALLBACK_CLASS} from '../../ui/thumb-fallback';
 import {
   popularPostsSearch,
@@ -18,6 +18,7 @@ import {
 import type {DanbooruPost} from '../../types';
 import {el} from '../../ui/dom';
 import {fadeIn} from '../../ui/motion';
+import {postTagLines} from '../../ui/post-tag-lines';
 
 /** The card's choices, kept by the app across redraws of the dashboard. */
 export interface PopularPostsState {
@@ -54,23 +55,6 @@ const RATING_LABELS: Record<string, string> = {
   q: 'Questionable',
   e: 'Explicit',
 };
-
-function tagLine(
-  label: string,
-  tags?: string,
-  write = (name: string) => name.replace(/_/g, ' '),
-): HTMLElement[] {
-  if (!tags) return [];
-  const names = tags.split(' ').filter(Boolean);
-  const shown = names
-    .slice(0, 5)
-    .map(name => write(name))
-    .join(', ');
-  const line = el('div', '');
-  line.append(el('strong', '', `${label}:`));
-  line.append(` ${shown}${names.length > 5 ? '…' : ''}`);
-  return [line];
-}
 
 function detailLine(label: string, value: string): HTMLElement {
   const line = el('div', '');
@@ -137,11 +121,7 @@ function drawPost(
     detailLine('Rating', RATING_LABELS[post.rating] ?? post.rating),
   );
   const tags = el('div', 'di-popular-tags');
-  tags.append(
-    ...tagLine('Artist', post.tag_string_artist),
-    ...tagLine('Copyright', post.tag_string_copyright),
-    ...tagLine('Character', post.tag_string_character, characterLabel),
-  );
+  tags.append(...postTagLines(post));
   if (tags.childElementCount > 0) details.append(tags);
   info.append(title, details);
   layout.append(thumb, info);

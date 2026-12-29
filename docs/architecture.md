@@ -45,7 +45,7 @@ A file is named after what it does, and its first comment says the rest.
 | The contribution graph | `apps/grass-app.ts`, `core/data-manager.ts`, `ui/graph-renderer.ts`, `ui/grass-month-popover.ts`, `ui/settings-popover.ts` |
 | The user dashboard | `apps/user-analytics-app.ts` and its `user-*.ts`, `apps/dashboard-widget.ts`, `apps/dashboard-resources.ts`, `apps/user-widgets/` |
 | The tag dashboard | `apps/tag-analytics-app.ts`, `tag-analytics-data.ts`, `tag-analytics-charts.ts`, `tag-history-chart.ts`, `tag-dashboard-header.ts`, `apps/tag-widgets/` |
-| DOM helpers | `ui/dom.ts`, `popover-utils.ts`, `modal.ts`, `two-step-tap.ts`, `tap-tooltip.ts`, `motion.ts`, `theme-palette.ts`, `field-error.ts` (a wrong value, under its field), `period-strip.ts` (over both monthly charts) |
+| DOM helpers | `ui/dom.ts`, `popover-utils.ts`, `modal.ts`, `two-step-tap.ts`, `tap-tooltip.ts`, `motion.ts`, `theme-palette.ts`, `field-error.ts` (a wrong value, under its field), `post-tag-lines.ts` (a post's tags on both Popular Posts cards), `period-strip.ts` (over both monthly charts) |
 
 ## Large classes in modules
 

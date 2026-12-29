@@ -246,6 +246,16 @@ describe('mountPopularPosts', () => {
     );
   });
 
+  it("links the post's tags to every post of each", async () => {
+    const {host} = setUp();
+    await tick();
+    const link = host.querySelector<HTMLAnchorElement>(
+      'a.di-popular-tag--artist',
+    )!;
+    expect(link.textContent).toBe('zun');
+    expect(link.getAttribute('href')).toBe('/posts?tags=zun');
+  });
+
   it('says a post could not be loaded, keeps the month and lets 🔄 retry', async () => {
     const host = document.createElement('div');
     const state: PopularPostsState = {mode: 'month', rating: 'g'};

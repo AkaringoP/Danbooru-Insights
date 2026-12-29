@@ -6,9 +6,9 @@ const log = createLogger('UserAnalyticsCharts');
 import {getBestThumbnailUrl} from '../../utils';
 import type {DanbooruPost} from '../../types';
 import type {ChartContext} from './shared/chart-context';
-import {el} from '../../ui/dom';
 import {loadFailedView} from '../../ui/load-failed';
 import {fadeIn} from '../../ui/motion';
+import {postTagLines} from '../../ui/post-tag-lines';
 
 /** What the card shows: the week's best, the best of all, or a random one. */
 type PostMode = 'recent' | 'most' | 'random';
@@ -35,32 +35,6 @@ function noPostText(
   return mode === 'recent'
     ? `No ${RATING_NAMES[tab]} uploads in the last 7 days.`
     : `No ${RATING_NAMES[tab]} uploads.`;
-}
-
-/**
- * A category's tags as Danbooru writes them, underscores and all, each a link
- * to every post of the tag, whoever uploaded it.
- */
-function tagLine(
-  label: 'Artist' | 'Copyright' | 'Character',
-  tags = '',
-): HTMLElement[] {
-  const names = tags.split(' ').filter(Boolean);
-  if (names.length === 0) return [];
-  const line = el('div', '');
-  line.append(el('strong', '', `${label}:`));
-  names.slice(0, 5).forEach((name, i) => {
-    const link = el(
-      'a',
-      `di-popular-tag di-popular-tag--${label.toLowerCase()}`,
-      name,
-    );
-    link.href = `/posts?tags=${encodeURIComponent(name)}`;
-    link.target = '_blank';
-    line.append(i ? ', ' : ' ', link);
-  });
-  if (names.length > 5) line.append('…');
-  return [line];
 }
 
 /** The card of one post: its picture and numbers, with room for its tags. */
@@ -244,13 +218,7 @@ export function renderTopPostsWidget(
     }
 
     contentDiv.innerHTML = postCardHtml(data);
-    contentDiv
-      .querySelector('.di-popular-tags')!
-      .append(
-        ...tagLine('Artist', data.tag_string_artist),
-        ...tagLine('Copyright', data.tag_string_copyright),
-        ...tagLine('Character', data.tag_string_character),
-      );
+    contentDiv.querySelector('.di-popular-tags')!.append(...postTagLines(data));
   };
 
   const updateTabs = () => {

@@ -5376,7 +5376,7 @@ const GLOBAL_CSS = `
         padding: 5px 14px;
       }
       /* Its links stand one under the other. */
-      .top-post-content .di-popular-tags {
+      .di-popular-tags {
         line-height: 2;
       }
       .di-popular-tabs .di-popular-tab,

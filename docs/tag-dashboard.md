@@ -62,6 +62,7 @@ Each is by rating, as the user dashboard's card:
 - G at first; an NSFW rating gives way to G when the switch goes off.
 - On a narrow card the tabs go under the menu.
 - Active posts only (`rating:<r> status:active`).
+- The post's artist, copyright and character tags are links to `/posts` for that tag, in their category's colour, as on the user dashboard's card (`ui/post-tag-lines.ts`).
 
 A rating without a post says so ("No Questionable posts in the last month.").
 
