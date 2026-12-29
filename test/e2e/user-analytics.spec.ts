@@ -45,7 +45,7 @@ test.describe('UserAnalyticsApp.renderDashboard', () => {
 
     // Structural sanity: cheap pre-screenshot guard.
     await expect(content.locator('h2')).toContainText('Analytics Dashboard');
-    await expect(content).toContainText('No uploads to analyze');
+    await expect(content).toContainText('No uploads yet');
     await expect(content.locator('.di-dashboard-footer')).toHaveCount(1);
 
     await expect(content).toHaveScreenshot('user-analytics-zero-uploads.png');

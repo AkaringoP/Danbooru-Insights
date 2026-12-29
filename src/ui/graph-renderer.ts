@@ -34,6 +34,7 @@ import {
   isGrassMonthPopoverVisible,
 } from './grass-month-popover';
 import {calcTooltipPositionByPointer} from './popover-utils';
+import {counted} from '../utils';
 import {
   isTouchDevice,
   createTwoStepTap,
@@ -366,7 +367,7 @@ function renderGrassHeader(args: {
   textSpan.textContent =
     total === null
       ? 'Contributions in '
-      : `${total.toLocaleString()} contributions in `;
+      : `${counted(total, 'contribution')} in `;
   header.appendChild(textSpan);
 
   if (availableYears && onYearChange) {
@@ -1356,7 +1357,7 @@ export class GraphRenderer {
           <div id="grass-controls" style="gap:10px; display:flex;"></div>
         </div>
         <div id="cal-heatmap" style="overflow-x:auto; padding-bottom:5px;"></div>
-        <div id="grass-loading" style="text-align:center; padding:20px; color:#888;">Initializing...</div>
+        <div id="grass-loading" style="text-align:center; padding:20px; color:#888;">Loading…</div>
       `;
 
     // Append handles AFTER innerHTML to prevent them from being overwritten.
@@ -1637,7 +1638,7 @@ export class GraphRenderer {
           if (!tooltip || !cellEl) return;
           const cellCount = hourlyCounts[hour] || 0;
           tooltip.style.opacity = '1';
-          tooltip.innerHTML = `<strong>${hour.toString().padStart(2, '0')}:00</strong>, ${cellCount} ${metric}`;
+          tooltip.innerHTML = `<strong>${hour.toString().padStart(2, '0')}:00</strong>, ${counted(cellCount, metric.replace(/s$/, ''))}`;
           this.positionTooltipAboveCell(
             tooltip,
             cellEl.getBoundingClientRect(),
@@ -1694,7 +1695,7 @@ export class GraphRenderer {
           if (!tooltip) return;
 
           tooltip.style.opacity = '1';
-          tooltip.innerHTML = `<strong>${i.toString().padStart(2, '0')}:00</strong>, ${count} ${metric}`;
+          tooltip.innerHTML = `<strong>${i.toString().padStart(2, '0')}:00</strong>, ${counted(count, metric.replace(/s$/, ''))}`;
           this.positionTooltipAboveCell(tooltip, cell.getBoundingClientRect());
         };
 
@@ -1759,7 +1760,7 @@ export class GraphRenderer {
    * @param {boolean} isLoading True to show loading state.
    * @param {string} [message] Optional message to display.
    */
-  setLoading(isLoading: boolean, message: string = 'Initializing...'): void {
+  setLoading(isLoading: boolean, message: string = 'Loading…'): void {
     const el = document.getElementById('grass-loading');
     if (el) {
       el.style.display = isLoading ? 'block' : 'none';
@@ -1813,7 +1814,8 @@ export class GraphRenderer {
     // 3.1 Settings Button (Left)
     const settingsBtn = document.createElement('div');
     settingsBtn.id = 'danbooru-grass-settings';
-    settingsBtn.title = 'Settings';
+    settingsBtn.title = 'Graph settings';
+    settingsBtn.setAttribute('aria-label', 'Graph settings');
     settingsBtn.style.cssText = `
           padding: 2px 8px;
           border: 1px solid #d0d7de;
@@ -1848,7 +1850,7 @@ export class GraphRenderer {
     // 3.1.2 Toggle Button (Chevron)
     const toggleBtn = document.createElement('div');
     toggleBtn.id = 'danbooru-grass-toggle-panel';
-    toggleBtn.title = 'Show Details';
+    toggleBtn.title = 'Show details';
     toggleBtn.style.cssText = `
           padding: 2px 8px;
           border: 1px solid #d0d7de;
@@ -1955,13 +1957,13 @@ export class GraphRenderer {
         panel.style.opacity = '1';
         panel.style.padding = '10px';
         toggleBtn.innerHTML = chevronUp;
-        toggleBtn.title = 'Hide Details';
+        toggleBtn.title = 'Hide details';
       } else {
         panel.style.height = '0';
         panel.style.opacity = '0';
         panel.style.padding = '0 10px';
         toggleBtn.innerHTML = chevronDown;
-        toggleBtn.title = 'Show Details';
+        toggleBtn.title = 'Show details';
       }
     };
 
@@ -2142,7 +2144,7 @@ export class GraphRenderer {
         updateGrassTooltip(
           tooltip,
           event,
-          `<strong>${dateStr}</strong>, ${count} ${metric}`,
+          `<strong>${dateStr}</strong>, ${counted(count, metric.replace(/s$/, ''))}`,
         );
       })
       .on('mouseout', () => tooltip.style('opacity', 0))
@@ -2206,7 +2208,7 @@ export class GraphRenderer {
               pageX: touchStartX + window.scrollX,
               pageY: touchStartY + window.scrollY,
             },
-            `<strong>${dateStr}</strong>, ${count} ${metric}`,
+            `<strong>${dateStr}</strong>, ${counted(count, metric.replace(/s$/, ''))}`,
           );
         });
 

@@ -175,7 +175,7 @@ export class GrassApp {
           if (isCurrent())
             renderer.setLoading(
               true,
-              `Fetching... ${count.toLocaleString('en-US')} items`,
+              `Loading… ${count.toLocaleString('en-US')} so far`,
             );
         };
 

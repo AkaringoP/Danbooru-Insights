@@ -505,7 +505,7 @@ export function renderTagCloudWidget(
     loadingDiv.className = 'di-tag-cloud-layer di-tag-cloud-layer--loading';
     loadingDiv.style.cssText = `opacity:0;transition:opacity ${TRANSITION_MS}ms ease;`;
     loadingDiv.innerHTML =
-      '<span class="di-tag-cloud-loading-text">Loading...</span>';
+      '<span class="di-tag-cloud-loading-text">Loading…</span>';
     cloudContainer.appendChild(loadingDiv);
 
     requestAnimationFrame(() => {

@@ -227,9 +227,9 @@ The user dashboard loads named resources (summary stats, status counts, copyrigh
    - `Widget <id> failed to mount`: the data loaded but one widget threw while drawing; the others are still drawn.
 3. On a dev build with debug logging on (`di.debug.enabled`), each resource also logs `Resource <key>: start {requestedBy}` and `Resource <key>: done {ms}`, and the load ends with `Loaded the user dashboard {ms, resources, slowest}`. With perf logging on, each resource is a `dbi:res:<key>` event.
 
-### "A pie tab only says Loading..."
+### "A pie tab only says Loading…"
 
-After a full reset (or on a first visit), Status, Rating, Copyright and Character load with the dashboard, and, when the stored posts are at fields version 4, Artist and Source too. The other seven tabs (nine below version 4) load the first time they are opened, so a "Loading..." there is expected. Fav_Copy's takes about as many seconds as it has candidate tags to count (around 37 for a large account), and shows "Counting · N%" meanwhile. Below version 4 the Source tab says it is waiting for the stored posts to hold their sources (with "Updating stored posts · N%" while that update runs), and the Artist tab is drawn from estimates ("≈") until its counts are in. A tab stuck on "No data available" when the user has matching uploads is a bug: check **Logs** for errors.
+After a full reset (or on a first visit), Status, Rating, Copyright and Character load with the dashboard, and, when the stored posts are at fields version 4, Artist and Source too. The other seven tabs (nine below version 4) load the first time they are opened, so a "Loading…" there is expected. Fav_Copy's takes about as many seconds as it has candidate tags to count (around 37 for a large account), and shows "Counting · N%" meanwhile. Below version 4 the Source tab says it is waiting for the stored posts to hold their sources (with "Updating stored posts · N%" while that update runs), and the Artist tab is drawn from estimates ("≈") until its counts are in. A tab stuck on "No data available" when the user has matching uploads is a bug: check **Logs** for errors.
 
 ### "Tag data seems outdated"
 

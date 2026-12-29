@@ -145,7 +145,7 @@ Milestones widget's Auto and the profile card's "N to the next milestone" use it
   ("400 to the 10,000th upload", User History).
 - The widget's menu offers every 1k, 2.5k, 5k and 10k to everybody, 25k above
   500,000 uploads and 50k above a million (`milestoneIntervals`).
-- Not of these steps: the widget's fixed steps and Repdigit, the monthly chart's
+- Not of these steps: the widget's fixed steps and Repeated digits, the monthly chart's
   stars (every 1,000), and User History's (100, 1,000, every 10,000).
 
 ## A backfill that stopped short

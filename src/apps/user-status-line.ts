@@ -74,7 +74,7 @@ const GRASS_LOCK_MESSAGE =
 const PREVIEW_HOVER_REST_MS = 400;
 
 /** What 📊 says of itself where no popover opens under the mouse. */
-const REPORT_BUTTON_TITLE = 'Open Analytics Report';
+const REPORT_BUTTON_TITLE = 'Open the analytics dashboard';
 
 /**
  * For a line about to be rebuilt: the returned function puts the focus back
@@ -201,7 +201,7 @@ export function injectButton(app: UserAnalyticsApp): void {
     // Button
     const btn = document.createElement('span');
     btn.className = 'di-analytics-entry-btn';
-    actAsButton(btn, 'Open user analytics report');
+    actAsButton(btn, 'Open the analytics dashboard');
     btn.innerHTML = '📊';
     btn.style.margin = '0'; // Reset margin since container has it
 
@@ -408,8 +408,8 @@ function buildStatusFrame(app: UserAnalyticsApp, line: HTMLElement) {
   row.appendChild(head);
 
   const settingBtn = el('span', 'di-status-btn', '⚙️');
-  settingBtn.title = 'Settings';
-  actAsButton(settingBtn, 'Settings');
+  settingBtn.title = 'Dashboard settings';
+  actAsButton(settingBtn, 'Dashboard settings');
   settingBtn.setAttribute('aria-haspopup', 'dialog');
   settingBtn.onclick = e => {
     e.stopPropagation();
@@ -519,7 +519,7 @@ function idleStatus(given: {
   const {count, total, isSynced, lastSync, stopped} = given;
   const reach = `${count.toLocaleString()} / ${total.toLocaleString()}`;
   const unsynced =
-    count === 0 ? 'Not synced yet · click 📊' : 'Not fully synced';
+    count === 0 ? 'Not synced yet · click 📊' : 'Not fully synced · click 📊';
   const whole = isSynced && lastSync !== null;
   if (total === 0 || whole) {
     return {
@@ -625,8 +625,8 @@ export function buildMiniReportButton(
   if (!app.previewPopover || previewByHover(app)) return null;
   const reportBtn = document.createElement('span');
   reportBtn.className = 'di-status-btn';
-  actAsButton(reportBtn, 'Open quick mini-report');
-  reportBtn.title = 'Quick mini-report';
+  actAsButton(reportBtn, 'Open the preview');
+  reportBtn.title = 'Preview';
   reportBtn.textContent = '📋';
   reportBtn.onclick = e => {
     e.stopPropagation();

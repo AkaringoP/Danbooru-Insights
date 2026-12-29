@@ -70,8 +70,8 @@ export function renderZeroUploadsView(
   const empty = document.createElement('div');
   empty.classList.add('di-dash-empty');
   empty.innerHTML = `
-          <h3 class="di-dash-view-title">No uploads to analyze</h3>
-          <p>This user has not uploaded any posts yet, so there is nothing to report.</p>
+          <h3 class="di-dash-view-title">No uploads yet</h3>
+          <p>There is nothing to show until this user uploads a post.</p>
         `;
   content.appendChild(empty);
   content.insertAdjacentHTML('beforeend', dashboardFooterHtml());
@@ -137,7 +137,7 @@ export function buildDashboardHeader(
             <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
             Enable NSFW
          </label>
-          <button id="analytics-reset-btn" class="di-dash-reset-btn" title="Full Reset (Delete All Data)" style="
+          <button id="analytics-reset-btn" class="di-dash-reset-btn" title="Reset this user’s data" style="
              background: none;
              border: 1px solid var(--di-border-light, #eee);
           ">🗑️</button>
@@ -166,7 +166,7 @@ export function buildDashboardHeader(
       dBtn.onclick = async () => {
         if (
           confirm(
-            'Reset this user’s report?\n\nThis deletes all analytics data stored for them in this browser, and the next report needs a full sync.',
+            'Reset this user’s data?\n\nThis deletes everything the dashboard stores for them in this browser. The next open needs a full sync.',
           )
         ) {
           const label = dBtn.innerHTML;

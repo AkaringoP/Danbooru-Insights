@@ -72,13 +72,14 @@ export function showSyncSettingsPopover(
       value: currentVal,
       min: 0,
       unit: 'uploads',
-      hint: 'The report opens at once while no more than this many uploads are missing. With more missing, it syncs first; an account of 1,200 uploads or fewer always does.',
+      hint: 'The dashboard opens at once while no more than this many uploads are missing. With more missing, it syncs first; an account of 1,200 uploads or fewer always does.',
     }) + countRefreshSettingHtml(currentCountTtl),
   );
   // A touch screen has the 📋 alone: nothing to choose there.
   const previewSettings = isTouchDevice() ? '' : PREVIEW_OPEN_SELECT_HTML;
   const currentPreviewOpen = settingsManager.getPreviewOpen();
   popover.innerHTML = `
+    <div class="di-popover-title">Settings</div>
     ${syncSettings}
     ${previewSettings}
     ${DASHBOARD_THEME_SELECT_HTML}

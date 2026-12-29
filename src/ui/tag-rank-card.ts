@@ -17,7 +17,7 @@
  * Built with DOM nodes, never HTML strings.
  */
 import type {RankLine, TagRankCardData} from '../core/tag-uploader-rank';
-import {formatCount, sharePercent} from '../utils';
+import {counted, formatCount, sharePercent} from '../utils';
 import {isTouchDevice, tapAgainHint} from './two-step-tap';
 import {el} from './dom';
 
@@ -43,12 +43,12 @@ function shareLine(data: TagRankCardData): HTMLElement {
   if (userPosts !== null && tagPosts) {
     line.append(
       el('strong', '', sharePercent(userPosts / tagPosts)),
-      ` of the tag's ${formatCount(tagPosts)} posts (${formatCount(userPosts)})`,
+      ` of the tag's ${counted(tagPosts, 'post')} (${formatCount(userPosts)})`,
     );
   } else if (userPosts !== null) {
-    line.textContent = `${formatCount(userPosts)} posts of the tag`;
+    line.textContent = `${counted(userPosts, 'post')} of the tag`;
   } else if (tagPosts) {
-    line.textContent = `${formatCount(tagPosts)} posts in all`;
+    line.textContent = `${counted(tagPosts, 'post')} in all`;
   } else {
     line.textContent = 'Post counts unavailable.';
   }

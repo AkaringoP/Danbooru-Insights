@@ -12,7 +12,7 @@ A desktop viewer chooses how it opens, in the ⚙ popover's **Preview** group. A
 | A 📋 button on the status line, after ⚙ and 🧩 | Pinned. A mouse on 📊 then opens nothing and 📊 takes its `title` |
 
 - The setting is `PREVIEW_OPEN_SELECT_HTML` in `ui/popover-utils.ts` (`#preview-open-select`), part of the popover's Save. It is `previewOpen` in the settings (`PreviewOpenMode`, `SettingsManager.getPreviewOpen`).
-- The button is `buildMiniReportButton` with `actAsButton`, labelled "Open quick mini-report".
+- The button is `buildMiniReportButton` with `actAsButton`, labelled "Open the preview".
 - A touch screen has the 📋 whatever the setting says. For an account of few uploads, 📊 opens the pinned popover everywhere.
 - `previewByHover()` is asked at each event, so a saved change needs no new wiring: the status line is drawn again with or without its 📋, and an open popover is closed.
 - In the hover's mode a keyboard has no way to the popover. The button's mode gives one.

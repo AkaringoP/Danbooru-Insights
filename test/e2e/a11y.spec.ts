@@ -250,7 +250,7 @@ test.describe('accessibility of the user dashboard', () => {
     expectBaseline('layout-editor', await scan(page, '#di-layout-editor'));
     await page.keyboard.press('Escape');
 
-    await page.locator('span[title="Settings"]').click();
+    await page.locator('span[title="Dashboard settings"]').click();
     await expect(page.locator('#danbooru-grass-sync-settings')).toBeVisible();
     expectBaseline(
       'sync-settings',
@@ -271,7 +271,7 @@ test.describe('accessibility of the user dashboard', () => {
         );
       }, Date.parse(SEED_NOW));
       const {mock, errors} = await openDashboard(page, {profile: true, theme});
-      await page.locator('span[title^="Settings"]').click();
+      await page.locator('span[title^="Dashboard settings"]').click();
       await expect(page.locator('a.di-update-install')).toBeVisible();
       expectBaseline(
         `sync-settings-update${theme ? '-dark' : ''}`,
@@ -286,9 +286,9 @@ test.describe('accessibility of the user dashboard', () => {
     await page.evaluate(async () => {
       const url = '/src/ui/toast.ts';
       const {showToast} = await import(/* @vite-ignore */ url);
-      showToast({type: 'error', message: 'Could not clear the report.'});
+      showToast({type: 'error', message: 'Could not clear the data.'});
       showToast({type: 'warn', message: 'Sync incomplete.'});
-      showToast({type: 'info', message: 'The report is being prepared.'});
+      showToast({type: 'info', message: 'The dashboard is being prepared.'});
       showToast({
         type: 'success',
         message: 'Thresholds tuned for this profile.',
@@ -371,7 +371,10 @@ test.describe('accessibility of the user dashboard', () => {
     await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page, {profile: true});
     const report = page.locator('.di-analytics-entry-btn');
-    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    const gear = page.getByRole('button', {
+      name: 'Dashboard settings',
+      exact: true,
+    });
 
     // Tab reaches 📊 from the top of the page.
     for (let i = 0; i < 10; i++) {
@@ -381,7 +384,7 @@ test.describe('accessibility of the user dashboard', () => {
     await expect(report).toBeFocused();
 
     await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog', {name: 'User analytics report'});
+    const dialog = page.getByRole('dialog', {name: 'User analytics dashboard'});
     await expect(dialog).toBeVisible();
     await expect(dialog).toBeFocused();
     await dashboardDrawn(page);

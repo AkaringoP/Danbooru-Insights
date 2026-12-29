@@ -211,7 +211,7 @@ export class UserAnalyticsApp {
     this.modal = createModal({
       id: overlayId,
       useFadeTransition: true,
-      dialog: {windowId, label: 'User analytics report'},
+      dialog: {windowId, label: 'User analytics dashboard'},
       resolveTheme: () =>
         resolveEffectiveDashboardTheme(this.settings.getDarkMode()),
       innerHtml: `
@@ -488,9 +488,9 @@ export class UserAnalyticsApp {
 
       // Resume gate, decided from the pre-check alone: run after the data
       // load, it would keep a user left short by a failed sync waiting
-      // through the whole count load before the "Data Synchronization
-      // Required" view appeared. Quick Sync just rewrote the DB, so its
-      // pre-check numbers are stale: that path keeps the post-fetch check.
+      // through the whole count load before the "Sync needed" view
+      // appeared. Quick Sync just rewrote the DB, so its pre-check
+      // numbers are stale: that path keeps the post-fetch check.
       const threshold = this.settings.getSyncThreshold();
       if (
         !didQuickSync &&
@@ -530,7 +530,7 @@ export class UserAnalyticsApp {
       if (!loaded) {
         renderFailedView(
           content,
-          'Could not load the report',
+          'Could not load the dashboard',
           retry,
           ' What was already synced is kept.',
         );

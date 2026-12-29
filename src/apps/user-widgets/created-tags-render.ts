@@ -182,7 +182,7 @@ export function renderCreatedTagsWidget(
     contentDiv.innerHTML = `
       <div class="di-created-tags-loading">
         <div class="di-spinner di-created-tags-spinner"></div>
-        <span id="${progressId}">Initializing...</span>
+        <span id="${progressId}">Loading…</span>
       </div>`;
 
     const progressEl = document.getElementById(progressId);

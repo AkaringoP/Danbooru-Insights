@@ -1293,10 +1293,15 @@ const GLOBAL_CSS = `
         /* The dashboard modal's font: it opens over the dashboard. */
         font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
     }
-    .di-layout-editor-title {
+    /* A popover's name: the layout editor's, and each ⚙ popover's. */
+    .di-layout-editor-title,
+    .di-popover-title {
         font-size: var(--text-md, 14px);
         font-weight: 600;
         color: var(--di-text-heading, var(--di-text, #333333));
+    }
+    .di-popover-title {
+        margin-bottom: 8px;
     }
     .di-layout-editor-hint {
         margin: 4px 0 8px;

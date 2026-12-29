@@ -156,9 +156,9 @@ describe('the window without a report', () => {
   it('says what failed and tries again when asked', () => {
     const content = document.createElement('div');
     const retry = vi.fn();
-    renderFailedView(content, 'Could not load the report', retry, ' Kept.');
+    renderFailedView(content, 'Could not load the dashboard', retry, ' Kept.');
     expect(content.querySelector('[role="alert"]')!.textContent).toContain(
-      'Could not load the report',
+      'Could not load the dashboard',
     );
     expect(content.textContent).toContain('refused a request. Kept.');
     content.querySelector('button')!.click();

@@ -764,7 +764,7 @@ function buildCacheInfoSection(
   cacheHeader.style.marginBottom = '5px';
   cacheHeader.innerHTML = `
           <div style="font-weight:bold; color:var(--di-text-heading, #444);">Cache Info</div>
-          <button id="grass-purge-btn" title="Purge Cache" style="
+          <button id="grass-purge-btn" title="Clear this graph’s data" aria-label="Clear this graph’s data" style="
             padding: 2px 6px;
             background-color: #ffebe9;
             border: 1px solid #ff818266;
@@ -782,7 +782,7 @@ function buildCacheInfoSection(
   cacheStatsContainer.id = 'grass-cache-container';
   cacheStatsContainer.innerHTML = `
           <div style="font-size:12px; margin-bottom:10px;">
-            <a href="#" id="grass-cache-trigger" style="color:var(--di-link, #007bff); text-decoration:none;">[ Show Stats ]</a>
+            <a href="#" id="grass-cache-trigger" style="color:var(--di-link, #007bff); text-decoration:none;">[ Show stats ]</a>
           </div>
           <div id="grass-cache-content" style="display:none;"></div>
         `;
@@ -835,7 +835,7 @@ function buildCacheInfoSection(
     if (isStatsVisible) {
       // Hide
       (contentDiv as HTMLElement).style.display = 'none';
-      (trigger as HTMLElement).textContent = '[ Show Stats ]';
+      (trigger as HTMLElement).textContent = '[ Show stats ]';
       isStatsVisible = false;
       if (statsInterval) {
         clearInterval(statsInterval);
@@ -843,10 +843,10 @@ function buildCacheInfoSection(
       }
     } else {
       // Show
-      (trigger as HTMLElement).textContent = 'Calculating...';
+      (trigger as HTMLElement).textContent = 'Calculating…';
       (contentDiv as HTMLElement).style.display = 'block';
       await updateMyStats(); // Initial load
-      (trigger as HTMLElement).textContent = '[ Hide Stats ]';
+      (trigger as HTMLElement).textContent = '[ Hide stats ]';
       isStatsVisible = true;
 
       // Start Polling (Real-time updates)
@@ -866,7 +866,7 @@ function buildCacheInfoSection(
   (purgeBtn as HTMLElement).onclick = () => {
     if (
       confirm(
-        'Are you sure you want to clear all cached data? This will trigger a full re-fetch.',
+        'Clear this graph’s stored data?\n\nOnly this user’s contribution graph is cleared, and it is fetched again now. The dashboard’s posts stay.',
       )
     ) {
       onRefresh();

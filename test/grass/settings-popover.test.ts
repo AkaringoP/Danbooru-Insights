@@ -624,7 +624,7 @@ describe('createSettingsPopover - the cache', () => {
 
     link.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(link.textContent).toBe('[ Hide Stats ]');
+    expect(link.textContent).toBe('[ Hide stats ]');
     expect(content.style.display).toBe('block');
     expect(stored()).toEqual(['IndexedDB', '123', '3 MB']);
 
@@ -634,7 +634,7 @@ describe('createSettingsPopover - the cache', () => {
 
     link.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(link.textContent).toBe('[ Show Stats ]');
+    expect(link.textContent).toBe('[ Show stats ]');
     expect(content.style.display).toBe('none');
     counts.uploads = 300;
     await vi.advanceTimersByTimeAsync(500);

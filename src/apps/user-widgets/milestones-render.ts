@@ -36,7 +36,7 @@ function wireFold(
     // still on its way while the fold moves.
     const hides = !!row && grid.scrollHeight > row + 1;
     btn.style.display = expanded || hides ? 'block' : 'none';
-    btn.textContent = expanded ? 'Show Less' : 'Show More';
+    btn.textContent = expanded ? 'Show less' : 'Show more';
   };
   btn.onclick = () => {
     expanded = !expanded;
@@ -95,7 +95,7 @@ export async function renderMilestonesWidget(
         step,
         `Every ${milestoneLabel(step)}`,
       ]),
-      ['repdigit', 'Repdigit'],
+      ['repdigit', 'Repeated digits'],
     ];
     msHtml +=
       '<select id="analytics-milestone-step" class="di-milestones-step" aria-label="Milestone interval">';
@@ -105,7 +105,7 @@ export async function renderMilestonesWidget(
     msHtml += '</select>';
 
     msHtml +=
-      '<button id="analytics-milestone-toggle" class="di-milestones-toggle" style="background:none; display:none;">Show More</button>';
+      '<button id="analytics-milestone-toggle" class="di-milestones-toggle" style="background:none; display:none;">Show more</button>';
     msHtml += '</div>';
     msHtml += '</div>';
 

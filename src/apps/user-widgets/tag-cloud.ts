@@ -24,8 +24,7 @@ export const tagCloudWidget: UserWidgetDef = {
   width: 'full',
   lock: {
     minUploads: TAG_CLOUD_MIN_UPLOADS,
-    message:
-      'Tag cloud unlocks at 100 uploads to ensure the analysis has enough data to be useful.',
+    message: 'Shown from 100 uploads: fewer tags make a thin cloud.',
   },
   needs: ['tagCloud'],
   mount(host, ctx) {

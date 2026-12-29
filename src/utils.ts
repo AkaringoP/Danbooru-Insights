@@ -175,6 +175,10 @@ export const tagLabel = (tag: string, category: string): string =>
 /** 12345 → "12,345", whatever the browser's language. */
 export const formatCount = (n: number): string => n.toLocaleString('en-US');
 
+/** "1 upload", "8,000 uploads": `noun` is the singular. */
+export const counted = (n: number, noun: string): string =>
+  `${formatCount(n)} ${noun}${n === 1 ? '' : 's'}`;
+
 /**
  * A share as a percentage: whole from 10%, one decimal below, never rounded
  * up, so 100% is all of it.

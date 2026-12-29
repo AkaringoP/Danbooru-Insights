@@ -3,7 +3,7 @@ import type {
   LevelChangeEvent,
   MonthlyStatEntry,
 } from '../../core/analytics/types';
-import {escapeHtml, localDateString, ordinal} from '../../utils';
+import {counted, escapeHtml, localDateString, ordinal} from '../../utils';
 import type {MilestoneEntry} from '../../types';
 import {calcTooltipPositionAbove} from '../../ui/popover-utils';
 import {
@@ -581,7 +581,7 @@ export async function renderHistoryChart(
     );
 
     const label = escapeHtml(m.label);
-    const posts = `${m.count.toLocaleString()} upload${m.count === 1 ? '' : 's'}`;
+    const posts = counted(m.count, 'upload');
     const isLast = idx === monthly.length - 1;
     const total = totals[idx];
     svg += `

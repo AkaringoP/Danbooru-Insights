@@ -309,17 +309,17 @@ describe('the view that asks for a sync', () => {
     const {typed} = setUp();
     const some = view(3000, 5000, typed);
     expect(some.content.textContent).toContain(
-      'We have 3,000 uploads synced, but the user has 5,000.',
+      '3,000 of 5,000 uploads are synced.',
     );
-    expect(some.start.textContent).toBe('Resume Sync');
+    expect(some.start.textContent).toBe('Resume sync');
     // Not the first time: nothing about a one-time process.
     expect(some.content.textContent).not.toContain('one-time');
     const none = view(0, 5000, typed);
     expect(none.content.textContent).toContain(
-      'we need to fetch all post metadata for some <user>.',
+      "The dashboard is drawn from some <user>'s uploads",
     );
     expect(none.content.textContent).toContain('one-time');
-    expect(none.start.textContent).toBe('Start Data Fetch');
+    expect(none.start.textContent).toBe('Start sync');
     expect(view(7, 0, typed).content.textContent).toContain(
       'The total could not be loaded.',
     );
@@ -333,7 +333,7 @@ describe('the view that asks for a sync', () => {
     expect(some.words().textContent).toBe(
       'Some posts could not be fetched. What was fetched is kept.',
     );
-    expect(some.start.textContent).toBe('Resume Sync');
+    expect(some.start.textContent).toBe('Resume sync');
     const none = view(0, 5000, typed);
     expect(none.title()).toBe('Sync failed');
     expect(none.start.textContent).toBe('Try again');
@@ -345,7 +345,7 @@ describe('the view that asks for a sync', () => {
     const {title, words, start} = view(3000, 5000, typed);
     expect(title()).toBe('Another tab is syncing this user');
     expect(words().textContent).toBe(
-      'The report opens here once that sync is done.',
+      'The dashboard opens here once that sync is done.',
     );
     expect(start.textContent).toBe('Check again');
   });

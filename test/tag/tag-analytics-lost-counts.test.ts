@@ -381,7 +381,7 @@ describe('the pie of a report with unknown counts', () => {
         <div id="status-pie-chart"></div>
         <div id="status-pie-legend"></div>
       </div>
-      <div id="status-pie-loading">Loading data...</div>`;
+      <div id="status-pie-loading">Loading…</div>`;
     new TagAnalyticsChartRenderer().renderPieChart(type, meta(data));
     const legend = [
       ...document.querySelectorAll<HTMLElement>('#status-pie-legend a'),

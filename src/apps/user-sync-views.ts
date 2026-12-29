@@ -184,7 +184,7 @@ export function showResumeSyncGate(
 
 /** Under the view's words while a sync can run with the report closed. */
 const GOES_ON_NOTE =
-  'You can close this report and it goes on, as long as this page stays open.';
+  'You can close this window and it goes on, as long as this page stays open.';
 
 /** The view's words before a sync runs, by what is stored and how the last one ended. */
 function resumeWords(
@@ -196,7 +196,7 @@ function resumeWords(
   if (app.syncShort === 'elsewhere') {
     return {
       title: 'Another tab is syncing this user',
-      msg: 'The report opens here once that sync is done.',
+      msg: 'The dashboard opens here once that sync is done.',
       note: '',
       button: 'Check again',
     };
@@ -211,10 +211,10 @@ function resumeWords(
   }
   if (count === 0) {
     return {
-      title: 'Data Synchronization Required',
-      msg: `To generate the report, we need to fetch all post metadata for <strong>${escapeHtml(app.context.targetUser.name)}</strong>.`,
+      title: 'Sync needed',
+      msg: `The dashboard is drawn from <strong>${escapeHtml(app.context.targetUser.name)}</strong>'s uploads, which have to be stored in this browser first.`,
       note: `This one-time process might take a while depending on the post count.<br>${GOES_ON_NOTE}`,
-      button: 'Start Data Fetch',
+      button: 'Start sync',
     };
   }
   const note = `This might take a while, depending on how many are missing.<br>${GOES_ON_NOTE}`;
@@ -223,17 +223,17 @@ function resumeWords(
       title: `Sync stopped at ${reach(count, total)}`,
       msg: 'Some posts could not be fetched. What was fetched is kept.',
       note,
-      button: 'Resume Sync',
+      button: 'Resume sync',
     };
   }
   return {
-    title: 'Data Synchronization Required',
+    title: 'Sync needed',
     msg:
       total === 0
-        ? `We have ${stored} uploads synced. The total could not be loaded.`
-        : `We have ${stored} uploads synced, but the user has <strong>${total.toLocaleString()}</strong>.`,
+        ? `${stored} ${count === 1 ? 'upload is' : 'uploads are'} synced. The total could not be loaded.`
+        : `${stored} of <strong>${total.toLocaleString()}</strong> uploads are synced.`,
     note,
-    button: 'Resume Sync',
+    button: 'Resume sync',
   };
 }
 

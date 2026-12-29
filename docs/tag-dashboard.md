@@ -21,7 +21,7 @@ It lists the ten artists with the most posts of the tag: rank / artist / posts (
 1. The list is estimated first from one `/related_tag.json` (category 1, `topArtistsApprox`), leaving out `banned_artist`, `unknown_artist` and `anonymous_artist`.
 2. It is then counted at once (`<tag> <artist>`, ten counts, `fetchExactRelatedCounts`) and drawn again in the counted order.
 
-The list is kept on the report (`artistCounts`, `relatedCountsExact.artist`). A lost count leaves it unmarked, to count again.
+The list is kept on the report (`artistCounts`, `relatedCountsExact.artist`). A lost count leaves it unmarked, to count again. While the list is not marked exact, every count in it is written with "≈", as in the pies.
 
 A small tag's artists are counted from its posts (`countArtistsLocally`; `tag_string_artist` is fetched with them). No report is used, so a logged-out viewer gets the widget too.
 

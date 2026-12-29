@@ -136,20 +136,24 @@ describe('the milestones widget', () => {
       return [...host.querySelectorAll('option')].map(o => o.textContent);
     };
     const always = ['Every 1k', 'Every 2.5k', 'Every 5k', 'Every 10k'];
-    expect(await offered(150)).toEqual(['Auto', ...always, 'Repdigit']);
-    expect(await offered(500000)).toEqual(['Auto', ...always, 'Repdigit']);
+    expect(await offered(150)).toEqual(['Auto', ...always, 'Repeated digits']);
+    expect(await offered(500000)).toEqual([
+      'Auto',
+      ...always,
+      'Repeated digits',
+    ]);
     expect(await offered(500001)).toEqual([
       'Auto',
       ...always,
       'Every 25k',
-      'Repdigit',
+      'Repeated digits',
     ]);
     expect(await offered(1000001)).toEqual([
       'Auto',
       ...always,
       'Every 25k',
       'Every 50k',
-      'Repdigit',
+      'Repeated digits',
     ]);
   });
 
@@ -178,7 +182,7 @@ describe('the milestones widget', () => {
     expect(manager.getNextMilestone).toHaveBeenCalledWith(0, 'auto');
   });
 
-  describe('Show More', () => {
+  describe('Show more', () => {
     const many = (n: number) => Array.from({length: n}, (_, i) => milestone(i));
     const ROW = 96;
 
@@ -228,15 +232,15 @@ describe('the milestones widget', () => {
       const collapsed = () =>
         grid().classList.contains('di-milestone-collapsed');
       expect(btn().style.display).toBe('block');
-      expect([btn().textContent, collapsed()]).toEqual(['Show More', true]);
+      expect([btn().textContent, collapsed()]).toEqual(['Show more', true]);
       expect(grid().style.maxHeight).toBe(`${ROW}px`);
       btn().click();
-      expect([btn().textContent, collapsed()]).toEqual(['Show Less', false]);
+      expect([btn().textContent, collapsed()]).toEqual(['Show less', false]);
       expect(grid().style.maxHeight).toBe(`${2 * ROW + 10}px`);
       await widget.onNsfwChange(true);
-      expect([btn().textContent, collapsed()]).toEqual(['Show Less', false]);
+      expect([btn().textContent, collapsed()]).toEqual(['Show less', false]);
       btn().click();
-      expect([btn().textContent, collapsed()]).toEqual(['Show More', true]);
+      expect([btn().textContent, collapsed()]).toEqual(['Show more', true]);
       expect(grid().style.maxHeight).toBe(`${ROW}px`);
       expect(btn().style.display).toBe('block');
     });

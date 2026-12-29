@@ -253,7 +253,7 @@ The slices turn into the new tab's, as the tag dashboard's pie does (500 ms): on
 
 - Only a render of another tab than the one on screen sweeps. The first chart of the dashboard, a count that arrives for the tab shown and the sub-chart under a legend row are drawn at once.
 - A slice that is closing (`closeSlices`, `pie-sweep.ts`) is no slice to the code that looks for them (it loses `danbooru-grass-pie-path`) and takes no pointer: a hover on it would start a transition of its own and leave it on the chart.
-- A tab opened for the first time shows "Loading..." and then opens every slice from the top.
+- A tab opened for the first time shows "Loading…" and then opens every slice from the top.
 
 ## Popular Posts
 
@@ -277,7 +277,7 @@ A `recent_popular_posts` value saved as SFW / NSFW (G or S, Q or E) is not drawn
 
 The first upload and every milestone after it (every 1k, 2.5k, 5k, 10k or repdigit), with its date and score (`milestones.ts`, `milestones-render.ts`).
 
-Folded, the cards show their first row. The grid's height is that row's, read from the layout, and **Show More** is there whenever a card stands on a later row: how many fit a row follows the window's width, and a row's height the page's line height, so neither is a fixed number. A `ResizeObserver` reads them again, since the dashboard is drawn before it is shown.
+Folded, the cards show their first row. The grid's height is that row's, read from the layout, and **Show more** is there whenever a card stands on a later row: how many fit a row follows the window's width, and a row's height the page's line height, so neither is a fixed number. A `ResizeObserver` reads them again, since the dashboard is drawn before it is shown.
 
 ## Monthly Activity
 

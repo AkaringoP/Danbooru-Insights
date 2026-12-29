@@ -125,6 +125,13 @@ describe('renderTopPostsWidget', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows 0 favorites as 0, not as unknown', () => {
+    const {text} = setUp({
+      recent: {...byRating(200), g: {...post(201, 'g'), fav_count: 0}},
+    });
+    expect(text()).toContain('Favs: 0');
+  });
+
   it('🔄 asks for another random post of the rating shown only', async () => {
     const {tab, choose, text, refresh, getRandomPosts} = setUp({
       again: {s: post(999, 's')},

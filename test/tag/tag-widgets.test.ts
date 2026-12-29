@@ -142,7 +142,7 @@ describe('mountTopArtists', () => {
       refine: () => new Promise(r => (finish = r)),
     });
     await tick();
-    expect(rows(host)).toEqual(['1. a 300 (30.0%)', '2. b 200 (20.0%)']);
+    expect(rows(host)).toEqual(['1. a ≈300 (30.0%)', '2. b ≈200 (20.0%)']);
     expect(host.querySelector('.di-top-artists-note')?.textContent).toMatch(
       /Counting/,
     );

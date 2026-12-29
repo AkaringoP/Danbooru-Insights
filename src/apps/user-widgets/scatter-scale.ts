@@ -193,11 +193,6 @@ export function getEligibleYThresholds(scale: ScatterScale): number[] {
   return out;
 }
 
-/** "1 upload", "8,000 uploads". */
-export function uploadsText(n: number): string {
-  return `${n.toLocaleString('en-US')} upload${n === 1 ? '' : 's'}`;
-}
-
 /** What the plot leaves out, as the search of a threshold must too. */
 export interface ThresholdFilters {
   ratings?: RatingSelection;

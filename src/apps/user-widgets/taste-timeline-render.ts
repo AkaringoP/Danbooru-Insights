@@ -14,7 +14,7 @@ import {
 import type {DanbooruPost} from '../../types';
 import {attachPostHoverCard, hidePostHoverCard} from '../../ui/post-hover-card';
 import {motionMs} from '../../ui/motion';
-import {tagLabel} from '../../utils';
+import {counted, tagLabel} from '../../utils';
 import {createTwoStepTap, isTouchDevice} from '../../ui/two-step-tap';
 import type {TwoStepTapController} from '../../ui/two-step-tap';
 import type {D3Any} from '../../types';
@@ -393,7 +393,7 @@ function drawYears(
     b.setAttribute('aria-pressed', String(i === selected));
     b.setAttribute(
       'aria-label',
-      `${year}, ${data.posts[i].toLocaleString()} uploads`,
+      `${year}, ${counted(data.posts[i], 'upload')}`,
     );
     b.addEventListener('click', () => onPick(i));
     row.append(b);

@@ -82,7 +82,7 @@ function postCardHtml(data: DanbooruPost): string {
             <div class="di-popular-details">
                 ${dateStr}<br>
                 Score: <strong>${data.score}</strong><br>
-                Favs: <strong>${data.fav_count || '?'}</strong><br>
+                Favs: <strong>${data.fav_count ?? '?'}</strong><br>
                 Rating: <strong>${ratingLabel}</strong>
 
                 <div class="di-popular-tags">
@@ -279,10 +279,10 @@ export function renderTopPostsWidget(
               <option value="most">Most popular of all</option>
               <option value="random">Random post</option>
            </select>
-            <button id="analytics-random-refresh" class="di-popular-icon-btn di-popular-icon-btn--refresh" style="display:none; background:transparent;" title="Load New Random Post">
+            <button id="analytics-random-refresh" class="di-popular-icon-btn di-popular-icon-btn--refresh" style="display:none; background:transparent;" title="Another random post">
                  🔄
              </button>
-            <button id="analytics-more-post-link" class="di-popular-icon-btn di-popular-icon-btn--link" style="background:transparent;" title="See more posts">
+            <button id="analytics-more-post-link" class="di-popular-icon-btn di-popular-icon-btn--link" style="background:transparent;" title="Open these posts as a search">
                  ↗
              </button>
          </div>
@@ -294,7 +294,7 @@ export function renderTopPostsWidget(
         </div>
      </div>
      <div class="top-post-content">
-         <div class="di-popular-loading">Loading stats...</div>
+         <div class="di-popular-loading">Loading…</div>
      </div>
   `;
 

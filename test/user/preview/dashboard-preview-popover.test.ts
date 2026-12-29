@@ -761,8 +761,13 @@ describe('createDashboardPreviewPopover', () => {
     await flush();
     const icon = document.querySelector<HTMLElement>('.di-preview-legend-icon');
     expect(icon).not.toBeNull();
-    // 4 status borders + 2 label colours.
-    expect(document.querySelectorAll('.di-preview-legend-row')).toHaveLength(6);
+    // 4 status borders, 2 label colours and 2 symbols of the labels.
+    const rows = [...document.querySelectorAll('.di-preview-legend-row')];
+    expect(rows).toHaveLength(8);
+    expect(rows.slice(6).map(r => r.textContent)).toEqual([
+      '▲Score',
+      '◫Number of general tags',
+    ]);
     const wrap = document.querySelector<HTMLElement>(
       '.di-preview-legend-wrap',
     )!;

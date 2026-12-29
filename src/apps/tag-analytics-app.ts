@@ -24,7 +24,7 @@ import {
   accountMonthStartOf,
   firstPostsDateTerm,
 } from '../core/monthly-report';
-import {escapeHtml, getBestThumbnailUrl} from '../utils';
+import {escapeHtml, getBestThumbnailUrl, tagLabel} from '../utils';
 import {THUMB_FALLBACK_CLASS, installThumbFallback} from '../ui/thumb-fallback';
 import type {Database} from '../core/database';
 import {
@@ -259,7 +259,7 @@ export class TagAnalyticsApp {
         const date = accountDayOf(rawCache.updatedAt) ?? 'N/A';
 
         if (isStale) {
-          statusLabel.textContent = `Updated: ${date} · Sync needed`;
+          statusLabel.textContent = `Updated: ${date} · update due`;
           statusLabel.style.color = STATUS_BUSY;
         } else {
           statusLabel.textContent = `Updated: ${date}`;
@@ -299,7 +299,7 @@ export class TagAnalyticsApp {
     this.injectAnalyticsButton(
       null,
       undefined,
-      'Could not load the report. Click the button to try again.',
+      'Could not load the dashboard. Click the button to try again.',
     );
     const statusLabel = document.getElementById('tag-analytics-status');
     if (statusLabel) statusLabel.style.color = STATUS_ERROR;
@@ -323,7 +323,7 @@ export class TagAnalyticsApp {
     let failed = false;
 
     try {
-      this.injectAnalyticsButton(null, 0, 'Waiting...');
+      this.injectAnalyticsButton(null, 0, 'Loading…');
       void this.dataService.cleanupOldCache();
 
       // 1. Cache check: may serve from cache and return null
@@ -578,8 +578,8 @@ export class TagAnalyticsApp {
         <p style="color:var(--di-text-secondary, #666); margin:0;">${categoryLabel} analytics</p>
       </div>
       <div style="text-align:center; padding:60px 20px; color:var(--di-text-secondary, #666);">
-        <h3 style="margin-top:0;">No posts to analyze</h3>
-        <p>This tag currently has no posts, so there is nothing to report.</p>
+        <h3 style="margin-top:0;">No posts yet</h3>
+        <p>There is nothing to show until a post has this tag.</p>
       </div>
       ${dashboardFooterHtml()}
     `;
@@ -601,7 +601,7 @@ export class TagAnalyticsApp {
     // What the posts at hand tell is not asked again.
     const local = initialStats.smallTagCounts;
 
-    this.injectAnalyticsButton(null, 0, 'Calculating history... (0%)');
+    this.injectAnalyticsButton(null, 0, 'Calculating history… (0%)');
 
     // Calculate History Locally
     const historyData =
@@ -621,7 +621,7 @@ export class TagAnalyticsApp {
     });
 
     // Calculate Ratings & Rankings Locally
-    this.injectAnalyticsButton(null, 15, 'Calculating rankings... (15%)');
+    this.injectAnalyticsButton(null, 15, 'Calculating rankings… (15%)');
     const localStatsAllTime =
       this.dataService.calculateLocalStats(initialPosts);
 
@@ -636,7 +636,7 @@ export class TagAnalyticsApp {
     );
 
     // Parallel Data Fetching (Volatile & Status)
-    this.injectAnalyticsButton(null, 25, 'Fetching stats... (25%)');
+    this.injectAnalyticsButton(null, 25, 'Fetching stats… (25%)');
     let smallTagFetched = 0;
     const smallTagTotalFetches = 7;
     const trackSmall = <T>(label: string, promise: Promise<T>): Promise<T> =>
@@ -644,7 +644,7 @@ export class TagAnalyticsApp {
         smallTagFetched++;
         const pct =
           25 + Math.round((smallTagFetched / smallTagTotalFetches) * 55);
-        this.injectAnalyticsButton(null, pct, `${label}... (${pct}%)`);
+        this.injectAnalyticsButton(null, pct, `${label}… (${pct}%)`);
         return res;
       });
 
@@ -740,7 +740,7 @@ export class TagAnalyticsApp {
     };
 
     // Calculate Related Tag Distribution Locally
-    this.injectAnalyticsButton(null, 85, 'Analyzing tag distribution... (85%)');
+    this.injectAnalyticsButton(null, 85, 'Analyzing tag distribution… (85%)');
     await this._calculateLocalTagDistribution(initialPosts, meta);
     if (meta.category !== 1) {
       // Every post is here: Top Artists is counted, not estimated.
@@ -879,7 +879,7 @@ export class TagAnalyticsApp {
     // tracked, before any has finished. The last 5% are the ratings'.
     let completedCount = 0;
     let trackedCount = 0;
-    this.injectAnalyticsButton(null, 0, 'Initializing...');
+    this.injectAnalyticsButton(null, 0, 'Loading…');
 
     const trackProgress = <T>(task: {
       id: string;
@@ -967,22 +967,22 @@ export class TagAnalyticsApp {
     const heavyTasks = [
       {
         id: 'rankings_full',
-        label: 'Fetching & resolving rankings...',
+        label: 'Fetching & resolving rankings…',
         promise: rankingPromise,
       },
       {
         id: 'history',
-        label: 'Analyzing monthly trends...',
+        label: 'Analyzing monthly trends…',
         promise: heavyPromises.historyPromise,
       },
       {
         id: 'milestones',
-        label: 'Checking milestones...',
+        label: 'Checking milestones…',
         promise: heavyPromises.milestonesPromise,
       },
       {
         id: 'resolve_names',
-        label: 'Resolving usernames...',
+        label: 'Resolving usernames…',
         // first100StatsPromise is self-contained: it returns the older-posts
         // override, the cached rankings or a fresh resolution of the
         // initial first-100 (already name-resolved). No double-work.
@@ -1071,7 +1071,7 @@ export class TagAnalyticsApp {
     meta.rankingsFailed = resolvedRankings.failed;
 
     // --- The ratings, asked for with the rest ---
-    this.injectAnalyticsButton(null, 95, 'Fetching rating counts... 95%');
+    this.injectAnalyticsButton(null, 95, 'Fetching rating counts… 95%');
     const ratingCounts = await ratingPromise;
     meta.ratingCounts = ratingCounts;
     // Both statusCounts (heavy stats) and ratingCounts (just above) are now
@@ -1155,7 +1155,7 @@ export class TagAnalyticsApp {
         type: 'warn',
         message:
           'Some months of the history could not be loaded and show as 0. ' +
-          'This report was not saved; it will be fetched again next time.',
+          "This tag's data was not saved; it will be fetched again next time.",
       });
       return;
     }
@@ -1227,36 +1227,36 @@ export class TagAnalyticsApp {
     }
 
     const quickTasks = [
-      {id: 'status', label: 'Analyzing post status...', promise: statusPromise},
-      {id: 'latest', label: 'Fetching latest info...', promise: latestPromise},
+      {id: 'status', label: 'Analyzing post status…', promise: statusPromise},
+      {id: 'latest', label: 'Fetching latest info…', promise: latestPromise},
       {
         id: 'new_count',
-        label: 'Counting new posts...',
+        label: 'Counting new posts…',
         promise: newPostPromise,
       },
       {
         id: 'trending',
-        label: 'Finding trending posts...',
+        label: 'Finding trending posts…',
         promise: trendingPromise,
       },
       {
         id: 'trending_nsfw',
-        label: 'Finding trending NSFW...',
+        label: 'Finding trending NSFW…',
         promise: trendingNsfwPromise,
       },
       {
         id: 'related_copy',
-        label: 'Analyzing related copyrights...',
+        label: 'Analyzing related copyrights…',
         promise: copyrightPromise,
       },
       {
         id: 'related_char',
-        label: 'Analyzing related characters...',
+        label: 'Analyzing related characters…',
         promise: characterPromise,
       },
       {
         id: 'commentary',
-        label: 'Analyzing commentary status...',
+        label: 'Analyzing commentary status…',
         promise: measure(
           'Commentary Status',
           this.dataService.fetchCommentaryCounts(tagName),
@@ -1264,7 +1264,7 @@ export class TagAnalyticsApp {
       },
       {
         id: 'translation',
-        label: 'Analyzing translation status...',
+        label: 'Analyzing translation status…',
         promise: measure(
           'Translation Status',
           this.dataService.fetchTranslationCounts(tagName),
@@ -1443,7 +1443,7 @@ export class TagAnalyticsApp {
     this.injectAnalyticsButton(
       null,
       undefined,
-      'Looking at posts older than the tag...',
+      'Looking at posts older than the tag…',
     );
     const dateTerm = firstPostsDateTerm(history, OLDER_POSTS_RANGE);
     let realInitialStats: InitialStats | null = null;
@@ -1489,7 +1489,7 @@ export class TagAnalyticsApp {
    * Injects header controls (Settings, Reset) into the UI.
    * @param {!Element} container The container element.
    */
-  injectHeaderControls(container: HTMLElement): void {
+  injectHeaderControls(container: HTMLElement, category: number): void {
     if (document.getElementById('tag-analytics-controls-container')) return;
 
     const wrapper = document.createElement('span');
@@ -1501,8 +1501,8 @@ export class TagAnalyticsApp {
     settingsBtn.id = 'tag-analytics-settings-btn';
     settingsBtn.className = 'di-tag-control di-status-btn';
     settingsBtn.textContent = '⚙️';
-    settingsBtn.title = 'Settings';
-    actAsButton(settingsBtn, 'Settings');
+    settingsBtn.title = 'Tag dashboard settings';
+    actAsButton(settingsBtn, 'Tag dashboard settings');
 
     settingsBtn.onclick = e => {
       e.stopPropagation();
@@ -1524,9 +1524,10 @@ export class TagAnalyticsApp {
     resetBtn.onclick = async e => {
       e.stopPropagation();
       e.preventDefault();
+      const name = tagLabel(this.tagName, category === 4 ? 'character' : '');
       if (
         !confirm(
-          `Reset analytics data for "${this.tagName}"?\nThis clears the local cache (analytics record + monthly count history). Click the analytics button again to trigger a fresh sync.`,
+          `Reset "${name}"?\n\nThis deletes what is stored for this tag in this browser. It is fetched again when you open its dashboard.`,
         )
       ) {
         return;
@@ -1539,12 +1540,12 @@ export class TagAnalyticsApp {
         // injection captured the pre-reset `tagData` in its onclick closure,
         // so without this the next click would re-render the stale dashboard
         // instead of triggering a fresh sync.
-        this.injectAnalyticsButton(null, undefined, 'Sync needed');
+        this.injectAnalyticsButton(null, undefined, 'Not analyzed yet');
         const statusLabel = document.getElementById('tag-analytics-status');
         if (statusLabel) statusLabel.style.color = STATUS_BUSY;
         showToast({
           type: 'success',
-          message: `"${this.tagName}" analytics cleared. Click the analytics button to re-sync.`,
+          message: `"${name}" analytics cleared. Click the analytics button to analyze it again.`,
         });
         // Close the modal: the next sync is deferred until the user explicitly
         // reopens analytics (matches UserAnalyticsApp's reset UX).
@@ -1554,7 +1555,7 @@ export class TagAnalyticsApp {
         showToast({
           type: 'error',
           message:
-            'Could not clear this tag’s saved report. Try again in a moment.',
+            'Could not clear this tag’s saved data. Try again in a moment.',
         });
       }
     };
@@ -1589,11 +1590,11 @@ export class TagAnalyticsApp {
       'Data',
       numberSettingHtml({
         id: 'retention-days-input',
-        label: 'Keep reports for',
+        label: 'Keep tag data for',
         value: currentDays,
         min: 1,
         unit: 'days',
-        hint: 'Tag reports older than this are deleted from this browser.',
+        hint: 'Data of a tag older than this is deleted from this browser. Data over a day old is brought up to date when the tag is opened.',
       }) +
         numberSettingHtml({
           id: 'sync-threshold-input',
@@ -1606,6 +1607,7 @@ export class TagAnalyticsApp {
         countRefreshSettingHtml(currentCountTtl),
     );
     popover.innerHTML = `
+  <div class="di-popover-title">Settings</div>
   ${dataSettings}
   ${DASHBOARD_THEME_SELECT_HTML}
 
@@ -1678,7 +1680,7 @@ export class TagAnalyticsApp {
       if (isNaN(days) || days < 1) {
         showToast({
           type: 'warn',
-          message: '“Keep reports for” must be 1 day or more.',
+          message: '“Keep tag data for” must be 1 day or more.',
         });
         return;
       }
@@ -1835,7 +1837,7 @@ export class TagAnalyticsApp {
       // Loading: fetch in progress, block interaction
       btn.style.cursor = 'wait';
       btn.title =
-        `The report is being prepared… ${(progress ?? 0) > 0 ? progress + '%' : ''}`.trim();
+        `The dashboard is being prepared… ${(progress ?? 0) > 0 ? progress + '%' : ''}`.trim();
       if (iconContainer) {
         (iconContainer as HTMLElement).style.opacity = '0.5';
         (iconContainer as HTMLElement).style.filter = 'grayscale(1)';
@@ -1844,7 +1846,7 @@ export class TagAnalyticsApp {
         showToast({
           type: 'info',
           key: 'tag-preparing',
-          message: `The report is still being prepared (${progress ?? 0}%). It opens when it is ready.`,
+          message: `The dashboard is still being prepared (${progress ?? 0}%). It opens when it is ready.`,
         });
       };
     } else {
@@ -1867,14 +1869,17 @@ export class TagAnalyticsApp {
   createModal(): void {
     this.modal = createModal({
       id: 'tag-analytics-modal',
-      dialog: {windowId: 'tag-analytics-window', label: 'Tag analytics report'},
+      dialog: {
+        windowId: 'tag-analytics-window',
+        label: 'Tag analytics dashboard',
+      },
       resolveTheme: () =>
         resolveEffectiveDashboardTheme(this.settings.getDarkMode()),
       innerHtml: `
         <div id="tag-analytics-window">
           <button type="button" id="tag-analytics-close" aria-label="Close">&times;</button>
           <div id="tag-analytics-content">
-            <h2>Loading...</h2>
+            <h2>Loading…</h2>
           </div>
         </div>
       `,
@@ -2075,7 +2080,7 @@ export class TagAnalyticsApp {
            <div class="di-card di-flex-col-between di-summary-card">
               <div class="di-summary-card-top">
                   <div>
-                      <div class="di-card-label">Total Uploads</div>
+                      <div class="di-card-label">Total Posts</div>
                       <div class="di-summary-stat-value">${totalUploads}</div>
                       <div class="di-summary-stat-trend">
                           ${newPostsText(tagData.newPostCount)} <span class="di-summary-stat-trend-meta">(24h)</span>
@@ -2120,7 +2125,7 @@ export class TagAnalyticsApp {
                  <div id="status-pie-chart"></div>
                  <div id="status-pie-legend"></div>
               </div>
-              <div id="status-pie-loading">Loading data...</div>
+              <div id="status-pie-loading">Loading…</div>
            </div>
       </div>
     `;
@@ -2179,9 +2184,9 @@ export class TagAnalyticsApp {
       <div id="tag-analytics-milestones">
           <div class="di-section-head">
               <h3 class="di-section-title">Milestones</h3>
-              <button id="tag-milestones-toggle">Show More</button>
+              <button id="tag-milestones-toggle">Show more</button>
           </div>
-          <div id="milestones-loading">Checking milestones...</div>
+          <div id="milestones-loading">Checking milestones…</div>
           <div id="tag-milestones-grid-container" class="milestones-grid"></div>
       </div>
 
@@ -2191,7 +2196,7 @@ export class TagAnalyticsApp {
               <h3 class="di-section-title">Post History</h3>
               <div id="di-history-key"></div>
           </div>
-          <div id="chart-loading">Loading History Data...</div>
+          <div id="chart-loading">Loading…</div>
           <div id="history-chart-monthly"></div>
       </div>
     `;
@@ -2241,7 +2246,7 @@ export class TagAnalyticsApp {
 
     // Inject Header Controls (Settings, Reset)
     const anchor = document.getElementById('tag-settings-anchor');
-    if (anchor) this.injectHeaderControls(anchor);
+    if (anchor) this.injectHeaderControls(anchor, tagData.category);
 
     // NSFW Logic
     const nsfwCheck = document.getElementById('tag-analytics-nsfw-toggle');

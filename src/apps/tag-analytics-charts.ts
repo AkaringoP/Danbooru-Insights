@@ -210,7 +210,7 @@ export function buildPieSlices(
 
 /** In place of a report ranking a logged-out viewer did not get. */
 const RANKING_FAILED_ANONYMOUS =
-  "Danbooru's rankings need a login. Log in to see this one.";
+  "🔒 Danbooru's rankings need a login. Log in to see this one.";
 /** In place of a report ranking a logged-in viewer did not get. */
 const RANKING_FAILED =
   'Danbooru could not return this ranking. It is fetched again on the ' +
@@ -642,8 +642,8 @@ export class TagAnalyticsChartRenderer {
     if (toggleBtn && milestonePosts.length > 6) {
       toggleBtn.style.display = 'block';
       toggleBtn.textContent = this.isMilestoneExpanded
-        ? 'Show Less'
-        : 'Show More';
+        ? 'Show less'
+        : 'Show more';
       (grid as HTMLElement).style.maxHeight = this.isMilestoneExpanded
         ? '2000px'
         : '120px';
@@ -654,8 +654,8 @@ export class TagAnalyticsChartRenderer {
           ? '2000px'
           : '120px';
         toggleBtn.textContent = this.isMilestoneExpanded
-          ? 'Show Less'
-          : 'Show More';
+          ? 'Show less'
+          : 'Show more';
       };
     } else if (toggleBtn) {
       toggleBtn.style.display = 'none';

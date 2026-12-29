@@ -127,7 +127,7 @@ export function showThresholdPreviewModal(args: ThresholdPreviewArgs): void {
 
   const foot = document.createElement('div');
   foot.className = 'di-tt-modal-foot';
-  foot.textContent = 'Px = x-th percentile of active-day counts.';
+  foot.textContent = 'P70: seven of ten active days have this many or fewer.';
   body.appendChild(foot);
 
   card.appendChild(body);

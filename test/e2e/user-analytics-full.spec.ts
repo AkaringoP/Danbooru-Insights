@@ -111,7 +111,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
 
     // Every pie tab but the one it opens on (Boobs shows with NSFW only),
     // with the legend's name that says the tab has drawn: a tab counts its
-    // slices when first opened and shows "Loading..." meanwhile.
+    // slices when first opened and shows "Loading…" meanwhile.
     const tabs: Array<[mode: string, legend: string]> = [
       ['character', 'Characters'],
       ['artist', 'Artists'],
@@ -159,7 +159,7 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
         });
     }
 
-    await page.getByText('Show More', {exact: true}).click();
+    await page.getByText('Show more', {exact: true}).click();
     await expect.soft(page).toHaveScreenshot('dashboard-milestones-open.png', {
       ...EXACT,
       clip: await blockAround(page, '#analytics-milestone-container'),
@@ -810,7 +810,7 @@ test.describe('UserAnalyticsApp seasonal backdrop', () => {
     const toggle = settings.locator('#seasonal-backdrop-toggle');
     const save = settings.getByRole('button', {name: 'Save'});
     const setSwitch = async (on: boolean) => {
-      await page.locator('span[title="Settings"]').click();
+      await page.locator('span[title="Dashboard settings"]').click();
       await expect(toggle).toBeChecked({checked: !on});
       await expect(save).toBeDisabled();
       await toggle.setChecked(on);
@@ -1717,7 +1717,10 @@ test.describe('UserAnalyticsApp sync from the status line', () => {
       /Syncing uploads · [\d,]+ \/ 8,000 \(\d+%\)/,
     );
     await expect(line).toContainText('Fetching posts…');
-    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    const gear = page.getByRole('button', {
+      name: 'Dashboard settings',
+      exact: true,
+    });
     await expect(gear).toBeHidden();
 
     await expect(line).toContainText('Preparing the dashboard', {
@@ -1737,7 +1740,10 @@ test.describe('UserAnalyticsApp sync settings on a phone', () => {
 
   test('the ⚙ popover opens below the ⚙, inside the screen', async ({page}) => {
     const {mock, errors} = await openDashboard(page, {profile: true});
-    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    const gear = page.getByRole('button', {
+      name: 'Dashboard settings',
+      exact: true,
+    });
     await gear.click();
     const settings = page.getByRole('dialog', {name: 'Settings'});
     await expect(settings).toBeVisible();
@@ -1766,7 +1772,7 @@ test.describe('UserAnalyticsApp update notice', () => {
     }, Date.parse(SEED_NOW));
     const {mock, errors} = await openDashboard(page, {profile: true});
     const gear = page.getByRole('button', {
-      name: 'Settings (version 99.1.0 is available)',
+      name: 'Dashboard settings (version 99.1.0 is available)',
     });
     await expect(gear.locator('.di-update-dot')).toBeVisible();
     await gear.click();
@@ -1804,7 +1810,10 @@ test.describe('UserAnalyticsApp update notice', () => {
     page,
   }) => {
     const {mock, errors} = await openDashboard(page, {profile: true});
-    const gear = page.getByRole('button', {name: 'Settings', exact: true});
+    const gear = page.getByRole('button', {
+      name: 'Dashboard settings',
+      exact: true,
+    });
     await expect(gear.locator('.di-update-dot')).toHaveCount(0);
     await gear.click();
     const version = page
@@ -1881,7 +1890,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     const before = await entry(page);
     const popover = page.locator('.di-preview-popover');
     const open = async () => {
-      await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
+      await page.getByRole('button', {name: 'Open the preview'}).tap();
       await expect(popover).toBeVisible();
       await expect(popover.locator('.di-pcard')).toHaveAttribute(
         'data-state',
@@ -1899,7 +1908,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     await watchOpening(page);
     const line = page.locator('[id$="-header-status"]');
     const before = await line.textContent();
-    await page.getByRole('button', {name: 'Open quick mini-report'}).tap();
+    await page.getByRole('button', {name: 'Open the preview'}).tap();
     const popover = page.locator('.di-preview-popover');
     await expect(popover).toBeVisible();
     await expect(popover.locator('.di-pcard')).toHaveAttribute(
@@ -1912,7 +1921,7 @@ test.describe('UserAnalyticsApp preview popover on a phone', () => {
     // The line is back, its buttons with it.
     expect(await line.textContent()).toBe(before);
     await expect(
-      page.getByRole('button', {name: 'Open quick mini-report'}),
+      page.getByRole('button', {name: 'Open the preview'}),
     ).toBeVisible();
     expectCleanRun(mock, errors);
   });
@@ -1987,7 +1996,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     const before = await line.textContent();
     // A desktop's default: no 📋 on the line.
     await expect(
-      page.getByRole('button', {name: 'Open quick mini-report'}),
+      page.getByRole('button', {name: 'Open the preview'}),
     ).toHaveCount(0);
     await page.hover('.di-analytics-entry-btn');
     const popover = page.locator('.di-preview-popover');
@@ -1996,7 +2005,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     expect(await seenOpening(page)).toEqual(['note:closed', 'line:whole']);
     expect(await line.textContent()).toBe(before);
     await expect(
-      page.getByRole('button', {name: 'Settings', exact: true}),
+      page.getByRole('button', {name: 'Dashboard settings', exact: true}),
     ).toBeVisible();
     // Not pinned: it goes when the mouse does.
     await page.mouse.move(5, 900);
@@ -2011,7 +2020,9 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     const {mock, errors} = await openDashboard(page, {profile: true});
     const line = page.locator('[id$="-header-status"]');
     const before = await line.textContent();
-    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    await page
+      .getByRole('button', {name: 'Dashboard settings', exact: true})
+      .click();
     const settings = page.getByRole('dialog', {name: 'Settings'});
     const choice = settings.getByLabel('Open the preview');
     await expect(choice).toHaveValue('hover');
@@ -2020,7 +2031,7 @@ test.describe('UserAnalyticsApp preview popover profile card', () => {
     await expect(settings).toHaveCount(0);
 
     // The line is drawn again with its 📋, at once.
-    const mini = page.getByRole('button', {name: 'Open quick mini-report'});
+    const mini = page.getByRole('button', {name: 'Open the preview'});
     await expect(mini).toBeVisible();
     expect(before).not.toContain('📋');
     expect(await line.textContent()).toContain('📋');

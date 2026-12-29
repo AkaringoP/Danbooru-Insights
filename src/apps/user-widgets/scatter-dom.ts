@@ -243,6 +243,8 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
   // Reset Scale Button (year drill-down)
   const resetBtn = document.createElement('button');
   resetBtn.textContent = '<';
+  resetBtn.title = 'Back to all uploads';
+  resetBtn.setAttribute('aria-label', 'Back to all uploads');
   resetBtn.className = 'di-scatter-reset';
   resetBtn.style.background = 'var(--di-bg, #fff)';
   resetBtn.style.display = 'none';
@@ -259,7 +261,7 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
   filterContainer.className = 'di-scatter-filter di-scatter-filter-bar';
 
   const countLabel = document.createElement('span');
-  countLabel.textContent = '...';
+  countLabel.textContent = '…';
   countLabel.className = 'di-scatter-count';
   filterContainer.appendChild(countLabel);
 

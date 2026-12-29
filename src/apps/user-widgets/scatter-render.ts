@@ -20,10 +20,10 @@ import {
   computeScatterScale,
   filterVisiblePoints,
   getEligibleYThresholds,
-  uploadsText,
   buildPostsUrlForThreshold,
   shownFilters,
 } from './scatter-scale';
+import {counted} from '../../utils';
 import {
   drawScatterGrid,
   drawY10Emphasis,
@@ -199,9 +199,9 @@ function renderScatterCanvas(
       const yVal = state.mode === 'tags' ? d.t || 0 : d.s;
       return yVal >= t ? acc + 1 : acc;
     }, 0);
-    dom.countLabel.textContent = uploadsText(matched);
+    dom.countLabel.textContent = counted(matched, 'upload');
   } else {
-    dom.countLabel.textContent = uploadsText(visiblePoints.length);
+    dom.countLabel.textContent = counted(visiblePoints.length, 'upload');
   }
 
   // Draw grid + Y=10 emphasis (tag mode only)

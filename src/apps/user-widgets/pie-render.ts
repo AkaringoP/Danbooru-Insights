@@ -18,7 +18,7 @@ import {
 } from '../../ui/subtag-breakdown-tooltip';
 
 const log = createLogger('UserAnalyticsCharts');
-import {characterLabel, escapeHtml} from '../../utils';
+import {characterLabel, counted, escapeHtml} from '../../utils';
 import {
   buildSearchQuery,
   computePercentages,
@@ -500,10 +500,10 @@ function legendCount(
 
 /**
  * Build the tooltip body HTML for a single pie slice (thumb + label +
- * count/freq lines). Shared by the desktop mouseover handler and the
+ * its share and count on one line). Shared by the desktop mouseover handler and the
  * mobile touch handler so they stay in sync byte-for-byte.
  */
-function buildSliceTooltipHtml(args: {
+export function buildSliceTooltipHtml(args: {
   details: PieDetails;
   color: string;
   label: string;
@@ -522,26 +522,25 @@ function buildSliceTooltipHtml(args: {
   const safeLabel = escapeHtml(label);
   const isOtherSlice = details.kind === 'tag' && !!details.isOther;
   const approx = details.kind === 'tag' && details.estimated ? '≈' : '';
+  const share = `<strong class="di-pie-tip-value">${approx}${percentage}</strong>`;
+  // The favorites pie counts favorited posts, not the user's uploads.
+  const noun = currentPieTab === 'fav_copyright' ? 'post' : 'upload';
+  // A rating's count is never unknown. A slice without a count otherwise
+  // (Others, or one Danbooru did not give) shows its share alone.
+  const isRating = currentPieTab === 'rating';
+  const hasCount = isRating || (!isOtherSlice && !!details.count);
+  const line = hasCount
+    ? `${share} · ${approx}${counted(details.count, noun)}`
+    : share;
+  const textClass = isRating ? '' : ' class="di-pie-tip-text--narrow"';
+  const labelClass = isRating ? '' : ' di-pie-tip-label--wrap';
 
-  if (currentPieTab === 'rating') {
-    return `
-          <div class="di-pie-tip-row">
-            ${thumbHtml}
-            <div>
-              <div class="di-pie-tip-label" style="color: ${sliceColor};">${safeLabel}</div>
-              <div class="di-pie-tip-line">Count: <strong class="di-pie-tip-value">${details.count.toLocaleString()}</strong></div>
-              <div class="di-pie-tip-line">Ratio: <strong class="di-pie-tip-value">${percentage}</strong></div>
-            </div>
-          </div>
-        `;
-  }
   return `
           <div class="di-pie-tip-row">
             ${thumbHtml}
-            <div class="di-pie-tip-text--narrow">
-              <div class="di-pie-tip-label di-pie-tip-label--wrap" style="color: ${sliceColor};">${safeLabel}</div>
-              <div class="di-pie-tip-line">Freq: <strong class="di-pie-tip-value">${approx}${percentage}</strong></div>
-              ${!isOtherSlice ? `<div class="di-pie-tip-line">Posts: <strong class="di-pie-tip-value">${details.count ? approx + details.count.toLocaleString() : '?'}</strong></div>` : ''}
+            <div${textClass}>
+              <div class="di-pie-tip-label${labelClass}" style="color: ${sliceColor};">${safeLabel}</div>
+              <div class="di-pie-tip-line">${line}</div>
             </div>
           </div>
         `;
@@ -1609,7 +1608,7 @@ function renderPieFrame(args: {
   const pieContent = container.querySelector('.pie-content') as HTMLElement;
 
   if (!data) {
-    pieContent.innerHTML = '<div class="di-pie-message">Loading...</div>';
+    pieContent.innerHTML = '<div class="di-pie-message">Loading…</div>';
     return;
   }
 
@@ -2262,7 +2261,7 @@ export function renderPieWidget(
              </span>
          </div>
          <div class="pie-content di-pie-content" style="display:flex; justify-content:center; align-items:center;">
-             Loading...
+             Loading…
          </div>
      </div>
   `;
@@ -2283,7 +2282,7 @@ export function renderPieWidget(
 
     const pieContent = container.querySelector('.pie-content');
     if (pieContent)
-      pieContent.innerHTML = '<div class="di-pie-loading">Loading...</div>';
+      pieContent.innerHTML = '<div class="di-pie-loading">Loading…</div>';
 
     // Fav_Copy and the remote Artist tab count one search per candidate
     // at the counts lane's 1 req/s: the wait shows how far they are.

@@ -40,6 +40,7 @@ function row(
   artist: string,
   count: number,
   max: number,
+  estimated: boolean,
   opts: TopArtistsOptions,
 ): HTMLElement {
   const line = el('div', 'di-top-artist-row');
@@ -56,7 +57,7 @@ function row(
   name.append(link);
 
   const value = el('span', 'di-top-artist-count');
-  value.append(el('b', '', count.toLocaleString()));
+  value.append(el('b', '', `${estimated ? '≈' : ''}${count.toLocaleString()}`));
   value.append(
     ' ',
     el('span', 'di-top-artist-share', shareText(count, opts.total)),
@@ -92,7 +93,7 @@ function drawList(
   const max = entries[0][1];
   const list = el('div', 'di-top-artists-list');
   entries.forEach(([artist, n], i) =>
-    list.append(row(i + 1, artist, n, max, opts)),
+    list.append(row(i + 1, artist, n, max, !state.exact, opts)),
   );
   body.append(list);
   if (!state.exact) {

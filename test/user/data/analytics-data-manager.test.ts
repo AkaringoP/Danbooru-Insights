@@ -1222,7 +1222,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
   });
 
   // If only 5xx were retried, a single HTTP 429 would stop a 46k-post sync at
-  // ~42k and leave the user on "Resume Sync". These pin the retry classes end
+  // ~42k and leave the user on "Resume sync". These pin the retry classes end
   // to end.
   const onePost = [
     {

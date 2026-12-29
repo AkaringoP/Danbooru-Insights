@@ -369,6 +369,13 @@ function labelSwatch(cls: string): HTMLElement {
   return s;
 }
 
+/** Swatch for a symbol of the thumbnails' labels. */
+function symbolSwatch(symbol: string): HTMLElement {
+  const s = document.createElement('span');
+  s.textContent = symbol;
+  return s;
+}
+
 /**
  * The "?" colour-legend affordance for section A's header: hovering it (or, on
  * touch, tapping it) reveals what the thumbnail border colours and label
@@ -384,7 +391,7 @@ function makeColorLegend(): HTMLElement {
   icon.className = 'di-preview-legend-icon';
   icon.textContent = '?';
   icon.setAttribute('role', 'button');
-  icon.setAttribute('aria-label', 'What the colours mean');
+  icon.setAttribute('aria-label', 'What the colors mean');
   icon.tabIndex = 0;
   const pop = document.createElement('div');
   pop.className = 'di-preview-legend-pop';
@@ -401,6 +408,8 @@ function makeColorLegend(): HTMLElement {
   pop.appendChild(
     legendRow(labelSwatch('di-preview-label--flag'), 'Downvoted / abandoned'),
   );
+  pop.appendChild(legendRow(symbolSwatch('▲'), 'Score'));
+  pop.appendChild(legendRow(symbolSwatch('◫'), 'Number of general tags'));
   wrap.appendChild(icon);
   wrap.appendChild(pop);
   // Desktop reveals on hover/focus (CSS). Touch has no hover, so a tap toggles.

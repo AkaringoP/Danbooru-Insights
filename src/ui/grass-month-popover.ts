@@ -13,6 +13,7 @@ import {MonthStats} from '../types';
 import {metricLabel, monthLongName} from '../core/grass-month-stats';
 import {calcPopoverPositionBelow, applyPopoverChrome} from './popover-utils';
 import {applyPopoverPalette} from './settings-popover';
+import {counted} from '../utils';
 
 const POPOVER_ID = 'danbooru-grass-month-popover';
 /** Wide enough to seat the sparkline beside the headline (31 bars ≈ 96px). */
@@ -259,7 +260,7 @@ function renderContent(stats: MonthStats, caretLeft: number): string {
     <div class="di-gmp-rows">
       <div class="di-gmp-row">
         <span class="di-gmp-k">Active</span>
-        <span class="di-gmp-v">${stats.activeDays} / ${stats.denominatorDays} days</span>
+        <span class="di-gmp-v">${stats.activeDays} / ${counted(stats.denominatorDays, 'day')}</span>
       </div>
       <div class="di-gmp-bar"><div class="di-gmp-bar-fill" style="width:${ratioPct}%"></div></div>
       <div class="di-gmp-row">

@@ -217,7 +217,7 @@ export async function getCharacterDistribution(
   withThumbs: boolean,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Character Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Character Distribution…');
   const uploaderId = parseInt(userInfo.id || '0'); // Need ID for cache key
   const cacheKey = 'character_dist';
   const counts = manager.countBatch();
@@ -387,7 +387,7 @@ export async function getCopyrightDistribution(
   withThumbs: boolean,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Copyright Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Copyright Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'copyright_dist';
   const counts = manager.countBatch();

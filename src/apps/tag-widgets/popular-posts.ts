@@ -185,8 +185,8 @@ export function mountPopularPosts(
   refresh.setAttribute('aria-label', 'Another random post');
   const more = el('a', 'di-tag-popular-icon', '↗');
   more.target = '_blank';
-  more.title = 'Search these posts';
-  more.setAttribute('aria-label', 'Search these posts');
+  more.title = 'Open these posts as a search';
+  more.setAttribute('aria-label', 'Open these posts as a search');
   const picker = el('div', 'di-tag-popular-picker');
   picker.append(select, refresh, more);
 

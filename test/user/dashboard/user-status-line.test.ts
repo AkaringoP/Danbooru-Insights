@@ -110,7 +110,7 @@ describe("the profile's status line", () => {
         name: 'some missing',
         given: {count: 1200, total: 1500},
         text: 'Synced: 1,200 / 1,500',
-        note: 'Not fully synced',
+        note: 'Not fully synced · click 📊',
         synced: false,
       },
       {
@@ -124,7 +124,7 @@ describe("the profile's status line", () => {
         name: 'all there, no finished sync behind them',
         given: {repair: true},
         text: 'Synced: 100 / 100',
-        note: 'Not fully synced',
+        note: 'Not fully synced · click 📊',
         synced: false,
       },
       {

@@ -128,7 +128,7 @@ export async function getCommentaryDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Commentary Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Commentary Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'commentary_dist';
   const counts = manager.countBatch();
@@ -245,7 +245,7 @@ export async function getTranslationDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Translation Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Translation Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'translation_dist';
   const counts = manager.countBatch();
@@ -401,7 +401,7 @@ export async function getGenderDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Gender Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Gender Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'gender_dist';
   const counts = manager.countBatch();
@@ -539,7 +539,7 @@ export async function getBreastsDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Breasts Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Breasts Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'breasts_dist';
   const counts = manager.countBatch();
@@ -630,7 +630,7 @@ export async function getHairLengthDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Hair Length Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Hair Length Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'hair_length_dist';
   const counts = manager.countBatch();
@@ -735,7 +735,7 @@ export async function getHairColorDistribution(
   reportSubStatus: ((msg: string) => void) | null,
 ): Promise<DistributionItem[]> {
   if (!userInfo.name) return [];
-  if (reportSubStatus) reportSubStatus('Fetching Hair Color Distribution...');
+  if (reportSubStatus) reportSubStatus('Fetching Hair Color Distribution…');
   const uploaderId = parseInt(userInfo.id || '0');
   const cacheKey = 'hair_color_dist';
   const counts = manager.countBatch();

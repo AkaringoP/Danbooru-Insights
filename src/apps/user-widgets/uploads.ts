@@ -5,6 +5,7 @@
 import type {UserResources} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';
 import {daysSince} from './shared/dates';
+import {counted} from '../../utils';
 import uploadsDark from './shared/previews/uploads-dark.webp?inline';
 import uploadsLight from './shared/previews/uploads-light.webp?inline';
 
@@ -34,7 +35,7 @@ function allTimeDetails(data: UploadsInput, daysSinceFirst: number): string {
     avgUploads = (stats.count / daysSinceFirst).toFixed(2);
   }
   return detailColumn(`<div><strong>Average:</strong> ${avgUploads} uploads / day</div>
-           <div><strong>Max:</strong> ${summaryStats.maxUploads.toLocaleString('en-US')} uploads ${muted(`(${summaryStats.maxDate})`)}</div>`);
+           <div><strong>Max:</strong> ${counted(summaryStats.maxUploads, 'upload')} ${muted(`(${summaryStats.maxDate})`)}</div>`);
 }
 
 function lastYearDetails(data: UploadsInput, daysSinceFirst: number): string {
@@ -45,7 +46,7 @@ function lastYearDetails(data: UploadsInput, daysSinceFirst: number): string {
     avgUploads1Year = ((count1Year || 0) / days).toFixed(2);
   }
   return detailColumn(`<div><strong>Average:</strong> ${avgUploads1Year} uploads / day</div>
-           <div><strong>Max:</strong> ${(maxUploads1Year || 0).toLocaleString('en-US')} uploads ${muted(`(${maxDate1Year || 'N/A'})`)}</div>`);
+           <div><strong>Max:</strong> ${counted(maxUploads1Year || 0, 'upload')} ${muted(`(${maxDate1Year || 'N/A'})`)}</div>`);
 }
 
 function habitsDetails(data: UploadsInput, daysSinceFirst: number): string {
@@ -69,7 +70,7 @@ function habitsDetails(data: UploadsInput, daysSinceFirst: number): string {
       : '';
 
   return detailColumn(`<div><strong>Max Streak:</strong> ${maxStreak.toLocaleString('en-US')} day${maxStreak === 1 ? '' : 's'}${streakPeriod}</div>
-           <div><strong>Active Ratio:</strong> ${activeRatio}% ${muted(`(${activeDays.toLocaleString('en-US')} / ${daysSinceFirst.toLocaleString('en-US')} days)`)}</div>
+           <div><strong>Active Ratio:</strong> ${activeRatio}% ${muted(`(${activeDays.toLocaleString('en-US')} / ${counted(daysSinceFirst, 'day')})`)}</div>
            <div><strong>Active Avg:</strong> ${activeAvg} uploads / day</div>`);
 }
 
