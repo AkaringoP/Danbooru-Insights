@@ -609,13 +609,8 @@ const GLOBAL_CSS = `
     }
     /* -- "At a glance" (profile-summary-view.ts): dashboard card + popover -- */
     .di-ps-card {
-        background: var(--di-bg, #fff);
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        padding: 15px;
         display: flex;
         align-items: flex-start;
-        margin-bottom: 15px;
     }
     .di-ps-body {
         flex: 1;
@@ -1193,10 +1188,18 @@ const GLOBAL_CSS = `
 
     /* -- Layout Utilities -- */
     /* The look of every card of both dashboards; a widget of the user
-       dashboard that is its own card has .di-widget-card. */
+       dashboard that is its own card has .di-widget-card, one with a title
+       over it has its own frame. */
     .di-card,
     .di-card-sm,
     .di-widget-card,
+    .di-ps-card,
+    .di-created-tags-card,
+    .di-scatter-box,
+    .di-sig-frame,
+    .di-tag-cloud-card,
+    .di-taste-frame,
+    .di-utype-frame,
     .di-distribution-card,
     #history-chart-monthly.di-history {
         background: var(--di-bg, #ffffff);
@@ -1260,12 +1263,6 @@ const GLOBAL_CSS = `
     }
 
     /* Tag Cloud (ui/tag-cloud-widget.ts). */
-    .di-tag-cloud-card {
-        background: var(--di-bg, #fff);
-        border: 1px solid var(--di-border, #e1e4e8);
-        border-radius: 8px;
-        padding: 15px;
-    }
     .di-tag-cloud-tabs {
         display: flex;
         flex-wrap: wrap;
@@ -1691,12 +1688,6 @@ const GLOBAL_CSS = `
        \`.di-created-tags-table th/td\` (0,1,1); links list the visited /
        hover / active states because Danbooru's \`a:visited\`, \`a:hover\`
        outrank a single class. */
-    .di-created-tags-card {
-        background: var(--di-bg, #fff);
-        border: 1px solid var(--di-border, #e1e4e8);
-        border-radius: 8px;
-        padding: 15px;
-    }
     .di-created-tags-status--alias {
         color: #9000df;
         background: #f3e8ff;
@@ -1866,12 +1857,6 @@ const GLOBAL_CSS = `
     }
 
     /* Taste Timeline (apps/user-widgets/taste-timeline-render.ts). */
-    .di-taste-frame {
-        padding: 12px 14px;
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        background-color: var(--di-chart-bg, #fff);
-    }
     .di-taste-tabs {
         display: flex;
         gap: 6px;
@@ -2083,10 +2068,6 @@ const GLOBAL_CSS = `
         gap: 6px;
     }
     .di-sig-frame {
-        padding: 14px;
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        background-color: var(--di-chart-bg, #fff);
         color: var(--di-text, #333);
         font-size: var(--text-sm, 12px);
     }
@@ -2538,10 +2519,6 @@ const GLOBAL_CSS = `
 
     /* Uploader Type (apps/user-widgets/uploader-type-render.ts). */
     .di-utype-frame {
-        padding: 14px;
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        background-color: var(--di-chart-bg, #fff);
         color: var(--di-text, #333);
         font-size: var(--text-sm, 12px);
         --di-utype-explorer: #1baf7a;
@@ -3069,9 +3046,6 @@ const GLOBAL_CSS = `
     }
 
     /* Monthly Activity (apps/user-widgets/monthly-render.ts). */
-    .di-monthly-chart {
-        margin-top: 24px;
-    }
     .di-monthly-ratings {
         display: flex;
         align-items: center;
@@ -3735,17 +3709,25 @@ const GLOBAL_CSS = `
        the fallback for a page without Danbooru's stylesheet. A
        grid row of half-width widgets; every row goes to one column at
        768px and below (the mobile rules). */
+    /* Cards stand 15px apart, and a title 30px under the card before it:
+       the space is the list's, so any order of the widgets keeps it. */
+    .di-widget-list {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    .di-widget-list > :not(.di-widget-row, :first-child):has(.di-section-head) {
+        padding-top: 15px;
+    }
+    /* A widget that has drawn nothing gives its gap back. It stays in the
+       flow: a chart about to be drawn measures its width there. */
+    .di-widget-list > :empty {
+        margin-top: -15px;
+    }
     .di-widget-row {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
         gap: 15px;
-        margin-bottom: 35px;
-    }
-    .di-widget-spaced {
-        margin-top: 35px;
-    }
-    .di-milestones-host {
-        margin-top: 20px;
     }
     /* User dashboard Milestones (apps/user-widgets/milestones-render.ts). The
        grid keeps its initial max-height inline (the toggle writes it later)
@@ -4020,15 +4002,7 @@ const GLOBAL_CSS = `
        :focus-visible (0,1,0) sets outline and border-color and
        would beat a bare class. The phone rules on .di-scatter-toggle /
        -filter / -downvote win over these with !important. */
-    .di-scatter-wrap {
-        margin-top: 24px;
-        margin-bottom: 20px;
-    }
     .di-scatter-box {
-        background: var(--di-chart-bg, #fff);
-        border: 1px solid var(--di-border, #e1e4e8);
-        border-radius: 6px;
-        padding: 15px;
         position: relative;
     }
     .di-scatter-toggle-bar {

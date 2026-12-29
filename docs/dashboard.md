@@ -92,7 +92,9 @@ The app reads the layout once per open (`widgetsInLayout`) and both loads and mo
 
 The half / full pairing (`arrangeHosts`) applies to any order. Every row of half widgets goes to one column at 768px and below (the mobile rules), wherever the layout puts it.
 
-The rows stay separate grids, not one CSS grid. A grid would stop the vertical margins between blocks from collapsing, and `auto-fit` would make three columns on a wide screen.
+The rows stay separate grids, not one CSS grid. In one, `auto-fit` would make three columns on a wide screen.
+
+The space between widgets is the list's (`.di-widget-list`, `styles.ts`), so it is the same in any order: 15px between cards, and 30px over a title. A widget gives itself no margin above or below, and its card takes the look every card shares (the rule that begins with `.di-card`). One that has drawn nothing takes no space.
 
 ## The layout editor
 

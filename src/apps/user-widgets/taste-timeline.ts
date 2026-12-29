@@ -16,7 +16,6 @@ export const tasteTimelineWidget: UserWidgetDef = {
   width: 'full',
   needs: ['tasteTimeline'],
   mount(host, ctx) {
-    host.classList.add('di-widget-spaced');
     const options = {
       userName: ctx.user.normalizedName,
       signal: ctx.signal,

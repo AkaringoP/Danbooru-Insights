@@ -28,7 +28,6 @@ export const tagCloudWidget: UserWidgetDef = {
   },
   needs: ['tagCloud'],
   mount(host, ctx) {
-    host.classList.add('di-widget-spaced');
     const failed = (category: string) =>
       ctx.dataManager.loadFailed(`tag_cloud_${category}`);
     renderTagCloudWidget(host, {

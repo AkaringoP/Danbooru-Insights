@@ -16,7 +16,6 @@ export const milestonesWidget: UserWidgetDef = {
   // Reads its milestones itself, at the step the viewer picks.
   needs: [],
   mount(host, ctx) {
-    host.classList.add('di-milestones-host');
     return renderMilestonesWidget(
       host,
       ctx.dataManager,

@@ -37,7 +37,6 @@ export const uploaderTypeWidget: UserWidgetDef = {
   },
   needs: [],
   mount(host, ctx) {
-    host.classList.add('di-widget-spaced');
     // Drawn anew at each open, and kept while the widget is there.
     const own = Number(ctx.user.id);
     const dots = {
