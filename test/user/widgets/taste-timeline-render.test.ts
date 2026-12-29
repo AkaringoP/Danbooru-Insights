@@ -282,6 +282,43 @@ describe('renderTasteTimeline', () => {
     );
   });
 
+  it('searches the Others of the chosen year, from Gold', () => {
+    document.body.dataset.currentUserLevel = '30';
+    try {
+      const host = draw(timeline());
+      const others = () =>
+        decodeURIComponent(
+          host
+            .querySelector('.di-taste-legend li[data-series="others"] a')!
+            .getAttribute('href')!,
+        );
+      const without = timeline()
+        .copyright.series.map(s => `-${s.tag}`)
+        .join(' ');
+      expect(others()).toBe(
+        `/posts?tags=user:some_user ${without} date:2025-01-01...2026-01-01`,
+      );
+      host.querySelector<HTMLButtonElement>('.di-taste-year')!.click();
+      expect(others()).toBe(
+        `/posts?tags=user:some_user ${without} date:${timeline().years[0]}-01-01...${Number(timeline().years[0]) + 1}-01-01`,
+      );
+    } finally {
+      document.body.removeAttribute('data-current-user-level');
+    }
+  });
+
+  it('gives Others no link the viewer could not follow', () => {
+    document.body.dataset.currentUserLevel = '0';
+    try {
+      const host = draw(timeline());
+      expect(
+        host.querySelector('.di-taste-legend li[data-series="others"] a'),
+      ).toBeNull();
+    } finally {
+      document.body.removeAttribute('data-current-user-level');
+    }
+  });
+
   it('switches to the characters', () => {
     const host = draw(timeline());
     const tab = [...host.querySelectorAll('button.di-pie-tab')].find(

@@ -20,6 +20,7 @@ import type {TwoStepTapController} from '../../ui/two-step-tap';
 import type {D3Any} from '../../types';
 import * as d3 from 'd3';
 import {compactCount, totalAxisMax} from './shared/axis';
+import {othersSearch} from './shared/others-search';
 import {OTHERS_COLOR, type TagColors} from './shared/tag-colors';
 import {drawSwitch} from './shared/switch';
 import {sectionHead, svgEl} from '../../ui/dom';
@@ -432,6 +433,7 @@ function drawLegend(
   name: Kind,
   userName: string,
   colors: readonly string[],
+  year: string,
 ): HTMLElement {
   const list = document.createElement('ul');
   list.className = 'di-taste-legend';
@@ -445,8 +447,33 @@ function drawLegend(
       ),
     );
   });
-  list.append(legendItem(seriesKey(null), 'Others', OTHERS_COLOR, null));
+  list.append(
+    legendItem(
+      seriesKey(null),
+      'Others',
+      OTHERS_COLOR,
+      othersUrl(kind, userName, year),
+    ),
+  );
   return list;
+}
+
+/**
+ * The uploads of `year` in none of the series, or null when the viewer's tag
+ * limit does not take the search. By the year, unlike a series' own link:
+ * what Others holds is another thing each year.
+ */
+function othersUrl(
+  kind: TasteKind,
+  userName: string,
+  year: string,
+): string | null {
+  const query = othersSearch(
+    userName,
+    kind.series.map(s => s.tag),
+    yearTerm(year),
+  );
+  return query && searchUrl(query);
 }
 
 function legendItem(
@@ -520,8 +547,8 @@ function highlightSeries(
 /**
  * The legend's items mark their series in the plot. A mouse: while it is
  * on the item. A keyboard: while its link has the focus. A touch screen:
- * the first tap marks it, a second follows the link (Others, no link,
- * clears), a tap elsewhere clears. Returns the tap controller to end.
+ * the first tap marks it, a second follows the link (Others without
+ * one clears), a tap elsewhere clears. Returns the tap controller to end.
  */
 function wireLegend(
   plot: SVGSVGElement,
@@ -786,6 +813,11 @@ export function renderTasteTimeline(
         const detail = drawDetail(data, kind, i, options);
         moveSelection(host, column, selected, i, detail);
         selected = i;
+        const others = legend.querySelector<HTMLAnchorElement>(
+          `[data-series="${seriesKey(null)}"] a`,
+        );
+        const url = othersUrl(data[kind], options.userName, data.years[i]);
+        if (others && url) others.href = url;
       }
       host
         .querySelectorAll<HTMLButtonElement>('.di-taste-year')
@@ -810,6 +842,7 @@ export function renderTasteTimeline(
       kind,
       options.userName,
       colorsOf(kind),
+      data.years[selected],
     );
     legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));

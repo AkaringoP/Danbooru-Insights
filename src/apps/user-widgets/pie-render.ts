@@ -89,6 +89,12 @@ const PIE_RADIUS = 70;
  *  one colour in both of its tabs, and in Taste Timeline. */
 const COLOR_KIND: Record<string, string> = {fav_copyright: 'copyright'};
 
+/** The tabs whose Others can be searched: the posts with none of the tags drawn. */
+const OTHERS_SEARCHED: ReadonlySet<string> = new Set([
+  'copyright',
+  'character',
+]);
+
 /** The pie's context: the dashboard's, with its tags' colours. */
 interface PieContext extends ChartContext {
   tagColors?: TagColors;
@@ -215,6 +221,9 @@ export function processSlices(
   const drawn = data.filter(d => !d.isOther).map(colorKey);
   const colors = tagColors(COLOR_KIND[currentPieTab] ?? currentPieTab, drawn);
   const colorOf = new Map(drawn.map((key, i) => [key, colors[i]]));
+  const otherThan = OTHERS_SEARCHED.has(currentPieTab)
+    ? data.flatMap(d => (!d.isOther && (d as DistributionItem).tagName) || [])
+    : undefined;
   // Over the limit since before the rule: arrow complexity 22.
   // Tab-specific normalization (status
   // colors, rating labels, hair_color passthrough, tag fallbacks). Pure
@@ -247,6 +256,7 @@ export function processSlices(
       tagName: item.tagName,
       originalTag: item.originalTag,
       isOther: item.isOther,
+      otherThan: item.isOther ? otherThan : undefined,
       count: item.count,
       unknown: item.unknown,
       locked: item.locked,
@@ -1108,19 +1118,15 @@ export function renderPieLegend(args: {
     .map((d, idx) => {
       const {pct, countTitle} = legendCount(d.details, pctFor(d.label));
       const isOtherSlice = d.details.kind === 'tag' && !!d.details.isOther;
-      let targetUrl = '#';
-
-      if (!isOtherSlice) {
-        const query = buildSearchQuery(
-          d.details,
-          d.label,
-          normalizedName,
-          currentPieTab,
-        );
-        if (query) {
-          targetUrl = `/posts?tags=${encodeURIComponent(query)}`;
-        }
-      }
+      const query = buildSearchQuery(
+        d.details,
+        d.label,
+        normalizedName,
+        currentPieTab,
+      );
+      const targetUrl = query
+        ? `/posts?tags=${encodeURIComponent(query)}`
+        : '#';
 
       const swatchColor = safeColor(d.color);
       const safeLabel = escapeHtml(d.label);
@@ -1139,7 +1145,7 @@ export function renderPieLegend(args: {
                <div${subtagAttr} class="di-pie-legend-row">
                   <div class="di-pie-legend-swatch" style="background:${swatchColor};"></div>
                   ${
-                    isOtherSlice
+                    isOtherSlice && !query
                       ? `<div class="di-pie-legend-name" title="${safeLabel}">${safeLabel}</div>`
                       : `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="di-hover-underline di-pie-legend-link" title="${safeLabel}">${safeLabel}</a>`
                   }

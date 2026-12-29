@@ -417,6 +417,8 @@ export type PieDetails =
       tagName?: string;
       originalTag?: string;
       isOther?: boolean;
+      /** Of an Others that can be searched: the tags its posts do not have. */
+      otherThan?: string[];
       count: number;
       thumb?: string | null;
       /** The post `thumb` is of (`DistributionItem.thumbPost`). */

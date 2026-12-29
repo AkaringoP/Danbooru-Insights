@@ -786,6 +786,42 @@ describe('pie legend: a row under the mouse', () => {
   });
 });
 
+describe('pie legend: Others', () => {
+  const DATA = [
+    {name: 'fate', tagName: 'fate', count: 300, isOther: false},
+    {name: 'touhou', tagName: 'touhou', count: 200, isOther: false},
+    {name: 'original', tagName: 'original', count: 100, isOther: false},
+    {name: 'Others', tagName: '', count: 50, isOther: true},
+  ].map(d => ({...d, frequency: 0.2, thumb: null}));
+  const others = (tab: string) => {
+    const legendDiv = document.createElement('div');
+    renderPieLegend({
+      legendDiv,
+      processedData: processSlices(DATA, tab),
+      currentPieTab: tab,
+      pctFor: () => '25.0%',
+      normalizedName: 'fixture_user',
+    });
+    return legendDiv.lastElementChild!.querySelector('a');
+  };
+  afterEach(() => document.body.removeAttribute('data-current-user-level'));
+
+  it('is a search without the tags drawn, from Gold', () => {
+    document.body.dataset.currentUserLevel = '30';
+    for (const tab of ['copyright', 'character']) {
+      expect(decodeURIComponent(others(tab)!.getAttribute('href')!)).toBe(
+        '/posts?tags=user:fixture_user -fate -touhou -original',
+      );
+    }
+    expect(others('artist')).toBeNull();
+  });
+
+  it('is a plain name for a Member', () => {
+    document.body.dataset.currentUserLevel = '20';
+    expect(others('copyright')).toBeNull();
+  });
+});
+
 describe('pie legend: Fav_Copy estimated slices (v10)', () => {
   const DATA = [
     {name: 'fate', tagName: 'fate', count: 300},
