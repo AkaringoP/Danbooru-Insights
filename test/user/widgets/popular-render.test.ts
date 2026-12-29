@@ -153,6 +153,45 @@ describe('renderTopPostsWidget', () => {
     expect(getRandomPosts).toHaveBeenCalledWith(user, ['s']);
   });
 
+  it("offers to ask again when the week's or the best posts failed", async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const getRecentPopularPosts = vi.fn(async () => byRating(500));
+    const getTopPostsByType = vi.fn(async () => {
+      throw new Error('HTTP 500');
+    });
+    renderTopPostsWidget(
+      host,
+      null,
+      {...byRating(200, 's'), failed: true},
+      byRating(300),
+      false,
+      {
+        getRecentPopularPosts,
+        getTopPostsByType,
+      } as unknown as AnalyticsDataManager,
+      {targetUser: user},
+    );
+    const text = () => host.querySelector('.top-post-content')!.textContent!;
+    const again = () =>
+      host.querySelector<HTMLElement>('.di-load-failed-retry')!;
+    // General did not come; the request failed, so it is not "none".
+    expect(text()).toContain('Could not load the post.');
+    again().click();
+    expect(text()).toBe('Loading…');
+    await vi.waitFor(() => expect(text()).toContain('Post #501'));
+    expect(getRecentPopularPosts).toHaveBeenCalledWith(user, true);
+
+    // A second failure keeps the button.
+    const select = host.querySelector('select')!;
+    select.value = 'most';
+    select.dispatchEvent(new Event('change'));
+    again().click();
+    await vi.waitFor(() => expect(getTopPostsByType).toHaveBeenCalled());
+    await vi.waitFor(() => expect(again()).not.toBeNull());
+    expect(text()).toContain('Could not load the post.');
+  });
+
   it('waits for the random posts without holding the card back', async () => {
     let arrive!: (posts: PostsByRating | null) => void;
     const host = document.createElement('div');

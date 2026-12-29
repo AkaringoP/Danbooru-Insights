@@ -66,6 +66,7 @@ An empty list that a loader answers after a failed run is not "none". `Analytics
 | A tag analysis | It says so beside the button and hands the button back |
 | A widget's mount throws, or its resources fail when it is switched on later | "Could not load <title>." in its own place, with a Try again |
 | A Grass year | It says so in the heatmap's place (`renderError`, `#danbooru-grass-error`) |
+| A week's or a best post of Popular Posts | "Could not load the post." with a Try again |
 
 The widget's Try again (`showFailure` in `dashboard-widget.ts`) mounts it afresh with a new lifetime.
 
@@ -252,6 +253,7 @@ The card (`popular-render.ts`) shows one post at a time: Popular this week (the 
 - Each is by rating, with one G / S / Q / E choice for all three, G at first.
 - Q and E are shown while NSFW is on, and give way to G when it goes off.
 - 🔄 asks for another random post of the rating shown only.
+- A week's or a best post whose request failed is drawn as in [Failures](#failures): Try again asks for that choice's posts once more (`askAgain`). A random post that failed says that 🔄 tries again.
 - A rating without a post says, for example, "No Sensitive uploads in the last 7 days."
 - The week's ↗ searches `user:X order:score age:<1w rating:<r>`.
 
@@ -375,13 +377,13 @@ The tags this user uploads more often than Danbooru as a whole does, larger the 
 
 Every upload as a dot by date and score (or general tag count), coloured by rating, with rating and downvote filters (`scatter.ts` and the `scatter-*.ts` files). It is locked under 300 uploads. It starts the fields backfill and shows its progress.
 
-### Median band
-
-Over the points are drawn the median of each month's visible points (score, or general tag count in Tag Count mode) as a line, and their middle half (Q1 to Q3) as a shaded band, in `--di-link`.
 ### The line at ten tags
 
 In Tag Count mode the red 10 on the axis opens a box with the uploads under ten tags, by general tags and by tags in all, each a link to its search. Without a year opened the numbers are the account's (`userStats`). With one opened they are that year's, counted from the points (`countUnderTenTags`), and the searches carry `date:<year>-01-01..<year>-12-31`. The count by all tags is the unknown mark when a row of the year was stored before that count was kept.
 
+### Median band
+
+Over the points are drawn the median of each month's visible points (score, or general tag count in Tag Count mode) as a line, and their middle half (Q1 to Q3) as a shaded band, in `--di-link`.
 
 - Months are used while at most 60 are in view, quarters beyond (`bandPeriodFor`; the browser's calendar, as the axis).
 - A period with fewer than 10 points breaks the band.

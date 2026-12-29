@@ -5,6 +5,7 @@ import {type PostRating, type PostsByRating} from '../../core/analytics/types';
 const log = createLogger('UserAnalyticsCharts');
 import {characterLabel, escapeHtml, getBestThumbnailUrl} from '../../utils';
 import type {ChartContext} from './shared/chart-context';
+import {loadFailedView} from '../../ui/load-failed';
 
 /** What the card shows: the week's best, the best of all, or a random one. */
 type PostMode = 'recent' | 'most' | 'random';
@@ -26,11 +27,8 @@ function noPostText(
   state: 'loading' | 'failed' | 'none',
 ): string {
   if (state === 'loading') return 'Loading…';
-  if (state === 'failed') {
-    return mode === 'random'
-      ? 'Could not load a post. 🔄 tries again.'
-      : 'Could not load the post. It is asked for again when the report is next opened.';
-  }
+  // The other two modes draw their failure with a button of its own.
+  if (state === 'failed') return 'Could not load a post. 🔄 tries again.';
   return mode === 'recent'
     ? `No ${RATING_NAMES[tab]} uploads in the last 7 days.`
     : `No ${RATING_NAMES[tab]} uploads.`;
@@ -141,6 +139,25 @@ export function renderTopPostsWidget(
     }
   };
 
+  /**
+   * Asks again for the posts of a mode whose request failed. All its
+   * ratings come in one request, so the whole group is replaced.
+   */
+  const askAgain = async (mode: PostMode) => {
+    topPostGroups[mode] = undefined;
+    renderTopPostContent();
+    try {
+      topPostGroups[mode] =
+        mode === 'most'
+          ? await dataManager.getTopPostsByType(context.targetUser, true)
+          : await dataManager.getRecentPopularPosts(context.targetUser, true);
+    } catch (err) {
+      log.warn('Failed to load the popular posts again', {error: err});
+      topPostGroups[mode] = null;
+    }
+    renderTopPostContent();
+  };
+
   const renderTopPostContent = () => {
     const data = topPostGroups[currentWidgetMode]?.[currentTab] ?? null;
     const contentDiv = container.querySelector(
@@ -150,14 +167,17 @@ export function renderTopPostsWidget(
 
     syncButtons(!!data);
 
+    const why = data ? null : emptyState();
+    if (why === 'failed' && currentWidgetMode !== 'random') {
+      contentDiv.replaceChildren(
+        loadFailedView('the post', () => void askAgain(currentWidgetMode)),
+      );
+      return;
+    }
     if (!data) {
       const empty = document.createElement('div');
       empty.className = 'di-popular-empty';
-      empty.textContent = noPostText(
-        currentWidgetMode,
-        currentTab,
-        emptyState(),
-      );
+      empty.textContent = noPostText(currentWidgetMode, currentTab, why!);
       contentDiv.replaceChildren(empty);
       return;
     }
