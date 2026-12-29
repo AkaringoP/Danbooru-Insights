@@ -324,6 +324,8 @@ While the months do not fit the card and scroll, a strip at the card's top shows
 
 `tasteTimeline`, full width, after Monthly Activity. One column a year (the first four characters of `created_at`, the account's zone, as the monthly chart), filled to 100% with the shares of the copyrights (or, by a switch, the characters) that were some year's top three, with Others above them. It needs two years with uploads.
 
+Each column is stacked by its own year, the most uploaded at the bottom, so the order can differ from year to year. The legend keeps one order, and a tag keeps its colour.
+
 - The copyright / character switch moves each column's boundary from the old kind's height to the new one's, a column after another, over 450 ms through `motionMs`.
 - A legend item marks its series and dims the rest while a mouse is on it or its link has a keyboard focus. On a touch screen a first tap marks it and a second follows the link.
 - The line beside the switch is short ("Uploads by copyright · any year's top 3") so that both fit a phone.

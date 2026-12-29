@@ -74,14 +74,17 @@ const TASTE_INCOMPLETE_NOTE =
 
 /** A segment of a column: a series' (or Others') share of the year. */
 interface Segment {
+  /** Its place among the series, and so in the legend; null for Others. */
+  series: number | null;
   tag: string | null;
   count: number;
   color: string;
 }
 
 /**
- * The segments of year `i`, bottom up: the series in their order, then
- * Others (the year's uploads not in them). Overlaps (a crossover holds two
+ * The segments of year `i`, bottom up: the series by their uploads of that
+ * year, the most first (equal ones in the legend's order), then Others (the
+ * year's uploads not in them). Overlaps (a crossover holds two
  * works) can make the series add up past the year's uploads; the column is
  * then filled by their sum, and Others is empty.
  */
@@ -91,13 +94,17 @@ export function yearSegments(
   i: number,
   colors: readonly string[],
 ): Segment[] {
-  const segments: Segment[] = kind.series.map((s, k) => ({
-    tag: s.tag,
-    count: s.counts[i] ?? 0,
-    color: colors[k],
-  }));
+  const segments: Segment[] = kind.series
+    .map((s, k) => ({
+      series: k,
+      tag: s.tag,
+      count: s.counts[i] ?? 0,
+      color: colors[k],
+    }))
+    .sort((a, b) => b.count - a.count);
   const sum = segments.reduce((n, s) => n + s.count, 0);
   segments.push({
+    series: null,
     tag: null,
     count: Math.max(0, posts - sum),
     color: OTHERS_COLOR,
@@ -223,8 +230,8 @@ function drawPlot(
     const full = columnHeight(data, view, i);
     let top = PLOT_TOP + PLOT_HEIGHT;
     const counts: SVGTextElement[] = [];
-    for (const [j, s] of segments.entries()) {
-      const key = seriesKey(s.tag === null ? null : j);
+    for (const s of segments) {
+      const key = seriesKey(s.series);
       const h = fill > 0 ? (full * s.count) / fill : 0;
       top -= h;
       // Seen while the series is marked; a year without it says 0.
