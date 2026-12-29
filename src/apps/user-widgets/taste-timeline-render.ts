@@ -27,8 +27,11 @@ import {sectionHead, svgEl} from '../../ui/dom';
 
 type Kind = 'copyright' | 'character';
 
-/** The frame's padding and border, both sides. */
-const FRAME_INSET = 30;
+/**
+ * The frame's padding (15px) and border (1px), both sides. Counted short, the
+ * plot is wider than its box and a scrollbar shows under it.
+ */
+const FRAME_INSET = 32;
 /** The y axis' room, left of the columns. */
 const AXIS_WIDTH = 40;
 /** Narrower than this, the plot scrolls sideways instead. */

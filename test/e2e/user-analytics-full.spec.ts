@@ -472,6 +472,13 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator('[data-widget="tasteTimeline"]');
+    // The years fit the card: a plot wider than its box, by the border's two
+    // pixels, puts a scrollbar under it. Only the size tells here, since a
+    // headless browser draws no scrollbars.
+    const over = await widget
+      .locator('.di-taste-scroll')
+      .evaluate(el => el.scrollWidth - el.clientWidth);
+    expect(over).toBe(0);
     const toggle = widget.getByRole('switch', {name: 'Compare years'});
     await toggle.focus();
     await page.keyboard.press('Space');
