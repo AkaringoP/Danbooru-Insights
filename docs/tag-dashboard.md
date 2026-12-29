@@ -12,6 +12,7 @@ It looks as the user dashboard does: a grey window (`--di-window`), and white ca
 
 - 🔄 analyzes the tag again, however few posts are new, as a delta sync (`_updateNow`). The report on screen stays, with the progress beside its dates, until the new one takes its place; a failure leaves it there and says so.
 - A dashboard closed meanwhile is not opened again: the button beside the tag's name gets the new report.
+- ⚙ opens the settings and closes them, as on the user dashboard. Escape closes them first, the dashboard after.
 - 🗑 is here and not in ⚙, since it deletes one tag's data and ⚙ sets every tag's.
 
 ### The pie's legend
@@ -62,8 +63,8 @@ Each is by rating, as the user dashboard's card:
 - G at first; an NSFW rating gives way to G when the switch goes off.
 - On a narrow card the tabs go under the menu.
 - Active posts only (`rating:<r> status:active`).
-- The post's artist, copyright and character tags are links to `/posts` for that tag, in their category's colour, as on the user dashboard's card (`ui/post-tag-lines.ts`).
 - The uploader's name is under the date, in their level's colour, a link to their profile.
+- The post's artist, copyright and character tags are links to `/posts` for that tag, in their category's colour, as on the user dashboard's card (`ui/post-tag-lines.ts`).
 
 A rating without a post says so ("No Questionable posts in the last month.").
 

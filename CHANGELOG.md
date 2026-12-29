@@ -66,6 +66,8 @@ and a phone's screen.
 - A click on the pie's Others searched a tag named "others", and one on a day
   without approvals opened the same profile in a new tab.
 - **Show more** comes whenever a milestone card is hidden.
+- The tag dashboard's ⚙ closes its open settings, and Escape closes them before
+  the dashboard, where they stayed behind on the page.
 - With a year open in Post Performance, the box at the line of ten tags counts and
   searches that year.
 - **On a phone**: controls are a finger high, the dashboard's header no longer

@@ -7,7 +7,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../../src/core/database';
 import type {RateLimitedFetch} from '../../src/core/rate-limiter';
-import type {SettingsManager} from '../../src/core/settings';
+import {SettingsManager} from '../../src/core/settings';
 import type {DanbooruPost, TagAnalyticsMeta} from '../../src/types';
 
 vi.mock('d3', () => ({}));
@@ -393,19 +393,20 @@ describe('mountPopularPosts', () => {
   });
 });
 
+function makeApp(settings = {} as unknown as SettingsManager) {
+  const app = new TagAnalyticsApp(
+    {} as unknown as Database,
+    settings,
+    'touhou',
+    {fetch: vi.fn()} as unknown as RateLimitedFetch,
+  );
+  const patch = vi
+    .spyOn(app.dataService, 'patchCachedReport')
+    .mockResolvedValue();
+  return {app, patch};
+}
+
 describe('the tag dashboard row', () => {
-  function makeApp() {
-    const app = new TagAnalyticsApp(
-      {} as unknown as Database,
-      {} as unknown as SettingsManager,
-      'touhou',
-      {fetch: vi.fn()} as unknown as RateLimitedFetch,
-    );
-    const patch = vi
-      .spyOn(app.dataService, 'patchCachedReport')
-      .mockResolvedValue();
-    return {app, patch};
-  }
   type Internals = {
     _mountTagWidgets(meta: TagAnalyticsMeta): void;
     _destroyTagWidgets(): void;
@@ -525,6 +526,43 @@ describe('the tag dashboard row', () => {
   });
 });
 
+describe('the ⚙ of the tag dashboard', () => {
+  it('opens the settings, closes them, and opens them again', () => {
+    const {app} = makeApp(new SettingsManager());
+    const gear = document.createElement('button');
+    document.body.replaceChildren(gear);
+    gear.onclick = () => app.showSettingsPopover(gear);
+    const open = () =>
+      document.querySelectorAll('#tag-analytics-settings-popover').length;
+    gear.click();
+    expect(open()).toBe(1);
+    gear.click();
+    expect(open()).toBe(0);
+    gear.click();
+    expect(open()).toBe(1);
+    // Closed another way, the next press opens them.
+    document.querySelector<HTMLElement>('#popover-cancel-btn')!.click();
+    expect(open()).toBe(0);
+    gear.click();
+    expect(open()).toBe(1);
+
+    // Escape closes them and not the dashboard, which listens too.
+    const dashboard = vi.fn();
+    document.addEventListener('keydown', dashboard);
+    const escape = () =>
+      gear.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+      );
+    escape();
+    expect(open()).toBe(0);
+    expect(document.activeElement).toBe(gear);
+    expect(dashboard).not.toHaveBeenCalled();
+    escape();
+    expect(dashboard).toHaveBeenCalledTimes(1);
+    document.removeEventListener('keydown', dashboard);
+  });
+});
+
 describe('fetchPopularPost', () => {
   const failing = (response: unknown) =>
     new TagAnalyticsDataService(
@@ -541,6 +579,9 @@ describe('fetchPopularPost', () => {
     expect(some.urls()[0]).toContain(
       encodeURIComponent('touhou order:score rating:g status:active'),
     );
+    // The uploader's name comes with the post, not by a second request.
+    expect(some.urls()).toHaveLength(1);
+    expect(some.urls()[0]).toContain('uploader[id,name,level_string]');
     const none = makeService(() => []);
     expect(
       await none.service.fetchPopularPost('touhou', 'all', 'g'),
@@ -561,6 +602,3 @@ describe('fetchPopularPost', () => {
     await expect(odd.fetchPopularPost('touhou', 'all', 'g')).rejects.toThrow();
   });
 });
-    // The uploader's name comes with the post, not by a second request.
-    expect(some.urls()).toHaveLength(1);
-    expect(some.urls()[0]).toContain('uploader[id,name,level_string]');

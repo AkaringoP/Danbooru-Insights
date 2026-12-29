@@ -165,6 +165,8 @@ export class TagAnalyticsApp {
 
   /** The Top Artists / Popular Posts row's widgets, ended by each redraw. */
   private _tagWidgets: Array<{destroy: () => void}> = [];
+  /** Closes the settings popover; null while none is open. */
+  private _closeSettings: (() => void) | null = null;
   private _popularWidget: {onNsfwChange: (enabled: boolean) => void} | null =
     null;
   /** Popular Posts' menu and rating, kept across redraws. */
@@ -1567,13 +1569,14 @@ export class TagAnalyticsApp {
   }
 
   /**
-   * Shows the settings popover for data retention.
+   * Opens the settings popover, or closes the open one: ⚙ does both.
    * @param {!Element} target The button element that triggered the popover.
    */
   showSettingsPopover(target: HTMLElement): void {
-    // Remove existing
-    const existing = document.getElementById('tag-analytics-settings-popover');
-    if (existing) existing.remove();
+    if (this._closeSettings) {
+      this._closeSettings();
+      return;
+    }
 
     const currentDays = this.dataService.getRetentionDays();
     const currentThreshold = this.dataService.getSyncThreshold();
@@ -1668,10 +1671,22 @@ export class TagAnalyticsApp {
     );
     setTimeout(() => document.addEventListener('click', closeHandler), 0);
 
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      closePopover();
+      target.focus();
+    };
+    // Capture: Escape closes the settings, not the dashboard under them.
+    document.addEventListener('keydown', onKey, true);
+
     const closePopover = (): void => {
       popover.remove();
       document.removeEventListener('click', closeHandler);
+      document.removeEventListener('keydown', onKey, true);
+      this._closeSettings = null;
     };
+    this._closeSettings = closePopover;
 
     cancelBtn.onclick = closePopover;
 
