@@ -1007,6 +1007,7 @@ export class TagAnalyticsDataService {
       const val = localStorage.getItem('danbooru_tag_analytics_sync_threshold');
       return val ? parseInt(val, 10) : null;
     } catch {
+      // Storage unavailable: no choice was kept, so the caller's default holds.
       return null;
     }
   }

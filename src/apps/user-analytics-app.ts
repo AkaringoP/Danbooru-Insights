@@ -410,6 +410,7 @@ export class UserAnalyticsApp {
           throw e;
         });
       const line = content.querySelector<HTMLElement>('.di-dash-backfill');
+      // `run` logs its failure, and the next open takes the backfill up again.
       void (line
         ? showBackfillStatus(line, run)
         : run(() => {}).catch(() => {}));
@@ -481,18 +482,16 @@ export class UserAnalyticsApp {
         // A sync ran → force deferred distributions to revalidate (see below).
         this.syncJustRan = true;
         void this.updateHeaderStatus();
-        // The Quick Sync's view replaced the spinner: a new one, and its
-        // updater, for the resource load.
+        // The spinner is gone under the Quick Sync's view, and its updater
+        // with it: the resource load needs both.
         reportProgress = paintLoadingSpinner(content);
       } else {
         perfMeta.path = 'syncSkipped';
       }
 
-      // Resume gate, decided from the pre-check alone: run after the data
-      // load, it would keep a user left short by a failed sync waiting
-      // through the whole count load before the "Sync needed" view
-      // appeared. Quick Sync just rewrote the DB, so its pre-check
-      // numbers are stale: that path keeps the post-fetch check.
+      // Asked before the data load, or a user left short by a failed sync
+      // would wait through every count only to be told "Sync needed". A
+      // Quick Sync makes these numbers stale: its check comes after the load.
       const threshold = this.settings.getSyncThreshold();
       if (
         !didQuickSync &&

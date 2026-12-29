@@ -112,7 +112,7 @@ export interface ScatterDom {
     color: string;
   }>;
 
-  // Under the plot
+  /** Under the plot: what a click or a drag on it does. */
   hint: HTMLElement;
   /** Names the dashed lines drawn (filled each render pass). */
   linesKey: HTMLElement;

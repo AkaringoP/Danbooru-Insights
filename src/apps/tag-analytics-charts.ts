@@ -342,7 +342,7 @@ function pieColors(type: string): (key: string) => string {
   return key => (key === 'others' ? '#888' : inTurn(key));
 }
 
-/** Puts the tooltip at a pointer (in the window), whole in the window. */
+/** Puts the tooltip beside a pointer, moved in where the window would cut it. */
 function placeTooltip(
   tooltip: HTMLElement,
   pointer: {pageX: number; pageY: number},

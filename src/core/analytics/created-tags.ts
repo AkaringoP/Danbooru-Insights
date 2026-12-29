@@ -132,7 +132,8 @@ export async function getCreatedTags(
           }
         }
       } catch {
-        /* proceed with current name only */
+        // The list still holds what was reported under the current name.
+        // Tags reported under an earlier one are missing from it.
       }
     }
 
@@ -215,7 +216,8 @@ export async function getCreatedTags(
           aliasMap.set(name, aliasResp[0].consequent_name);
         }
       } catch {
-        /* skip */
+        // The tag stays in the list as an empty one, without the name it
+        // was aliased to.
       }
       aliasChecked++;
       if (aliasChecked % 10 === 0 || aliasChecked === emptyTagNames.length) {

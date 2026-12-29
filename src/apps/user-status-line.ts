@@ -449,7 +449,8 @@ function writeStatus(
   // A non-breaking space: an empty row would let the line shrink.
   texts.sub.textContent = status.sub || '\u00a0';
   line.style.color = status.color;
-  // Danbooru colours a heading's children itself: the first text is told.
+  // The first text sits in a heading, whose children Danbooru colours
+  // itself: the line's colour does not reach it.
   texts.head.style.color = status.color;
   line.classList.toggle('di-status-running', !!status.running);
 }

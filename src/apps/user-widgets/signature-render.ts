@@ -160,6 +160,7 @@ function drawHero(
   picture.target = '_blank';
   picture.rel = 'noopener';
   hero.append(picture);
+  // A picture that did not come is left out: the text beside it says it all.
   void pictureOf(data.pictureIds, options)
     .catch(() => null)
     .then(found => {
@@ -203,6 +204,7 @@ function drawHero(
       : ` of ${formatCount(lead.posts)} posts`,
   );
   if (lead.first) facts.append(` · first one ${lead.first}`);
+  // Without its answer the rank goes unsaid, which claims nothing.
   void options
     .loadRank(lead)
     .catch(() => null)

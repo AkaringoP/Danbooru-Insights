@@ -505,8 +505,7 @@ function legendCount(
 
 /**
  * Build the tooltip body HTML for a single pie slice (thumb + label +
- * its share and count on one line). Shared by the desktop mouseover handler
- * and the mobile touch handler so they stay in sync byte-for-byte.
+ * its share and count on one line), the same for a mouse and for a finger.
  */
 export function buildSliceTooltipHtml(args: {
   details: PieDetails;

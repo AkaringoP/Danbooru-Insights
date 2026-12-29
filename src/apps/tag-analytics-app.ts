@@ -240,7 +240,9 @@ export class TagAnalyticsApp {
         return;
       }
     } catch {
-      return; // On network error, silently skip
+      // Not known to be a tag this dashboard can analyze: the page stays as
+      // Danbooru made it, and a reload asks again.
+      return;
     }
 
     // Only inject the button in idle state: no data fetching until user clicks

@@ -3,6 +3,7 @@
  * legend crossfades.
  */
 import * as d3 from 'd3';
+import {el} from '../../ui/dom';
 import {motionMs} from '../../ui/motion';
 import type {D3Any} from '../../types';
 
@@ -64,13 +65,12 @@ export function closeSlices(exit: D3Any, arc: D3Any): void {
 }
 
 /**
- * The legend's crossfade for tab switches (the chart turns by its own
- * slices, see `settleSlices`). Clones the current pieContent children
- * into an absolutely-positioned overlay, the chart's copy unseen, so the
- * originals can re-render in place via the d3 join, then fades the
- * overlay out once loadTabFn resolves. Bails (drops the snapshot) if
- * the user has switched to a different tab while the fetch was in
- * flight.
+ * Changes the tab under a copy of the old legend, which fades out over the
+ * new one. The copy is the one that goes, not the live content: d3 keeps its
+ * nodes, and with them their tooltips and hover.
+ *
+ * A tab opened for the first time shows "Loading…" instead, which takes the
+ * copy away with the rest of the content.
  */
 export function runTabCrossfade(args: {
   pieContent: HTMLElement;
@@ -79,36 +79,17 @@ export function runTabCrossfade(args: {
   getCurrentTab: () => string;
 }): void {
   const {pieContent, mode, loadTab, getCurrentTab} = args;
-  // Crossfade: same pattern the tag-cloud widget uses (350 ms opacity
-  // transition between two overlapping wrappers). The current children
-  // (chart wrapper + legend) are cloneNode'd into an absolutely
-  // positioned snapshot that overlays the originals; the originals
-  // re-render in place via d3 join behind it; once the new data is
-  // ready, the snapshot fades to 0, revealing the freshly rendered
-  // content underneath. Keeping d3 references on the live chart
-  // wrapper means tooltip / hover bindings survive the transition.
   const TRANSITION_MS = 350;
-  // Drop any in-flight snapshot from a previous rapid tab tap so we
-  // don't pile up overlays.
+  // Tabs tapped quickly would pile their copies up.
   pieContent.querySelectorAll('.di-pie-snapshot').forEach(n => n.remove());
   const piStyles = window.getComputedStyle(pieContent);
-  const snapshot = document.createElement('div');
-  snapshot.className = 'di-pie-snapshot';
-  // Fill the parent (pieContent) exactly: `position: absolute` +
-  // 0/0/100%/100% relative to a positioned ancestor avoids any
-  // bounding-rect math / containing-block ambiguity that would upset
-  // the alignment. Innerlay snapshot in pieContent
-  // (not the outer card) so it tracks pieContent's exact rect even
-  // if the dashboard layout shifts. Trade-off: loadTab's uncached
-  // path wipes pieContent.innerHTML, which removes the snapshot
-  // and skips the transition for first-time tab visits: that's
-  // fine because the user still sees a Loading message there.
+  const snapshot = el('div', 'di-pie-snapshot');
+  // The copy lays its children out as the content it covers does.
   snapshot.style.display = piStyles.display;
   snapshot.style.flexDirection = piStyles.flexDirection;
   snapshot.style.alignItems = piStyles.alignItems;
   snapshot.style.justifyContent = piStyles.justifyContent;
-  // Preserve the parent's 3D context so the cloned chart wrapper
-  // keeps its rotateX(40deg) tilt during the fade.
+  // Without it the copy of the tilted chart would lie flat.
   snapshot.style.perspective = piStyles.perspective;
   for (const child of Array.from(pieContent.children) as HTMLElement[]) {
     const copy = child.cloneNode(true) as HTMLElement;
@@ -121,18 +102,14 @@ export function runTabCrossfade(args: {
   }
   pieContent.classList.add('di-pie-content--fading');
   pieContent.appendChild(snapshot);
-  // Force layout commit so the browser has a "before" frame
-  // (opacity:1) to interpolate from. Without this, when loadTab
-  // resolves synchronously (cached tab), the microtask + RAF can
-  // batch the opacity 1→0 change with the initial style and skip
-  // the transition entirely.
+  // A tab already loaded comes back before the browser has drawn the copy
+  // once: without a layout here there is no opacity to fade from, and the
+  // copy would vanish at once.
   void snapshot.getBoundingClientRect();
 
   void loadTab(mode).then(() => {
     if (getCurrentTab() !== mode) {
-      // User switched again before this tab finished: drop the
-      // stale snapshot immediately so it doesn't sit on top of the
-      // newer transition's snapshot.
+      // Another tab was chosen meanwhile, and its copy lies under this one.
       snapshot.remove();
       return;
     }

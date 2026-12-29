@@ -362,7 +362,7 @@ export async function getTranslationDistribution(
               }
             })
             .catch(() => {
-              /* monitoring only */
+              // It only checks the assumption: the pie does not use it.
             });
         } else if (item.query) {
           if (!fitsViewerTagLimit(item.query)) {
