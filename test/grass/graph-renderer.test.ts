@@ -52,6 +52,7 @@ import {
   GraphRenderer,
   buildGrassUrlBuilder,
   hourlyLevel,
+  hourlyRange,
 } from '../../src/ui/graph-renderer';
 import {SettingsManager} from '../../src/core/settings';
 import {hideGrassMonthPopover} from '../../src/ui/grass-month-popover';
@@ -1068,5 +1069,37 @@ describe('buildGrassUrlBuilder', () => {
     expect(buildGrassUrlBuilder('approvals', 'a_b', 7)('2026-03-04', 0)).toBe(
       null,
     );
+  });
+});
+
+describe('hourlyRange', () => {
+  it('names the counts each level is drawn for', () => {
+    expect([0, 1, 2, 3, 4].map(l => hourlyRange(l, 890))).toEqual([
+      '0',
+      '1-222',
+      '223-445',
+      '446-667',
+      '668-890',
+    ]);
+  });
+
+  it('agrees with hourlyLevel on every count', () => {
+    for (const max of [1, 2, 3, 4, 5, 7, 10, 99, 101]) {
+      for (let count = 0; count <= max; count++) {
+        const range = hourlyRange(hourlyLevel(count, max), max)!;
+        const [from, to = from] = range.split('-').map(Number);
+        expect(count).toBeGreaterThanOrEqual(from);
+        expect(count).toBeLessThanOrEqual(to);
+      }
+    }
+  });
+
+  it('has none for a level that no count reaches', () => {
+    expect([1, 2, 3, 4].map(l => hourlyRange(l, 1))).toEqual([
+      null,
+      null,
+      null,
+      '1',
+    ]);
   });
 });

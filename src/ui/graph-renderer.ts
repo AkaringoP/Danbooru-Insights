@@ -36,7 +36,7 @@ import {
 import {calcTooltipPositionByPointer} from './popover-utils';
 import {el} from './dom';
 import {actAsButton} from './keyboard-button';
-import {counted} from '../utils';
+import {counted, formatCount} from '../utils';
 import {
   isTouchDevice,
   createTwoStepTap,
@@ -293,8 +293,6 @@ const GRASS_INLINE_CSS = `
           }
           .large-grass-cell:hover {
             transform: scale(1.1);
-            background-color: var(--grass-text, #30363d);
-            opacity: 0.15;
             box-shadow: 0 2px 6px rgba(0,0,0,0.1);
           }
           #danbooru-approvals-popover .gallery-btn {
@@ -362,6 +360,20 @@ const GRASS_INLINE_CSS = `
 export function hourlyLevel(count: number, max: number): number {
   if (count <= 0 || max <= 0) return 0;
   return Math.min(4, Math.max(1, Math.ceil((count / max) * 4)));
+}
+
+/**
+ * The counts {@link hourlyLevel} draws in `level`, for the legend, or null
+ * when it draws none: a busiest hour under four leaves some levels unused.
+ */
+export function hourlyRange(level: number, max: number): string | null {
+  if (level === 0) return '0';
+  const from = Math.floor((max * (level - 1)) / 4) + 1;
+  const to = Math.floor((max * level) / 4);
+  if (from > to) return null;
+  return from === to
+    ? formatCount(to)
+    : `${formatCount(from)}-${formatCount(to)}`;
 }
 
 /** Inject the grass stylesheet exactly once per page. Idempotent: a second
@@ -1642,10 +1654,6 @@ export class GraphRenderer {
     const header = document.getElementById('danbooru-grass-summary-header');
     if (header) header.textContent = `Hourly ${metric} Distribution`;
 
-    // Dynamic Relative Scale (User Request: 5 Segments from 0 to Max)
-    // Range is divided into 5 equal parts (0-20%, 20-40%, 40-60%, 60-80%, 80-100%)
-    // This maps to Levels 0, 1, 2, 3, 4.
-    // Small counts in the bottom 20% will appear as Level 0 (Empty/Gray).
     const max = Math.max(...hourlyCounts, 1);
 
     const isTouch = isTouchDevice();
@@ -1742,21 +1750,10 @@ export class GraphRenderer {
     // Update Legend Tooltips with Dynamic Ranges
     const legend = document.getElementById('danbooru-grass-summary-legend');
     if (legend) {
-      const step = max / 5;
       const rects = legend.querySelectorAll('.legend-rect');
       rects.forEach(r => {
         const l = parseInt(r.getAttribute('data-level') ?? '0');
-        let minRange, maxRange;
-
-        if (l === 0) {
-          minRange = 0;
-          maxRange = Math.floor(step);
-        } else {
-          minRange = Math.floor(step * l) + 1;
-          maxRange = Math.floor(step * (l + 1));
-        }
-
-        if (l === 4) maxRange = max; // Clamp max
+        const range = hourlyRange(l, max);
 
         // Remove native tooltip
         r.removeAttribute('title');
@@ -1764,10 +1761,10 @@ export class GraphRenderer {
         // Add custom dark tooltip
         (r as HTMLElement).onmouseenter = _e => {
           const tooltip = document.getElementById('danbooru-grass-tooltip');
-          if (!tooltip) return;
+          if (!tooltip || range === null) return;
 
           tooltip.style.opacity = '1';
-          tooltip.innerHTML = `${minRange} - ${maxRange}`;
+          tooltip.textContent = range;
 
           const rect = r.getBoundingClientRect();
           const tooltipRect = tooltip.getBoundingClientRect();
