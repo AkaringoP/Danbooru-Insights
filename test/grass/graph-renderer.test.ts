@@ -48,7 +48,7 @@ const {resolvePrevDecemberTotal} = vi.hoisted(() => ({
 }));
 vi.mock('../../src/core/grass-prev-month', () => ({resolvePrevDecemberTotal}));
 
-import {GraphRenderer} from '../../src/ui/graph-renderer';
+import {GraphRenderer, hourlyLevel} from '../../src/ui/graph-renderer';
 import {SettingsManager} from '../../src/core/settings';
 import {hideGrassMonthPopover} from '../../src/ui/grass-month-popover';
 import type {DataManager} from '../../src/core/data-manager';
@@ -1029,5 +1029,23 @@ describe('GraphRenderer.renderError', () => {
     gr.renderError('two', () => {});
     expect(document.querySelectorAll('#danbooru-grass-error')).toHaveLength(1);
     expect(error()?.textContent).toContain('two');
+  });
+});
+
+describe('hourlyLevel', () => {
+  it('gives an hour with anything in it a colour, however busy another is', () => {
+    expect(hourlyLevel(1, 100)).toBe(1);
+    expect(hourlyLevel(19, 100)).toBe(1);
+  });
+
+  it('cuts the busiest hour into quarters', () => {
+    expect([25, 26, 50, 51, 75, 76, 100].map(n => hourlyLevel(n, 100))).toEqual(
+      [1, 2, 2, 3, 3, 4, 4],
+    );
+  });
+
+  it('keeps the empty colour for an empty hour', () => {
+    expect(hourlyLevel(0, 100)).toBe(0);
+    expect(hourlyLevel(0, 0)).toBe(0);
   });
 });

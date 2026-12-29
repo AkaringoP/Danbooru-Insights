@@ -316,6 +316,16 @@ const GRASS_INLINE_CSS = `
           }
         `;
 
+/**
+ * The colour level (0 to 4) of an hour that holds `count` of the busiest
+ * hour's `max`: quarters of it, and level 0 for an empty hour only. An hour
+ * with anything in it is never the empty colour, however busy another is.
+ */
+export function hourlyLevel(count: number, max: number): number {
+  if (count <= 0 || max <= 0) return 0;
+  return Math.min(4, Math.max(1, Math.ceil((count / max) * 4)));
+}
+
 /** Inject the grass stylesheet exactly once per page. Idempotent: a second
  *  call is a no-op via the data-id check. */
 function ensureGrassStyles(): void {
@@ -1638,16 +1648,7 @@ export class GraphRenderer {
 
     cells.forEach((cell, i) => {
       const count = hourlyCounts[i] || 0;
-      let level = 0;
-
-      if (count > 0) {
-        // Calculate level: 0 to 4
-        level = Math.floor((count / max) * 5);
-        // Clamp to max level 4 (for the top 100% case which results in 5)
-        if (level > 4) level = 4;
-      }
-
-      // Apply color
+      const level = hourlyLevel(count, max);
       (cell as HTMLElement).style.background = `var(--grass-level-${level})`;
       // Remove native tooltip
       cell.removeAttribute('title');
