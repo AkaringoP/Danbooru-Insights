@@ -77,6 +77,7 @@ and a phone's screen.
   dashboard's button have dark colours.
 - Names in legends, rankings and Similar uploaders are cut only where there is no
   room.
+- User History wraps a long row on a narrow window, in place of a scrollbar.
 
 ---
 

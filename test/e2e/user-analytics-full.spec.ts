@@ -471,19 +471,40 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
     expectCleanRun(mock, errors);
   });
 
+  test('only Monthly Activity scrolls sideways on a desktop', async ({
+    page,
+  }) => {
+    await page.setViewportSize(WHOLE_DASHBOARD);
+    const {mock, errors} = await openDashboard(page);
+    // A box two pixels too narrow for what it holds has a scrollbar under
+    // it. Only the sizes tell, since a headless browser draws none.
+    const sideways = () =>
+      page.evaluate(
+        content =>
+          [...document.querySelectorAll(`${content} *`)]
+            .filter(
+              el =>
+                el.scrollWidth > el.clientWidth &&
+                /auto|scroll/.test(getComputedStyle(el).overflowX),
+            )
+            .map(el => el.className),
+        CONTENT,
+      );
+    for (const width of [1280, 1017, 800]) {
+      await page.setViewportSize({width, height: 5000});
+      await expect
+        .poll(sideways, {message: `${width}px wide`})
+        .toEqual(['scroll-wrapper di-monthly-scroll']);
+    }
+    expectCleanRun(mock, errors);
+  });
+
   test('Taste Timeline compares the years, each as tall as its uploads', async ({
     page,
   }) => {
     await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
     const widget = page.locator('[data-widget="tasteTimeline"]');
-    // The years fit the card: a plot wider than its box, by the border's two
-    // pixels, puts a scrollbar under it. Only the size tells here, since a
-    // headless browser draws no scrollbars.
-    const over = await widget
-      .locator('.di-taste-scroll')
-      .evaluate(el => el.scrollWidth - el.clientWidth);
-    expect(over).toBe(0);
     const toggle = widget.getByRole('switch', {name: 'Compare years'});
     await toggle.focus();
     await page.keyboard.press('Space');

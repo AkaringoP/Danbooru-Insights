@@ -939,8 +939,8 @@ const GLOBAL_CSS = `
     @media (pointer: fine) {
         .di-pie-tabs-row button.di-pie-tab { padding: 2px 8px; }
     }
-    /* A date never breaks at its hyphens. */
-    .di-user-history-timeline .di-card-muted { white-space: nowrap; }
+    /* A row wraps in a narrow card, but a date never at its hyphens. */
+    .di-timeline-row .di-card-muted { white-space: nowrap; }
     .di-pie-content {
         flex: 1;
         min-height: 160px;
@@ -4463,9 +4463,6 @@ const GLOBAL_CSS = `
         border-left: 2px solid var(--di-border-light, #eee);
         padding-left: 12px;
     }
-    .di-timeline-row {
-        white-space: nowrap;
-    }
     /* The timeline takes the height its row has and asks for little itself:
        a long one scrolls instead of stretching the card beside it. */
     .di-history-host > .di-card-body,
@@ -5064,12 +5061,6 @@ const GLOBAL_CSS = `
       .di-history-host .di-user-history-timeline {
         position: static;
         max-height: 160px;
-      }
-
-      /* Timeline row word wrap */
-      .di-timeline-row {
-        white-space: normal !important;
-        word-break: break-word !important;
       }
 
       .di-top-post-thumb {
