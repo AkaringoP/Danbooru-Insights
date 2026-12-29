@@ -87,6 +87,20 @@ describe('renderHistoryCard', () => {
     expect(host.classList.contains('di-widget-card')).toBe(true);
     expect(host.textContent).toContain('User History');
     expect(host.querySelectorAll('.di-timeline-row')).toHaveLength(5);
+    expect(host.textContent).not.toContain('could not be loaded');
+  });
+
+  it('says so when the level changes could not be loaded', () => {
+    const host = document.createElement('div');
+    renderHistoryCard(
+      host,
+      data({levelChanges: [], levelChangesFailed: true}),
+      user,
+      TODAY,
+    );
+    const rows = [...host.querySelectorAll('.di-timeline-row')];
+    expect(rows).toHaveLength(5);
+    expect(rows[4].textContent).toBe('Level changes could not be loaded.');
   });
 });
 

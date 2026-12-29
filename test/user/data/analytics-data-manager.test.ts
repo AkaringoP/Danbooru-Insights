@@ -3129,6 +3129,83 @@ describe('getRecentPostsPreview: uploader tag-count (mintag) join', () => {
   });
 });
 
+describe('getLevelChangeHistory', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const PROMOTED = {
+    created_at: '2022-09-12T00:00:00Z',
+    body: 'You have been promoted to a Gold level account from Member.',
+  };
+  const managerWith = (
+    reply: (url: string) => {
+      ok: boolean;
+      status: number;
+      json: () => Promise<unknown>;
+    },
+  ) =>
+    new AnalyticsDataManager(
+      makeSyncDb(makePostsTable()) as never,
+      makeSyncRateLimiter(async (url: string) => reply(url)) as never,
+    );
+  const ok = (rows: unknown) => ({
+    ok: true,
+    status: 200,
+    json: async () => rows,
+  });
+
+  it('reads the promotions and demotions, oldest first', async () => {
+    const manager = managerWith(url =>
+      ok(url.includes('promoted') ? [PROMOTED] : []),
+    );
+    const changes = await manager.getLevelChangeHistory(makeSyncUser(), true);
+    expect(changes).toMatchObject([
+      {fromLevel: 'Member', toLevel: 'Gold', isPromotion: true},
+    ]);
+    expect(manager.loadFailed('level_change_history')).toBe(false);
+  });
+
+  it.each([
+    ['a refused request', {ok: false, status: 500, json: async () => ({})}],
+    ['an error body', ok({success: false})],
+  ])('marks %s as a failed load, not as no changes', async (_what, bad) => {
+    const manager = managerWith(url =>
+      url.includes('demoted') ? bad : ok([PROMOTED]),
+    );
+    const save = vi.spyOn(manager, 'saveStats');
+    expect(await manager.getLevelChangeHistory(makeSyncUser(), true)).toEqual(
+      [],
+    );
+    expect(manager.loadFailed('level_change_history')).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps the changes saved before when the request fails', async () => {
+    const manager = managerWith(() => ({
+      ok: false,
+      status: 429,
+      json: async () => ({}),
+    }));
+    vi.spyOn(manager, 'getStats').mockResolvedValue([
+      {
+        date: '2022-09-12T00:00:00.000Z',
+        fromLevel: 'Member',
+        toLevel: 'Gold',
+        isPromotion: true,
+      },
+    ]);
+    const changes = await manager.getLevelChangeHistory(makeSyncUser(), true);
+    expect(changes).toHaveLength(1);
+    expect(changes[0].date).toBeInstanceOf(Date);
+    expect(manager.loadFailed('level_change_history')).toBe(false);
+  });
+});
+
 describe('getActivityDistribution: feeds that fail', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});

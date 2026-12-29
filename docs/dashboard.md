@@ -66,6 +66,7 @@ An empty list that a loader answers after a failed run is not "none". `Analytics
 | A tag analysis | It says so beside the button and hands the button back |
 | A widget's mount throws, or its resources fail when it is switched on later | "Could not load <title>." in its own place, with a Try again |
 | A Grass year | It says so in the heatmap's place (`renderError`, `#danbooru-grass-error`) |
+| The level changes | User History keeps what it has and adds "Level changes could not be loaded."; the level lines of Monthly Activity and Post Performance are not drawn. Changes saved before are used instead when there are any |
 | A week's or a best post of Popular Posts | "Could not load the post." with a Try again |
 
 The widget's Try again (`showFailure` in `dashboard-widget.ts`) mounts it afresh with a new lifetime.
