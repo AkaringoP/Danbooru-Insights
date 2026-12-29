@@ -37,6 +37,23 @@ describe('pie slice tooltip line', () => {
     expect(line({count: 30, isOther: true})).toBe('12.5%');
   });
 
+  it('has the colour in a swatch and not on the name', () => {
+    const host = document.createElement('div');
+    host.innerHTML = buildSliceTooltipHtml({
+      details: {kind: 'tag', count: 2} as PieDetails,
+      color: '#123456',
+      label: 'Touhou',
+      currentPieTab: 'copyright',
+      percentage: '12.5%',
+    });
+    const label = host.querySelector<HTMLElement>('.di-pie-tip-label');
+    expect(label?.textContent).toBe('Touhou');
+    expect(label?.style.color).toBe('');
+    expect(
+      host.querySelector<HTMLElement>('.di-pie-tip-swatch')?.style.background,
+    ).toBe('rgb(18, 52, 86)');
+  });
+
   it('counts posts on the favorites pie', () => {
     expect(line({count: 3}, 'fav_copyright')).toBe('12.5% · 3 posts');
   });

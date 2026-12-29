@@ -25,6 +25,7 @@ import {
   type MountedDashboard,
   type WidgetLifetime,
 } from './dashboard-widget';
+import {createTagColors} from './user-widgets/shared/tag-colors';
 import {USER_WIDGETS} from './user-widgets/registry';
 import {
   createDashboardBackfill,
@@ -381,6 +382,7 @@ export class UserAnalyticsApp {
       resource: key => resources.value(key),
       dataManager,
       nsfwEnabled: () => nsfw.enabled,
+      tagColors: createTagColors(),
       backfill,
     };
     const {dashboard, mounted} = mountWidgets(

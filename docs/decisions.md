@@ -7,6 +7,7 @@ made twice by accident. A new one is a row here, with its reason. "Account" and
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-29 | A tag has one colour in the pie and in Taste Timeline, from the timeline's palette. | A copyright was light blue in one and orange in the other. The pie's old order ran through neighbouring hues that a colour blind reader could not tell apart, and most of its lighter steps cannot carry the timeline's white text. |
 | 2026-12-29 | One colour a post status everywhere: Danbooru's blue, red and grey for pending, flagged and deleted, gold for banned, pink for appealed. | A deleted post was red in the pie and grey in the preview, and flagged and deleted were two reds that could not be told apart. Gold and pink were the pair that stayed apart from the rest under simulated colour blindness. |
 | 2026-12-29 | The user dashboard's pie changes tab as the tag dashboard's: the slices turn, where the whole chart crossfaded. | The owner asked for the two to match, and the turning shows which slice became which. |
 | 2026-12-29 | A tab that replaces a whole block fades the new content in for 160 ms; charts keep their own transitions and the scatter plot has none. | Four tabs changed their content with no sign that the click did anything, beside others that moved. |

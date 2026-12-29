@@ -6,12 +6,12 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {TasteTimeline} from '../../../src/core/taste-timeline';
 import {
-  TASTE_COLORS,
   renderTasteTimeline,
   segmentLabel,
   yearShare,
   yearSegments,
 } from '../../../src/apps/user-widgets/taste-timeline-render';
+import {createTagColors} from '../../../src/apps/user-widgets/shared/tag-colors';
 
 const timeline = (): TasteTimeline => ({
   years: ['2024', '2025'],
@@ -48,6 +48,7 @@ function draw(data: TasteTimeline | null, updating = false) {
     userName: 'some_user',
     signal: controller.signal,
     listen: vi.fn(),
+    tagColors: createTagColors(),
     fetchPostDetails: async () => null,
     updating,
   });
@@ -56,10 +57,10 @@ function draw(data: TasteTimeline | null, updating = false) {
 
 describe('yearSegments', () => {
   it('stacks the series, then Others for the rest of the year', () => {
-    const segs = yearSegments(timeline().copyright, 20, 1);
+    const segs = yearSegments(timeline().copyright, 20, 1, ['#111', '#222']);
     expect(segs.map(s => [s.tag, s.count, s.color])).toEqual([
-      ['touhou', 4, TASTE_COLORS[0]],
-      ['blue_archive', 12, TASTE_COLORS[1]],
+      ['touhou', 4, '#111'],
+      ['blue_archive', 12, '#222'],
       [null, 4, '#9e9e9e'],
     ]);
   });
@@ -74,7 +75,7 @@ describe('yearSegments', () => {
       rising: [[]],
       tags: [0],
     };
-    expect(yearSegments(kind, 10, 0).at(-1)?.count).toBe(0);
+    expect(yearSegments(kind, 10, 0, ['#111', '#222']).at(-1)?.count).toBe(0);
   });
 });
 
@@ -122,6 +123,7 @@ describe('renderTasteTimeline', () => {
       userName: 'some_user',
       signal: new AbortController().signal,
       listen: vi.fn(),
+      tagColors: createTagColors(),
       fetchPostDetails: async () => null,
     });
     expect(host.querySelectorAll('.di-taste-note')).toHaveLength(1);

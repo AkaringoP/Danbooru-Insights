@@ -20,26 +20,11 @@ import type {TwoStepTapController} from '../../ui/two-step-tap';
 import type {D3Any} from '../../types';
 import * as d3 from 'd3';
 import {compactCount, totalAxisMax} from './shared/axis';
+import {OTHERS_COLOR, type TagColors} from './shared/tag-colors';
 import {drawSwitch} from './shared/switch';
 import {sectionHead, svgEl} from '../../ui/dom';
 
 type Kind = 'copyright' | 'character';
-
-/**
- * One colour a series, in the series' order (the largest first): hues
- * apart for neighbouring columns, each dark enough for white text (4.5:1).
- */
-export const TASTE_COLORS = [
-  '#c2185b',
-  '#1565c0',
-  '#00796b',
-  '#5e35b1',
-  '#d84315',
-  '#2e7d32',
-  '#6d4c41',
-  '#8e24aa',
-] as const;
-const OTHERS_COLOR = '#9e9e9e';
 
 /** The frame's padding and border, both sides. */
 const FRAME_INSET = 30;
@@ -67,6 +52,8 @@ export interface TasteTimelineOptions {
   /** The account's name as a search term (`user:<name>`). */
   userName: string;
   signal: AbortSignal;
+  /** The dashboard's tag colours, the pie's too. */
+  tagColors: TagColors;
   listen(target: EventTarget, type: string, handler: (e: Event) => void): void;
   fetchPostDetails(postId: number): Promise<DanbooruPost | null>;
   /**
@@ -102,11 +89,12 @@ export function yearSegments(
   kind: TasteKind,
   posts: number,
   i: number,
+  colors: readonly string[],
 ): Segment[] {
   const segments: Segment[] = kind.series.map((s, k) => ({
     tag: s.tag,
     count: s.counts[i] ?? 0,
-    color: TASTE_COLORS[k % TASTE_COLORS.length],
+    color: colors[k],
   }));
   const sum = segments.reduce((n, s) => n + s.count, 0);
   segments.push({
@@ -151,6 +139,8 @@ const NUMBER_ROOM = 13;
 /** What the columns show. */
 interface View {
   kind: TasteKind;
+  /** Its series' colours, in their order. */
+  colors: readonly string[];
   /** Each as tall as its year's uploads, not all of them full. */
   compare: boolean;
 }
@@ -225,7 +215,7 @@ function drawPlot(
     });
     g.addEventListener('click', () => onPick(i));
     const x = AXIS_WIDTH + column * i + (column - bar) / 2;
-    const segments = yearSegments(kind, data.posts[i], i);
+    const segments = yearSegments(kind, data.posts[i], i, view.colors);
     const fill = Math.max(
       data.posts[i],
       segments.reduce((n, s) => n + s.count, 0),
@@ -434,6 +424,7 @@ function drawLegend(
   kind: TasteKind,
   name: Kind,
   userName: string,
+  colors: readonly string[],
 ): HTMLElement {
   const list = document.createElement('ul');
   list.className = 'di-taste-legend';
@@ -442,7 +433,7 @@ function drawLegend(
       legendItem(
         seriesKey(k),
         tagLabel(s.tag, name),
-        TASTE_COLORS[k % TASTE_COLORS.length],
+        colors[k],
         searchUrl(`user:${userName} ${s.tag}`),
       ),
     );
@@ -755,6 +746,11 @@ export function renderTasteTimeline(
     return;
   }
 
+  const colorsOf = (k: Kind) =>
+    options.tagColors(
+      k,
+      data[k].series.map(s => s.tag),
+    );
   let kind: Kind = 'copyright';
   let compare = false;
   let selected = data.years.length - 1;
@@ -772,7 +768,11 @@ export function renderTasteTimeline(
     const avail = Math.max(0, host.clientWidth - FRAME_INSET - AXIS_WIDTH);
     hidePostHoverCard();
     const column = Math.max(MIN_COLUMN, avail / data.years.length);
-    const view = (): View => ({kind: data[kind], compare});
+    const view = (): View => ({
+      kind: data[kind],
+      colors: colorsOf(kind),
+      compare,
+    });
     const pick = (i: number) => {
       if (i !== selected) {
         hidePostHoverCard();
@@ -798,7 +798,12 @@ export function renderTasteTimeline(
     const scroll = document.createElement('div');
     scroll.className = 'di-taste-scroll';
     const plot = drawPlot(data, view(), column, selected, pick);
-    const legend = drawLegend(data[kind], kind, options.userName);
+    const legend = drawLegend(
+      data[kind],
+      kind,
+      options.userName,
+      colorsOf(kind),
+    );
     legendTap = wireLegend(plot, legend);
     scroll.append(plot, drawYears(data, column, selected, pick));
     const top = document.createElement('div');
@@ -826,7 +831,7 @@ export function renderTasteTimeline(
     // left them.
     scroll.scrollLeft = keepScroll ?? scroll.scrollWidth;
     if (morphFrom) {
-      morphColumns(plot, data, {kind: data[morphFrom], compare}, view());
+      morphColumns(plot, data, {...view(), kind: data[morphFrom]}, view());
     }
   };
 

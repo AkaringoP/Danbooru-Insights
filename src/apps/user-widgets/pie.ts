@@ -44,7 +44,7 @@ export const pieWidget: UserWidgetDef = {
       distributions,
       ctx.nsfwEnabled(),
       ctx.dataManager,
-      {targetUser: ctx.user},
+      {targetUser: ctx.user, tagColors: ctx.tagColors},
       ctx.resource('summaryStats').firstUploadDate,
       ctx.signal,
     );

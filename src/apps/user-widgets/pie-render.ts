@@ -37,6 +37,12 @@ import {
 } from '../../ui/two-step-tap';
 import type {PieDetails, PieSlice} from '../user-analytics-data';
 import type {ChartContext} from './shared/chart-context';
+import {
+  createTagColors,
+  OTHERS_COLOR,
+  TAG_COLORS,
+  type TagColors,
+} from './shared/tag-colors';
 import {RATING_COLORS, RATING_LABELS} from './shared/ratings';
 import {STATUS_COLORS} from '../../core/status-colors';
 import {loadFailedView} from '../../ui/load-failed';
@@ -79,26 +85,15 @@ const PIE_RADIUS = 70;
 // PIE WIDGET: MODULE-LEVEL CONSTANTS
 // ============================================================
 
-/** Default 16-color palette used when the source data does not provide a
- *  custom color (hair_color does; status uses STATUS_COLORS instead). */
-const PIE_PALETTE = [
-  '#e91e63',
-  '#9c27b0',
-  '#673ab7',
-  '#3f51b5',
-  '#2196f3',
-  '#03a9f4',
-  '#00bcd4',
-  '#009688',
-  '#4caf50',
-  '#8bc34a',
-  '#cddc39',
-  '#ffeb3b',
-  '#ffc107',
-  '#ff9800',
-  '#ff5722',
-  '#795548',
-];
+/** The kind of tag a tab's slices are, for their colours: a copyright has
+ *  one colour in both of its tabs, and in Taste Timeline. */
+const COLOR_KIND: Record<string, string> = {fav_copyright: 'copyright'};
+
+/** The pie's context: the dashboard's, with its tags' colours. */
+interface PieContext extends ChartContext {
+  tagColors?: TagColors;
+}
+
 /** What a tab's legend lists, its name to a screen reader. */
 const LEGEND_NAMES: Record<string, string> = {
   copyright: 'Copyrights',
@@ -200,23 +195,32 @@ function sliceLabel(name: string, tab: string): string {
   return tab === 'character' ? characterLabel(name) : name.replace(/_/g, ' ');
 }
 
+/** What a slice's colour is kept by: its tag, or its name without one. */
+function colorKey(item: PieTabItem): string {
+  return (item as DistributionItem).tagName || item.name || '';
+}
+
 /**
  * Map a per-tab PieTabItem[] to the unified PieSlice[] shape consumed by
  * D3 (value+label+color+details). Centralizes the per-tab branching:
  * rating/status get hardcoded color+label tables, hair_color respects the
- * upstream-supplied color, everything else falls back to PIE_PALETTE.
+ * upstream-supplied color, everything else takes its tag's color.
  * Pure.
  */
 export function processSlices(
   data: PieTabItem[],
   currentPieTab: string,
+  tagColors: TagColors = createTagColors(),
 ): PieSlice[] {
+  const drawn = data.filter(d => !d.isOther).map(colorKey);
+  const colors = tagColors(COLOR_KIND[currentPieTab] ?? currentPieTab, drawn);
+  const colorOf = new Map(drawn.map((key, i) => [key, colors[i]]));
   // Over the limit since before the rule: arrow complexity 22.
   // Tab-specific normalization (status
   // colors, rating labels, hair_color passthrough, tag fallbacks). Pure
   // mapping; refactor would be splitting per tab (over-abstraction risk).
   // eslint-disable-next-line complexity
-  return data.map((d: PieTabItem, i: number) => {
+  return data.map((d: PieTabItem) => {
     // Widen to a single shape: the union members from PieTabItem all
     // expose these fields optionally, but the type system doesn't narrow
     // them per-tab here.
@@ -310,14 +314,14 @@ export function processSlices(
                   ? STATUS_COLORS[item.name.toLowerCase()]
                   : '') ||
                 (item.isOther
-                  ? '#bdbdbd'
-                  : PIE_PALETTE[i % PIE_PALETTE.length]),
+                  ? OTHERS_COLOR
+                  : (colorOf.get(colorKey(d)) ?? OTHERS_COLOR)),
         details,
       };
     } else {
       let sliceColor = item.isOther
-        ? '#bdbdbd'
-        : PIE_PALETTE[i % PIE_PALETTE.length];
+        ? OTHERS_COLOR
+        : (colorOf.get(colorKey(d)) ?? OTHERS_COLOR);
       if (currentPieTab === 'hair_color' && item.color) {
         sliceColor = item.color;
       }
@@ -406,7 +410,7 @@ export function buildSubChartSlices(
   const slices: PieSlice[] = displaySubs.map((s, i) => ({
     value: s.count,
     label: sliceLabel(s.tagName, tab),
-    color: PIE_PALETTE[i % PIE_PALETTE.length],
+    color: TAG_COLORS[i % TAG_COLORS.length],
     details: {
       kind: 'tag',
       tagName: s.tagName,
@@ -421,7 +425,7 @@ export function buildSubChartSlices(
     slices.push({
       value: totalOthers,
       label: 'Others',
-      color: '#bdbdbd',
+      color: OTHERS_COLOR,
       details: {
         kind: 'tag',
         name: 'Others',
@@ -500,8 +504,8 @@ function legendCount(
 
 /**
  * Build the tooltip body HTML for a single pie slice (thumb + label +
- * its share and count on one line). Shared by the desktop mouseover handler and the
- * mobile touch handler so they stay in sync byte-for-byte.
+ * its share and count on one line). Shared by the desktop mouseover handler
+ * and the mobile touch handler so they stay in sync byte-for-byte.
  */
 export function buildSliceTooltipHtml(args: {
   details: PieDetails;
@@ -539,7 +543,7 @@ export function buildSliceTooltipHtml(args: {
           <div class="di-pie-tip-row">
             ${thumbHtml}
             <div${textClass}>
-              <div class="di-pie-tip-label${labelClass}" style="color: ${sliceColor};">${safeLabel}</div>
+              <div class="di-pie-tip-label${labelClass}"><span class="di-pie-tip-swatch" style="background: ${sliceColor};"></span>${safeLabel}</div>
               <div class="di-pie-tip-line">${line}</div>
             </div>
           </div>
@@ -1573,7 +1577,7 @@ function renderPieFrame(args: {
   container: HTMLElement;
   pieData: Record<string, PieTabItem[]>;
   currentPieTab: string;
-  context: ChartContext;
+  context: PieContext;
   handlePieClick: (d: d3.PieArcDatum<PieSlice>) => void;
   /**
    * Callback the chart calls when it enters / exits sub-chart hover
@@ -1653,7 +1657,7 @@ function renderPieFrame(args: {
     pieContent.style.perspective = '1000px';
   }
 
-  const processedData = processSlices(data, currentPieTab);
+  const processedData = processSlices(data, currentPieTab, context.tagColors);
   const validData = processedData.filter(
     (d: PieSlice) => Number.isFinite(d.value) && d.value > 0,
   );
@@ -1962,10 +1966,13 @@ export function renderPieWidget(
   distributions: Record<string, PieTabItem[]>,
   initialNsfwEnabled: boolean,
   dataManager: AnalyticsDataManager,
-  context: ChartContext,
+  widgetContext: PieContext,
   firstUploadDate: Date | null,
   signal?: AbortSignal,
 ): PieWidgetHandle {
+  // One set of colours for every drawing: a slice keeps its own when the
+  // counts come in again in another order.
+  const context = {tagColors: createTagColors(), ...widgetContext};
   // Local state (closure variables)
   const pieData: Record<string, PieTabItem[]> = {...distributions};
   let currentPieTab = 'copyright';

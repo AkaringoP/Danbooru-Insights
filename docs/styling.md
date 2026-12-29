@@ -53,6 +53,13 @@ There is one palette each, read by both dashboards' pies, the monthly chart, the
 | Ratings | `RATING_COLORS` | `user-widgets/shared/ratings.ts` |
 | Statuses | `STATUS_COLORS` | `core/status-colors.ts` (the Status pies and the preview's borders) |
 
+The user dashboard's tags have one more, `TAG_COLORS` (`user-widgets/shared/tag-colors.ts`), for the pie's slices and Taste Timeline:
+
+- A tag has one colour in the whole dashboard. A chart asks `ctx.tagColors(kind, tags)`, which one dashboard open shares: a tag it knows keeps its colour, a new one takes the first free. The favourite copyrights ask as copyrights.
+- Colours are given out in the order the widgets are drawn. With all twelve given out, a chart repeats none in itself, but one may stand for another tag elsewhere.
+- Neighbours in the list differ in hue, to a colour blind eye too, and each carries white text (4.4:1 or more).
+- Others is `OTHERS_COLOR`, in both.
+
 The status lines have four colours:
 
 | Variable | Use |

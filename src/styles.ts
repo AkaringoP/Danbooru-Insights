@@ -1094,6 +1094,18 @@ const GLOBAL_CSS = `
         font-weight: bold;
         margin-bottom: 4px;
         font-size: var(--text-md, 14px);
+        color: #fff;
+    }
+    /* The slice's colour beside its name, not on it: most are too dark for
+       text on the tooltip. The ring keeps the darkest apart from it. */
+    .di-pie-tip-swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        border-radius: 2px;
+        box-shadow: 0 0 0 1px rgba(255,255,255,0.4);
+        forced-color-adjust: none;
     }
     .di-pie-tip-label--wrap {
         word-wrap: break-word;
