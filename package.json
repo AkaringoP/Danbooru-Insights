@@ -1,7 +1,9 @@
 {
   "name": "danbooruinsights",
   "private": true,
-  "version": "1.0.0",
+  "description": "A userscript that adds a contribution graph and analytics dashboards to Danbooru's profile, wiki and artist pages",
+  "author": "AkaringoP",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

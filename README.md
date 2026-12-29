@@ -3,9 +3,6 @@
 [![version](https://img.shields.io/badge/version-10.6.3-blueviolet)](CHANGELOG.md)
 [![docs](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/AkaringoP/Danbooru-Insights/wiki)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-![platform](https://img.shields.io/badge/platform-Userscript-orange)
-![typescript](https://img.shields.io/badge/typescript-✓-blue)
-![build](https://img.shields.io/badge/build-Vite-646CFF)
 
 **Danbooru Insights** (formerly **Danbooru Grass**) is a userscript that adds analytics to [Danbooru](https://danbooru.donmai.us/) profile, wiki and artist pages. It is three apps in one script:
 
@@ -150,8 +147,8 @@ cd Danbooru-Insights
 npm install          # also wires the pre-commit hook
 
 npm run dev          # Vite dev server with HMR
-npm run test         # Vitest unit tests (2,000+)
-npm run test:e2e     # Playwright e2e: screenshot baselines and accessibility checks (53)
+npm run test         # Vitest unit tests
+npm run test:e2e     # Playwright e2e: screenshot baselines and accessibility checks
 npm run lint         # GTS lint (npm run fix to auto-fix)
 npm run check:dead   # knip dead-code detection
 npm run build        # vitest run && tsc && vite build → dist/danbooruinsights.user.js
@@ -159,7 +156,7 @@ npm run build        # vitest run && tsc && vite build → dist/danbooruinsights
 
 The pre-commit hook chains `build → lint → check:dead` and is skipped when only docs change. Architecture rules (layer direction, one shared rate limiter, no raw `fetch`, independent widgets) are tests of their own.
 
-See [CLAUDE.md](CLAUDE.md) for the contributor guide: architecture, layer rules, conventions and the evaluator rubric. [docs/](docs/) holds the debugging guide and design notes.
+The code is written with Claude Code; [CLAUDE.md](CLAUDE.md) is the set of instructions it works from, and the place to look up a rule in detail. [docs/](docs/) holds the testing and debugging guides and design notes.
 
 ---
 
