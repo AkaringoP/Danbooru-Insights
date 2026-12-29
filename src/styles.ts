@@ -315,6 +315,11 @@ const GLOBAL_CSS = `
         transition: all 0.2s;
     }
     /* The status line while a pinned preview loads (ui/status-note.ts). */
+    .di-status-row {
+        display: flex;
+        align-items: center;
+    }
+    .di-status-head,
     .di-status-note-head {
         font-weight: bold;
     }
@@ -383,6 +388,11 @@ const GLOBAL_CSS = `
         padding: 40px 20px;
         color: var(--di-text-secondary, #666666);
     }
+    /* Danbooru gives buttons a display of its own, which would show one
+       that is hidden. */
+    .di-dash-resume [hidden] {
+        display: none;
+    }
     .di-dash-resume-note {
         font-size: var(--text-sm, 12px);
         color: var(--di-text-muted, #888888);
@@ -390,6 +400,10 @@ const GLOBAL_CSS = `
     }
     button.di-dash-start-btn {
         border: none;
+        background-color: var(--di-link, #007bff);
+        color: white;
+        cursor: pointer;
+        box-shadow: 0 1px 3px var(--di-shadow-light, rgba(0,0,0,0.1));
         padding: 10px 20px;
         font-size: var(--text-lg, 16px);
         font-weight: 600;
@@ -418,7 +432,12 @@ const GLOBAL_CSS = `
     }
     .di-dash-main-bar {
         height: 100%;
+        background: #2da44e;
         transition: width 0.2s, background 0.3s;
+    }
+    /* Amber while a 429 has the requests paused: waiting, not failing. */
+    .di-dash-main-bar--waiting {
+        background: #e8950c;
     }
     .di-dash-progress-count {
         font-size: var(--text-xs, 11px);

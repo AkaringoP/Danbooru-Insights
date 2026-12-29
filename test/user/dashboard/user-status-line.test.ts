@@ -145,6 +145,74 @@ describe("the profile's status line", () => {
     });
   });
 
+  describe('after a sync of this page that ended short', () => {
+    it('says where it stopped, until the posts are whole', async () => {
+      const {app, status} = await setUp({count: 1200, total: 1500});
+      app.syncShort = 'failed';
+      await app.updateHeaderStatus();
+      expect(status().textContent).toContain('Sync stopped at 1,200 / 1,500');
+      expect(status().lastElementChild!.textContent).toBe('Click 📊 to resume');
+      expect(status().style.color).toContain('--di-status-error');
+      const whole = await setUp();
+      whole.app.syncShort = 'failed';
+      await whole.app.updateHeaderStatus();
+      expect(whole.status().textContent).toContain('Synced: 100 / 100');
+    });
+
+    it('says it failed when nothing is stored', async () => {
+      const {app, status} = await setUp({count: 0, total: 1500});
+      app.syncShort = 'failed';
+      await app.updateHeaderStatus();
+      expect(status().textContent).toContain('Sync failed');
+      expect(status().lastElementChild!.textContent).toBe(
+        'Click 📊 to try again',
+      );
+    });
+  });
+
+  describe('while a sync writes on it', () => {
+    const progress = {
+      head: 'Syncing · 50 / 100 (50%)',
+      sub: 'Fetching posts…',
+      color: 'var(--di-status-busy, #005ac3)',
+    };
+    afterEach(() => {
+      AnalyticsDataManager.isGlobalSyncing = false;
+    });
+
+    it('keeps its buttons, which go on working', async () => {
+      const {app, button, status} = await setUp();
+      const gear = button('⚙');
+      AnalyticsDataManager.isGlobalSyncing = true;
+      await app.updateHeaderStatus(progress);
+      expect(gear.isConnected).toBe(true);
+      expect(status().textContent).toContain(progress.head);
+      expect(status().lastElementChild!.textContent).toBe(progress.sub);
+      expect(status().style.color).toContain('--di-status-busy');
+      expect(status().title).toBe('The sync stops if this page is closed.');
+      gear.click();
+      expect(
+        document.getElementById('danbooru-grass-sync-settings'),
+      ).not.toBeNull();
+      gear.click();
+    });
+
+    it('keeps the height of its second row when that is empty', async () => {
+      const {app, status} = await setUp();
+      await app.updateHeaderStatus({...progress, sub: ''});
+      expect(status().lastElementChild!.textContent).toBe('\u00a0');
+      expect(status().title).toBe('');
+    });
+
+    it('takes the line back from a note that held it', async () => {
+      const {app, button, status} = await setUp();
+      status().replaceChildren('Loading preview');
+      await app.updateHeaderStatus(progress);
+      expect(status().textContent).toContain(progress.head);
+      expect(button('⚙')).toBeDefined();
+    });
+  });
+
   it('keeps the focus on a button when it is written again', async () => {
     const {app, button} = await setUp();
     const gear = button('⚙');
@@ -218,7 +286,7 @@ describe("the profile's status line", () => {
       const {options, status} = await setUp();
       const before = status().textContent;
       options.onLoading!({done: 1, total: 4, waiting: 'the profile card'});
-      expect(status().textContent).toContain('Loading preview · 1/4');
+      expect(status().textContent).toContain('Loading preview · 1 / 4');
       expect(status().textContent).toContain('Waiting for the profile card…');
       options.onLoading!({done: 4, total: 4, waiting: null} as never);
       expect(status().textContent).not.toContain('Waiting');

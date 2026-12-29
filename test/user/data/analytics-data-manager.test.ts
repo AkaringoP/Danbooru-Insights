@@ -1287,11 +1287,19 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     vi.spyOn(adm, 'refreshCriticalStats').mockResolvedValue();
     vi.spyOn(adm, 'cleanupStaleData').mockResolvedValue();
 
-    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn());
+    const progress = vi.fn();
+    const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), progress);
 
     expect(page1Calls()).toBe(2);
     expect(outcome).toEqual({complete: true, started: true});
     expect(quotaManager.bulkPutSafe).toHaveBeenCalled();
+    // It says that a page is tried again, and no longer once the page came.
+    const said = progress.mock.calls.map(call => call[2]);
+    const retry = said.indexOf('A page did not come, trying again (2 of 5)');
+    expect(retry).toBeGreaterThan(-1);
+    expect(said[0]).toBe('Fetching posts');
+    expect(said.slice(retry + 1)).toContain('Fetching posts');
+    expect(said.at(-1)).toBe('PREPARING');
   });
 
   it('a 429 retry waits for the rate limiter pause', async () => {

@@ -204,7 +204,7 @@ localStorage.removeItem('di.perf.enabled');
    - `piestats entries`: are there cache entries? Check their age.
    - An entry older than the count cache TTL (10 min by default) is refreshed when next used; the dashboard may paint the old value first.
 
-### "Sync stops before 100%" / "Sync incomplete" toast
+### "Sync stops before 100%" / "Sync stopped at N / M"
 
 1. Open the page with `#di_diag`, reproduce the sync, then open the panel, tap **Refresh** and **Copy**.
 2. In **Logs**:
@@ -216,9 +216,9 @@ localStorage.removeItem('di.perf.enabled');
    - `Partial fetch not cached {cacheKey}`: some counts behind a stat were lost even after a retry; that stat was shown but not saved, and the next open refetches it.
 3. In **UserAnalyticsApp**, `Posts in DB` should match the user's upload count after a successful sync.
 
-### "The dashboard stays on Loading dashboard"
+### "The dashboard stays on Preparing the dashboard"
 
-The user dashboard loads named resources (summary stats, status counts, copyright distribution, copyright thumbnails, …; `apps/user-analytics-data.ts`), and the spinner shows `Loading dashboard · done/total` with the ones still loading under it.
+The user dashboard loads named resources (summary stats, status counts, copyright distribution, copyright thumbnails, …; `apps/user-analytics-data.ts`), and the spinner shows `Preparing the dashboard · done / total` with the ones still loading under it.
 
 1. Note the resources the spinner still names.
 2. In **Logs** (or the console):

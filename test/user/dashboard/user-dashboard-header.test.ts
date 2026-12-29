@@ -140,9 +140,11 @@ describe('the window without a report', () => {
     const content = document.createElement('div');
     document.body.replaceChildren(content);
     const report = paintLoadingSpinner(content);
-    report({label: 'Loading dashboard · 3/23', detail: 'Scores'});
+    report({label: 'Preparing the dashboard · 3 / 23', detail: 'Scores'});
     const text = (id: string) => document.getElementById(id)!.textContent;
-    expect(text('analytics-loading-label')).toBe('Loading dashboard · 3/23');
+    expect(text('analytics-loading-label')).toBe(
+      'Preparing the dashboard · 3 / 23',
+    );
     expect(text('analytics-loading-detail')).toBe('Scores');
     report({label: 'Almost'});
     expect(text('analytics-loading-detail')).toBe('');

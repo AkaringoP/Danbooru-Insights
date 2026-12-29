@@ -419,12 +419,16 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
       (content.querySelector('#analytics-start-sync') as HTMLElement).click();
       const bar = content.querySelector('#analytics-main-bar') as HTMLElement;
 
+      const stage = content.querySelector('#analytics-main-stage')!;
+      const waiting = () => bar.classList.contains('di-dash-main-bar--waiting');
+
       vi.advanceTimersByTime(500);
-      expect(bar.style.background).toBe('rgb(232, 149, 12)');
+      expect(waiting()).toBe(true);
 
       remaining = 0;
       vi.advanceTimersByTime(500);
-      expect(bar.style.background).toBe('rgb(45, 164, 78)');
+      expect(waiting()).toBe(false);
+      expect(stage.textContent).toBe('Counting uploads…');
     } finally {
       AnalyticsDataManager.isGlobalSyncing = false;
       vi.advanceTimersByTime(500); // loop sees the sync ended and stops
@@ -924,17 +928,18 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
     AnalyticsDataManager.isGlobalSyncing = false;
   });
 
-  it('warns when a run committed only part of its pages', async () => {
+  it('keeps that a run committed only part of its pages', async () => {
     const {app} = makeApp();
     stubForFullSync(app, {complete: false, started: true});
 
     await app.performPartialSync(null, false);
 
-    expect(showToast).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(showToast).mock.calls[0][0]).toMatchObject({type: 'warn'});
+    expect(app.syncShort).toBe('failed');
+    // The line and the view say it: no toast beside them.
+    expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('stays silent when the run never started', async () => {
+  it('keeps nothing when the run never started', async () => {
     // Blocked by the global lock: nothing was fetched, so "some posts could
     // not be fetched" would be plainly untrue. Both cases report
     // complete:false: only `started` tells them apart.
@@ -943,16 +948,17 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
 
     await app.performPartialSync(null, false);
 
-    expect(showToast).not.toHaveBeenCalled();
+    expect(app.syncShort).toBeNull();
   });
 
-  it('stays silent on a clean run', async () => {
+  it('forgets a run that stopped short after a clean one', async () => {
     const {app} = makeApp();
+    app.syncShort = 'failed';
     stubForFullSync(app, {complete: true, started: true});
 
     await app.performPartialSync(null, false);
 
-    expect(showToast).not.toHaveBeenCalled();
+    expect(app.syncShort).toBeNull();
   });
 
   it('shows the sync status in the waiting orange while a 429 has requests paused', async () => {
@@ -964,8 +970,10 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
     await app.performPartialSync(null, false);
 
     expect(status).toHaveBeenCalledWith(
-      expect.stringContaining('Synced:'),
-      'var(--di-status-due, #8d4f00)',
+      expect.objectContaining({
+        head: 'Syncing',
+        color: 'var(--di-status-due, #8d4f00)',
+      }),
     );
   });
 
@@ -978,12 +986,13 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
     await app.performPartialSync(null, false);
 
     expect(status).toHaveBeenCalledWith(
-      expect.stringContaining('Synced:'),
-      'var(--di-status-busy, #005ac3)',
+      expect.objectContaining({
+        head: 'Syncing',
+        color: 'var(--di-status-busy, #005ac3)',
+      }),
     );
     expect(status).not.toHaveBeenCalledWith(
-      expect.anything(),
-      'var(--di-status-due, #8d4f00)',
+      expect.objectContaining({color: 'var(--di-status-due, #8d4f00)'}),
     );
   });
 });

@@ -25,7 +25,7 @@ export type ValidatedProfileContext = ProfileContext & {
 // ---------------------------------------------------------------------------
 
 /**
- * Paints the "Generating Report..." spinner card into the modal content.
+ * Paints the spinner card into the modal content.
  * Returns a `ReportProgress` callback so the orchestrator (or just a
  * caller that knows what's happening) can swap the headline/detail text
  * as work progresses. The returned callback is a no-op if the spinner
@@ -36,8 +36,8 @@ export function paintLoadingSpinner(content: HTMLElement): ReportProgress {
   content.innerHTML = `
         <div id="analytics-loading-report" class="di-dash-center-view">
            <div class="di-spinner"></div>
-           <div id="analytics-loading-label" class="di-dash-center-label">Generating Report...</div>
-           <div id="analytics-loading-detail" class="di-dash-center-detail di-dash-center-detail--tall">Analyzing contributions and trends</div>
+           <div id="analytics-loading-label" class="di-dash-center-label">Preparing the dashboard</div>
+           <div id="analytics-loading-detail" class="di-dash-center-detail di-dash-center-detail--tall">Counting uploads…</div>
         </div>
       `;
   return (state: ProgressState) => {

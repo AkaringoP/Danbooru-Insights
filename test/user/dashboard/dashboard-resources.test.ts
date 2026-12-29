@@ -170,11 +170,9 @@ describe('createResourceStore', () => {
       report: s => states.push(s),
     });
     await store.load([['pie', ['sum']]]);
-    expect(states[0]).toEqual({
-      label: 'Loading dashboard · 0/0',
-      detail: '',
-    });
-    expect(states.at(-1)?.label).toBe('Loading dashboard · 3/3');
+    // Nothing asked for yet: no count.
+    expect(states[0]).toEqual({label: 'Loading dashboard', detail: ''});
+    expect(states.at(-1)?.label).toBe('Loading dashboard · 3 / 3');
     expect(states.map(s => s.detail)).toContain('b value: counting');
     expect(states.some(s => /Waiting for the sum/.test(s.detail ?? ''))).toBe(
       true,

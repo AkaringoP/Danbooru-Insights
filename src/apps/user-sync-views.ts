@@ -7,10 +7,8 @@ import {AnalyticsDataManager} from '../core/analytics-data-manager';
 import {getNsfwEnabled} from '../core/settings';
 import {escapeHtml, localDateString} from '../utils';
 import {createLogger} from '../core/logger';
-import {showToast} from '../ui/toast';
 import type {SyncOutcome} from '../types';
 import {
-  type ValidatedProfileContext,
   renderFailedView,
   type NsfwBus,
   buildDashboardHeader,
@@ -31,38 +29,85 @@ export function lastSyncDay(userId: string | null | undefined): string {
 }
 
 /**
- * Surface a partial sync. A worker that exhausts its retries stops quietly, so
- * the sync resolves normally with only some pages committed and the UI would
- * otherwise paint a full-success state over partial data. The committed rows
- * are prefix-consistent, so the next open resumes from where this one stopped
- * so the user just needs to know the report isn't complete yet.
+ * Keeps how the sync ended short, for the status line and the view that
+ * asks for a sync to say it. A worker that exhausts its retries stops
+ * quietly: the sync resolves with only some pages committed, and the rows
+ * it did commit are prefix-consistent, so the next run resumes from them.
  *
- * A run that never started (another tab holds the global sync lock) also
- * reports `complete: false`, but nothing was fetched and nothing changed:
- * telling the user "some posts could not be fetched" would be plainly untrue.
+ * A run that never started in this tab (it already runs one) is not short:
+ * nothing was fetched and nothing changed.
  */
-function warnIfSyncIncomplete(outcome: SyncOutcome): void {
-  if (outcome.elsewhere) {
-    showToast({
-      type: 'warn',
-      message:
-        'Another tab is fetching this user’s posts. Open the report again when it is done.',
-    });
-    return;
-  }
-  if (!outcome.started || outcome.complete) return;
-  showToast({
-    type: 'warn',
-    message:
-      'Sync incomplete: some posts could not be fetched. It will resume next time you open the report.',
-  });
+function noteSyncEnd(app: UserAnalyticsApp, outcome: SyncOutcome): void {
+  if (outcome.elsewhere) app.syncShort = 'elsewhere';
+  else if (outcome.started) app.syncShort = outcome.complete ? null : 'failed';
 }
 
-/**
- * The progress bar's colour while the shared rate limiter is paused by a
- * 429: the sync is waiting, not stuck or failing. A fill, not text.
- */
-const RATE_LIMIT_WAIT_COLOR = '#e8950c';
+/** What a sync reports of itself: how far it is and its last message. */
+interface SyncProgress {
+  current: number;
+  total: number;
+  /** `PREPARING` once the posts are in, else what the fetch is doing. */
+  message: string;
+}
+
+/** The message of a sync whose posts are in and whose counts are refreshed. */
+const PREPARING = 'PREPARING';
+
+/** The stage that fetches the posts, as the line and the views name it. */
+const FETCH_STAGE = 'Syncing uploads';
+
+/** `1,000 / 8,000`. */
+function reach(current: number, total: number): string {
+  return `${current.toLocaleString()} / ${total.toLocaleString()}`;
+}
+
+/** A running sync in words, the same on the status line and in the window. */
+interface SyncTexts {
+  /** The stage, as a view's title has it. */
+  stage: string;
+  /** The stage on the status line, where a phone has little room. */
+  brief: string;
+  /** How far the fetch is, `1,000 / 8,000 (12%)`; empty outside it. */
+  count: string;
+  /** What the stage is doing now. */
+  sub: string;
+  /** The fetch ended before the last post. */
+  short: boolean;
+}
+
+/** A stage with how far it is, where it has a count. */
+const withCount = (stage: string, count: string) =>
+  count ? `${stage} · ${count}` : stage;
+
+/** The words for where a sync stands. */
+function syncTexts(progress: SyncProgress, waiting: boolean): SyncTexts {
+  const {current, total, message} = progress;
+  const fetched = total > 0 && current >= total;
+  if (message === PREPARING || fetched) {
+    const stage = fetched
+      ? 'Preparing the dashboard'
+      : `Sync stopped at ${reach(current, total)}`;
+    return {
+      stage,
+      brief: stage,
+      count: '',
+      sub: 'Counting statuses and ratings…',
+      short: !fetched,
+    };
+  }
+  const fetching = {stage: FETCH_STAGE, brief: 'Syncing', short: false};
+  if (total === 0) return {...fetching, count: '', sub: 'Counting uploads…'};
+  const percent = Math.floor((current / total) * 100);
+  return {
+    ...fetching,
+    count: `${reach(current, total)} (${percent}%)`,
+    // Amber on the line and the bar while a 429 has the shared limiter
+    // paused: the sync waits, it is not stuck.
+    sub: waiting
+      ? "Waiting for Danbooru's rate limit…"
+      : `${message || 'Fetching posts'}…`,
+  };
+}
 
 /** The status line's colours, on Danbooru's own page (see styles.ts). Red is
  *  for a sync that failed or stopped short, not for one that is running or
@@ -73,31 +118,20 @@ export const STATUS_DUE = 'var(--di-status-due, #8d4f00)';
 
 export const STATUS_BUSY = 'var(--di-status-busy, #005ac3)';
 
-const STATUS_ERROR = 'var(--di-status-error, #c00004)';
-
-/** Normal colour of the Resume Sync progress bar. */
-const SYNC_BAR_COLOR = '#2da44e';
+export const STATUS_ERROR = 'var(--di-status-error, #c00004)';
 
 /**
- * Tint the Resume Sync progress bar amber while requests are paused by a
- * 429, back to green when they resume. Polls every 500 ms (pauses do not
- * emit progress events) and stops on its own once the sync ends or the bar
- * leaves the DOM.
+ * Repaints a view's progress every 500 ms while the sync runs: a pause for
+ * a 429 emits no progress, and the view says it is waiting. Stops on its
+ * own once the sync ends or `alive` is false.
  */
-function tintBarWhileRateLimited(
-  bar: HTMLElement,
-  app: UserAnalyticsApp,
-): void {
+function repaintWhileSyncing(alive: () => boolean, paint: () => void): void {
   const timer = setInterval(() => {
-    if (!bar.isConnected || !AnalyticsDataManager.isGlobalSyncing) {
+    if (!alive() || !AnalyticsDataManager.isGlobalSyncing) {
       clearInterval(timer);
-      bar.style.background = SYNC_BAR_COLOR;
       return;
     }
-    bar.style.background =
-      app.rateLimiter.backoffRemainingMs() > 0
-        ? RATE_LIMIT_WAIT_COLOR
-        : SYNC_BAR_COLOR;
+    paint();
   }, 500);
 }
 
@@ -155,11 +189,67 @@ export function showResumeSyncGate(
   renderResumeSyncView(content, stats, total, app);
 }
 
+/** Under the view's words while a sync can run with the report closed. */
+const GOES_ON_NOTE =
+  'You can close this report and it goes on, as long as this page stays open.';
+
+/** The view's words before a sync runs, by what is stored and how the last one ended. */
+function resumeWords(
+  count: number,
+  total: number,
+  app: UserAnalyticsApp,
+): {title: string; msg: string; note: string; button: string} {
+  const stored = `<strong>${count.toLocaleString()}</strong>`;
+  if (app.syncShort === 'elsewhere') {
+    return {
+      title: 'Another tab is syncing this user',
+      msg: 'The report opens here once that sync is done.',
+      note: '',
+      button: 'Check again',
+    };
+  }
+  if (app.syncShort === 'failed' && count === 0) {
+    return {
+      title: 'Sync failed',
+      msg: 'No posts could be fetched.',
+      note: GOES_ON_NOTE,
+      button: 'Try again',
+    };
+  }
+  if (count === 0) {
+    return {
+      title: 'Data Synchronization Required',
+      msg: `To generate the report, we need to fetch all post metadata for <strong>${escapeHtml(app.context.targetUser.name)}</strong>.`,
+      note: `This one-time process might take a while depending on the post count.<br>${GOES_ON_NOTE}`,
+      button: 'Start Data Fetch',
+    };
+  }
+  const note = `This might take a while, depending on how many are missing.<br>${GOES_ON_NOTE}`;
+  if (app.syncShort === 'failed') {
+    return {
+      title: `Sync stopped at ${reach(count, total)}`,
+      msg: 'Some posts could not be fetched. What was fetched is kept.',
+      note,
+      button: 'Resume Sync',
+    };
+  }
+  return {
+    title: 'Data Synchronization Required',
+    msg:
+      total === 0
+        ? `We have ${stored} uploads synced. The total could not be loaded.`
+        : `We have ${stored} uploads synced, but the user has <strong>${total.toLocaleString()}</strong>.`,
+    note,
+    button: 'Resume Sync',
+  };
+}
+
 /**
- * Renders the "Data Synchronization Required" view. Hit when the local DB
- * is materially behind the remote total. Drives a full `syncAllPosts`
- * worker-pool run on button click, with progress mirrored from the
- * AnalyticsDataManager singleton's shared progress channel.
+ * Renders the view that asks for a sync before the report: the local DB is
+ * materially behind the remote total. Its button runs `syncAllPosts`; a
+ * sync that already runs (started from the status line) is taken up as it
+ * is. While one runs the view is only its progress, in the words of
+ * {@link syncTexts}: the title and the counts cannot disagree with it.
  *
  * The caller is responsible for early-returning after this; the function
  * does not touch the modal's other DOM nor trigger a re-render itself
@@ -173,32 +263,21 @@ export function renderResumeSyncView(
 ): void {
   const syncDiv = document.createElement('div');
   syncDiv.classList.add('di-dash-resume');
-
-  let msg = `We have <strong>${stats.count.toLocaleString()}</strong> uploads synced, but the user has <strong>${total?.toLocaleString() || 'more'}</strong>.`;
-  if (total === 0 && stats.count > 0)
-    msg = `We have <strong>${stats.count.toLocaleString()}</strong> uploads synced. The total could not be loaded.`;
-  if (stats.count === 0)
-    msg = `To generate the report, we need to fetch all post metadata for <strong>${escapeHtml(app.context.targetUser.name)}</strong>.`;
+  const words = resumeWords(stats.count, total, app);
 
   syncDiv.innerHTML = `
-        <h3 class="di-dash-view-title">Data Synchronization Required</h3>
-        <p>${msg}</p>
-        <p class="di-dash-resume-note">
-           This one-time process might take a while depending on the post count.<br>
-           You can close this report and it goes on, as long as this page stays open.
-        </p>
-        <button id="analytics-start-sync" class="di-dash-start-btn" style="
-          background-color: var(--di-link, #007bff); color: white; cursor: pointer;
-          box-shadow: 0 1px 3px var(--di-shadow-light, rgba(0,0,0,0.1));
-        ">${stats.count > 0 ? 'Resume Sync' : 'Start Data Fetch'}</button>
+        <h3 class="di-dash-view-title">${escapeHtml(words.title)}</h3>
+        <p class="di-dash-resume-msg">${words.msg}</p>
+        <p class="di-dash-resume-note">${words.note}</p>
+        <button id="analytics-start-sync" class="di-dash-start-btn">${words.button}</button>
 
-        <div id="analytics-main-progress" class="di-dash-progress" style="display:none;">
+        <div id="analytics-main-progress" class="di-dash-progress" hidden>
            <div class="di-dash-progress-row">
-              <span>Fetching metadata...</span>
-              <span id="analytics-main-percent">0%</span>
+              <span id="analytics-main-stage"></span>
+              <span id="analytics-main-percent"></span>
            </div>
            <div class="di-dash-main-track">
-              <div id="analytics-main-bar" class="di-dash-main-bar" style="width:0%; background:${SYNC_BAR_COLOR};"></div>
+              <div id="analytics-main-bar" class="di-dash-main-bar" style="width:0%;"></div>
            </div>
            <div id="analytics-main-count" class="di-dash-progress-count"></div>
         </div>
@@ -206,69 +285,62 @@ export function renderResumeSyncView(
 
   content.appendChild(syncDiv);
 
-  const btn = syncDiv.querySelector(
-    '#analytics-start-sync',
-  ) as HTMLButtonElement;
+  const $ = (selector: string) =>
+    syncDiv.querySelector(selector) as HTMLElement;
+  const btn = $('#analytics-start-sync') as HTMLButtonElement;
+  const bar = $('#analytics-main-bar');
 
-  // Helper: grab the four progress-bar elements freshly each time (the
-  // background-sync and click handlers query them independently).
-  const progressEls = () => ({
-    progressDiv: syncDiv.querySelector(
-      '#analytics-main-progress',
-    ) as HTMLElement,
-    bar: syncDiv.querySelector('#analytics-main-bar') as HTMLElement,
-    percent: syncDiv.querySelector('#analytics-main-percent') as HTMLElement,
-    countText: syncDiv.querySelector('#analytics-main-count') as HTMLElement,
-  });
-
-  const showProgress = (c: number, max: number) => {
-    const {bar, percent, countText} = progressEls();
-    const p = max > 0 ? Math.round((c / max) * 100) : 0;
-    bar.style.width = `${p}%`;
-    percent.textContent = max > 0 ? `${p}%` : 'Scanning...';
-    countText.textContent = `${c.toLocaleString()} / ${max > 0 ? max.toLocaleString() : '?'}`;
+  let last: SyncProgress = {current: 0, total: 0, message: ''};
+  const paint = () => {
+    const waiting = app.rateLimiter.backoffRemainingMs() > 0;
+    const {current, total: max} = last;
+    const texts = syncTexts(last, waiting);
+    // The bar under it says how far the fetch is.
+    $('.di-dash-view-title').textContent = texts.stage;
+    $('#analytics-main-stage').textContent = texts.sub;
+    const percent = max > 0 ? Math.round((current / max) * 100) : 0;
+    bar.style.width = `${percent}%`;
+    bar.classList.toggle('di-dash-main-bar--waiting', waiting);
+    $('#analytics-main-percent').textContent = max > 0 ? `${percent}%` : '';
+    $('#analytics-main-count').textContent = max > 0 ? reach(current, max) : '';
+  };
+  const showProgress = (current: number, max: number, message = '') => {
+    last = {current, total: max, message};
+    paint();
+  };
+  /** The view becomes the sync's progress: its words would be of before. */
+  const showRunning = () => {
+    // A hidden button would drop the focus on the page behind the window.
+    if (document.activeElement === btn) {
+      btn.closest<HTMLElement>('[role="dialog"]')?.focus({preventScroll: true});
+    }
+    btn.hidden = true;
+    $('.di-dash-resume-msg').hidden = true;
+    $('.di-dash-resume-note').textContent = GOES_ON_NOTE;
+    $('#analytics-main-progress').hidden = false;
+    paint();
+    repaintWhileSyncing(() => bar.isConnected, paint);
   };
 
   // If a sync is already running (e.g. user opened the modal during a
   // background sync), restore the progress UI and subscribe to the global
   // broadcast so this view stays in sync.
   if (AnalyticsDataManager.isGlobalSyncing) {
-    btn.innerHTML = 'Fetching in background...';
-    btn.disabled = true;
-    btn.style.backgroundColor = '#94d3a2'; // Light green/disabled
-    btn.style.cursor = 'not-allowed';
-
-    const {progressDiv, bar, percent, countText} = progressEls();
-    progressDiv.style.display = 'block';
-
-    const {current, total: progressTotal} = AnalyticsDataManager.syncProgress;
-    if (progressTotal > 0) {
-      const p = Math.round((current / progressTotal) * 100);
-      bar.style.width = `${p}%`;
-      percent.textContent = `${p}%`;
-      countText.textContent = `${current} / ${progressTotal}`;
-    }
-
+    last = {...AnalyticsDataManager.syncProgress};
     AnalyticsDataManager.onProgressCallback = showProgress;
-    tintBarWhileRateLimited(bar, app);
+    showRunning();
   }
 
   btn.onclick = async () => {
-    btn.innerHTML = 'Fetching...';
-    btn.disabled = true;
-    btn.style.opacity = '0.7';
-    const {progressDiv, bar} = progressEls();
-    progressDiv.style.display = 'block';
-
-    // syncAllPosts marks the sync as running at once, so the tint loop
+    // syncAllPosts marks the sync as running at once, so the repaint loop
     // started right after it sees it.
     const pending = app.dataManager.syncAllPosts(
       app.context.targetUser,
       showProgress,
     );
-    tintBarWhileRateLimited(bar, app);
+    showRunning();
     const outcome = await pending;
-    warnIfSyncIncomplete(outcome);
+    noteSyncEnd(app, outcome);
 
     // A sync ran → force the deferred distributions to revalidate on
     // re-render. Skipped when the global lock turned this into a no-op.
@@ -281,50 +353,103 @@ export function renderResumeSyncView(
 /**
  * Quick-sync view + execution. Replaces `content`'s spinner with a progress
  * bar, drives `dataManager.quickSyncAllPosts` to completion, then leaves
- * the caller to restore the generic "Generating Report..." spinner before
- * the heavier resource load.
+ * the caller to restore the spinner before the heavier resource load.
  */
 async function runQuickSync(
   content: HTMLElement,
-  dataManager: AnalyticsDataManager,
-  user: ValidatedProfileContext['targetUser'],
+  app: UserAnalyticsApp,
 ): Promise<void> {
+  const start = syncTexts({current: 0, total: 0, message: ''}, false);
   content.innerHTML = `
           <div class="di-dash-center-view">
             <div class="di-spinner"></div>
-            <div class="di-dash-center-label">Syncing Data...</div>
-            <div id="analytics-quick-sync-msg" class="di-dash-center-detail">Fetching posts...</div>
+            <div id="analytics-quick-sync-label" class="di-dash-center-label">${start.stage}</div>
+            <div id="analytics-quick-sync-msg" class="di-dash-center-detail">${start.sub}</div>
             <div class="di-dash-quick-track">
               <div id="analytics-quick-sync-bar" class="di-dash-quick-bar" style="width:0%;"></div>
             </div>
           </div>
         `;
 
-  const qBar = content.querySelector(
-    '#analytics-quick-sync-bar',
-  ) as HTMLElement;
-  const qMsg = content.querySelector(
-    '#analytics-quick-sync-msg',
-  ) as HTMLElement;
+  const $ = (id: string) => content.querySelector(id) as HTMLElement | null;
+  const qBar = $('#analytics-quick-sync-bar');
+  const qLabel = $('#analytics-quick-sync-label');
+  const qMsg = $('#analytics-quick-sync-msg');
 
-  await dataManager.quickSyncAllPosts(
-    user,
-    (c: number, t: number, msg?: string) => {
-      if (qBar && t > 0) qBar.style.width = `${Math.round((c / t) * 100)}%`;
-      if (qMsg && msg && msg !== 'PREPARING') qMsg.textContent = msg;
+  await app.dataManager.quickSyncAllPosts(
+    app.context.targetUser,
+    (current: number, total: number, message = '') => {
+      const texts = syncTexts(
+        {current, total, message},
+        app.rateLimiter.backoffRemainingMs() > 0,
+      );
+      if (qBar && total > 0) {
+        qBar.style.width = `${Math.round((current / total) * 100)}%`;
+      }
+      if (qLabel) qLabel.textContent = withCount(texts.stage, texts.count);
+      if (qMsg) qMsg.textContent = texts.sub;
     },
   );
 }
 
+/** Holds the button pressed while its sync runs. */
+function holdButton(btn: HTMLElement | null): {
+  release(): void;
+  failed(): void;
+} {
+  const label = btn ? btn.innerHTML : '';
+  const enable = (on: boolean) => {
+    if (!btn) return;
+    (btn as HTMLButtonElement).disabled = !on;
+    btn.style.cursor = on ? 'pointer' : 'wait';
+  };
+  enable(false);
+  return {
+    release() {
+      if (btn) btn.innerHTML = label;
+      enable(true);
+    },
+    failed() {
+      if (!btn) return;
+      btn.innerHTML = 'ERR';
+      enable(true);
+      // 'ERR' stays for a moment, then the button's own label comes back:
+      // without this it would read "ERR" until a reload. A run started
+      // meanwhile has labelled the button itself, and is left alone.
+      setTimeout(() => {
+        if (btn.innerHTML === 'ERR') btn.innerHTML = label;
+      }, 2000);
+    },
+  };
+}
+
 /**
- * Performs a partial sync/update.
- * @param {HTMLElement} btn Optional button element to update UI.
- * @param {boolean} shouldRender Whether to re-render the dashboard after sync (default: true).
+ * Fetches what is missing, the quick way for a small account. Null for an
+ * account without uploads: there is nothing to sync, and the dashboard's
+ * random-post fetch would 404 on /random for a user with no posts.
  */
-// Over the limit since before the rule: complexity 18. Global-sync
-// coordination + UI button state machine + error UX. Decomposition
-// candidate.
-// eslint-disable-next-line complexity
+async function syncMissing(
+  app: UserAnalyticsApp,
+  onProgress: (current: number, total: number, message?: string) => void,
+): Promise<SyncOutcome | null> {
+  const user = app.context.targetUser;
+  const total = await app.dataManager.getTotalPostCount(user);
+  if (total === 0) return null;
+  if (total > CONFIG.MAX_OPTIMIZED_POSTS) {
+    return app.dataManager.syncAllPosts(user, onProgress);
+  }
+  // quickSync throws on any fetch failure, so coming back from it means it
+  // completed; only the worker-pool sync can finish partially.
+  await app.dataManager.quickSyncAllPosts(user, onProgress);
+  return {complete: true, started: true};
+}
+
+/**
+ * Syncs from the status line, which says how far it is: the 📊 pressed
+ * while posts are missing.
+ * @param {HTMLElement} btn The button pressed, held while the sync runs.
+ * @param {boolean} shouldRender Whether to open the report after the sync.
+ */
 export async function performPartialSync(
   app: UserAnalyticsApp,
   btn: HTMLElement | null,
@@ -332,163 +457,74 @@ export async function performPartialSync(
 ): Promise<void> {
   if (AnalyticsDataManager.isGlobalSyncing) return;
 
-  const originalText = btn ? btn.innerHTML : '';
-
-  // State for Animation
-  let animInterval = null;
-  let dotCount = 0;
-  const state = {
-    current: 0,
-    total: 0,
-    phase: 'FETCHING', // 'FETCHING' or 'PREPARING'
-    message: '',
-  };
-
-  if (btn) {
-    (btn as HTMLButtonElement).disabled = true;
-    btn.style.cursor = 'wait';
-  }
-
-  // Animation Loop
+  const button = holdButton(btn);
+  const state: SyncProgress = {current: 0, total: 0, message: ''};
+  // A pause for a 429 emits no progress: the line is written on a timer.
   const render = () => {
-    dotCount = (dotCount % 3) + 1;
-    const dotStr = '.'.repeat(dotCount);
-    const percent =
-      state.total > 0 ? Math.floor((state.current / state.total) * 100) : 0;
-
-    let headerHtml = '';
-    let subHtml = '';
-    let containerColor = STATUS_BUSY;
-    // Amber while a 429 has the shared limiter paused: waiting, not failing.
     const waiting = app.rateLimiter.backoffRemainingMs() > 0;
-
-    if (state.phase === 'PREPARING') {
-      containerColor = 'inherit';
-      // Green only when every post landed; a sync that stopped short still
-      // reaches PREPARING (stats refresh runs over the partial data).
-      const countColor = waiting
+    const texts = syncTexts(state, waiting);
+    const color = texts.short
+      ? STATUS_ERROR
+      : waiting
         ? STATUS_DUE
-        : state.current >= state.total
-          ? STATUS_OK
-          : STATUS_ERROR;
-      headerHtml = `<div style="color:${countColor}; font-weight:bold;">Synced: ${state.current.toLocaleString()} / ${state.total.toLocaleString()} (${percent}%)</div>`;
-      subHtml = `<div style="font-size:0.8em; margin-top:2px;">${state.message && state.message !== 'PREPARING' ? state.message : 'Preparing report'}${dotStr}</div>`;
-    } else {
-      containerColor = waiting ? STATUS_DUE : STATUS_BUSY;
-      headerHtml = `<div style="font-weight:bold;">Synced: ${state.current.toLocaleString()} / ${state.total.toLocaleString()} (${percent}%)</div>`;
-      subHtml = `<div style="font-size:0.8em; color:var(--di-text-muted, #888); margin-top:2px;">${waiting ? `Waiting for Danbooru's rate limit${dotStr}` : state.message || `Fetching data${dotStr}`}</div>`;
-    }
-
-    void app.updateHeaderStatus(headerHtml + subHtml, containerColor);
+        : STATUS_BUSY;
+    const head = withCount(texts.brief, texts.count);
+    void app.updateHeaderStatus({head, sub: texts.sub, color});
   };
-
-  // Start Animation
   render();
-  animInterval = setInterval(render, 500);
-
-  const onProgress = (current: number, total: number, msg?: string) => {
-    state.current = current;
-    state.total = total;
-    if (msg) state.message = msg;
-
-    const isComplete = total > 0 && current >= total;
-    if (msg === 'PREPARING' || isComplete) {
-      state.phase = 'PREPARING';
-    } else {
-      state.phase = 'FETCHING';
-    }
-  };
+  const timer = setInterval(render, 500);
 
   try {
-    const MAX_QUICK_SYNC_POSTS = CONFIG.MAX_OPTIMIZED_POSTS;
-    const syncTotal = await app.dataManager.getTotalPostCount(
-      app.context.targetUser,
+    const outcome = await syncMissing(app, (current, total, message = '') =>
+      Object.assign(state, {current, total, message}),
     );
-    // 0 uploads: nothing to sync, and the dashboard's random-post fetch
-    // would 404 on /random for a user with no posts.
-    if (syncTotal === 0) {
-      if (animInterval) clearInterval(animInterval);
-      app.isFullySynced = true;
-      void app.updateHeaderStatus();
-      if (btn) {
-        btn.innerHTML = originalText;
-        (btn as HTMLButtonElement).disabled = false;
-        btn.style.cursor = 'pointer';
-      }
-      if (shouldRender) app.toggleModal(true);
-      return;
-    }
-    // quickSync throws on any fetch failure, so reaching the code below on
-    // that path means it completed; only the worker-pool sync can finish
-    // partially.
-    let syncOutcome: SyncOutcome = {complete: true, started: true};
-    if (syncTotal <= MAX_QUICK_SYNC_POSTS) {
-      await app.dataManager.quickSyncAllPosts(
-        app.context.targetUser,
-        onProgress,
-      );
+    clearInterval(timer);
+    if (outcome) {
+      noteSyncEnd(app, outcome);
+      // A sync ran → the deferred pie distributions' per-tag counts may
+      // have moved. Flag it so the next renderDashboard forces their
+      // revalidate (past the count-cache TTL) and the live-patch converges
+      // them to fresh. A run blocked by the global lock fetched nothing, so
+      // there is nothing to converge and the TTL should keep its say.
+      if (outcome.started) app.syncJustRan = true;
     } else {
-      syncOutcome = await app.dataManager.syncAllPosts(
-        app.context.targetUser,
-        onProgress,
-      );
-      warnIfSyncIncomplete(syncOutcome);
+      app.isFullySynced = true;
     }
-
-    // A sync ran → the deferred pie distributions' per-tag counts may have
-    // moved. Flag it so the next renderDashboard forces their revalidate
-    // (past the count-cache TTL) and the live-patch converges them to fresh.
-    // A run blocked by the global lock fetched nothing, so there is nothing
-    // to converge and the TTL should keep its say.
-    if (syncOutcome.started) app.syncJustRan = true;
-
-    if (animInterval) clearInterval(animInterval);
-
-    // Final Status (Green), but never claim "Synced" over a partial run
-    // the toast just flagged; the no-arg form recomputes an honest
-    // count-based status instead.
-    if (shouldRender) {
-      if (syncOutcome.complete) {
-        const finalStats = await app.dataManager.getSyncStats(
-          app.context.targetUser,
-        );
-        void app.updateHeaderStatus(
-          `Synced: ${finalStats.count.toLocaleString()} / ${finalStats.count.toLocaleString()}`,
-          STATUS_OK,
-        );
-      } else {
-        void app.updateHeaderStatus();
-      }
-    }
-
-    if (btn) {
-      btn.innerHTML = originalText;
-      (btn as HTMLButtonElement).disabled = false;
-      btn.style.cursor = 'pointer';
-    }
-    if (shouldRender) {
-      app.toggleModal(true);
-    }
+    await writeSyncEnd(app, outcome);
+    button.release();
+    if (shouldRender) app.toggleModal(true);
   } catch (e) {
-    if (animInterval) clearInterval(animInterval);
+    clearInterval(timer);
     log.error('Sync failed', {error: e});
-    if (btn) {
-      btn.innerHTML = 'ERR';
-      (btn as HTMLButtonElement).disabled = false;
-      btn.style.cursor = 'pointer';
-      // Leave 'ERR' visible briefly, then restore the button's normal
-      // label, otherwise it's stuck reading "ERR" until a reload. Skip if
-      // a retry already re-labelled the button ("Fetching…"), so the
-      // timer can't clobber a run that started in the meantime.
-      setTimeout(() => {
-        if (btn?.innerHTML === 'ERR') btn.innerHTML = originalText;
-      }, 2000);
-    }
-    void app.updateHeaderStatus(
-      'Sync failed. Click 📊 to try again.',
-      STATUS_ERROR,
-    );
+    app.syncShort = 'failed';
+    button.failed();
+    void app.updateHeaderStatus({
+      head: 'Sync failed',
+      sub: 'Click 📊 to try again',
+      color: STATUS_ERROR,
+    });
   }
+}
+
+/**
+ * The status line after a sync: a whole one says its count in green at
+ * once, any other is counted again, which never claims "Synced" over a
+ * part of the posts.
+ */
+async function writeSyncEnd(
+  app: UserAnalyticsApp,
+  outcome: SyncOutcome | null,
+): Promise<void> {
+  if (!outcome?.complete) {
+    void app.updateHeaderStatus();
+    return;
+  }
+  const {count} = await app.dataManager.getSyncStats(app.context.targetUser);
+  void app.updateHeaderStatus({
+    head: `Synced: ${reach(count, count)}`,
+    sub: '',
+    color: STATUS_OK,
+  });
 }
 
 /** Runs the Quick Sync; one that failed says so, with a retry, and is false. */
@@ -498,7 +534,7 @@ export async function quickSyncOrSayWhy(
   retry: () => void,
 ): Promise<boolean> {
   try {
-    await runQuickSync(content, app.dataManager, app.context.targetUser);
+    await runQuickSync(content, app);
     return true;
   } catch (e: unknown) {
     log.error('Quick sync failed', {error: e});

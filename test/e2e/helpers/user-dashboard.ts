@@ -29,6 +29,8 @@ export interface OpenOptions {
   time?: string;
   /** The viewer is the account itself, not somebody else. */
   own?: boolean;
+  /** Nothing stored: a press on 📊 syncs before the report opens. */
+  unsynced?: boolean;
 }
 
 /**
@@ -58,6 +60,7 @@ export async function openDashboard(
   if (options.backfill) params.set('backfill', '');
   if (options.time) params.set('moved', '');
   if (options.own) params.set('own', '');
+  if (options.unsynced) params.set('unsynced', '');
   const query = params.size > 0 ? `?${params}` : '';
   await page.goto(`/test/e2e/harness/user-analytics-full.html${query}`);
   // `attached`, not visible: the open modal locks the body's scrolling,

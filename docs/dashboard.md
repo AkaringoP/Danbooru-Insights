@@ -50,7 +50,7 @@ Pie thumbnails are their own resources (`copyrightThumbs`, `characterThumbs`, `a
 
 ### Loading and traces
 
-- The spinner counts resources (`Loading dashboard · done/total`) and names the ones still loading.
+- The spinner counts resources (`Preparing the dashboard · done / total`) and names the ones still loading. Before the first one is asked for it says `Counting uploads…`: the pre-check of the stored rows against Danbooru's total.
 - Every resource keeps a trace: who asked, state, ms, error.
 - A failed resource is always a console warning naming it, who asked and what was still loading.
 - A load that failed ends with the whole trace.

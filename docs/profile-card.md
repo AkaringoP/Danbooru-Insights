@@ -28,9 +28,9 @@ In both modes the popover is not shown at once. Its sections (the profile card, 
 
 While it loads, the app writes a note on the profile's status line (`notePreviewLoading`, `ui/status-note.ts`):
 
-- "Loading preview · 2/4" and "Waiting for the profile card…", in `--di-status-busy`, `role="status"`.
+- "Loading preview · 2 / 4" and "Waiting for the profile card…", in `--di-status-busy`, `role="status"`.
 - The line's own nodes are put back when loading ends, the focus with them, unless a sync or a new status rewrote the line meanwhile.
-- ⚙ 🧩 📋 are away while the note shows, as during a sync's progress.
+- ⚙ 🧩 📋 are away while the note shows. A sync's progress keeps them: it can run for minutes.
 
 A loading open is given up in these cases:
 

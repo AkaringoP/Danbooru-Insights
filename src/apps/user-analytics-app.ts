@@ -131,6 +131,11 @@ export class UserAnalyticsApp {
    *  count-cache TTL, so their per-tag counts converge to fresh after a sync
    *  (the blocking path does not force-refresh them). */
   syncJustRan = false;
+  /**
+   * How this page's last sync ended short: some pages could not be
+   * fetched, or another tab was running it. Null after a whole one.
+   */
+  syncShort: 'failed' | 'elsewhere' | null = null;
   /** The open dashboard's widgets, destroyed when the next render starts. */
   private dashboard: MountedDashboard<UserWidgetContext, UserWidgetDef> | null =
     null;
@@ -253,11 +258,8 @@ export class UserAnalyticsApp {
     this.syncJustRan = true;
   }
 
-  updateHeaderStatus(
-    progressText: string | null = null,
-    customColor: string | null = null,
-  ) {
-    return userStatusLine.updateHeaderStatus(this, progressText, customColor);
+  updateHeaderStatus(progress: userStatusLine.StatusProgress | null = null) {
+    return userStatusLine.updateHeaderStatus(this, progress);
   }
 
   /** The preview's loading note on the status line, while one is shown. */
@@ -444,10 +446,9 @@ export class UserAnalyticsApp {
 
       const retry = () => void this.renderDashboard();
 
-      // Show Loading State Immediately. The returned callback is the
-      // live updater for the spinner's headline + detail lines, wired
-      // into the resource load below so the user sees real phases as
-      // they happen instead of a static "Analyzing contributions" line.
+      // The spinner at once. The returned callback rewrites its two lines:
+      // the resource load below reports through it, so the viewer sees
+      // what is loading.
       let reportProgress = paintLoadingSpinner(content);
 
       // Pre-check (local sync stats + remote total) drives the path decision
@@ -478,9 +479,8 @@ export class UserAnalyticsApp {
         // A sync ran → force deferred distributions to revalidate (see below).
         this.syncJustRan = true;
         void this.updateHeaderStatus();
-        // Restore the generic "Generating Report..." spinner before heavy
-        // data fetch. The Quick Sync inner UI replaced the DOM, so capture
-        // a fresh updater for the post-sync resource load.
+        // The Quick Sync's view replaced the spinner: a new one, and its
+        // updater, for the resource load.
         reportProgress = paintLoadingSpinner(content);
       } else {
         perfMeta.path = 'syncSkipped';

@@ -912,7 +912,7 @@ export class UserAnalyticsDataService {
         built: key => resources.peek(key) !== undefined,
       }),
       {
-        label: 'Loading dashboard',
+        label: 'Preparing the dashboard',
         report: options.report,
         name: 'user dashboard',
       },
