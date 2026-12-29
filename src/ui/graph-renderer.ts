@@ -409,8 +409,10 @@ function renderGrassHeader(args: {
  * (search[updater_id]) and pass created_at as Y..Y+1 so the timestamp
  * column resolves to "anywhere in that day" instead of an exact-midnight
  * match (single-date string returned 0 results in practice).
+ *
+ * Exported for tests.
  */
-function buildGrassUrlBuilder(
+export function buildGrassUrlBuilder(
   metric: string,
   sanitizedName: string,
   userIdVal: string | number,
@@ -420,8 +422,10 @@ function buildGrassUrlBuilder(
     switch (metric) {
       case 'uploads':
         return `/posts?tags=user:${sanitizedName}+date:${date}`;
+      // A day's approvals are listed in the popover, and a day without
+      // any has nothing to open.
       case 'approvals':
-        return '#';
+        return null;
       case 'notes': {
         const next = new Date(`${date}T00:00:00Z`);
         next.setUTCDate(next.getUTCDate() + 1);
@@ -2112,7 +2116,7 @@ export class GraphRenderer {
               return;
             }
             const link = getUrl(dateStr, count);
-            if (link && link !== '#') window.open(link, '_blank');
+            if (link) window.open(link, '_blank');
             tooltip.style('opacity', 0);
           },
           onReset: () => {

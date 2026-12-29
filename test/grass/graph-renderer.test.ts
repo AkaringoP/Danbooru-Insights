@@ -48,7 +48,11 @@ const {resolvePrevDecemberTotal} = vi.hoisted(() => ({
 }));
 vi.mock('../../src/core/grass-prev-month', () => ({resolvePrevDecemberTotal}));
 
-import {GraphRenderer, hourlyLevel} from '../../src/ui/graph-renderer';
+import {
+  GraphRenderer,
+  buildGrassUrlBuilder,
+  hourlyLevel,
+} from '../../src/ui/graph-renderer';
 import {SettingsManager} from '../../src/core/settings';
 import {hideGrassMonthPopover} from '../../src/ui/grass-month-popover';
 import type {DataManager} from '../../src/core/data-manager';
@@ -1047,5 +1051,22 @@ describe('hourlyLevel', () => {
   it('keeps the empty colour for an empty hour', () => {
     expect(hourlyLevel(0, 100)).toBe(0);
     expect(hourlyLevel(0, 0)).toBe(0);
+  });
+});
+
+describe('buildGrassUrlBuilder', () => {
+  it('opens the day of uploads and the day of notes', () => {
+    expect(buildGrassUrlBuilder('uploads', 'a_b', 7)('2026-03-04', 2)).toBe(
+      '/posts?tags=user:a_b+date:2026-03-04',
+    );
+    expect(buildGrassUrlBuilder('notes', 'a_b', 7)('2026-03-04', 2)).toBe(
+      '/note_versions?search[updater_id]=7&search[created_at]=2026-03-04..2026-03-05',
+    );
+  });
+
+  it('has no page for a day of approvals: the list opens in the popover', () => {
+    expect(buildGrassUrlBuilder('approvals', 'a_b', 7)('2026-03-04', 0)).toBe(
+      null,
+    );
   });
 });
