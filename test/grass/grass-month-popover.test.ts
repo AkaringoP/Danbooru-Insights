@@ -27,6 +27,7 @@ function stats(overrides: Partial<MonthStats> = {}): MonthStats {
     average: 0,
     momPct: null,
     momIsNew: false,
+    inProgress: false,
     empty: false,
     series: [],
     yearSeries: [],
@@ -114,6 +115,17 @@ describe('momFragment', () => {
   it('names the in-year predecessor for every other month', () => {
     expect(momFragment(stats({month: 6, momPct: 23}))).toContain('vs June');
     expect(momFragment(stats({month: 11, momPct: 5}))).toContain('vs November');
+  });
+
+  it('says "a day" for a month in progress, whose figures are daily averages', () => {
+    const whole = momFragment(stats({month: 11, momPct: -5, momBefore: 269}));
+    expect(whole).toContain('5% vs November');
+    expect(whole).toContain('(269)');
+    const running = momFragment(
+      stats({month: 11, momPct: -5, momBefore: 9, inProgress: true}),
+    );
+    expect(running).toContain('5% a day vs November');
+    expect(running).toContain('(9)');
   });
 
   it('shows "new" instead of a percentage when the previous month was empty', () => {

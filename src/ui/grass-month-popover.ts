@@ -140,7 +140,7 @@ export function momFragment(stats: MonthStats): string {
   // Wrap so January names December rather than reaching index -1 (which read
   // as an empty name, printing a bare "vs ").
   const prev = monthLongName((stats.month + 11) % 12);
-  return deltaHtml(stats.momPct, prev, stats.momBefore);
+  return deltaHtml(stats.momPct, prev, stats.momBefore, stats.inProgress);
 }
 
 /**
@@ -150,20 +150,35 @@ function yoyFragment(stats: MonthStats): string {
   if (stats.yoyPct === undefined) return '';
   // Short, so that it keeps to one line with its count.
   const month = monthLongName(stats.month).slice(0, 3);
-  return deltaHtml(stats.yoyPct, `${month} ${stats.year - 1}`, stats.yoyBefore);
+  return deltaHtml(
+    stats.yoyPct,
+    `${month} ${stats.year - 1}`,
+    stats.yoyBefore,
+    stats.inProgress,
+  );
 }
 
-/** A change, what it is against, and that month's own count. */
-function deltaHtml(pct: number, against: string, before?: number): string {
+/**
+ * A change, what it is against, and that month's own figure. `byDay` says
+ * the two are daily averages (a month in progress), and the line says so.
+ */
+function deltaHtml(
+  pct: number,
+  against: string,
+  before: number | undefined,
+  byDay: boolean,
+): string {
   const mod = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
   const arrow = {up: '▲', down: '▼', flat: '±'}[mod];
-  return `<span class="di-gmp-mom di-gmp-mom--${mod}">${arrow} ${Math.abs(
-    pct,
-  ).toLocaleString()}% vs ${against}${
+  const figure =
     before === undefined
       ? ''
-      : ` <span class="di-gmp-mom-before">(${before.toLocaleString()})</span>`
-  }</span>`;
+      : ` <span class="di-gmp-mom-before">(${before.toLocaleString('en-US')})</span>`;
+  return `<span class="di-gmp-mom di-gmp-mom--${mod}">${arrow} ${Math.abs(
+    pct,
+  ).toLocaleString(
+    'en-US',
+  )}%${byDay ? ' a day' : ''} vs ${against}${figure}</span>`;
 }
 
 /**

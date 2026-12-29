@@ -15,7 +15,11 @@ import type {Database} from '../core/database';
 import {SettingsManager} from '../core/settings';
 import {createSettingsPopover, applyPopoverPalette} from './settings-popover';
 import {showApprovalsDetail} from './approval-detail-popover';
-import {computeMonthStats, percentChange} from '../core/grass-month-stats';
+import {
+  compareWithMonth,
+  computeMonthStats,
+  daysInMonth,
+} from '../core/grass-month-stats';
 import {resolvePrevDecemberTotal} from '../core/grass-prev-month';
 import {
   isGrassMonthPopoverHidePending,
@@ -3157,17 +3161,24 @@ export class GraphRenderer {
       shown = {...shown, ...more};
       showGrassMonthPopover({anchor, stats: shown, themeKey});
     };
-    const {metric, year, month, total} = stats;
+    const {metric, year, month} = stats;
 
     void dataManager
       .storedMonthTotals(metric, user, year - 1)
       .then(lastYear => {
         if (!lastYear?.some(count => count > 0)) return;
         const before = lastYear[month];
+        const against =
+          before > 0
+            ? compareWithMonth(stats, {
+                total: before,
+                days: daysInMonth(year - 1, month),
+              })
+            : null;
         patch({
           lastYearSeries: lastYear,
-          yoyPct: before > 0 ? percentChange(total, before) : undefined,
-          yoyBefore: before > 0 ? before : undefined,
+          yoyPct: against?.pct,
+          yoyBefore: against?.before,
         });
       });
 
@@ -3179,11 +3190,9 @@ export class GraphRenderer {
       year: year - 1,
     }).then(december => {
       if (december === null) return;
-      patch(
-        december > 0
-          ? {momPct: percentChange(total, december), momBefore: december}
-          : {momIsNew: true},
-      );
+      if (december <= 0) return patch({momIsNew: true});
+      const against = compareWithMonth(stats, {total: december, days: 31});
+      patch({momPct: against.pct, momBefore: against.before});
     });
   }
 

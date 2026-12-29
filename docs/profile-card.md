@@ -65,7 +65,7 @@ The page's facts are drawn at once: the name, and how many to the next milestone
 - The ratings bar.
 - A share figure (below).
 - The picture's post.
-- A line of the uploads a month, from the first to the current month (`ui/sparkline.ts`, SVG, no d3).
+- A line of the uploads a month, from the first month to the last whole one (`ui/sparkline.ts`, SVG, no d3). The month in progress is left out (`wholeMonths`): its count is not whole, and as the last point it would draw a fall at the end of every card.
 
 ## Which character the card names
 

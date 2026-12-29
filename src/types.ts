@@ -188,7 +188,10 @@ export interface MonthStats {
    * in-memory year) or a zero previous total with no current activity.
    */
   momPct: number | null;
-  /** The previous month's total, what `momPct` is measured against. */
+  /**
+   * What `momPct` is measured against: the previous month's total, or its
+   * daily average when this month is still in progress.
+   */
   momBefore?: number;
   /** Previous total was 0 but this month has activity → show "new" not a %. */
   momIsNew: boolean;
@@ -198,8 +201,13 @@ export interface MonthStats {
    * browser; unset otherwise, and when that month was empty.
    */
   yoyPct?: number;
-  /** That month's total, what `yoyPct` is measured against. */
+  /** That month's total (its daily average for a month in progress). */
   yoyBefore?: number;
+  /**
+   * The month is the current one: its total is not whole yet, so it is
+   * compared with other months by the day.
+   */
+  inProgress: boolean;
   /**
    * The year before, month by month (twelve), under the same conditions;
    * unset also when it had no activity at all.
