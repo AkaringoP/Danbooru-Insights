@@ -3435,6 +3435,11 @@ const GLOBAL_CSS = `
         border-radius: 50%;
         background: #d73a49;
     }
+    /* Taller than the screen's room for it (ui/popover-utils.ts). */
+    .di-popover--scrolls {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
     /* Popover Save/Cancel action row (shared: UserAnalyticsApp sync popover
        + TagAnalyticsApp settings popover). Save commits all edits at once;
        Cancel (or outside click) discards them. */
@@ -5390,13 +5395,84 @@ const GLOBAL_CSS = `
       }
       #danbooru-grass-container select,
       #danbooru-grass-settings-popover select,
-      #danbooru-grass-settings-popover .threshold-input {
+      #danbooru-grass-settings-popover .threshold-input,
+      button.di-dash-reset-btn,
+      button.di-created-tags-load-btn,
+      button.di-milestones-toggle,
+      #tag-milestones-toggle,
+      select.di-milestones-step,
+      select.di-popular-select,
+      button.rank-tab {
+        min-height: 36px;
+      }
+      button.rank-tab {
+        padding: 5px 14px;
+      }
+      .di-popular-tabs .di-popular-tab,
+      .di-tag-popular-tabs button.di-tag-popular-tab {
+        min-width: 32px;
+      }
+      /* The menu gives way to the wider buttons beside it. */
+      .di-popular-tabs {
+        flex: none;
+      }
+      .di-popular-picker,
+      select.di-popular-select {
+        min-width: 0;
+      }
+      .di-play-pause-btn {
+        top: 2px;
+        right: 2px;
+        width: 36px;
+        height: 36px;
+      }
+      button.di-tag-popular-icon,
+      a.di-tag-popular-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 36px;
+        min-height: 36px;
+      }
+      /* The settings popovers of the two dashboards. */
+      .di-popover-btn,
+      input.di-setting-input,
+      select.di-setting-select,
+      .di-season-toggle {
+        box-sizing: border-box;
         min-height: 36px;
       }
       #danbooru-grass-settings-popover .di-autotune-btn,
       #danbooru-grass-settings-popover #grass-purge-btn {
         min-width: 36px;
         min-height: 36px;
+      }
+      .di-popover-btn {
+        min-width: 72px;
+        font-size: 13px;
+      }
+      /* The layout editor: a row is a finger high all over, since a miss
+         on its label switches the widget. */
+      .di-layout-editor-row {
+        padding: 2px 0;
+      }
+      .di-layout-editor-label {
+        min-height: 36px;
+      }
+      input.di-layout-editor-switch,
+      .di-layout-editor-lock-icon {
+        width: 18px;
+        height: 18px;
+      }
+      #di-layout-editor button.di-layout-editor-info,
+      #di-layout-editor button.di-layout-editor-handle {
+        width: 36px;
+        height: 36px;
+      }
+      #di-layout-editor button.di-layout-editor-btn {
+        min-width: 72px;
+        min-height: 36px;
+        font-size: 13px;
       }
       /* Room for a finger on the name, its numbers close under it. */
       .di-utype-similar-who,

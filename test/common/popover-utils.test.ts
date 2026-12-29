@@ -5,6 +5,7 @@ import {
   bodyOffset,
   calcTooltipPositionAbove,
   calcTooltipPositionByPointer,
+  fitPopoverHeight,
   placePopoverBeside,
 } from '../../src/ui/popover-utils';
 
@@ -122,6 +123,35 @@ describe('bodyOffset', () => {
       top: 200 + 300 - 30 - 8,
       left: 310 - 50,
     });
+  });
+});
+
+describe('fitPopoverHeight', () => {
+  /** A popover 600px tall over all, 574 of it content, 137px down. */
+  function popover(): HTMLElement {
+    const el = document.createElement('div');
+    el.style.height = '574px';
+    document.body.appendChild(el);
+    Object.defineProperty(el, 'offsetHeight', {get: () => 600});
+    el.getBoundingClientRect = () => ({top: 137}) as DOMRect;
+    return el;
+  }
+
+  it('leaves one that fits alone', () => {
+    vi.stubGlobal('innerHeight', 745);
+    const el = popover();
+    fitPopoverHeight(el);
+    expect(el.style.maxHeight).toBe('');
+    expect(el.className).toBe('');
+  });
+
+  it('lets a taller one scroll, its end 8px inside the screen', () => {
+    vi.stubGlobal('innerHeight', 640);
+    const el = popover();
+    fitPopoverHeight(el);
+    // 640 − 137 − 8, less the 26px of padding and border.
+    expect(el.style.maxHeight).toBe('469px');
+    expect(el.classList.contains('di-popover--scrolls')).toBe(true);
   });
 });
 

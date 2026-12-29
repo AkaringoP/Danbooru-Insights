@@ -9,6 +9,7 @@ import type {RateLimitedFetch} from '../core/rate-limiter';
 import {createModal, type ModalHandle} from '../ui/modal';
 import {
   applyPopoverChrome,
+  fitPopoverHeight,
   placePopoverBeside,
   createClickOutsideHandler,
   DASHBOARD_THEME_SELECT_HTML,
@@ -1619,6 +1620,7 @@ export class TagAnalyticsApp {
 
     document.body.appendChild(popover);
     placePopoverBeside(popover, target);
+    fitPopoverHeight(popover);
 
     const daysInput = popover.querySelector(
       '#retention-days-input',

@@ -1216,6 +1216,24 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
   });
 });
 
+/**
+ * The buttons, menus and number fields in `root` that are lower than the
+ * 36px a finger gets, by class and size. A checkbox is left out: its label,
+ * which is taller, takes the tap.
+ */
+function underAFinger(root: Locator): Promise<string[]> {
+  return root.evaluate(el =>
+    [
+      ...el.querySelectorAll<HTMLElement>(
+        'button, select, input[type="number"]',
+      ),
+    ]
+      .map(e => ({e, box: e.getBoundingClientRect()}))
+      .filter(({box}) => box.height > 0 && box.height < 35.5)
+      .map(({e, box}) => `${e.className} ${Math.round(box.height)}px`),
+  );
+}
+
 test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
   // A touch screen that cannot hover, which is what the script's phone
   // layout keys on, at a phone's width.
@@ -1229,6 +1247,12 @@ test.describe('UserAnalyticsApp populated dashboard on a phone', () => {
   test('light: the dashboard', async ({page}) => {
     const {mock, errors} = await openDashboard(page);
     await expect.soft(page).toHaveScreenshot('dashboard-phone.png', EXACT);
+    expectCleanRun(mock, errors);
+  });
+
+  test('every button and menu is a finger high', async ({page}) => {
+    const {mock, errors} = await openDashboard(page);
+    expect(await underAFinger(page.locator(CONTENT))).toEqual([]);
     expectCleanRun(mock, errors);
   });
 
@@ -1581,6 +1605,7 @@ test.describe('UserAnalyticsApp layout editor widget cards on a phone', () => {
       () => document.documentElement.clientWidth,
     );
     expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(await underAFinger(editor)).toEqual([]);
 
     const info = editor.getByRole('button', {name: 'About Post Performance'});
     await info.click();
@@ -1717,6 +1742,7 @@ test.describe('UserAnalyticsApp sync settings on a phone', () => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y).toBeGreaterThan(at.y + at.height);
+    expect(await underAFinger(settings)).toEqual([]);
     expectCleanRun(mock, errors);
   });
 });
