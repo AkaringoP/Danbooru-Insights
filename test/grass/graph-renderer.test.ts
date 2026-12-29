@@ -1038,18 +1038,13 @@ describe('GraphRenderer.renderError', () => {
 });
 
 describe('hourlyLevel', () => {
-  it('gives an hour with anything in it a colour, however busy another is', () => {
-    expect(hourlyLevel(1, 100)).toBe(1);
-    expect(hourlyLevel(19, 100)).toBe(1);
+  it('cuts the busiest hour into fifths, the lowest in the empty colour', () => {
+    expect(
+      [1, 19, 20, 39, 40, 59, 60, 79, 80, 100].map(n => hourlyLevel(n, 100)),
+    ).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
   });
 
-  it('cuts the busiest hour into quarters', () => {
-    expect([25, 26, 50, 51, 75, 76, 100].map(n => hourlyLevel(n, 100))).toEqual(
-      [1, 2, 2, 3, 3, 4, 4],
-    );
-  });
-
-  it('keeps the empty colour for an empty hour', () => {
+  it('is empty without uploads', () => {
     expect(hourlyLevel(0, 100)).toBe(0);
     expect(hourlyLevel(0, 0)).toBe(0);
   });
@@ -1075,11 +1070,11 @@ describe('buildGrassUrlBuilder', () => {
 describe('hourlyRange', () => {
   it('names the counts each level is drawn for', () => {
     expect([0, 1, 2, 3, 4].map(l => hourlyRange(l, 890))).toEqual([
-      '0',
-      '1-222',
-      '223-445',
-      '446-667',
-      '668-890',
+      '0-177',
+      '178-355',
+      '356-533',
+      '534-711',
+      '712-890',
     ]);
   });
 

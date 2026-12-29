@@ -363,22 +363,21 @@ const GRASS_INLINE_CSS = `
 
 /**
  * The colour level (0 to 4) of an hour that holds `count` of the busiest
- * hour's `max`: quarters of it, and level 0 for an empty hour only. An hour
- * with anything in it is never the empty colour, however busy another is.
+ * hour's `max`: fifths of it. The lowest fifth has the empty colour, so that
+ * the busy hours stand out; a cell's tooltip tells its few from none.
  */
 export function hourlyLevel(count: number, max: number): number {
   if (count <= 0 || max <= 0) return 0;
-  return Math.min(4, Math.max(1, Math.ceil((count / max) * 4)));
+  return Math.min(4, Math.floor((count * 5) / max));
 }
 
 /**
  * The counts {@link hourlyLevel} draws in `level`, for the legend, or null
- * when it draws none: a busiest hour under four leaves some levels unused.
+ * when it draws none: a busiest hour under five leaves some levels unused.
  */
 export function hourlyRange(level: number, max: number): string | null {
-  if (level === 0) return '0';
-  const from = Math.floor((max * (level - 1)) / 4) + 1;
-  const to = Math.floor((max * level) / 4);
+  const from = Math.ceil((max * level) / 5);
+  const to = level === 4 ? max : Math.ceil((max * (level + 1)) / 5) - 1;
   if (from > to) return null;
   return from === to
     ? formatCount(to)
