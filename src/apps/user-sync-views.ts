@@ -59,10 +59,8 @@ function warnIfSyncIncomplete(outcome: SyncOutcome): void {
 }
 
 /**
- * Sync progress colour while the shared rate limiter is paused by a 429:
- * the sync is waiting, not stuck or failing. Same amber as the preview
- * popover's mintag label: a milder warning than red, readable on light
- * and dark themes.
+ * The progress bar's colour while the shared rate limiter is paused by a
+ * 429: the sync is waiting, not stuck or failing. A fill, not text.
  */
 const RATE_LIMIT_WAIT_COLOR = '#e8950c';
 
@@ -369,14 +367,14 @@ export async function performPartialSync(
       // Green only when every post landed; a sync that stopped short still
       // reaches PREPARING (stats refresh runs over the partial data).
       const countColor = waiting
-        ? RATE_LIMIT_WAIT_COLOR
+        ? STATUS_DUE
         : state.current >= state.total
           ? STATUS_OK
           : STATUS_ERROR;
       headerHtml = `<div style="color:${countColor}; font-weight:bold;">Synced: ${state.current.toLocaleString()} / ${state.total.toLocaleString()} (${percent}%)</div>`;
       subHtml = `<div style="font-size:0.8em; margin-top:2px;">${state.message && state.message !== 'PREPARING' ? state.message : 'Preparing report'}${dotStr}</div>`;
     } else {
-      containerColor = waiting ? RATE_LIMIT_WAIT_COLOR : STATUS_BUSY;
+      containerColor = waiting ? STATUS_DUE : STATUS_BUSY;
       headerHtml = `<div style="font-weight:bold;">Synced: ${state.current.toLocaleString()} / ${state.total.toLocaleString()} (${percent}%)</div>`;
       subHtml = `<div style="font-size:0.8em; color:var(--di-text-muted, #888); margin-top:2px;">${waiting ? `Waiting for Danbooru's rate limit${dotStr}` : state.message || `Fetching data${dotStr}`}</div>`;
     }

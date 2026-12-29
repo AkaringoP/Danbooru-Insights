@@ -353,6 +353,9 @@ function buildSnapToggle(
  * - `modeSelect` / `renderEditor` are consumed by `refresh(mainMetric?)`
  * - `validateThresholds` is consumed by `handleClose`
  */
+/** The levels of the default graph, for a page whose theme is not applied. */
+const DEFAULT_LEVELS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
+
 function buildThresholdsSection(
   popover: HTMLElement,
   options: SettingsPopoverOptions,
@@ -427,7 +430,6 @@ function buildThresholdsSection(
     // (per-profile override if set, else global). Edits write back to the
     // same layer, so the inputs and the rendered grass never diverge.
     const vals = settingsManager.getThresholdsForView(targetUserId, metricMode);
-    const inputColors = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
 
     vals.forEach((val, idx) => {
       const row = document.createElement('div');
@@ -443,7 +445,9 @@ function buildThresholdsSection(
       input.value = String(val);
 
       // Styling
-      input.style.backgroundColor = inputColors[idx];
+      // The level's colour as the graph draws it now: a variable, so the
+      // box follows a theme or a colour picked while this is open.
+      input.style.backgroundColor = `var(--grass-level-${idx + 1}, ${DEFAULT_LEVELS[idx]})`;
       input.style.color = '#ffffff';
       input.style.textShadow = '0px 1px 2px rgba(0,0,0,0.8)';
       input.style.fontWeight = 'bold';

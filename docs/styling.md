@@ -58,9 +58,13 @@ The status lines have four colours:
 | Variable | Use |
 |---|---|
 | `--di-status-ok` | Green, `var(--di-status-ok, #006e19)`; `#00ab2c` under Danbooru's dark themes |
-| `--di-status-due` | Orange: uploads still to sync |
+| `--di-status-due` | Orange: uploads still to sync, and a sync that waits for the rate limit |
 | `--di-status-busy` | Blue: a run in progress is not an error |
 | `--di-status-error` | An error |
+
+Tag categories drawn from script (the Tag Cloud's words) take `--di-cat-general`, `-artist`, `-copyright` and `-character`: Danbooru's light colours as the fallbacks, its dark steps in our dark theme.
+
+The inputs of the graph's levels in ⚙ wear `--grass-level-1` to `-4`, the colours the graph itself is drawn in.
 
 Level names take `--di-level-*`, darker in our light theme (AA). New colours come from Danbooru's palette steps (`040_colors.scss`).
 

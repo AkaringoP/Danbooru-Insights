@@ -955,7 +955,7 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('shows the sync status amber while a 429 has requests paused', async () => {
+  it('shows the sync status in the waiting orange while a 429 has requests paused', async () => {
     const {app} = makeApp();
     stubForFullSync(app, {complete: true, started: true});
     app.rateLimiter.backoffRemainingMs = vi.fn(() => 3000);
@@ -965,7 +965,7 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
 
     expect(status).toHaveBeenCalledWith(
       expect.stringContaining('Synced:'),
-      '#e8950c',
+      'var(--di-status-due, #8d4f00)',
     );
   });
 
@@ -981,7 +981,10 @@ describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
       expect.stringContaining('Synced:'),
       'var(--di-status-busy, #005ac3)',
     );
-    expect(status).not.toHaveBeenCalledWith(expect.anything(), '#e8950c');
+    expect(status).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'var(--di-status-due, #8d4f00)',
+    );
   });
 });
 

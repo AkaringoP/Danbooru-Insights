@@ -31,6 +31,11 @@ const GLOBAL_CSS = `
        on Danbooru's large DOM (thousands of nodes). */
     [data-di-theme="dark"] {
       --di-status-error: #ff8a8b;
+      /* Danbooru's tag categories, its dark steps. */
+      --di-cat-general: #009be6;
+      --di-cat-artist: #ff8a8b;
+      --di-cat-copyright: #c797ff;
+      --di-cat-character: #35c64a;
       --di-tag-trending: #ead084;
       /* Surface */
       --di-bg: #1a1a2e;
@@ -1596,6 +1601,25 @@ const GLOBAL_CSS = `
     a.di-created-tags-alias-link:hover,
     a.di-created-tags-alias-link:active {
         color: #9000df;
+    }
+    /* On the dark card: the same hues as text on a dim tint of them. */
+    [data-di-theme="dark"] .di-created-tags-status--alias {
+        color: #c797ff;
+        background: rgba(199, 151, 255, 0.16);
+    }
+    [data-di-theme="dark"] .di-created-tags-status--deprecated {
+        color: #ff8a8b;
+        background: rgba(255, 138, 139, 0.16);
+    }
+    [data-di-theme="dark"] .di-created-tags-status--active {
+        color: #35c64a;
+        background: rgba(53, 198, 74, 0.16);
+    }
+    [data-di-theme="dark"] a.di-created-tags-alias-link,
+    [data-di-theme="dark"] a.di-created-tags-alias-link:visited,
+    [data-di-theme="dark"] a.di-created-tags-alias-link:hover,
+    [data-di-theme="dark"] a.di-created-tags-alias-link:active {
+        color: #c797ff;
     }
     a.di-created-tags-link,
     a.di-created-tags-link:visited,
@@ -3400,6 +3424,11 @@ const GLOBAL_CSS = `
         border: 1px solid var(--di-border, #e1e4e8);
         border-radius: 6px;
         transition: all 0.2s;
+    }
+    /* The button stands on Danbooru's page, outside our themed containers. */
+    body[data-di-page-theme="dark"] .di-tag-analytics-icon {
+        background: #2a2a44;
+        border-color: #3a3a55;
     }
 
     /* Modal scaffold (createModal) */
@@ -6542,7 +6571,7 @@ const GLOBAL_CSS = `
       gap: 4px 10px;
       margin-top: 8px;
       font-size: 10px;
-      color: var(--di-text-secondary, #aaa);
+      color: var(--di-text-secondary, #666);
     }
     /* Suspicious legend item + its "?" kept on one row. */
     .di-activity-legend-group {
