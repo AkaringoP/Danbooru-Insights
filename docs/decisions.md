@@ -7,6 +7,7 @@ made twice by accident. A new one is a row here, with its reason. "Account" and
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-29 | The tag dashboard has a 🔄 that analyzes the tag at once, and its 🗑 stays in the header. | A report under a day old was brought up to date only after many new posts, and 🗑 deletes one tag's data while ⚙ sets every tag's. |
 | 2026-12-29 | Taste Timeline stacks each year by that year's uploads, not in the legend's order. | The owner asked for it: a year's favourite is then read off the bottom of its column. A tag is followed over the years by its colour and by marking it in the legend. |
 | 2026-12-29 | A tag has one colour in the pie and in Taste Timeline, from the timeline's palette. | A copyright was light blue in one and orange in the other. The pie's old order ran through neighbouring hues that a colour blind reader could not tell apart, and most of its lighter steps cannot carry the timeline's white text. |
 | 2026-12-29 | One colour a post status everywhere: Danbooru's blue, red and grey for pending, flagged and deleted, gold for banned, pink for appealed. | A deleted post was red in the pie and grey in the preview, and flagged and deleted were two reds that could not be told apart. Gold and pink were the pair that stayed apart from the rest under simulated colour blindness. |

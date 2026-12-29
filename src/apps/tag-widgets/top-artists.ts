@@ -1,4 +1,5 @@
 import {el} from '../../ui/dom';
+import {tenthsPercent} from '../../utils';
 /**
  * Top Artists (tag dashboard, v10): the artists who drew a copyright or
  * character tag most, as rank / artist / posts (share of the tag). The list
@@ -31,8 +32,7 @@ const PARTIAL_NOTE =
 
 function shareText(count: number, total: number): string {
   if (total <= 0) return '';
-  const pct = (count / total) * 100;
-  return `(${pct < 0.1 ? '<0.1' : pct.toFixed(1)}%)`;
+  return `(${tenthsPercent(count / total)})`;
 }
 
 function row(

@@ -16,7 +16,9 @@ import {
   escapeHtml,
   getLevelClass,
   getBestThumbnailUrl,
+  tenthsPercent,
 } from '../utils';
+import {el} from '../ui/dom';
 import {THUMB_FALLBACK_CLASS, installThumbFallback} from '../ui/thumb-fallback';
 
 import {
@@ -252,6 +254,47 @@ function emptyRankingText(failed: RankingFailure | null): string {
   return 'No Data';
 }
 
+/**
+ * The pie's legend, four cells a slice: swatch, name, count and share. With
+ * a count unknown the whole is too, so no share is written.
+ */
+function pieLegend(
+  slices: PieSlice[],
+  opts: {
+    color: (key: string) => string;
+    estimated: boolean;
+    href: (key: string) => string;
+  },
+): HTMLElement[] {
+  const total = slices.some(s => s.count === null)
+    ? null
+    : slices.reduce((sum, s) => sum + (s.count ?? 0), 0);
+  return slices.flatMap(s => {
+    const swatch = el('i', 'di-tag-pie-swatch');
+    swatch.style.backgroundColor = opts.color(s.key);
+
+    const name = el('a', 'di-tag-pie-name', s.name);
+    name.title = s.name;
+    if (s.key !== 'others') {
+      name.href = opts.href(s.key);
+      name.target = '_blank';
+      name.classList.add('di-hover-text-primary');
+    }
+
+    const count = el('span', 'di-tag-pie-count');
+    if (s.count === null) {
+      count.textContent = s.locked ? '🔒' : '—';
+      count.title = s.locked ? LOCKED_COUNT_TITLE : UNKNOWN_COUNT_TITLE;
+    } else {
+      count.textContent = `${opts.estimated ? '≈' : ''}${s.count.toLocaleString()}`;
+      if (opts.estimated) count.title = ESTIMATED_COUNT_TITLE;
+    }
+    const share = el('b', 'di-tag-pie-share');
+    if (total) share.textContent = tenthsPercent((s.count ?? 0) / total);
+    return [swatch, name, count, share];
+  });
+}
+
 /** What a pie with nothing to draw shows instead. */
 function emptyPieMessage(type: string, slices: PieSlice[]): string {
   if (slices.some(s => s.locked)) return LOCKED_PIE_MESSAGE;
@@ -311,11 +354,6 @@ export class TagAnalyticsChartRenderer {
    * @param {string} type - The type of data to render ('status', 'rating', 'copyright', 'character', 'commentary').
    * @param {Object} tagData - The full tag data object containing counts and other metadata.
    */
-  // Over the limit since before the rule: 258 LOC. D3 arc + label +
-  // tooltip + legend + click sub-flows in one method (the count preparation
-  // is in `buildPieSlices`). Decomposition candidate; parallel to
-  // user-side renderPieWidget.
-  // eslint-disable-next-line max-lines-per-function
   renderPieChart(type: string, tagData: TagAnalyticsMeta): void {
     const container = document.getElementById('status-pie-chart');
     const legendContainer = document.getElementById('status-pie-legend');
@@ -527,50 +565,14 @@ export class TagAnalyticsChartRenderer {
       });
     this.bindPieTap(svg.node(), tooltip.node(), openSlice, hide);
 
-    // Legend
-    if (legendContainer) {
-      legendContainer.innerHTML = '';
-      slices.forEach(d => {
-        const item = document.createElement('div');
-        item.style.display = 'flex';
-        item.style.alignItems = 'center';
-        item.style.marginBottom = '2px';
-        item.style.whiteSpace = 'nowrap';
-
-        const colorBox = document.createElement('div');
-        colorBox.style.width = '10px';
-        colorBox.style.height = '10px';
-        colorBox.style.backgroundColor = getColor(d.key);
-        colorBox.style.marginRight = '5px';
-        colorBox.style.borderRadius = '2px';
-
-        const label = document.createElement('a');
-        if (d.key !== 'others') {
-          const query = sliceQuery(type, tagData.name, d.key);
-          label.href = `/posts?tags=${encodeURIComponent(query)}`;
-          label.target = '_blank';
-          label.style.cursor = 'pointer';
-          label.classList.add('di-hover-text-primary');
-        } else {
-          label.style.cursor = 'default';
-        }
-
-        if (d.count === null) {
-          label.textContent = `${d.name} (${d.locked ? '🔒' : '—'})`;
-          label.title = d.locked ? LOCKED_COUNT_TITLE : UNKNOWN_COUNT_TITLE;
-        } else {
-          label.textContent = `${d.name} (${estimated ? '≈' : ''}${d.count.toLocaleString()})`;
-          if (estimated) label.title = ESTIMATED_COUNT_TITLE;
-        }
-        label.style.textDecoration = 'none';
-        label.style.color = 'var(--di-text-secondary, #666)';
-        label.style.transition = 'color 0.2s';
-
-        item.appendChild(colorBox);
-        item.appendChild(label);
-        legendContainer.appendChild(item);
-      });
-    }
+    legendContainer?.replaceChildren(
+      ...pieLegend(slices, {
+        color: getColor,
+        estimated,
+        href: key =>
+          `/posts?tags=${encodeURIComponent(sliceQuery(type, tagData.name, key))}`,
+      }),
+    );
   }
 
   /**
@@ -674,13 +676,6 @@ export class TagAnalyticsChartRenderer {
       const card = document.createElement('div');
       card.className = 'di-milestone-card di-nsfw-monitor';
       card.setAttribute('data-rating', p.rating);
-      card.style.background = 'var(--di-bg, #fff)';
-      card.style.border = '1px solid var(--di-border, #e1e4e8)';
-      card.style.borderRadius = '6px';
-      card.style.padding = '10px 80px 10px 10px';
-      card.style.position = 'relative';
-      card.style.minHeight = '80px';
-      card.style.boxShadow = '0 2px 4px rgba(0,0,0,0.05)';
       card.classList.add('di-hover-translate-up');
 
       card.innerHTML = `

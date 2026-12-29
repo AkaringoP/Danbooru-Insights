@@ -137,10 +137,7 @@ export function buildDashboardHeader(
             <input type="checkbox" id="user-analytics-nsfw-toggle" class="di-dash-nsfw-checkbox" ${nsfw.enabled ? 'checked' : ''}>
             Enable NSFW
          </label>
-          <button id="analytics-reset-btn" class="di-dash-reset-btn" title="Reset this user’s data" style="
-             background: none;
-             border: 1px solid var(--di-border-light, #eee);
-          ">🗑️</button>
+          <button id="analytics-reset-btn" class="di-dash-btn" title="Reset this user’s data">🗑️</button>
        </div>
     `;
   const dBtn = header.querySelector('#analytics-reset-btn') as HTMLElement;
@@ -183,14 +180,6 @@ export function buildDashboardHeader(
           showToast({type: 'success', message: 'Data cleared.'});
           app.toggleModal(false);
         }
-      };
-      dBtn.onmouseover = () => {
-        dBtn.style.background = '#ffeef0';
-        dBtn.style.borderColor = '#d73a49';
-      };
-      dBtn.onmouseout = () => {
-        dBtn.style.background = 'none';
-        dBtn.style.borderColor = 'var(--di-border-light, #eee)';
       };
     }
 

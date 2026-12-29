@@ -1,5 +1,4 @@
 import {CONFIG} from '../config';
-import {siteDayLinkHtml} from '../ui/seasonal-backdrop';
 import {
   applyDashboardTheme,
   bindDashboardThemeChoice,
@@ -51,6 +50,11 @@ import type {
   PopularPostRating,
   RankingResult,
 } from './tag-analytics-data';
+import {
+  showTagUpdateNote,
+  tagHeaderHtml,
+  wireTagHeader,
+} from './tag-dashboard-header';
 import {mountTopArtists, type ArtistCounts} from './tag-widgets/top-artists';
 import {
   mountPopularPosts,
@@ -63,8 +67,7 @@ import {
 } from './tag-analytics-charts';
 import {dashboardFooterHtml} from '../ui/dashboard-footer';
 import {showToast} from '../ui/toast';
-import {markUpdateOn, updateNoticeGroup} from '../ui/update-notice';
-import {actAsButton} from '../ui/keyboard-button';
+import {updateNoticeGroup} from '../ui/update-notice';
 import type {
   TagAnalyticsMeta,
   TagCountMap,
@@ -313,8 +316,10 @@ export class TagAnalyticsApp {
    *   _checkCache()  → cache-first path (volatile update + early render)
    *   _fetchSmallTag() → small tag (≤1200 posts) local computation
    *   _fetchLargeTag() → large tag multi-phase parallel fetch
+   *
+   * `again` analyzes a saved report that is fresh enough, too.
    */
-  async _fetchAndRender(): Promise<void> {
+  async _fetchAndRender(again = false): Promise<void> {
     const tagName = this.tagName;
     if (!tagName || this.isFetching) return;
 
@@ -327,7 +332,7 @@ export class TagAnalyticsApp {
       void this.dataService.cleanupOldCache();
 
       // 1. Cache check: may serve from cache and return null
-      const cacheResult = await this._checkCache();
+      const cacheResult = await this._checkCache(again);
       if (!cacheResult) return;
       const {runDelta, baseData} = cacheResult;
 
@@ -390,21 +395,34 @@ export class TagAnalyticsApp {
       failed = true;
     } finally {
       this.isFetching = false;
-      if (failed) this._showFailedStatus();
+      this._endFetch(failed);
     }
+  }
+
+  /** Hands the button and 🔄 back when an analysis has ended. */
+  private _endFetch(failed: boolean): void {
+    const kept = this._updating !== null;
+    this._updating = null;
+    if (failed && kept) {
+      showTagUpdateNote('Could not update. Try again.', false);
+      return;
+    }
+    showTagUpdateNote(this._refreshing ? 'Updating…' : '', false);
+    if (failed) this._showFailedStatus();
   }
 
   /**
    * Cache-first path: load cache, update volatile data if fresh, render.
    * @returns null if served from cache (caller should return), otherwise delta info.
    */
-  private async _checkCache(): Promise<CacheCheckResult | null> {
+  private async _checkCache(again: boolean): Promise<CacheCheckResult | null> {
     const tagName = this.tagName;
     const cachedData = await this.dataService.loadFromCache();
 
     if (!cachedData) {
       return {runDelta: false, baseData: null};
     }
+    if (again) return {runDelta: true, baseData: cachedData};
 
     let postCountDiff = 0;
     try {
@@ -485,8 +503,38 @@ export class TagAnalyticsApp {
 
   /** Says beside the header's dates that the report is being refreshed. */
   private _showRefreshing(report: TagAnalyticsMeta): void {
-    const note = document.getElementById('di-tag-refreshing');
-    if (note) note.textContent = this._refreshing === report ? 'Updating…' : '';
+    const updating = this._refreshing === report || this._updating === report;
+    showTagUpdateNote(updating ? 'Updating…' : '', this.isFetching);
+  }
+
+  /** The report on screen while 🔄 has the tag analyzed again. */
+  private _updating: TagAnalyticsMeta | null = null;
+
+  /**
+   * 🔄: analyzes the tag again from its newest posts, however few they are.
+   * The report on screen stays, with the progress beside its dates, until
+   * the new one takes its place.
+   */
+  private async _updateNow(report: TagAnalyticsMeta): Promise<void> {
+    if (this.isFetching) return;
+    this._updating = report;
+    this._popularPosts.clear();
+    showTagUpdateNote('Updating…', true);
+    await this._fetchAndRender(true);
+  }
+
+  /**
+   * Draws a finished analysis. One that 🔄 asked for does not open the
+   * dashboard again when it was closed meanwhile: the button has it.
+   */
+  private _present(report: TagAnalyticsMeta): void {
+    const updated = this._updating !== null;
+    this._updating = null;
+    if (updated) this.injectAnalyticsButton(report, 100, '');
+    this._showUpdatedStatus(report.updatedAt);
+    if (updated && !this.modal?.isOpen()) return;
+    this.toggleModal(true);
+    this.renderDashboard(report);
   }
 
   /** Draws the summary card again, if it changed. */
@@ -749,15 +797,13 @@ export class TagAnalyticsApp {
     }
 
     this.injectAnalyticsButton(meta, 100, '');
-    this._showUpdatedStatus(meta.updatedAt);
     await this.dataService.saveToCache(meta);
 
     log.debug(
       `[Small Tag Optimization] Finished analysis for tag: ${tagName} (Category: ${meta.category}, Count: ${totalCount}) in ${(performance.now() - t0).toFixed(2)}ms`,
     );
 
-    this.toggleModal(true);
-    this.renderDashboard(meta);
+    this._present(meta);
   }
 
   /**
@@ -1083,9 +1129,7 @@ export class TagAnalyticsApp {
     // --- Single render: all phases complete, fully-populated dashboard ---
     // (ranking SWR below may swap cached-for-fresh ranking entries later,
     // but every other widget lands in its final state here.)
-    this._showUpdatedStatus(meta.updatedAt);
-    this.toggleModal(true);
-    this.renderDashboard(meta);
+    this._present(meta);
 
     // --- Ranking SWR revalidation (if cached rankings were served) ---
     // Wait for the background fetch to settle so `saveToCache` persists
@@ -1485,82 +1529,38 @@ export class TagAnalyticsApp {
       });
   }
 
-  /**
-   * Injects header controls (Settings, Reset) into the UI.
-   * @param {!Element} container The container element.
-   */
-  injectHeaderControls(container: HTMLElement, category: number): void {
-    if (document.getElementById('tag-analytics-controls-container')) return;
-
-    const wrapper = document.createElement('span');
-    wrapper.id = 'tag-analytics-controls-container';
-    container.appendChild(wrapper);
-
-    // 1. Settings Button (Gear)
-    const settingsBtn = document.createElement('span');
-    settingsBtn.id = 'tag-analytics-settings-btn';
-    settingsBtn.className = 'di-tag-control di-status-btn';
-    settingsBtn.textContent = '⚙️';
-    settingsBtn.title = 'Tag dashboard settings';
-    actAsButton(settingsBtn, 'Tag dashboard settings');
-
-    settingsBtn.onclick = e => {
-      e.stopPropagation();
-      e.preventDefault();
-      this.showSettingsPopover(settingsBtn);
-    };
-
-    wrapper.appendChild(settingsBtn);
-    markUpdateOn(settingsBtn);
-
-    // 2. Reset Button (Trash)
-    const resetBtn = document.createElement('span');
-    resetBtn.id = 'tag-analytics-reset-btn';
-    resetBtn.className = 'di-tag-control di-status-btn';
-    resetBtn.textContent = '🗑️';
-    resetBtn.title = "Reset this tag's data";
-    actAsButton(resetBtn, "Reset this tag's data");
-
-    resetBtn.onclick = async e => {
-      e.stopPropagation();
-      e.preventDefault();
-      const name = tagLabel(this.tagName, category === 4 ? 'character' : '');
-      if (
-        !confirm(
-          `Reset "${name}"?\n\nThis deletes what is stored for this tag in this browser. It is fetched again when you open its dashboard.`,
-        )
-      ) {
-        return;
-      }
-      try {
-        this._refreshing = null;
-        await this.dataService.resetTagCache();
-        log.debug(`Deleted cache for ${this.tagName}`);
-        // Rewire the analytics button back to the idle state. The previous
-        // injection captured the pre-reset `tagData` in its onclick closure,
-        // so without this the next click would re-render the stale dashboard
-        // instead of triggering a fresh sync.
-        this.injectAnalyticsButton(null, undefined, 'Not analyzed yet');
-        const statusLabel = document.getElementById('tag-analytics-status');
-        if (statusLabel) statusLabel.style.color = STATUS_BUSY;
-        showToast({
-          type: 'success',
-          message: `"${name}" analytics cleared. Click the analytics button to analyze it again.`,
-        });
-        // Close the modal: the next sync is deferred until the user explicitly
-        // reopens analytics (matches UserAnalyticsApp's reset UX).
-        this.toggleModal(false);
-      } catch (err) {
-        log.error('Failed to delete cache:', {error: err});
-        showToast({
-          type: 'error',
-          message:
-            'Could not clear this tag’s saved data. Try again in a moment.',
-        });
-      }
-    };
-
-    wrapper.appendChild(resetBtn);
+  /** Asks, then deletes what this browser keeps for the tag. */
+  private async _resetTag(category: number): Promise<void> {
+    const name = tagLabel(this.tagName, category === 4 ? 'character' : '');
+    if (
+      !confirm(
+        `Reset "${name}"?\n\nThis deletes what is stored for this tag in this browser. It is fetched again when you open its dashboard.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      this._refreshing = null;
+      await this.dataService.resetTagCache();
+      log.debug(`Deleted cache for ${this.tagName}`);
+      // The button holds the report it was given: without a new idle one its
+      // next click would draw the deleted report again.
+      this.injectAnalyticsButton(null, undefined, 'Not analyzed yet');
+      const statusLabel = document.getElementById('tag-analytics-status');
+      if (statusLabel) statusLabel.style.color = STATUS_BUSY;
+      showToast({
+        type: 'success',
+        message: `"${name}" analytics cleared. Click the analytics button to analyze it again.`,
+      });
+      this.toggleModal(false);
+    } catch (err) {
+      log.error('Failed to delete cache:', {error: err});
+      showToast({
+        type: 'error',
+        message:
+          'Could not clear this tag’s saved data. Try again in a moment.',
+      });
+    }
   }
 
   /**
@@ -1736,6 +1736,12 @@ export class TagAnalyticsApp {
     progress?: number,
     statusText?: string,
   ): void {
+    if (this._updating) {
+      // The report on screen, and behind the button, stays usable.
+      const at = progress ? ` ${progress}%` : '';
+      showTagUpdateNote(`Updating…${at}`, true);
+      return;
+    }
     let title = document.querySelector(
       '#c-wiki-pages #a-show h1, #c-artists #a-show h1, #tag-show #posts h1, #tag-list h1',
     );
@@ -1987,38 +1993,6 @@ export class TagAnalyticsApp {
   }
 
   /**
-   * Builds the dashboard header HTML: tag name, category badge, dates, NSFW toggle.
-   */
-  private buildDashboardHeader(
-    tagData: TagAnalyticsMeta,
-    categoryLabel: string,
-  ): string {
-    return `
-      <div class="di-tag-header">
-          <div>
-              <h2 class="di-tag-title" data-category="${tagData.category}">${escapeHtml(tagData.name.replace(/_/g, ' '))}</h2>
-              <div class="di-tag-header-meta">
-                  <span class="di-category-badge">${categoryLabel}</span>
-                  <span class="di-tag-header-date">Created: ${(tagData.created_at && accountDayOf(tagData.created_at)) || 'N/A'}</span>
-                  <span class="di-tag-header-date di-tag-header-date-updated" id="tag-updated-at">
-                      Updated: ${(tagData.updatedAt && accountDayOf(tagData.updatedAt)) || 'N/A'}
-                      <span id="tag-settings-anchor"></span>
-                  </span>
-                  <span id="di-tag-refreshing" class="di-tag-refreshing" role="status"></span>
-              </div>
-          </div>
-          ${siteDayLinkHtml()}
-          <div>
-              <label class="di-tag-header-nsfw">
-                  <input type="checkbox" id="tag-analytics-nsfw-toggle">
-                  Enable NSFW
-              </label>
-          </div>
-      </div>
-    `;
-  }
-
-  /**
    * The Summary card: the total, the day's uploads, the latest and the
    * trending posts.
    */
@@ -2233,7 +2207,7 @@ export class TagAnalyticsApp {
     installThumbFallback(content);
     this._destroyTagWidgets();
     content.innerHTML = `
-      ${this.buildDashboardHeader(tagData, categoryLabel)}
+      ${tagHeaderHtml(tagData, categoryLabel)}
       ${this.buildMainGrid(tagData)}
       ${this.buildRankingsSection(tagData)}
       <div id="di-tag-widget-row" class="di-tag-widget-row"></div>
@@ -2244,9 +2218,11 @@ export class TagAnalyticsApp {
     this._showRefreshing(tagData);
     this._mountTagWidgets(tagData);
 
-    // Inject Header Controls (Settings, Reset)
-    const anchor = document.getElementById('tag-settings-anchor');
-    if (anchor) this.injectHeaderControls(anchor, tagData.category);
+    wireTagHeader({
+      update: () => void this._updateNow(tagData),
+      settings: button => this.showSettingsPopover(button),
+      reset: () => void this._resetTag(tagData.category),
+    });
 
     // NSFW Logic
     const nsfwCheck = document.getElementById('tag-analytics-nsfw-toggle');

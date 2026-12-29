@@ -1,10 +1,26 @@
-# Tag dashboard widgets
+# Tag dashboard
 
-The tag dashboard's two widgets, Top Artists and Popular Posts, held in `apps/tag-widgets/` (`apps/x.ts` means `src/apps/x.ts`). The tag analysis itself is described in [Sync strategies](../.claude/rules/sync-strategies.md).
+The tag dashboard's look, its header, and its two widgets, Top Artists and Popular Posts, held in `apps/tag-widgets/` (`apps/x.ts` means `src/apps/x.ts`). The tag analysis itself is described in [Sync strategies](../.claude/rules/sync-strategies.md).
+
+## The window
+
+It looks as the user dashboard does: a grey window (`--di-window`), and white cards with a border (`.di-card` and the names beside it in `GLOBAL_CSS`). Post History is a card too.
+
+### The header
+
+`tag-dashboard-header.ts`. The name and the dates on the left; Enable NSFW, 🔄, ⚙ and 🗑 on the right, under the dates on a phone.
+
+- 🔄 analyzes the tag again, however few posts are new, as a delta sync (`_updateNow`). The report on screen stays, with the progress beside its dates, until the new one takes its place; a failure leaves it there and says so.
+- A dashboard closed meanwhile is not opened again: the button beside the tag's name gets the new report.
+- 🗑 is here and not in ⚙, since it deletes one tag's data and ⚙ sets every tag's.
+
+### The pie's legend
+
+Four columns: swatch, name, count and share (one decimal, "<0.1%" below that). With a count unknown the whole is unknown too, so the share column is empty.
 
 ## The row and its life cycle
 
-The two widgets are a row of two halves after User Rankings (`#di-tag-widget-row`, one column at 768px and below).
+The two widgets are a row of two halves after User Rankings (`#di-tag-widget-row`, one column at 768px and below). On an artist's page Popular Posts is alone and takes the whole row.
 
 - Each is an independent widget in `apps/tag-widgets/` with `mount…(host, options)` → `{destroy}`.
 - The app ends them before each of its progressive redraws and mounts them again.

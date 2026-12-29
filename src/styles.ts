@@ -42,6 +42,7 @@ const GLOBAL_CSS = `
       --di-bg-secondary: #22223a;
       --di-bg-tertiary: #2a2a44;
       --di-bg-glass: rgba(26, 26, 46, 0.95);
+      --di-window: #1e1e30;
 
       /* Text */
       --di-text: #e0e0e0;
@@ -65,7 +66,6 @@ const GLOBAL_CSS = `
 
       /* Card */
       --di-card-bg: #22223a;
-      --di-card-border: #2e2e48;
 
       /* Chart */
       --di-chart-bg: #1a1a2e;
@@ -253,8 +253,7 @@ const GLOBAL_CSS = `
        settings popover. What stays inline there: display on
        #analytics-header-controls and #analytics-main-progress (shown by
        JS), the progress bars' width and background (written while syncing),
-       the reset button's background / border (its hover handlers write
-       them) and the start button's background-color / color / cursor /
+       and the start button's background-color / color / cursor /
        box-shadow (Danbooru's button hover and disabled rules, and the JS
        that disables it). The start button names its element
        (button.di-…): Danbooru's :focus-visible (0,1,0) sets border-color
@@ -307,12 +306,26 @@ const GLOBAL_CSS = `
     input.di-dash-nsfw-checkbox {
         margin-right: 6px;
     }
-    button.di-dash-reset-btn {
+    /* 🔄, ⚙ and 🗑 of the two dashboards' headers. The second selector
+       outranks Danbooru's button:not(:disabled):hover. */
+    button.di-dash-btn,
+    button.di-dash-btn:not(:disabled):hover {
+        border: 1px solid var(--di-border-input, #cccccc);
         border-radius: 6px;
-        padding: 6px 10px;
+        padding: 5px 8px;
+        background: none;
+        box-shadow: none;
         cursor: pointer;
-        color: #d73a49;
-        transition: all 0.2s;
+        font-size: var(--text-md, 14px);
+        line-height: 1.2;
+        transition: background 0.2s;
+    }
+    button.di-dash-btn:not(:disabled):hover {
+        background: var(--di-btn-hover-bg, #dddddd);
+    }
+    button.di-dash-btn:disabled {
+        opacity: 0.5;
+        cursor: default;
     }
     /* The status line while a pinned preview loads (ui/status-note.ts). */
     .di-status-row {
@@ -1174,8 +1187,19 @@ const GLOBAL_CSS = `
     .di-hover-text-primary { transition: color 0.2s; }
 
     /* -- Layout Utilities -- */
-    .di-card { background: var(--di-card-bg, #f9f9f9); padding: 15px; border-radius: 8px; }
-    .di-card-sm { background: var(--di-card-bg, #f9f9f9); padding: 10px; border-radius: 6px; border: 1px solid var(--di-card-border, #eeeeee); }
+    /* The look of every card of both dashboards; a widget of the user
+       dashboard that is its own card has .di-widget-card. */
+    .di-card,
+    .di-card-sm,
+    .di-widget-card,
+    .di-distribution-card,
+    #history-chart-monthly.di-history {
+        background: var(--di-bg, #ffffff);
+        border: 1px solid var(--di-border-light, #eeeeee);
+        border-radius: 8px;
+        box-sizing: border-box;
+        padding: 15px;
+    }
     .di-flex-col-between { display: flex; flex-direction: column; justify-content: space-between; }
 
     /* -- Tag Cloud Widget -- */
@@ -1777,6 +1801,15 @@ const GLOBAL_CSS = `
     }
     /* The tag pie's tooltip while a tap holds it open (its base is inline). */
     .di-tag-pie-tappable { pointer-events: auto !important; cursor: pointer; }
+    /* A milestone, its picture at the right (absolute). */
+    .di-milestone-card {
+        position: relative;
+        min-height: 80px;
+        padding: 10px 80px 10px 10px;
+        background: var(--di-bg, #ffffff);
+        border: 1px solid var(--di-border-light, #eeeeee);
+        border-radius: 8px;
+    }
     /* The milestone the tag has not reached yet. */
     .di-tag-next-milestone {
         display: flex;
@@ -1785,7 +1818,7 @@ const GLOBAL_CSS = `
         min-height: 80px;
         padding: 10px;
         border: 1px dashed var(--di-border-input, #d0d7de);
-        border-radius: 6px;
+        border-radius: 8px;
         background: var(--di-card-bg, #f6f8fa);
         color: var(--di-text-secondary, #57606a);
     }
@@ -3473,7 +3506,8 @@ const GLOBAL_CSS = `
 
     /* Modal scaffold (createModal) */
     #tag-analytics-modal > div {
-        background: var(--di-bg, #ffffff);
+        /* As the user dashboard's window looks: a grey behind white cards. */
+        background: var(--di-window, #e8e8ea);
         border-radius: 8px;
         width: 80%;
         max-width: 800px;
@@ -3510,7 +3544,16 @@ const GLOBAL_CSS = `
         margin-bottom: 20px;
         display: flex;
         justify-content: space-between;
-        align-items: flex-end;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    /* Beside the window's close button. */
+    .di-tag-header-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: -6px 34px 0 0;
+        white-space: nowrap;
     }
     /* The tag's name, in Danbooru's colour of its category. */
     .di-tag-title {
@@ -3524,17 +3567,6 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .di-tag-title[data-category="1"] { color: #ff8a8b; }
     [data-di-theme="dark"] .di-tag-title[data-category="3"] { color: #c797ff; }
     [data-di-theme="dark"] .di-tag-title[data-category="4"] { color: #35c64a; }
-    /* ⚙ and 🗑️ after the date. */
-    .di-tag-control {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 24px;
-        min-height: 24px;
-        margin-left: 4px;
-        font-size: 12px;
-        cursor: pointer;
-    }
     .di-tag-pie-counting {
         text-transform: none;
         letter-spacing: normal;
@@ -3543,7 +3575,7 @@ const GLOBAL_CSS = `
     .di-tag-refreshing {
         font-size: var(--text-xs, 11px);
         font-weight: normal;
-        color: var(--di-text-muted, #888888);
+        color: var(--di-text-secondary, #666666);
     }
     .di-tag-header-meta {
         display: flex;
@@ -3560,23 +3592,16 @@ const GLOBAL_CSS = `
     }
     .di-tag-header-date {
         font-size: 0.9em;
-        color: var(--di-text-faint, #999999);
+        color: var(--di-text-secondary, #666666);
         white-space: nowrap;
     }
     .di-tag-header-date-updated {
         border-left: 1px solid var(--di-border-input, #dddddd);
         padding-left: 10px;
-        display: flex;
-        align-items: center;
     }
     /* On a line of its own the divider would divide nothing. */
     @media (max-width: 600px) {
         .di-tag-header-date-updated { border-left: none; padding-left: 0; }
-    }
-    #tag-settings-anchor {
-        display: inline-flex;
-        align-items: center;
-        margin-left: 5px;
     }
     .di-tag-header-nsfw {
         display: flex;
@@ -3600,7 +3625,7 @@ const GLOBAL_CSS = `
         display: flex;
         flex-direction: column;
         align-items: center;
-        width: 80px;
+        width: 106px;
         flex-shrink: 0;
     }
     #trending-post-nsfw {
@@ -3665,11 +3690,10 @@ const GLOBAL_CSS = `
     .di-summary-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 20px;
+        gap: 15px;
         margin-bottom: 30px;
     }
     .di-summary-card {
-        min-height: 180px;
         position: relative;
     }
     .di-summary-card-top {
@@ -3848,12 +3872,6 @@ const GLOBAL_CSS = `
         color: var(--di-text-secondary, #666);
         margin-top: 3px;
         text-align: right;
-    }
-    .di-widget-card {
-        background: var(--di-bg, #fff);
-        border: 1px solid var(--di-border-light, #eee);
-        border-radius: 8px;
-        padding: 15px;
     }
     .di-widget-card--column {
         display: flex;
@@ -4462,9 +4480,6 @@ const GLOBAL_CSS = `
         margin-top: 4px;
     }
     .di-distribution-card {
-        background: var(--di-card-bg, #f9f9f9);
-        padding: 15px;
-        border-radius: 8px;
         min-height: 180px;
         position: relative;
         display: flex;
@@ -4489,13 +4504,42 @@ const GLOBAL_CSS = `
     }
     #status-pie-legend {
         margin-left: 15px;
-        font-size: 0.75em;
         flex: 1;
         min-width: 140px;
         /* Ten slices and Others. */
         max-height: 200px;
         overflow-y: auto;
         padding-right: 10px;
+        display: grid;
+        grid-template-columns: 10px minmax(0, 1fr) auto auto;
+        gap: 4px 8px;
+        align-items: center;
+        font-size: var(--text-sm, 12px);
+        color: var(--di-text-secondary, #666666);
+    }
+    .di-tag-pie-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+    }
+    #status-pie-legend .di-tag-pie-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: inherit;
+        text-decoration: none;
+    }
+    .di-tag-pie-count,
+    .di-tag-pie-share {
+        text-align: right;
+    }
+    .di-tag-pie-count {
+        padding-left: 8px;
+        color: var(--di-text-muted, #888888);
+    }
+    .di-tag-pie-share {
+        padding-left: 10px;
+        color: var(--di-text, #333333);
     }
     #status-pie-loading {
         position: absolute;
@@ -4545,6 +4589,10 @@ const GLOBAL_CSS = `
     }
     .di-tag-widget-row:empty {
         display: none;
+    }
+    /* An artist's page has no Top Artists beside Popular Posts. */
+    .di-tag-widget:only-child {
+        grid-column: 1 / -1;
     }
     .di-tag-widget > .di-card-sm {
         height: 100%;
@@ -4676,7 +4724,7 @@ const GLOBAL_CSS = `
         display: none;
     }
     #milestones-loading {
-        color: var(--di-text-muted, #888888);
+        color: var(--di-text-secondary, #666666);
         text-align: center;
         padding: 20px;
     }
@@ -4692,7 +4740,7 @@ const GLOBAL_CSS = `
         margin-bottom: 30px;
     }
     #chart-loading {
-        color: var(--di-text-muted, #888888);
+        color: var(--di-text-secondary, #666666);
         text-align: center;
         padding: 20px;
     }
@@ -5084,12 +5132,9 @@ const GLOBAL_CSS = `
         min-height: 36px;
       }
 
-      /* Fix 1: TagAnalytics header icons spacing */
-      .di-tag-header span {
-        flex-wrap: wrap !important;
-      }
-      #tag-settings-anchor {
-        margin-left: 10px !important;
+      /* A row of their own under the dates. */
+      .di-tag-header-controls {
+        margin: 0;
       }
 
       /* The two dashboards' close button stays while the content scrolls
@@ -5265,7 +5310,7 @@ const GLOBAL_CSS = `
       #danbooru-grass-container select,
       #danbooru-grass-settings-popover select,
       #danbooru-grass-settings-popover .threshold-input,
-      button.di-dash-reset-btn,
+      button.di-dash-btn,
       button.di-created-tags-load-btn,
       button.di-milestones-toggle,
       #tag-milestones-toggle,
@@ -6788,10 +6833,10 @@ const GLOBAL_CSS = `
         background-size: 320px 118px, auto;
         background-position: right 200px top 0, 0 0;
     }
-    /* Smaller, to stay within the tag header, left of its NSFW switch. */
+    /* Smaller, to stay within the tag header, left of its controls. */
     [data-di-season] > #tag-analytics-content {
         background-size: 190px 70px, 168px 23px;
-        background-position: right 120px top 8px, 0 0;
+        background-position: right 265px top 8px, 0 0;
     }
     /* Danbooru's birthday: the link over the drawing's box (siteDayLinkHtml),
        placed from the content box as the drawing is, 156-243 px into its 320
@@ -6814,12 +6859,12 @@ const GLOBAL_CSS = `
             border-radius: 8px;
         }
     }
-    @media (min-width: 921px) {
+    @media (min-width: 1001px) {
         [data-di-season="siteday"] > #tag-analytics-content .di-siteday-link {
             display: block;
             position: absolute;
             top: 22px;
-            right: 166px;
+            right: 311px;
             width: 52px;
             height: 52px;
             border-radius: 8px;
@@ -6932,7 +6977,7 @@ const GLOBAL_CSS = `
             background-image: none, var(--di-season-garland, none);
         }
     }
-    @media (max-width: 920px) {
+    @media (max-width: 1000px) {
         [data-di-season] > #tag-analytics-content {
             background-image: none, var(--di-season-garland, none);
         }

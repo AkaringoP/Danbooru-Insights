@@ -1,8 +1,8 @@
 {
   "apps/tag-analytics-app.ts": 55,
-  "apps/tag-analytics-charts.ts": 126,
+  "apps/tag-analytics-charts.ts": 106,
   "apps/user-analytics-app.ts": 1,
-  "apps/user-dashboard-header.ts": 8,
+  "apps/user-dashboard-header.ts": 2,
   "apps/user-status-line.ts": 10,
   "apps/user-sync-views.ts": 2,
   "apps/user-widgets/created-tags-render.ts": 3,

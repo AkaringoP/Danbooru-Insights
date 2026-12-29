@@ -61,22 +61,35 @@ describe('the tag pie on a phone', () => {
 
   it('marks estimates, and counted slices not', () => {
     const legend = () =>
-      document.getElementById('status-pie-legend')!.textContent;
+      Array.from(
+        document.querySelectorAll('#status-pie-legend .di-tag-pie-count'),
+        c => c.textContent,
+      );
     const charts = new TagAnalyticsChartRenderer();
     charts.renderPieChart('character', META);
-    expect(legend()).toContain('(≈300)');
+    expect(legend()).toEqual(['≈300', '≈50']);
     charts.renderPieChart('character', {
       ...META,
       relatedCountsExact: {character: true},
     });
-    expect(legend()).toContain('(300)');
+    expect(legend()).toEqual(['300', '50']);
+  });
+
+  it('gives each slice its share of the whole', () => {
+    new TagAnalyticsChartRenderer().renderPieChart('status', {
+      ...META,
+      statusCounts: {active: 19_990, deleted: 9, flagged: 1},
+    });
+    const shares = Array.from(
+      document.querySelectorAll('#status-pie-legend b'),
+      b => b.textContent,
+    );
+    expect(shares).toEqual(['100.0%', '<0.1%', '<0.1%']);
   });
 
   it('takes the colours of the user dashboard for the statuses', () => {
     new TagAnalyticsChartRenderer().renderPieChart('status', META);
-    const swatch = document.querySelector<HTMLElement>(
-      '#status-pie-legend div div',
-    )!;
+    const swatch = document.querySelector<HTMLElement>('#status-pie-legend i')!;
     const probe = document.createElement('i');
     probe.style.color = STATUS_COLORS.active;
     expect(swatch.style.backgroundColor).toBe(probe.style.color);

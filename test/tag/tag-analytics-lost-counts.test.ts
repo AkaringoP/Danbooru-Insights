@@ -383,12 +383,16 @@ describe('the pie of a report with unknown counts', () => {
       </div>
       <div id="status-pie-loading">Loading…</div>`;
     new TagAnalyticsChartRenderer().renderPieChart(type, meta(data));
-    const legend = [
-      ...document.querySelectorAll<HTMLElement>('#status-pie-legend a'),
+    const cells = (cls: string) => [
+      ...document.querySelectorAll<HTMLElement>(`#status-pie-legend ${cls}`),
     ];
+    const counts = cells('.di-tag-pie-count');
     return {
-      legend: legend.map(a => a.textContent),
-      titles: legend.map(a => a.title),
+      legend: cells('a').map(
+        (a, i) => `${a.textContent} ${counts[i].textContent}`,
+      ),
+      shares: cells('b').map(b => b.textContent),
+      titles: counts.map(c => c.title),
       paths: document.querySelectorAll('#status-pie-chart path').length,
       loading: document.getElementById('status-pie-loading')!,
       wrapper: document.getElementById('status-pie-chart-wrapper')!,
@@ -396,10 +400,12 @@ describe('the pie of a report with unknown counts', () => {
   }
 
   it('draws the known slices and lists the unknown one with "—"', () => {
-    const {legend, titles, paths} = renderPie('status', {
+    const {legend, shares, titles, paths} = renderPie('status', {
       statusCounts: {active: null, deleted: 5, flagged: 9},
     });
-    expect(legend).toEqual(['Flagged (9)', 'Deleted (5)', 'Active (—)']);
+    expect(legend).toEqual(['Flagged 9', 'Deleted 5', 'Active —']);
+    // Nor the whole, so no share of it.
+    expect(shares).toEqual(['', '', '']);
     expect(titles[2]).toMatch(/^Unknown:/);
     expect(paths).toBe(2);
   });
@@ -409,11 +415,7 @@ describe('the pie of a report with unknown counts', () => {
     const {legend, titles} = renderPie('translation', {
       translationCounts: {translated: 4, requested: 2, untagged: null},
     });
-    expect(legend).toEqual([
-      'Translated (4)',
-      'Requested (2)',
-      'Untagged (🔒)',
-    ]);
+    expect(legend).toEqual(['Translated 4', 'Requested 2', 'Untagged 🔒']);
     expect(titles[2]).toMatch(/^Locked:/);
   });
 
