@@ -9,6 +9,7 @@ import type {
   Threshold4,
 } from '../types';
 import {createLogger} from './logger';
+import {isPageDark} from './page-theme';
 
 const log = createLogger('Settings');
 
@@ -114,13 +115,22 @@ export class SettingsManager {
   }
 
   /**
-   * Gets the current theme key, falling back to 'light' if invalid.
-   * @return {string} The theme key.
+   * The graph's theme key. Until the viewer picks one it goes with
+   * Danbooru's page: a stored `light` without the mark of a choice may be
+   * only the default, saved with the other settings.
    */
   getTheme(): string {
     const t =
       this.settings.theme === 'newspaper' ? 'dracula' : this.settings.theme;
-    return CONFIG.THEMES[t] ? t : 'light';
+    const chosen = t !== 'light' || this.settings.themeChosen;
+    if (chosen && CONFIG.THEMES[t]) return t;
+    return isPageDark() ? 'dracula' : 'light';
+  }
+
+  /** Keeps the viewer's choice of a theme, and draws with it. */
+  chooseTheme(themeKey: string): void {
+    this.save({theme: themeKey, themeChosen: true});
+    this.applyTheme(themeKey);
   }
 
   /**
@@ -324,7 +334,7 @@ export class SettingsManager {
   }
 
   /**
-   * Applies the selected theme to CSS variables on the document root.
+   * Applies a theme to CSS variables on the document root, without keeping it.
    * Updates background, text colors, and contribution graph levels.
    * @param {string} themeKey The key of the theme to apply (e.g., 'midnight').
    */
@@ -345,9 +355,6 @@ export class SettingsManager {
         root.style.setProperty(`--grass-level-${i}`, color);
       });
     }
-    this.save({
-      theme: themeKey,
-    });
 
     // Notify listeners (e.g. graph-renderer) to re-render with new colors
     window.dispatchEvent(

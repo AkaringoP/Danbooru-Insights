@@ -86,7 +86,10 @@ export type DarkModePreference = 'auto' | 'light' | 'dark';
 
 /** Persisted user settings stored in localStorage. */
 export interface SettingsData {
+  /** The graph's theme. `light` may be a choice or the one first stored. */
   theme: string;
+  /** Whether the viewer picked `theme` ({@link SettingsData.theme}). */
+  themeChosen?: boolean;
   thresholds: ThresholdMap;
   /** Maps userId → last used metric mode. */
   rememberedModes: Record<string, string>;

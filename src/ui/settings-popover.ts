@@ -1,6 +1,7 @@
 import {CONFIG} from '../config';
 import {DataManager} from '../core/data-manager';
 import {createClickOutsideHandler} from './popover-utils';
+import {actAsButton} from './keyboard-button';
 import {showToast} from './toast';
 import {showThresholdPreviewModal} from './threshold-preview-modal';
 import {
@@ -129,7 +130,7 @@ function buildThemeSection(
   settingsBtn: HTMLElement,
   handleClose: () => void,
   paletteTargets: HTMLElement[],
-): {grassFlyout: HTMLElement} {
+): {grassFlyout: HTMLElement; closeFlyout: () => boolean; refresh: () => void} {
   const themeHeaderRow = document.createElement('div');
   themeHeaderRow.style.cssText =
     'display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;';
@@ -158,8 +159,6 @@ function buildThemeSection(
   const grid = document.createElement('div');
   grid.className = 'theme-grid';
 
-  const currentTheme = settingsManager.getTheme();
-
   // Grass Color Flyout: created here (rather than after the grid loop)
   // so theme-icon onclick closures can reference it.
   const grassFlyout = document.createElement('div');
@@ -170,11 +169,24 @@ function buildThemeSection(
 
   let currentFlyoutKey = '';
 
-  const toggleGrassFlyout = (anchorEl: HTMLElement, themeKey: string) => {
-    if (grassFlyout.style.display !== 'none' && currentFlyoutKey === themeKey) {
-      grassFlyout.style.display = 'none';
-      return;
+  const icons = new Map<string, HTMLElement>();
+  const markActive = (themeKey: string) => {
+    for (const [key, icon] of icons) {
+      icon.classList.toggle('active', key === themeKey);
+      icon.setAttribute('aria-pressed', String(key === themeKey));
     }
+  };
+  /** Closes the colours, and gives the focus back; false when not open. */
+  const closeFlyout = (): boolean => {
+    if (grassFlyout.style.display === 'none') return false;
+    const hadFocus = grassFlyout.contains(document.activeElement);
+    grassFlyout.style.display = 'none';
+    if (hadFocus) icons.get(currentFlyoutKey)?.focus();
+    return true;
+  };
+
+  const toggleGrassFlyout = (anchorEl: HTMLElement, themeKey: string) => {
+    if (currentFlyoutKey === themeKey && closeFlyout()) return;
     currentFlyoutKey = themeKey;
 
     const isMobile = window.innerWidth <= 768;
@@ -217,6 +229,8 @@ function buildThemeSection(
 
     options.forEach((opt: GrassOption, idx: number) => {
       const row = document.createElement('div');
+      actAsButton(row, opt.name);
+      row.setAttribute('aria-pressed', String(idx === currentIdx));
       row.style.cssText =
         'cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:4px;border:2px solid transparent;transition:all 0.15s;';
       if (idx === currentIdx) row.style.borderColor = 'var(--di-link, #007bff)';
@@ -248,8 +262,8 @@ function buildThemeSection(
       row.onclick = e => {
         e.stopPropagation();
         settingsManager.setGrassIndex(themeKey, idx);
-        settingsManager.applyTheme(themeKey);
-        grassFlyout.style.display = 'none';
+        settingsManager.chooseTheme(themeKey);
+        closeFlyout();
       };
 
       grassFlyout.appendChild(row);
@@ -259,8 +273,9 @@ function buildThemeSection(
   Object.entries(CONFIG.THEMES).forEach(([key, theme]) => {
     const icon = document.createElement('div');
     icon.className = 'theme-icon';
-    if (key === currentTheme) icon.classList.add('active'); // Highlight active theme
     icon.title = theme.name;
+    actAsButton(icon, theme.name);
+    icons.set(key, icon);
     icon.style.background = theme.bg;
 
     // Inner Circle (Empty Cell Color)
@@ -269,21 +284,24 @@ function buildThemeSection(
     inner.style.background = theme.empty;
     icon.appendChild(inner);
 
-    icon.onclick = () => {
-      const wasActive = icon.classList.contains('active');
-      if (!wasActive) {
-        settingsManager.applyTheme(key);
-        document
-          .querySelectorAll('.theme-icon')
-          .forEach(el => el.classList.remove('active'));
-        icon.classList.add('active');
-        // Update popover palette to match the selected grass theme. The
-        // array reference is shared with the caller, so later-pushed refs
-        // (e.g. the auto-tune help tooltip) are picked up automatically.
-        applyPopoverPalette(paletteTargets, key);
-      }
+    icon.onclick = e => {
+      // Also when it is the one shown: that may be the page's, not yet a
+      // choice.
+      settingsManager.chooseTheme(key);
+      markActive(key);
+      // Update popover palette to match the selected grass theme. The
+      // array reference is shared with the caller, so later-pushed refs
+      // (e.g. the auto-tune help tooltip) are picked up automatically.
+      applyPopoverPalette(paletteTargets, key);
       // Toggle grass flyout (show on click of active theme, or on first apply)
       toggleGrassFlyout(icon, key);
+      // A key's click has no detail: the keyboard goes on to the colours,
+      // which stand at the end of the page.
+      if (e.detail === 0) {
+        grassFlyout
+          .querySelector<HTMLElement>('[aria-pressed="true"]')
+          ?.focus();
+      }
     };
     grid.appendChild(icon);
   });
@@ -306,11 +324,19 @@ function buildThemeSection(
   popover.addEventListener('click', e => {
     const target = e.target as HTMLElement;
     if (!grassFlyout.contains(target) && !target.closest('.theme-icon')) {
-      grassFlyout.style.display = 'none';
+      closeFlyout();
     }
   });
 
-  return {grassFlyout};
+  // The theme may have changed with Danbooru's page since it was built.
+  const refresh = () => {
+    const themeKey = settingsManager.getTheme();
+    markActive(themeKey);
+    applyPopoverPalette(paletteTargets, themeKey);
+  };
+  markActive(settingsManager.getTheme());
+
+  return {grassFlyout, closeFlyout, refresh};
 }
 
 /**
@@ -722,7 +748,9 @@ function buildAutoTuneSection(
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       showSchedHelpTip();
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && schedHelpTip.style.display === 'block') {
+      // Its own: the settings under it stay.
+      e.stopPropagation();
       hideSchedHelpTip();
     }
   });
@@ -902,6 +930,8 @@ export function createSettingsPopover(
   // Build popover element
   const popover = document.createElement('div');
   popover.id = 'danbooru-grass-settings-popover';
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-label', 'Graph settings');
 
   // Reposition popover on page scroll to stay anchored to settings button
   const repositionPopover = () => {
@@ -938,9 +968,11 @@ export function createSettingsPopover(
       showToast({type: 'warn', message: check.msg ?? 'Invalid settings.'});
       return;
     }
+    closeFlyout();
+    const hadFocus = popover.contains(document.activeElement);
     popover.style.display = 'none';
-    const gf = document.getElementById('danbooru-grass-flyout');
-    if (gf) gf.style.display = 'none';
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    if (hadFocus) settingsBtn.focus();
     if (settingsChanged) {
       settingsChanged = false;
       closeSettings();
@@ -952,7 +984,11 @@ export function createSettingsPopover(
   // pushes from section 2b take effect on the next click without rewiring.
   const paletteTargets: HTMLElement[] = [popover];
 
-  const {grassFlyout} = buildThemeSection(
+  const {
+    grassFlyout,
+    closeFlyout,
+    refresh: refreshTheme,
+  } = buildThemeSection(
     popover,
     settingsManager,
     settingsBtn,
@@ -976,10 +1012,19 @@ export function createSettingsPopover(
   // Apply initial popover palette based on current grass theme
   applyPopoverPalette(paletteTargets, settingsManager.getTheme());
 
+  // On the document: opened by a mouse, the focus stays on the page. What
+  // stands open over it (the colours, the tuning preview) goes first.
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || popover.style.display !== 'block') return;
+    if (e.defaultPrevented || closeFlyout()) return;
+    handleClose();
+  });
+
   return {
     popover,
     close: handleClose,
     refresh: (mainMetric?: string) => {
+      refreshTheme();
       if (
         mainMetric &&
         ['uploads', 'approvals', 'notes'].includes(mainMetric) &&

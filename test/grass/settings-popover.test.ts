@@ -85,7 +85,7 @@ describe('createSettingsPopover - DOM structure', () => {
 
   it('marks the currently selected theme as active', () => {
     const sm = new SettingsManager();
-    sm.applyTheme('ocean');
+    sm.chooseTheme('ocean');
     const settingsBtn = makeSettingsBtn();
     const {popover} = createSettingsPopover({
       settingsManager: sm,
@@ -324,6 +324,34 @@ describe('createSettingsPopover - themes', () => {
     expect(flyout().style.getPropertyValue('--di-bg')).toBe('#1a1a2e');
   });
 
+  it('is used with a keyboard, and closed by Escape', () => {
+    const {popover, settingsManager, settingsBtn} = makePopover();
+    popover.style.display = 'block';
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}),
+      );
+    icon(popover, 'ocean').focus();
+    press('Enter');
+    expect(settingsManager.getTheme()).toBe('ocean');
+    // On to the colours of the theme, and back to it with one of them.
+    const colours = [...flyout().querySelectorAll('[role="button"]')];
+    expect(document.activeElement).toBe(colours[0]);
+    (colours[1] as HTMLElement).focus();
+    press(' ');
+    expect(settingsManager.getGrassIndex('ocean')).toBe(1);
+    expect(document.activeElement).toBe(icon(popover, 'ocean'));
+
+    // Escape closes the colours, then the settings.
+    press('Enter');
+    press('Escape');
+    expect(flyout().style.display).toBe('none');
+    expect(popover.style.display).toBe('block');
+    press('Escape');
+    expect(popover.style.display).toBe('none');
+    expect(document.activeElement).toBe(settingsBtn);
+  });
+
   it('is dark under every dark theme and light under every light one', () => {
     const {popover} = makePopover();
     const dark = Object.keys(CONFIG.THEMES).filter(key => {
@@ -532,7 +560,9 @@ describe('createSettingsPopover - the auto-tune schedule', () => {
     every: popover.querySelector<HTMLSelectElement>(
       'select:not(.popover-select)',
     )!,
-    help: popover.querySelector<HTMLElement>('[role="button"]')!,
+    help: popover.querySelector<HTMLElement>(
+      '[aria-label="Schedule interval reference"]',
+    )!,
     tip: [...document.body.children].find(el =>
       el.textContent!.startsWith('Monthly'),
     ) as HTMLElement,

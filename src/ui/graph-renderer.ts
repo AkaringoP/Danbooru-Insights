@@ -34,6 +34,8 @@ import {
   isGrassMonthPopoverVisible,
 } from './grass-month-popover';
 import {calcTooltipPositionByPointer} from './popover-utils';
+import {el} from './dom';
+import {actAsButton} from './keyboard-button';
 import {counted} from '../utils';
 import {
   isTouchDevice,
@@ -120,6 +122,36 @@ const GRASS_INLINE_CSS = `
             width: 290px;
             transform-origin: top left;
           }
+          /* The drag handles: over the card's edges and corner, seen under
+             the mouse only. */
+          .di-grass-handle {
+            position: absolute;
+            top: 0;
+            width: 10px;
+            height: 100%;
+            cursor: col-resize;
+            z-index: 101;
+            transition: background 0.15s ease;
+          }
+          .di-grass-handle:hover {
+            background: rgba(136, 136, 136, 0.25);
+          }
+          .di-grass-handle--left {
+            left: -5px;
+            border-radius: 0 8px 8px 0;
+          }
+          .di-grass-handle--right {
+            right: -5px;
+            border-radius: 8px 0 0 8px;
+          }
+          .di-grass-handle--move {
+            left: 0;
+            width: 30px;
+            height: 30px;
+            cursor: move;
+            z-index: 102;
+            border-radius: 8px 0 8px 0;
+          }
           .theme-grid {
             display: grid;
             grid-template-columns: repeat(6, 1fr);
@@ -156,6 +188,7 @@ const GRASS_INLINE_CSS = `
             border-radius: 4px;
             border: 1px solid var(--di-border-input, #ddd);
             background-color: var(--di-bg-tertiary, #f0f0f0);
+            color: var(--di-text, #333);
             font-size: 12px;
           }
           .threshold-row {
@@ -1815,7 +1848,9 @@ export class GraphRenderer {
     const settingsBtn = document.createElement('div');
     settingsBtn.id = 'danbooru-grass-settings';
     settingsBtn.title = 'Graph settings';
-    settingsBtn.setAttribute('aria-label', 'Graph settings');
+    actAsButton(settingsBtn, 'Graph settings');
+    settingsBtn.setAttribute('aria-haspopup', 'dialog');
+    settingsBtn.setAttribute('aria-expanded', 'false');
     settingsBtn.style.cssText = `
           padding: 2px 8px;
           border: 1px solid #d0d7de;
@@ -1851,6 +1886,8 @@ export class GraphRenderer {
     const toggleBtn = document.createElement('div');
     toggleBtn.id = 'danbooru-grass-toggle-panel';
     toggleBtn.title = 'Show details';
+    actAsButton(toggleBtn, 'Details');
+    toggleBtn.setAttribute('aria-expanded', 'false');
     toggleBtn.style.cssText = `
           padding: 2px 8px;
           border: 1px solid #d0d7de;
@@ -1952,6 +1989,7 @@ export class GraphRenderer {
     let isExpanded = false;
     toggleBtn.onclick = () => {
       isExpanded = !isExpanded;
+      toggleBtn.setAttribute('aria-expanded', String(isExpanded));
       if (isExpanded) {
         panel.style.height = '150px';
         panel.style.opacity = '1';
@@ -1993,7 +2031,12 @@ export class GraphRenderer {
         // user is currently viewing in the main grass.
         refreshSettings(this.currentMetric);
         popover.style.display = 'block';
+        settingsBtn.setAttribute('aria-expanded', 'true');
         placeAtSettingsButton(popover, settingsBtn);
+        // A key's click has no detail: the keyboard goes on inside.
+        if (e.detail === 0) {
+          popover.querySelector<HTMLElement>('.theme-icon.active')?.focus();
+        }
       }
       e.stopPropagation();
     };
@@ -2379,45 +2422,10 @@ export class GraphRenderer {
       persistSettings,
     } = args;
 
-    const handle = document.createElement('div');
-    if (type === 'resize') {
-      // Background is faint by default (enough to hint at an interactive
-      // zone without distracting from the heatmap) and darkens on hover
-      // so the user can tell exactly where the drag target is. Rounded on
-      // the inside corners only (outside edge lives on the container edge).
-      const insideRadius = side === 'left' ? '0 8px 8px 0' : '8px 0 0 8px';
-      handle.style.cssText = `
-            position: absolute;
-            top: 0;
-            ${side}: -5px;
-            width: 10px;
-            height: 100%;
-            cursor: col-resize;
-            z-index: 101;
-            background: rgba(136, 136, 136, 0.08);
-            border-radius: ${insideRadius};
-            transition: background 0.15s ease;
-          `;
-      handle.addEventListener('mouseenter', () => {
-        handle.style.background = 'rgba(136, 136, 136, 0.25)';
-      });
-      handle.addEventListener('mouseleave', () => {
-        handle.style.background = 'rgba(136, 136, 136, 0.08)';
-      });
-    } else if (type === 'move') {
-      handle.style.cssText = `
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 30px;
-            height: 30px;
-            cursor: move;
-            z-index: 102;
-            background: rgba(136, 136, 136, 0.1);
-            border-bottom-right-radius: 8px;
-            border-top-left-radius: 8px;
-          `;
-    }
+    const handle = el(
+      'div',
+      `di-grass-handle di-grass-handle--${side ?? 'move'}`,
+    );
 
     // Over the length limit (254 lines). The mousedown handler owns the entire
     // drag session (snapshot start state + onMouseMove + onMouseUp + commit

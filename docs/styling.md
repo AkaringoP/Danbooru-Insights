@@ -33,9 +33,11 @@ Danbooru's stylesheet applies to our markup, and a class does not outrank it as 
 
 ## Danbooru's page theme
 
-The page theme is read from Danbooru's own `--theme-background` on `<body>` (`light` / `dark`, set by each of its themes; `isPageDark`, `ui/theme-palette.ts`), never from a theme's name, so a theme Danbooru adds needs nothing here. The names known are asked only of a page without that variable (the e2e harnesses).
+The page theme is read from Danbooru's own `--theme-background` on `<body>` (`light` / `dark`, set by each of its themes; `isPageDark`, `core/page-theme.ts`), never from a theme's name, so a theme Danbooru adds needs nothing here. The names known are asked only of a page without that variable (the e2e harnesses).
 
 A dashboard on Auto follows the page theme. `markPageTheme` (at the start and when Danbooru's theme changes, `main.ts`) puts `data-di-page-theme="dark"` on `<body>` for the rules of what stands on the page itself, the status lines.
+
+The contribution graph has themes of its own (`CONFIG.THEMES`). Until the viewer picks one, it is Light on a light page and Dracula on a dark one (`getTheme`, `core/settings.ts`). A pick is kept with `themeChosen`, since a `light` stored without it may be only the default that was saved with the other settings. `applyTheme` draws with a theme and keeps nothing; `chooseTheme` keeps it.
 
 ## Chosen state and colours
 
