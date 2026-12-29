@@ -104,6 +104,7 @@ const WORDS = {
     tipFocus: 'of one copyright',
     leanFocus: 'focused on one copyright',
     leanRare: 'rare characters',
+    shortRare: 'rare',
     tipRare: 'with a rare character',
   },
   original: {
@@ -116,6 +117,7 @@ const WORDS = {
     tipFocus: 'by one artist',
     leanFocus: 'focused on one artist',
     leanRare: 'little-known artists',
+    shortRare: 'little-known',
     tipRare: 'by a little-known artist',
   },
 } as const;
@@ -313,6 +315,22 @@ function leanWords(plane: TypePlane): string | null {
   return `Similar to ${like}, but ${differs.join(' and ')}.`;
 }
 
+/** Each type and its end of the focus and of the rare: its corner too. */
+const CORNERS: ReadonlyArray<readonly [UploaderTypeName, 0 | 1, 0 | 1]> = [
+  ['Explorer', 0, 1],
+  ['Archivist', 1, 1],
+  ['Curator', 0, 0],
+  ['Devotee', 1, 0],
+];
+
+/** What a type is: "Curators: many copyrights, few rare characters." */
+function definition({plane, type}: TypePlane): string {
+  const {focusEnds, rareEnds} = WORDS[plane];
+  const [, focus, rare] = CORNERS.find(([name]) => name === type)!;
+  const ends = `${focusEnds[focus]}, ${rareEnds[rare]}`;
+  return `${type}s: ${ends.toLowerCase()}.`;
+}
+
 function drawWords(
   data: UploaderType,
   plane: TypePlane,
@@ -339,6 +357,7 @@ function drawWords(
   );
   words.append(
     el('div', 'di-utype-big', plane.type),
+    el('p', 'di-utype-note di-utype-definition', definition(plane)),
     lead,
     el('p', 'di-utype-note', periodWords(data)),
   );
@@ -462,7 +481,7 @@ function drawSimilar(
       el(
         'span',
         'di-utype-similar-num',
-        `${percent(dot.rareShare)} ${words.leanRare}`,
+        `${percent(dot.rareShare)} ${words.shortRare}`,
       ),
     );
     row.append(
@@ -530,14 +549,8 @@ function drawPlane(
     {width, height: TOP + PLOT_HEIGHT + BOTTOM, 'aria-hidden': 'true'},
     'di-utype-svg',
   );
-  const corners: Array<[UploaderTypeName, number, number]> = [
-    ['Explorer', 0, 1],
-    ['Archivist', 1, 1],
-    ['Curator', 0, 0],
-    ['Devotee', 1, 0],
-  ];
   // The account's own quarter is filled; the switch fills the others.
-  for (const [name, cx, cy] of corners) {
+  for (const [name, cx, cy] of CORNERS) {
     svg.append(
       svgEl(
         'rect',
@@ -561,7 +574,7 @@ function drawPlane(
     svgEl('path', {d: `M${x(0.5)} ${TOP}v${PLOT_HEIGHT}`}, 'di-utype-mid'),
     svgEl('path', {d: `M${LEFT} ${y(0.5)}h${w}`}, 'di-utype-mid'),
   );
-  for (const [name, cx, cy] of corners) {
+  for (const [name, cx, cy] of CORNERS) {
     svg.append(
       svgEl(
         'text',
@@ -708,7 +721,6 @@ function drawKey(
   tip.id = `di-utype-key-tip-${++keyTips}`;
   tip.setAttribute('role', 'tooltip');
   tip.hidden = true;
-  key.append(el('span', 'di-utype-key-label', 'User levels:'));
   /** The level kept by a click, and the button the tip is for. */
   let kept: string | null = null;
   let told: HTMLElement | null = null;
@@ -804,29 +816,28 @@ function leftOut(data: UploaderType): string {
   return ` ${other} uploads (${percent(share)} of ${allOf(data)}) are left out.`;
 }
 
-/** Who the account and the dots of a plane are. */
+/** Whom the account is placed among, and who the dots of a plane are. */
 function dotsNote(
   data: UploaderType,
   shown: TypePlane,
   options: UploaderTypeOptions,
 ): string {
   const {plane} = shown;
-  const label = options.userLabel;
   const listed = dotsOn(shown, options).similar.length
     ? ', or one of the similar uploaders'
     : '';
   const {from, to, minUploads} = UPLOADER_TYPE_SAMPLE.period;
   const {uploaders} = UPLOADER_TYPE_SAMPLE[plane];
   const kind = plane === 'original' ? 'original' : 'franchise';
-  const days = `from ${from} to ${to}`;
-  const year = data.period === 'year';
+  // The account's own days are said with its type (`periodWords`).
+  const when =
+    data.period === 'year' ? 'in that time' : `from ${from} to ${to}`;
   return (
-    `${label}'s uploads ${year ? days : 'of all time'}, placed among the ` +
-    `${formatCount(uploaders)} uploaders with ${minUploads} or more uploads ` +
-    `${year ? 'in that time' : days}, at least ` +
+    `Placed among the ${formatCount(uploaders)} uploaders with ` +
+    `${minUploads} or more uploads ${when}, at least ` +
     `${PLANE_MIN_UPLOADS} of them ${kind} uploads. Each dot is one of ` +
     `${options.dots[plane].length} of these, picked at random each time${listed}; a bigger dot has more ` +
-    'uploads that year. Deleted and banned uploads are not counted for anyone.' +
+    'uploads. Deleted and banned uploads are not counted for anyone.' +
     leftOut(data)
   );
 }
@@ -860,8 +871,8 @@ function drawHint(): HTMLElement {
     'p',
     'di-utype-note di-utype-hint',
     isTouchDevice()
-      ? 'Tap a dot to see the uploader, or a level to mark its dots.'
-      : 'Point at a dot to see the uploader, or click a level to mark its dots.',
+      ? 'Tap a dot to see the uploader, tap it again to open the profile. Tap a level to mark its dots.'
+      : 'Point at a dot to see the uploader, click it to open the profile. Click a level to mark its dots.',
   );
 }
 
@@ -1199,7 +1210,6 @@ export function renderUploaderType(
         box.classList.toggle('di-utype-chart--all', on);
       }),
     );
-    side.append(bar, box, drawHint());
     const words = drawWords(
       data,
       plane,
@@ -1219,12 +1229,15 @@ export function renderUploaderType(
       seen.level,
       level => (seen.level = level),
     );
-    frame.replaceChildren(
-      cols,
+    side.append(
+      bar,
+      box,
+      drawHint(),
       key.box,
       el('p', 'di-utype-note', dotsNote(data, plane, options)),
       ...(options.ask ? [drawAsk(options.ask)] : []),
     );
+    frame.replaceChildren(cols);
     // The tab clicked was drawn anew: the keyboard stays on it, and what
     // it changed fades in (not the tabs themselves, which would blink).
     if (focus) {

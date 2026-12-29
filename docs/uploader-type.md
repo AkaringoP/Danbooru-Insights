@@ -51,6 +51,7 @@ The kind with more uploads is shown first. With both, tabs over the chart at the
 
 ### The left column
 
+- **What the type is**, a grey line under its name: "Curators: many copyrights, few rare characters." (`definition`). The sentence after it is about the account alone, and may say "about average" of a measure.
 - **The type in a sentence** made of a word for each measure: low, about the middle (within 8 points, `sideOf`: "about average focus on one artist") or high.
 - For a measure about the middle, "Similar to a Devotee, but slightly less focused on one artist." stands under it: the type across the line and how the account differs from it. When both measures are, it says "all four types" and both differences (`near`, `leanWords`).
 - **A line per measure**, the chart's two axes. On a single plane with under 10% of the other kind their words say "uploads", else "franchise uploads" / "original uploads".
@@ -65,7 +66,13 @@ The words and the chart stand side by side from a 1001px window, and in one colu
 
 In one column the tabs stand over the words they change, and the switch stays by the chart. `placeTabs` moves the same element when the window crosses the width (`STACKED`), so the keyboard's order is the order seen.
 
-Under the chart a line says how it is asked (`.di-utype-hint`: "Point at a dot to see the uploader, or click a level to mark its dots.", "Tap a dot…" on a touch screen).
+### Under the chart
+
+What the chart needs stands in its own column, right under it, so the words beside it are not longer than they have to be:
+
+1. How it is asked (`.di-utype-hint`): "Point at a dot to see the uploader, click it to open the profile. Click a level to mark its dots.", "Tap a dot…, tap it again…" on a touch screen.
+2. The level key (below).
+3. Whom the account is placed among and what a dot is (`dotsNote`). The account's own days are said once, in the left column ("Uploads from … to …").
 
 ## Similar uploaders
 
@@ -78,7 +85,7 @@ These are the compared uploaders nearest to the account on the plane (`similarUp
 They stand under a line and a heading of the widget's text size, each on two lines:
 
 - A swatch in its level's colour, its name in Danbooru's level colour as a link to the profile in a new tab, and its level. The name has the line to itself but for the level: beside the year's uploads a name of ten letters was cut short.
-- Under the name, its uploads of the year and its two measures, to read against the account's own ("≈2,800 uploads · 21% one copyright · 2% rare characters"; "… one artist · … little-known artists" on the original plane).
+- Under the name, its uploads of the year and its two measures, to read against the account's own ("≈2,800 uploads · 21% one copyright · 2% rare"; "… one artist · … little-known" on the original plane), short enough for one line.
 
 On a touch screen the name's line is 28px high. Each has a dot on the chart, drawn at random or not (`dotsOn`), and a mouse on a name or a keyboard's focus shows that dot's tip. Their names come in the one names request (`nameUploaders` writes those that arrive later).
 

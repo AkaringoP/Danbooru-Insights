@@ -2671,6 +2671,9 @@ const GLOBAL_CSS = `
         margin: 6px 0 0;
         color: var(--di-text-muted, #666);
     }
+    .di-utype-definition {
+        margin: 2px 0 0;
+    }
     /* How the chart is asked, right under it. */
     .di-utype-hint {
         margin: 6px 0 0;
@@ -2886,9 +2889,7 @@ const GLOBAL_CSS = `
         flex-wrap: wrap;
         align-items: center;
         gap: 2px 4px;
-    }
-    .di-utype-key-label {
-        margin-right: 4px;
+        margin-top: 4px;
     }
     /* Each level a switch that marks its dots on the chart. */
     button.di-utype-key-item {
@@ -2896,7 +2897,7 @@ const GLOBAL_CSS = `
         align-items: center;
         gap: 5px;
         min-height: 24px;
-        padding: 2px 8px;
+        padding: 2px 5px;
         border: none;
         border-radius: 12px;
         background: transparent;
