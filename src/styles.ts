@@ -5076,15 +5076,11 @@ const GLOBAL_CSS = `
       }
 
       /* Summary cards single column. Every user dashboard row of
-         half-width widgets too, wherever the layout puts it. */
+         half-width widgets too, wherever the layout puts it. The column
+         may shrink below a card's widest line, which gives way inside. */
       .di-summary-grid,
       .di-widget-row {
-        grid-template-columns: 1fr !important;
-      }
-
-      /* Upload card inner vertical stack */
-      .di-upload-card-inner {
-        flex-direction: column !important;
+        grid-template-columns: minmax(0, 1fr) !important;
       }
 
       /* One column: no card beside it to fill, so as tall as its rows. */
@@ -5102,11 +5098,6 @@ const GLOBAL_CSS = `
         word-break: break-word !important;
       }
 
-      /* Top posts vertical layout */
-      .di-top-post-layout {
-        flex-direction: column !important;
-        align-items: center !important;
-      }
       .di-top-post-thumb {
         width: 120px !important;
         height: 120px !important;
@@ -5149,8 +5140,9 @@ const GLOBAL_CSS = `
       }
       #ranking-container > .di-card-sm {
         scroll-snap-align: start !important;
-        min-width: calc(100vw - 80px) !important;
-        flex-shrink: 0 !important;
+        /* Short of the full width: the next list shows at the edge. */
+        flex: 0 0 82% !important;
+        box-sizing: border-box;
       }
 
       /* Created tags table scroll */
@@ -5235,13 +5227,26 @@ const GLOBAL_CSS = `
         margin-left: 10px !important;
       }
 
-      /* Fix: TagAnalytics close button position (avoid status bar) */
-      #tag-analytics-close {
-        top: 15px !important;
-        right: 15px !important;
-        font-size: 1.8rem !important;
-        min-width: 44px;
-        min-height: 44px;
+      /* The two dashboards' close button stays while the content scrolls
+         under it, and there is no margin for it on a phone: a disc of its
+         own keeps it readable over a picture or a tab. The disc is drawn
+         inside the 44px a finger gets. */
+      button#danbooru-grass-modal-close,
+      button#tag-analytics-close {
+        top: 8px;
+        right: 8px;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        font-size: 24px;
+        line-height: 1;
+        background: radial-gradient(
+          circle closest-side,
+          var(--di-bg, #ffffff) 80%,
+          var(--di-border-input, #dddddd) 82%,
+          var(--di-border-input, #dddddd) 86%,
+          transparent 88%
+        );
       }
 
       /* Fix 2: TagAnalytics milestones grid - 2 columns on mobile. A
@@ -5291,7 +5296,6 @@ const GLOBAL_CSS = `
       }
       button#danbooru-grass-modal-close,
       #tag-analytics-close {
-        font-size: 28px;
         min-width: 44px;
         min-height: 44px;
         display: flex;

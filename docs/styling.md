@@ -134,6 +134,8 @@ There is one tap rule (`ui/two-step-tap.ts`):
 
 **A control is 36px high on a touch screen** (the `pointer: coarse` block of `GLOBAL_CSS`): buttons, menus, number fields, the rows of the layout editor. Where it stands in a line of text, the room reaches over the lines around it. An e2e test measures the dashboard, the settings and the editor.
 
+**On a phone the close button has a disc of its own**, since the content scrolls under it and leaves no margin for it.
+
 What opens on a second tap says so (`tapAgainHint()`). Only what opens nothing (Grass's hours and legend) uses `navigateOnSameTap: false`.
 
 ## The pie tooltip's picture
