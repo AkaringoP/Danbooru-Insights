@@ -101,9 +101,7 @@ async function dotsDrawn(widget: Locator): Promise<void> {
 }
 
 test.describe('UserAnalyticsApp populated dashboard', () => {
-  test('desktop, light: the dashboard and each widget state', async ({
-    page,
-  }) => {
+  test('desktop, light: the dashboard and each pie tab', async ({page}) => {
     await page.setViewportSize(WHOLE_DASHBOARD);
     const {mock, errors} = await openDashboard(page);
 
@@ -137,6 +135,13 @@ test.describe('UserAnalyticsApp populated dashboard', () => {
           clip: await blockAround(page, '.pie-content'),
         });
     }
+
+    expectCleanRun(mock, errors);
+  });
+
+  test('desktop, light: the other states of each widget', async ({page}) => {
+    await page.setViewportSize(WHOLE_DASHBOARD);
+    const {mock, errors} = await openDashboard(page);
 
     // The other two panes of the upload card.
     for (const pane of ['last-year', 'habits'] as const) {
