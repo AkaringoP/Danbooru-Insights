@@ -13,7 +13,11 @@ import type {
 } from '../types';
 import type {Database} from '../core/database';
 import {SettingsManager} from '../core/settings';
-import {createSettingsPopover, applyPopoverPalette} from './settings-popover';
+import {
+  applyPopoverPalette,
+  createSettingsPopover,
+  placeAtSettingsButton,
+} from './settings-popover';
 import {showApprovalsDetail} from './approval-detail-popover';
 import {
   compareWithMonth,
@@ -1986,10 +1990,8 @@ export class GraphRenderer {
         // was closed. Also align the metric dropdown to whatever the
         // user is currently viewing in the main grass.
         refreshSettings(this.currentMetric);
-        const btnRect = settingsBtn.getBoundingClientRect();
-        popover.style.left = btnRect.left + 'px';
-        popover.style.top = btnRect.bottom + 4 + 'px';
         popover.style.display = 'block';
+        placeAtSettingsButton(popover, settingsBtn);
       }
       e.stopPropagation();
     };
@@ -2018,7 +2020,7 @@ export class GraphRenderer {
     const rects = colors
       .map(
         c =>
-          `<div style="width:10px; height:10px; background:${c}; border-radius:2px;"></div>`,
+          `<div class="di-grass-legend-cell" style="background-color:${c};"></div>`,
       )
       .join('');
 
@@ -2250,13 +2252,9 @@ export class GraphRenderer {
     const legendDivs = d3.selectAll('#danbooru-grass-legend > div');
 
     if (isTouch) {
-      // Expand hit area on touch: visual swatch stays 10×10 thanks to
-      // box-sizing: content-box. Total tap rect ≈ 24×24.
-      legendDivs.each(function () {
-        const el = this as HTMLElement;
-        el.style.padding = '7px';
-        el.style.boxSizing = 'content-box';
-      });
+      document
+        .getElementById('danbooru-grass-legend')
+        ?.classList.add('di-grass-legend--touch');
 
       this.legendTouchAbort = new AbortController();
       const legendSignal = this.legendTouchAbort.signal;

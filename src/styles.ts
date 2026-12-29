@@ -5381,6 +5381,23 @@ const GLOBAL_CSS = `
       .di-switch-label {
         min-height: 36px;
       }
+      #danbooru-grass-settings,
+      #danbooru-grass-toggle-panel {
+        box-sizing: border-box;
+        min-width: 36px;
+        min-height: 36px;
+        justify-content: center;
+      }
+      #danbooru-grass-container select,
+      #danbooru-grass-settings-popover select,
+      #danbooru-grass-settings-popover .threshold-input {
+        min-height: 36px;
+      }
+      #danbooru-grass-settings-popover .di-autotune-btn,
+      #danbooru-grass-settings-popover #grass-purge-btn {
+        min-width: 36px;
+        min-height: 36px;
+      }
       /* Room for a finger on the name, its numbers close under it. */
       .di-utype-similar-who,
       a.di-utype-similar-user {
@@ -5830,6 +5847,19 @@ const GLOBAL_CSS = `
     /* Base chrome (bg/border/shadow/padding/width) comes from
        applyPopoverChrome; palette vars from applyPopoverPalette. The 200ms
        here must match FADE_MS in grass-month-popover.ts. */
+    .di-grass-legend-cell {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+    }
+    /* On touch a cell takes a tap in the room around it, unpainted. The
+       radius counts from the padding's edge: 2px of it is the cell's. */
+    .di-grass-legend--touch > .di-grass-legend-cell {
+        box-sizing: content-box;
+        padding: 8px 4px;
+        border-radius: 6px / 10px;
+        background-clip: content-box;
+    }
     .di-grass-month-popover {
       transition: opacity 200ms ease;
       line-height: 1.45;

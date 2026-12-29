@@ -875,6 +875,20 @@ function buildCacheInfoSection(
 }
 
 /**
+ * Places the open settings at their button: under it, or over it when only
+ * there they fit whole (the graph can stand at the end of a phone's screen).
+ */
+export function placeAtSettingsButton(popover: HTMLElement, btn: HTMLElement) {
+  const at = btn.getBoundingClientRect();
+  const height = popover.offsetHeight;
+  const below = at.bottom + 4;
+  const above = at.top - 4 - height;
+  const over = below + height > window.innerHeight && above >= 0;
+  popover.style.left = `${at.left}px`;
+  popover.style.top = `${over ? above : below}px`;
+}
+
+/**
  * Creates the settings popover element with theme picker, thresholds editor,
  * and cache info section.
  * @param {SettingsPopoverOptions} options Construction options.
@@ -892,9 +906,7 @@ export function createSettingsPopover(
   // Reposition popover on page scroll to stay anchored to settings button
   const repositionPopover = () => {
     if (popover.style.display !== 'block') return;
-    const btnRect = settingsBtn.getBoundingClientRect();
-    popover.style.left = btnRect.left + 'px';
-    popover.style.top = btnRect.bottom + 4 + 'px';
+    placeAtSettingsButton(popover, settingsBtn);
   };
   window.addEventListener(
     'scroll',

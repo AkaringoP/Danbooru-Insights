@@ -412,6 +412,23 @@ describe('createSettingsPopover - staying and closing', () => {
     expect(popover.style.top).toBe('84px');
   });
 
+  it('stands over its button when only there it fits', () => {
+    const {popover, settingsBtn} = makePopover();
+    vi.stubGlobal('innerHeight', 800);
+    Object.defineProperty(popover, 'offsetHeight', {get: () => 500});
+    popover.style.display = 'block';
+    const at = (top: number) => {
+      settingsBtn.getBoundingClientRect = () =>
+        ({left: 50, top, bottom: top + 36}) as DOMRect;
+      document.dispatchEvent(new Event('scroll'));
+      return popover.style.top;
+    };
+    expect(at(700)).toBe('196px');
+    expect(at(100)).toBe('140px');
+    // Neither side has the room: under it, where the page can scroll.
+    expect(at(400)).toBe('440px');
+  });
+
   it('saves the snap switch', () => {
     const {popover, settingsManager} = makePopover();
     const snap = popover.querySelector<HTMLInputElement>('#di-snap-to-edge')!;
