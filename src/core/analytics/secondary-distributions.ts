@@ -566,7 +566,7 @@ export async function getBreastsDistribution(
 
   // Use mapConcurrent from base class to fetch efficiently
   // But Lazy Load the thumbs
-  const results = breastTags.map(tag => ({
+  const results: DistributionItem[] = breastTags.map(tag => ({
     name: tag
       .split('_')
       .map(s => s.charAt(0).toUpperCase() + s.slice(1))
@@ -582,7 +582,7 @@ export async function getBreastsDistribution(
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
     results,
-    (slice, local) => local.tagFlags.get(slice.tagName) ?? 0,
+    (slice, local) => local.tagFlags.get(slice.tagName ?? '') ?? 0,
   );
   await manager.mapConcurrent(fromRows ? [] : results, 3, async obj => {
     const tag = obj.tagName;
@@ -590,13 +590,13 @@ export async function getBreastsDistribution(
     try {
       obj.count = await counts.lookup(`user:${normalizedName} ${tag}`);
     } catch (e: unknown) {
+      obj.unknown = true;
       log.debug('Failed to fetch breasts count', {error: e});
     }
   });
 
-  // Filter out zero counts
   const filtered = results
-    .filter(r => r.count > 0)
+    .filter(r => r.count > 0 || r.unknown)
     .sort((a, b) => b.count - a.count);
 
   // Reuse unchanged thumbs before this write replaces the cache.
@@ -766,7 +766,7 @@ export async function getHairColorDistribution(
     {tag: 'white_hair', color: '#FFFFFF'},
   ];
 
-  const results = hairColorMap.map(item => ({
+  const results: DistributionItem[] = hairColorMap.map(item => ({
     name:
       item.tag.split('_')[0].charAt(0).toUpperCase() +
       item.tag.split('_')[0].slice(1) +
@@ -783,7 +783,7 @@ export async function getHairColorDistribution(
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
     results,
-    (slice, local) => local.tagFlags.get(slice.originalTag) ?? 0,
+    (slice, local) => local.tagFlags.get(slice.originalTag ?? '') ?? 0,
   );
   await manager.mapConcurrent(fromRows ? [] : results, 3, async obj => {
     if (reportSubStatus) reportSubStatus(`Fetching Hair Color: ${obj.name}`);
@@ -792,12 +792,13 @@ export async function getHairColorDistribution(
         `user:${normalizedName} ${obj.originalTag}`,
       );
     } catch (e: unknown) {
+      obj.unknown = true;
       log.debug('Failed to fetch count', {error: e});
     }
   });
 
   const filtered = results
-    .filter(r => r.count > 0)
+    .filter(r => r.count > 0 || r.unknown)
     .sort((a, b) => b.count - a.count);
   // Reuse unchanged thumbs before this write replaces the cache.
   await manager.carryOverThumbs(cacheKey, uploaderId, filtered);

@@ -18,8 +18,8 @@ search tag limit in [api-endpoints.md](../.claude/rules/api-endpoints.md).
 - **A `null` count is not 0.** Danbooru gives it when counting takes too long and
   keeps it for five minutes. `fetchRemoteCount` throws `CountUnavailableError`:
   not asked again, not cached.
-- A lost slice in Commentary, Translation, Gender or Hair length is `unknown`: "—"
-  in the legend and no share of the pie. A Gender slice is the sum of several counts,
+- A lost slice in Commentary, Translation, Gender, Breasts, Hair length or
+  Hair color is `unknown`: "—" in the legend and no share of the pie. A Gender slice is the sum of several counts,
   and one lost part makes the whole of it unknown.
 - A search over the viewer's tag limit is not sent (`fitsViewerTagLimit`,
   `core/search-terms.ts`) and its slice shows 🔒.

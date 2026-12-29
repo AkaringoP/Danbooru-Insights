@@ -2602,6 +2602,28 @@ describe('count distributions: unknown slices', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('breasts and hair color: a lost count is unknown, not left out', async () => {
+    const {adm, save} = makeCountAdm({
+      'user:tester flat_chest': 30,
+      'user:tester large_breasts': null,
+      'user:tester black_hair': 20,
+      'user:tester blonde_hair': null,
+    });
+
+    const breasts = await adm.getBreastsDistribution(user);
+    const hair = await adm.getHairColorDistribution(user);
+
+    expect(breasts).toMatchObject([
+      {name: 'Flat Chest', count: 30},
+      {name: 'Large Breasts', count: 0, unknown: true},
+    ]);
+    expect(hair).toMatchObject([
+      {name: 'Black Hair', count: 20},
+      {name: 'Blonde Hair', count: 0, unknown: true},
+    ]);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('user stats: a lost count is not stored as 0', async () => {
     const userStats = {
       get: vi.fn(async () => undefined),
