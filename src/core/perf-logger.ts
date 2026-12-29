@@ -14,8 +14,8 @@
  * When either gate is off, every method short-circuits on a single boolean
  * check, so no measurable cost is paid.
  *
- * P5 additions:
- *   - `mark(label, meta?)` / `measure(label, meta?)` — new canonical names.
+ * Also:
+ *   - `mark(label, meta?)` / `measure(label, meta?)`: the canonical names.
  *     They mirror `start`/`end` and additionally drive the User Timing API
  *     (`performance.mark` / `performance.measure`), so spans show up in the
  *     Chrome DevTools Performance panel and any RUM agent that listens to
@@ -23,9 +23,8 @@
  *   - Sample ring buffer (capacity 100 per label) feeds `stats(label)`,
  *     which returns nearest-rank p50/p95/p99. `dumpStats()` prints the
  *     ranked table to the console when `di.perf.stats=1` is set.
- *   - `start`/`end` are retained as aliases for backward compatibility
- *     until the prefix rewrite (Task 3.2) lands; they share the same
- *     internal path so all sites contribute to the stats buffer.
+ *   - `start`/`end` are aliases; they share the same internal path, so all
+ *     sites contribute to the stats buffer.
  */
 
 // Injected by Vite/Vitest `define` (see build-flags.ts). Replaced at build
@@ -41,7 +40,7 @@ const SAMPLE_BUFFER_SIZE = 100;
 /** Optional structured metadata attached to a log entry. */
 type PerfMeta = Record<string, unknown>;
 
-/** Result of `stats(label)` — nearest-rank approximation of percentiles. */
+/** Result of `stats(label)`: nearest-rank approximation of percentiles. */
 interface PerfStats {
   count: number;
   p50: number;
@@ -132,12 +131,12 @@ class PerfLogger {
     return delta;
   }
 
-  /** Legacy alias for `mark`. Retained until the Task 3.2 rewrite lands. */
+  /** Alias for `mark`. */
   start(label: string): void {
     this.mark(label);
   }
 
-  /** Legacy alias for `measure`. Retained until the Task 3.2 rewrite lands. */
+  /** Alias for `measure`. */
   end(label: string, meta?: PerfMeta): number | undefined {
     return this.measure(label, meta);
   }
@@ -191,7 +190,7 @@ class PerfLogger {
   /**
    * Print a ranked table of every label's p95 to the console. Gated on
    * `localStorage['di.perf.stats'] === '1'` so it stays silent unless
-   * explicitly enabled — useful for ad-hoc debugging without log noise.
+   * explicitly enabled: useful for ad-hoc debugging without log noise.
    */
   dumpStats(): void {
     if (!__PERF_ENABLED__) return;
@@ -262,5 +261,5 @@ function percentile(sorted: number[], p: number): number {
   return sorted[idx];
 }
 
-/** Shared singleton — import where instrumentation is needed. */
+/** Shared singleton: import where instrumentation is needed. */
 export const perfLogger = new PerfLogger();

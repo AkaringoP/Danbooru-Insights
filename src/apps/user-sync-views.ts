@@ -35,10 +35,10 @@ export function lastSyncDay(userId: string | null | undefined): string {
  * the sync resolves normally with only some pages committed and the UI would
  * otherwise paint a full-success state over partial data. The committed rows
  * are prefix-consistent, so the next open resumes from where this one stopped
- * — the user just needs to know the report isn't complete yet (audit M-2).
+ * so the user just needs to know the report isn't complete yet.
  *
  * A run that never started (another tab holds the global sync lock) also
- * reports `complete: false`, but nothing was fetched and nothing changed —
+ * reports `complete: false`, but nothing was fetched and nothing changed:
  * telling the user "some posts could not be fetched" would be plainly untrue.
  */
 function warnIfSyncIncomplete(outcome: SyncOutcome): void {
@@ -54,14 +54,14 @@ function warnIfSyncIncomplete(outcome: SyncOutcome): void {
   showToast({
     type: 'warn',
     message:
-      'Sync incomplete — some posts could not be fetched. It will resume next time you open the report.',
+      'Sync incomplete: some posts could not be fetched. It will resume next time you open the report.',
   });
 }
 
 /**
  * Sync progress colour while the shared rate limiter is paused by a 429:
  * the sync is waiting, not stuck or failing. Same amber as the preview
- * popover's mintag label — a milder warning than red, readable on light
+ * popover's mintag label: a milder warning than red, readable on light
  * and dark themes.
  */
 const RATE_LIMIT_WAIT_COLOR = '#e8950c';
@@ -159,7 +159,7 @@ export function showResumeSyncGate(
 
 /**
  * Renders the "Data Synchronization Required" view. Hit when the local DB
- * is materially behind the remote total — drives a full `syncAllPosts`
+ * is materially behind the remote total. Drives a full `syncAllPosts`
  * worker-pool run on button click, with progress mirrored from the
  * AnalyticsDataManager singleton's shared progress channel.
  *
@@ -324,8 +324,9 @@ async function runQuickSync(
  * @param {HTMLElement} btn Optional button element to update UI.
  * @param {boolean} shouldRender Whether to re-render the dashboard after sync (default: true).
  */
-// T-26 baseline: complexity 18. Global-sync coordination + UI button
-// state machine + error UX. Decomposition candidate.
+// Over the limit since before the rule: complexity 18. Global-sync
+// coordination + UI button state machine + error UX. Decomposition
+// candidate.
 // eslint-disable-next-line complexity
 export async function performPartialSync(
   app: UserAnalyticsApp,
@@ -446,7 +447,7 @@ export async function performPartialSync(
 
     if (animInterval) clearInterval(animInterval);
 
-    // Final Status (Green) — but never claim "Synced" over a partial run
+    // Final Status (Green), but never claim "Synced" over a partial run
     // the toast just flagged; the no-arg form recomputes an honest
     // count-based status instead.
     if (shouldRender) {
@@ -479,7 +480,7 @@ export async function performPartialSync(
       (btn as HTMLButtonElement).disabled = false;
       btn.style.cursor = 'pointer';
       // Leave 'ERR' visible briefly, then restore the button's normal
-      // label — otherwise it's stuck reading "ERR" until a reload. Skip if
+      // label, otherwise it's stuck reading "ERR" until a reload. Skip if
       // a retry already re-labelled the button ("Fetching…"), so the
       // timer can't clobber a run that started in the meantime.
       setTimeout(() => {

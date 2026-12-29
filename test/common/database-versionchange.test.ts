@@ -1,5 +1,5 @@
 /**
- * P2 — multi-tab DB coordination handlers.
+ * Multi-tab DB coordination handlers.
  *
  * Validates the `versionchange` and `blocked` handlers added to
  * `src/core/database.ts`. The handlers themselves are exported as
@@ -50,7 +50,7 @@ describe('Database multi-tab handlers (P2)', () => {
       onBlocked();
       expect(warnSpy).toHaveBeenCalledTimes(1);
       // The logger formats messages with a "[DI:Database] WARN" prefix and
-      // the message body — match on the body keyword.
+      // the message body: match on the body keyword.
       const firstArg = warnSpy.mock.calls[0][0];
       expect(typeof firstArg).toBe('string');
       expect(firstArg as string).toMatch(/blocked/);

@@ -6,8 +6,8 @@ import {expect, test, type Page} from '@playwright/test';
  * src/ui/graph-renderer.ts).
  *
  * Danbooru sizes the label column as 15% of the table. Wrapped into a
- * flex row the table used to shrink to 60% of the page, and the column
- * with it: the labels moved left and the long ones broke into two lines.
+ * flex row the table would shrink to 60% of the page, and the column
+ * with it: the labels would move left and the long ones break in two lines.
  * No screenshot here, only geometry, so the spec needs no per-platform
  * baseline.
  */

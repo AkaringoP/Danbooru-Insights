@@ -11,19 +11,20 @@ const log = createLogger('Analytics');
 /**
  * How long `getTotalPostCount` reuses an in-flight/just-resolved lookup.
  * Sized to span one report click's fan-out (pre-check → sync → header →
- * distributions), not to act as a cache — see getTotalPostCount.
+ * distributions), not to act as a cache: see getTotalPostCount.
  */
 const TOTAL_COUNT_MEMO_MS = 30_000;
 
 /**
  * helper to get robust total count.
  *
- * One report click fans this out several times — the pre-check, the sync's
- * own total, the header status, and the three distributions that size their
- * candidate pool by it — and `fetchRemoteCount` has no cache, so each was a
- * fresh 400-900ms count query (audit L-3). The in-flight promise is memoised
- * per user for a short window so a single click's cascade collapses onto one
- * request. The window is deliberately much shorter than the count-cache TTL:
+ * One report click fans this out several times (the pre-check, the sync's
+ * own total, the header status, and the three distributions that size
+ * their candidate pool by it) and `fetchRemoteCount` has no cache, so
+ * each would be a fresh 400-900ms count query. The in-flight promise is
+ * memoised per user for a short window so a single click's cascade
+ * collapses onto one request. The window is deliberately much shorter than
+ * the count-cache TTL:
  * this is a de-duplicator for one interaction, not a cache, so a post
  * uploaded a minute ago still shows up.
  *
@@ -47,7 +48,7 @@ export async function getTotalPostCount(
 
   const pending = fetchTotalPostCount(manager, userInfo);
   manager.totalCountMemo.set(memoKey, {at: Date.now(), promise: pending});
-  // A failed lookup must not be remembered — the next caller should retry
+  // A failed lookup must not be remembered: the next caller should retry
   // rather than inherit a 0 that means "unknown".
   void pending.then(
     value => {
@@ -66,8 +67,9 @@ export async function getTotalPostCount(
  * (`PostQuery#cached_count`), so for that long after an upload it is the
  * number from before; the profile's "Posts" is the account's own counter
  * (`post_upload_count`, moved with every post) and has the upload at once.
- * The status line used to say "Synced: N / N" with the old N under a
- * profile that showed the new one, and a sync ended on the old number.
+ * From the count alone, the status line would say "Synced: N / N" with
+ * the old N under a profile showing the new one, and a sync would end on
+ * the old number.
  *
  * The counter is trusted for what it adds, not for where it stands: what
  * it said above the rows of a sync that completed is taken off
@@ -234,9 +236,9 @@ export async function noteProfileCount(
  * Reads the upload count out of the profile page's statistics table
  * (rendered inside our `#danbooru-grass-wrapper`): the row "Posts", which
  * Danbooru called "Uploads" before. Matches on the row's
- * label text rather than a fixed row index — a positional selector
- * silently reads a different row (e.g. "Deleted Uploads") if Danbooru
- * reorders the table — and falls back to the previous positional selector
+ * label text rather than a fixed row index (a positional selector
+ * silently reads a different row, e.g. "Deleted Uploads", if Danbooru
+ * reorders the table) and falls back to the positional selector
  * if no labeled row is found, so currently-working pages don't regress.
  * @return {number} Parsed count, or NaN if none could be determined.
  */

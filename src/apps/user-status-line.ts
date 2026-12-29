@@ -52,7 +52,7 @@ const PREVIEW_TURN = {main: 0, feed: 1, closed: 2};
 
 /**
  * How long Grass must have been loading before the report button shows as
- * waiting (G-7). A cached graph paints well within it, so opening a profile
+ * waiting. A cached graph paints well within it, so opening a profile
  * does not flash the lock; a click is refused during it all the same.
  */
 const GRASS_LOCK_DELAY_MS = 400;
@@ -90,7 +90,7 @@ function keepButtonFocus(line: HTMLElement): () => void {
 }
 
 /**
- * Shows the report button as waiting while Grass loads (G-7): a dimmed
+ * Shows the report button as waiting while Grass loads: a dimmed
  * `di-grass-locked` button with `aria-disabled`, only once the load has
  * run past {@link GRASS_LOCK_DELAY_MS} so a cached graph does not make it
  * flicker on every profile open. The hover preview stays available.
@@ -148,8 +148,8 @@ function refuseWhileGrassLoads(app: UserAnalyticsApp): boolean {
  * The preview popover's own managers, their requests taking their turn by
  * what is on screen: the sections on top first, the activity strip and the
  * abandoned check after them, and, once it is closed, all of them after
- * whatever else the page asks for (a click on the 📊 used to wait behind
- * some fifteen requests of the popover it closed).
+ * whatever else the page asks for (otherwise a click on the 📊 would wait
+ * behind some fifteen requests of the popover it closed).
  */
 function previewManagers(app: UserAnalyticsApp) {
   const main = app.rateLimiter.group(PREVIEW_TURN.main);
@@ -203,7 +203,7 @@ export function injectButton(app: UserAnalyticsApp): void {
     btn.innerHTML = '📊';
     btn.style.margin = '0'; // Reset margin since container has it
 
-    // Hover/click preview popover. Replaces the old `title` tooltip: data
+    // Hover/click preview popover, in place of a `title` tooltip: data
     // (recent uploads + activity distribution) is fetched real-time via the
     // injected callbacks. Section B (activity) loads in the background.
     const preview = previewManagers(app);
@@ -242,7 +242,7 @@ export function injectButton(app: UserAnalyticsApp): void {
       // A summary tag's uploader ranking (one report, cached per page).
       loadTagRank: tag =>
         preview.main.getTagRankCard(app.context.targetUser.name, tag),
-      // The profile card on top (v10 stage 4): the page's facts at once,
+      // The profile card on top: the page's facts at once,
       // the rest from the rows, two reports or four counts.
       onVisibleChange: preview.onVisibleChange,
       rowsVersion: () =>
@@ -275,7 +275,7 @@ export function injectButton(app: UserAnalyticsApp): void {
     // status line saying how far it is, and given up when the pointer
     // leaves before it shows. The setting is read at each event, so a
     // change needs no new wiring. A touch screen has no hover: its way in
-    // is the 📋 (isTouchDevice, as the other touch-only paths, R-08).
+    // is the 📋 (isTouchDevice, as the other touch-only paths).
     let hoverTimer: ReturnType<typeof setTimeout> | null = null;
     const dropHoverTimer = () => {
       if (hoverTimer !== null) clearTimeout(hoverTimer);
@@ -291,7 +291,7 @@ export function injectButton(app: UserAnalyticsApp): void {
     btn.addEventListener('mouseenter', () => {
       if (!previewByHover(app)) return;
       // Cursor back on the icon during the grace/fade window: keep the
-      // open popover alive instead of letting it close and re-load (R-04).
+      // open popover alive instead of letting it close and re-load.
       previewPopover.keepOpen();
       waitForRest();
     });
@@ -329,7 +329,7 @@ export function injectButton(app: UserAnalyticsApp): void {
         return;
       }
 
-      // Grass first (G-7): no sync or dashboard while the graph loads.
+      // Grass first: no sync or dashboard while the graph loads.
       if (refuseWhileGrassLoads(app)) return;
 
       // Normal path: dismiss any hover popover, sync if needed, open modal.
@@ -363,7 +363,7 @@ export function injectButton(app: UserAnalyticsApp): void {
 
     targetElement.appendChild(container);
 
-    // Initial Status Check — kick off but also expose the promise so the
+    // Initial Status Check: kick off but also expose the promise so the
     // button click handler can await it before deciding whether to trigger
     // an auto-sync. Without this, a click placed before the check resolves
     // sees the constructor's placeholder (isFullySynced = false) and fires
@@ -398,7 +398,7 @@ export async function updateHeaderStatus(
 
   // Reuse the app's manager: it carries the shared rate limiter, so these
   // count queries stay under TabCoordinator's multi-tab split and the 429
-  // global backoff (H-1). A local `new AnalyticsDataManager(this.db)` would
+  // global backoff. A local `new AnalyticsDataManager(this.db)` would
   // get its own token bucket and fire straight through both.
   const stats = await app.dataManager.getSyncStats(app.context.targetUser);
 
@@ -410,7 +410,7 @@ export async function updateHeaderStatus(
 
   // Dynamic Sync Threshold
   const tolerance = app.settings.getSyncThreshold();
-  // total === 0: user has never uploaded — vacuously fully synced.
+  // total === 0: user has never uploaded, so vacuously fully synced.
   // Suppresses auto-sync on menu click (would otherwise 404 on /random).
   const isSynced = total === 0 || (await rowsCurrent(app, count, tolerance));
   app.isFullySynced = isSynced; // Store state for auto-sync check
@@ -551,8 +551,8 @@ export function nameReportButton(app: UserAnalyticsApp): void {
 /**
  * The 📋 mini-report button, sized to the ⚙️ sync-settings gear and placed
  * after it in the header status row: the preview popover's way in, pinned,
- * on a touch screen and on a desktop set to it in ⚙ (v10.2.1; until then
- * a touch screen's only). Returns null where a hover opens the popover, or
+ * on a touch screen and on a desktop set to it in ⚙.
+ * Returns null where a hover opens the popover, or
  * before the preview popover has been created.
  */
 export function buildMiniReportButton(

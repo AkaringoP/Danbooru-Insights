@@ -42,35 +42,35 @@ export const CONFIG: {
    * "full data refresh recommended" hint above the reset button. Partial
    * syncs now keep counts / popular posts / milestones fresh, so this only
    * nudges users whose older-post metadata (score/rating/deleted) may have
-   * drifted — deliberately a low-urgency, roughly-monthly cadence (was 7d).
+   * drifted: deliberately a low-urgency, roughly-monthly cadence.
    */
   FULL_REFRESH_HINT_DAYS: 30,
   /**
    * Fallback pause (ms) after a 429 that carries no usable wait hint. When
    * Danbooru's `X-Rate-Limit` header (or a `Retry-After`) is present, the
-   * rate limiter follows the server's wait instead — see
+   * rate limiter follows the server's wait instead: see
    * `backoffFromResponse` in rate-limiter.ts.
    */
   BACKOFF_DURATION_MS: 5000,
   /** Upper bound (ms) on a server-derived 429 pause, against bogus headers. */
   MAX_BACKOFF_MS: 120_000,
-  // One token bucket shared by every app on the page — Grass, UserAnalytics
+  // One token bucket shared by every app on the page: Grass, UserAnalytics
   // and TagAnalytics all get the limiter main.ts builds. 4.5 req/s with a
   // burst of 1: from one tab, at most 6 requests in any second and 47 in
   // any 10 s. Danbooru's overall limit is a Cloudflare rule that is not
   // public; it answers 429 with a challenge page (`cf-mitigated:
-  // challenge`). 4.5 was chosen when two 429s each came with exactly 49
-  // requests in the 10 s before, which suggested about 50 per 10 s (T-213,
-  // 2026-11-13). Later 429s came after only 20 in 10 s, and the requests in
+  // challenge`). On 2026-11-13 two 429s each came with exactly 49 requests
+  // in the 10 s before, which suggested about 50 per 10 s, and 4.5 stays
+  // under that. Later 429s came after only 20 in 10 s, and the requests in
   // the 60 s before were 181–228 each time: the rule looks per-minute
   // (2026-11-15). 4.5 req/s allows about 270 a minute; a per-minute budget
-  // is on hold (T-215 candidate). The per-action limits are lower still for counts
-  // (1/s) and reports (1 per 3 s) — see CLAUDE.md "Rate Limiting".
+  // is on hold. The per-action limits are lower still for counts (1/s) and
+  // reports (1 per 3 s): see CLAUDE.md "Rate Limiting".
   // TabCoordinator divides rps and concurrency between tabs; the burst
   // stays 1 per tab.
-  // History: 9 req/s with a burst of 9 (v9.6), which let Grass + a sync
-  // reach 16 requests in one second; then 6 req/s with a burst of 1
-  // (decision G-1, 2026-11-12: at most 7 per second, 61 per 10 s).
+  // Higher settings allow more: 9 req/s with a burst of 9 lets Grass + a
+  // sync reach 16 requests in one second, and 6 req/s with a burst of 1
+  // allows 7 per second and 61 per 10 s.
   RATE_LIMITER: {concurrency: 8, jitter: [0, 50], rps: 4.5, burst: 1},
   TAB_COORDINATOR: {
     channelName: 'di-rate-coord',

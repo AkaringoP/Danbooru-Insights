@@ -53,9 +53,9 @@ function noPostText(
  * @param context The chart context providing user information.
  * @returns NSFW update callbacks.
  */
-// T-26 baseline: 265 LOC. Mode × rating tab matrix + post
-// fetch + rotation + NSFW gating. Decomposition candidate; parallel to
-// the other large user-analytics widgets but not in Phase 5c scope.
+// Over the limit since before the rule: 265 LOC. Mode × rating tab matrix
+// + post fetch + rotation + NSFW gating. Decomposition candidate, like
+// the other large user-analytics widgets.
 // eslint-disable-next-line max-lines-per-function
 export function renderTopPostsWidget(
   container: HTMLElement,

@@ -1,5 +1,5 @@
 /**
- * P1 — quota-manager unit tests.
+ * quota-manager unit tests.
  *
  * Covers `bulkPutSafe`, `unwrapAbortError`, and `evictOldestNonCurrentUser`.
  * `checkQuota` and `requestPersistence` are smoke-tested via stubbed
@@ -41,7 +41,7 @@ interface MemoryStorage {
   removeItem: (k: string) => void;
 }
 
-/** Dexie's BulkError: one failure per request that failed (T-809). */
+/** Dexie's BulkError: one failure per request that failed. */
 function makeBulkError(...failureNames: string[]): Error {
   const e = new Error('bulkPut(): n of n operations failed');
   e.name = 'BulkError';
@@ -226,7 +226,7 @@ describe('bulkPutSafe', () => {
 // evictOldestNonCurrentUser
 // ---------------------------------------------------------------------------
 
-describe('classifyWriteError (T-809)', () => {
+describe('classifyWriteError', () => {
   it('reads every shape Dexie gives a write over the quota', () => {
     expect(classifyWriteError(makeQuotaError())).toBe('quota');
     expect(classifyWriteError(makeWrappedQuotaError())).toBe('quota');
@@ -252,7 +252,7 @@ describe('classifyWriteError (T-809)', () => {
   });
 });
 
-describe('bulkPutSafe on an aborted bulk write (T-809)', () => {
+describe('bulkPutSafe on an aborted bulk write', () => {
   beforeEach(() => {
     vi.spyOn(Math, 'random').mockReturnValue(0.99); // no pre-emptive check
   });
@@ -400,7 +400,7 @@ describe('evictOldestNonCurrentUser', () => {
     expect(storage.getItem('danbooru_grass_last_sync_200')).toBeNull();
   });
 
-  it('drops the evicted user’s sync state and counters under their key types (T-505)', async () => {
+  it('drops the evicted user’s sync state and counters under their key types', async () => {
     storage.setItem(
       'danbooru_grass_last_sync_200',
       new Date('2024-01-01').toISOString(),

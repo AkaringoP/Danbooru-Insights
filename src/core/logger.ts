@@ -7,7 +7,7 @@
  *   2. Runtime (`localStorage['di.debug.enabled']`): on dev/feature builds,
  *      DEBUG level requires explicit opt-in.
  *
- * ERROR and WARN always fire regardless of gates — they indicate issues
+ * ERROR and WARN always fire regardless of gates: they indicate issues
  * that should always be visible in the console.
  *
  * Usage:
@@ -48,7 +48,7 @@ function readDebugFlag(): boolean {
   }
 }
 
-// Module-level cached flag — read once on load, same as PerfLogger.
+// Module-level cached flag, read once on load, same as PerfLogger.
 const runtimeDebugEnabled: boolean = __DEBUG_ENABLED__
   ? readDebugFlag()
   : false;
@@ -80,12 +80,12 @@ function emit(
 export function createLogger(module: string): Logger {
   return {
     error(message: string, meta?: LogMeta): void {
-      // ERROR always fires — no gating.
+      // ERROR always fires: no gating.
       emit(console.error.bind(console), module, 'ERROR', message, meta);
     },
 
     warn(message: string, meta?: LogMeta): void {
-      // WARN always fires — no gating.
+      // WARN always fires: no gating.
       emit(console.warn.bind(console), module, 'WARN', message, meta);
     },
 

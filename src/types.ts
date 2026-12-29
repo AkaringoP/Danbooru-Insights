@@ -3,14 +3,14 @@
 /**
  * Escape hatch for d3 selections, scales, transitions, and datums.
  *
- * Per CLAUDE.md ("`d3` is typed as `any` — do not add `@types/d3` (breaks
- * app file typing)"), d3 lacks first-class TypeScript types in this
- * project. Use this alias **only at d3 call sites** instead of bare `any`
- * so:
+ * Per CLAUDE.md, `d3` is typed as `any` and `@types/d3` must not be added
+ * (it breaks app file typing), so d3 lacks first-class TypeScript types
+ * in this project. Use this alias **only at d3 call sites** instead of
+ * bare `any` so:
  *   1. The intent is auditable in code review (you can grep `D3Any` to
  *      find every d3 escape hatch).
  *   2. The `@typescript-eslint/no-explicit-any` rule stays universally
- *      enforced as `error` everywhere else — no file-level overrides.
+ *      enforced as `error` everywhere else, with no file-level overrides.
  *   3. If d3 typing improves later, removing the alias is a single
  *      mechanical find-replace.
  *
@@ -93,7 +93,7 @@ export interface SettingsData {
   rememberedModes: Record<string, string>;
   /**
    * Per-profile threshold overrides, keyed by viewed userId. Each entry may
-   * cover a subset of metrics — unset metrics fall through to the global
+   * cover a subset of metrics: unset metrics fall through to the global
    * `thresholds`. Set by the auto-tune button or saturation-detection prompt.
    */
   perProfileThresholds?: Record<string, Partial<ThresholdMap>>;
@@ -185,7 +185,7 @@ export interface MonthStats {
   average: number;
   /**
    * Month-over-month change vs the previous month, in percent. Null when it
-   * cannot be computed — January (previous month is last year, out of the
+   * cannot be computed: January (previous month is last year, out of the
    * in-memory year) or a zero previous total with no current activity.
    */
   momPct: number | null;
@@ -216,7 +216,7 @@ export interface MonthStats {
    */
   series: number[];
   /**
-   * Per-month totals for the whole year, index 0 = January — the context the
+   * Per-month totals for the whole year, index 0 = January: the context the
    * daily `series` lacks (where this month sits among its siblings). Sized
    * like `series`: all twelve for a finished year, only the elapsed months
    * for the current one.
@@ -244,7 +244,7 @@ export interface GrassSettings {
   xOffset?: number;
   /** Per-layout-mode persistence so horizontal resize/offset is
    *  preserved across inline↔below switches. `null` means "not yet set
-   *  for this mode" — applyConstraints falls through to natural width. */
+   *  for this mode": applyConstraints falls through to natural width. */
   inlineWidth?: number | null;
   inlineXOffset?: number | null;
   belowWidth?: number | null;
@@ -262,23 +262,23 @@ export interface DistributionItem {
    * Accurate per-user (or per-fav) count from `/counts/posts.json`.
    * Source of truth for top-10 *selection* (`selectTopKByCount` in
    * `src/core/related-tag-rerank.ts`) and for sub-tag breakdown rows.
-   * Do not substitute `frequency` here — `frequency` is sample-based
-   * and was the v9.6.1 source of madoka/sensei swap + Unbreakable
-   * top-10 leakage that v9.6.2 fixed.
+   * Do not substitute `frequency` here: `frequency` is sample-based, and
+   * ranking on it swaps close pairs (madoka/sensei) and lets tags into the
+   * top 10 that do not belong there (Unbreakable).
    */
   count: number;
   /**
    * Danbooru `/related_tag.json` sample-estimated frequency (up to
    * 5,000 md5-ordered posts). Used as the 1st-pass candidate ordering
    * before count-rerank in `selectTopKByCount`. Do not use for final
-   * *selection* or display — the sample SE on close pairs can flip
+   * *selection* or display: the sample SE on close pairs can flip
    * ranks (madoka/sensei class).
    */
   frequency: number;
   thumb: string | null;
   /**
    * The rule that picked a character's thumbnail among the uploads of the
-   * character alone (v10.2, `CHARACTER_PICTURE_RULE`). One kept without the
+   * character alone (`CHARACTER_PICTURE_RULE`). One kept without the
    * current number is picked again.
    */
   thumbRule?: number;
@@ -288,8 +288,8 @@ export interface DistributionItem {
    */
   thumbAt?: number;
   /**
-   * The post the thumbnail is of (v10.2), opened by a tap on it. A thumbnail
-   * kept from before has none and is asked for again.
+   * The post the thumbnail is of, opened by a tap on it. A thumbnail saved
+   * without it is asked for again.
    */
   thumbPost?: number;
   /**
@@ -299,30 +299,30 @@ export interface DistributionItem {
   thumbTerms?: string;
   isOther: boolean;
   /**
-   * The count could not be had — a 422 (the query is over the viewer's
+   * The count could not be had: a 422 (the query is over the viewer's
    * search tag limit), a `null` count, or a request lost after its retry.
    * `count` is then 0 but means "unknown", not "none": the legend shows "—"
-   * and the slice is left out of the pie and its percentages (v9.12).
+   * and the slice is left out of the pie and its percentages.
    */
   unknown?: boolean;
   /**
    * With `unknown`: the count was not asked at all, because its search uses
-   * more tags than the viewer's limit allows (T-408; anonymous 2, Member 3).
+   * more tags than the viewer's limit allows (anonymous 2, Member 3).
    * The legend shows a lock instead of "—".
    */
   locked?: boolean;
   /**
-   * Fav_Copy and the remote Artist pie (v10): this slice's exact count has
+   * Fav_Copy and the remote Artist pie: this slice's exact count has
    * not come back (yet), so `count` is the `/related_tag.json` estimate
    * (`frequency × the favourites`, or the uploads). The legend marks it with
    * "≈".
    */
   estimated?: boolean;
   /**
-   * Sub-tag breakdown for legend hover/tap (v9.6.0+). Populated for Copy /
+   * Sub-tag breakdown for legend hover/tap. Populated for Copy /
    * Char distributions when the top-level tag has implications
-   * (sub-tags) that the user actually uses (not Fav_Copy since v10: one
-   * count per sub-series made that tab take minutes). Empty/undefined = no
+   * (sub-tags) that the user actually uses (not Fav_Copy: one
+   * count per sub-series would take that tab minutes). Empty/undefined = no
    * tooltip.
    * Entry counts come from `/counts/posts.json` via `attachSubTagBreakdowns`.
    */
@@ -333,7 +333,7 @@ export interface DistributionItem {
 export interface SubTagBreakdownEntry {
   tagName: string;
   count: number;
-  /** 0..1 — share of the parent's sub-tag user-count sum. */
+  /** 0..1: share of the parent's sub-tag user-count sum. */
   share: number;
   /** True for the trailing "Others" bucket; not clickable in UI. */
   isOther: boolean;
@@ -409,7 +409,7 @@ export interface HourlyStatRecord {
   year: number;
   hour: number;
   count: number;
-  /** The newest timestamp (ms) the hours include (v10). */
+  /** The newest timestamp (ms) the hours include. */
   until?: number;
 }
 
@@ -438,7 +438,7 @@ export interface PostRecord {
   tag_string_copyright?: string;
   tag_string_character?: string;
 
-  // Fields version 2 (T-402), under short names: IndexedDB stores the key
+  // Fields version 2, under short names: IndexedDB stores the key
   // names in every row. Absent on rows from before; `sync_meta.fieldsVersion`
   // says whether all of a user's rows hold them.
   /** `updated_at`, ms since epoch (server clock). */
@@ -454,7 +454,7 @@ export interface PostRecord {
   /** `tag_string_copyright` (space-separated). */
   cpy?: string;
 
-  // Fields version 3 (T-703).
+  // Fields version 3.
   /**
    * Which of the secondary pies' tags the post has: sorted indices into
    * `TAG_FLAG_NAMES` (`core/post-tag-flags`), `[]` for none. Absent on rows
@@ -475,18 +475,18 @@ export interface PostRecord {
 
 /**
  * Per-user sync state in the `sync_meta` table (schema v13). One row per
- * synced uploader, filled in by the sync (T-402), the tag-field backfill
- * (T-403), the row-count check (T-404) and the change catch-up (T-407).
+ * synced uploader, filled in by the sync, the fields backfill, the
+ * row-count check and the change catch-up.
  * Every field but the key is optional: a row is written a piece at a time.
  */
 export interface SyncMetaRecord {
   /**
-   * Uploader id, as in `posts.uploader_id` — a number: IndexedDB keys `1`
+   * Uploader id, as in `posts.uploader_id`, a number: IndexedDB keys `1`
    * and `"1"` are different, so a string id would miss the row.
    */
   userId: number;
   /**
-   * Which post fields the user's rows hold. 2: the tag fields T-402 adds
+   * Which post fields the user's rows hold. 2: the tag fields
    * (`updated_at`, pending / flagged, `tag_count`, character and copyright
    * tag strings). Absent: rows from before, so the pies keep counting.
    */
@@ -498,7 +498,7 @@ export interface SyncMetaRecord {
    */
   changeWatermark?: number;
   /**
-   * A fields backfill under way (T-403): every row the user had when it
+   * A fields backfill under way: every row the user had when it
    * started is fetched again, in id ranges walked in parallel. Cleared when
    * it completes.
    */
@@ -516,8 +516,8 @@ export interface SyncMetaRecord {
     timeZone?: string;
   };
   /**
-   * Where an interrupted change catch-up resumes (T-407,
-   * `core/change-catch-up.ts`).
+   * Where an interrupted change catch-up resumes
+   * (`core/change-catch-up.ts`).
    */
   catchUp?: {
     /** The next `order:change` page it would have read. */
@@ -542,7 +542,7 @@ export interface SyncMetaRecord {
   timeZone?: string;
   /**
    * Set when a sync starts and cleared when it ends (ms since epoch).
-   * Cleanup keeps the rows of a user with one set (T-404).
+   * Cleanup keeps the rows of a user with one set.
    */
   syncStartedAt?: number;
   /**
@@ -558,7 +558,7 @@ export interface SyncMetaRecord {
    * version it writes, the server time of its first response and the
    * viewer's time zone. Kept from its first page on, so that a resume that
    * completes an interrupted one can record them too; without it the fields
-   * backfill then fetched every row again.
+   * backfill would then fetch every row again.
    */
   pendingSync?: {
     fieldsVersion: number;
@@ -675,13 +675,13 @@ export interface CreatedTagItem {
  * Post object from `/posts.json`, `/posts/{id}.json`, `/posts/random.json`.
  *
  * Only `id`, `created_at`, `uploader_id`, and `rating` are universally
- * present — every other field depends on the request's `only=` parameter or
+ * present: every other field depends on the request's `only=` parameter or
  * the post's age (e.g. `up_score`/`down_score` were added later).
  *
  * The trailing `uploader_name` / `uploader_level` / `approver_name` /
  * `approver_level` fields are NOT from the Danbooru API. They are filled
  * in-place by `TagAnalyticsDataService.backfillUploaderNames()` after a
- * separate `/users.json` fetch — they live here so the same response
+ * separate `/users.json` fetch; they live here so the same response
  * objects can be passed around without re-typing.
  */
 export interface DanbooruPost {
@@ -719,9 +719,10 @@ export interface DanbooruPost {
   tag_string_meta?: string;
 
   // Media. Danbooru sends the sizes under `media_asset` when asked with
-  // `only=…,media_asset[variants]` (V-9, 2026-11-16) — never a top-level
-  // `variants`, which only holds a stored row's copy (the milestone lookup,
-  // T-506). *_file_url are the fallbacks (preview: the 180×180 jpg).
+  // `only=…,media_asset[variants]` (checked 2026-11-16), never a
+  // top-level `variants`, which only holds a stored row's copy (the
+  // milestone lookup). *_file_url are the fallbacks (preview: the 180×180
+  // jpg).
   media_asset?: {variants?: PostVariant[]};
   variants?: PostVariant[];
   preview_file_url?: string;
@@ -739,7 +740,7 @@ export interface DanbooruPost {
 
 /**
  * Post status driving the preview popover's thumbnail border colour.
- * `appealed` is a deleted post with a pending appeal — resolved via a
+ * `appealed` is a deleted post with a pending appeal, resolved via a
  * separate `status:appealed` id query, not a per-post API flag.
  */
 export type PostPreviewStatus =
@@ -761,7 +762,7 @@ export interface PostPreview {
    * Tags the *uploader* added on the post's first version (`added_tags` length,
    * which merges the uploader's own ~1h follow-up edits). Drives the
    * "mintagged" (under-tagged by the uploader) orange label. Undefined when the
-   * post_versions lookup missed — left unflagged (fail-open).
+   * post_versions lookup missed: left unflagged (fail-open).
    */
   uploaderTagCount?: number;
   /** Danbooru rating letter ('g' | 's' | 'q' | 'e'); '' when the API omits it. */
@@ -820,7 +821,7 @@ export interface ActivityDistribution {
    */
   suspiciousPostIds: number[];
   /**
-   * Per type, the `anchorId` of the *oldest* in-window segment — the legend
+   * Per type, the `anchorId` of the *oldest* in-window segment: the legend
    * link appends `#<prefix>_<id>` so the page scrolls to that boundary item.
    * Absent for types with no resolvable id. `suspicious` is excluded (its
    * anchor comes from {@link suspiciousPostIds}).
@@ -831,7 +832,7 @@ export interface ActivityDistribution {
 /**
  * One upload in the profile-summary ("At a glance") pane's analysis. Built
  * from either the live recent-uploads fetch or a local scatter point, so the
- * fields only the live fetch carries are optional — `undefined` means
+ * fields only the live fetch carries are optional: `undefined` means
  * "unknown", and the summary skips whatever depends on it.
  */
 export interface WindowPoint {
@@ -886,7 +887,7 @@ export interface ProfileSummaryInput {
   /** Underscored user name, for `user:<name>` search links. */
   userName: string;
   firstUploadDate: Date | null;
-  /** Total uploads (deleted included — Danbooru's default search). */
+  /** Total uploads (deleted included, as in Danbooru's default search). */
   total: number;
   /** Lifetime deleted uploads (status_dist), or null when unknown. */
   lifetimeDeleted: number | null;
@@ -897,12 +898,12 @@ export interface ProfileSummaryInput {
   characterTop: string[];
   /** Lifetime top tags with their upload counts (dashboard focus clause). */
   lifetimeFocus?: {copyright: TagShare[]; character: TagShare[]};
-  /** Every locally synced upload — the "usual" baseline. */
+  /** Every locally synced upload: the "usual" baseline. */
   lifetimePoints: WindowPoint[];
   /** The most recent uploads (live fetch, or local newest-200 fallback). */
   window: WindowPoint[];
   /**
-   * Dashboard only (v10): each upload's day (`YYYY-MM-DD`, the account's
+   * Dashboard only: each upload's day (`YYYY-MM-DD`, the account's
    * time zone), for the weekday and season lean.
    */
   uploadDays?: string[];
@@ -953,7 +954,7 @@ export interface SummaryPart {
   severity?: SummarySeverity;
   title?: string;
   category?: SummaryTagCategory;
-  /** The raw tag name of a tag link: it gets a tag card (v10). */
+  /** The raw tag name of a tag link: it gets a tag card. */
   tag?: string;
 }
 
@@ -1033,7 +1034,8 @@ export interface DanbooruRelatedTagResponse {
 
 /**
  * Tag implication entry from `/tag_implications.json`.
- * Used by `getTopLevelFlags()` (core/top-level-tags) — if any implication exists for a tag, it is
+ * Used by `getTopLevelFlags()` (core/top-level-tags): if any implication
+ * exists for a tag, it is
  * NOT considered top-level.
  */
 export interface DanbooruTagImplication {
@@ -1077,7 +1079,7 @@ export interface TagAnalyticsReport {
    * (statusCounts + ratingCounts). Decoupled from `updatedAt` because
    * `_checkCache` bumps `updatedAt` on every cache hit when refreshing
    * volatile post fields, but the count overlays only refresh when the
-   * v9.6 count-cache TTL elapses. Absent on pre-v9.6 records.
+   * count-cache TTL elapses. Absent on older records.
    */
   countsUpdatedAt?: number;
 }
@@ -1099,8 +1101,8 @@ export interface MonthlyCountRecord {
   fetchedAt: number;
   /**
    * The time zone whose calendar month this counts
-   * (`core/account-time-zone.ts` `historyBasisOf`): `'utc'` for UTC (the
-   * only mark from T-303 until months followed the account's zone),
+   * (`core/account-time-zone.ts` `historyBasisOf`): `'utc'` for UTC (also
+   * the mark of records written while months were UTC),
    * `tz:<IANA id>` for any other. Only rows of the viewer's account zone
    * are read; rows without a mark (the browser's months) are swept. Not
    * indexed, so adding it needed no schema version.
@@ -1110,24 +1112,24 @@ export interface MonthlyCountRecord {
 
 /**
  * Cached top-level flag (tag_implications lookup) stored in the
- * `tag_implications_cache` table. Global cache — not tied to the current
+ * `tag_implications_cache` table. Global cache, not tied to the current
  * analytics target tag. `tag_implications` is effectively immutable, so a
  * 180-day TTL is applied at read time.
  */
 export interface TagImplicationCacheRecord {
   /**
    * Two key shapes coexist in this table:
-   *  - `<tagName>` — antecedent-keyed (`getTopLevelFlags` lookup, populated
+   *  - `<tagName>`: antecedent-keyed (`getTopLevelFlags` lookup, populated
    *    by `fetchTopLevelTagsBatch`). The meaningful field is `isTopLevel`.
-   *  - `consequent:<parent>` — consequent-keyed (sub-tag breakdown,
-   *    populated by `fetchSubTagsForParents`, v9.6.0+). The meaningful
+   *  - `consequent:<parent>`: consequent-keyed (sub-tag breakdown,
+   *    populated by `fetchSubTagsForParents`). The meaningful
    *    field is `subs`; `isTopLevel` is a `false` placeholder ignored on
    *    read because callers query the two shapes by distinct key
    *    prefixes (no cross-contamination).
    */
   tagName: string;
   isTopLevel: boolean;
-  /** Present for consequent-keyed rows — list of sub-tag candidate names. */
+  /** Present for consequent-keyed rows: list of sub-tag candidate names. */
   subs?: string[];
   /** Fetch timestamp in ms since epoch. */
   fetchedAt: number;
@@ -1135,7 +1137,7 @@ export interface TagImplicationCacheRecord {
    * Embedded schema version stamped at write time. Read sites compare
    * against `IMPLICATIONS_CACHE_SCHEMA_VERSION` to detect contract drift
    * (e.g. the URL changing between releases) without a Dexie version bump.
-   * Optional in the type because pre-v9.6 records on existing clones lack
+   * Optional in the type because older records on existing clones lack
    * the field; absence is treated as a mismatch and forces a re-fetch.
    */
   schemaVersion?: number;
@@ -1144,14 +1146,14 @@ export interface TagImplicationCacheRecord {
 /**
  * Result of a post sync. A worker that exhausts its retries stops quietly and
  * leaves the DB prefix-consistent, so the run resolves normally even though it
- * did not cover every page — this carries that distinction out to the caller,
- * which decides whether to report success or warn (audit M-2).
+ * did not cover every page; this carries that distinction out to the
+ * caller, which decides whether to report success or warn.
  */
 export interface SyncOutcome {
   /** True only when every page was fetched and committed. */
   complete: boolean;
   /**
-   * False when the run never began — no user id, or another sync already
+   * False when the run never began: no user id, or another sync already
    * holds the global lock. Nothing was fetched and nothing changed, which is
    * a different thing from "fetched part of it": there is no partial data to
    * warn about and no reason to force a post-paint revalidate. Callers must
@@ -1171,9 +1173,9 @@ export type RankingSlot =
 
 /**
  * Posts per slice of a tag-page count pie (status, rating, commentary,
- * translation). `null` is a count that could not be had — lost after its
+ * translation). `null` is a count that could not be had: lost after its
  * retry, a `null` from Danbooru, or over the viewer's search tag limit and
- * never asked. It shows as unknown and is never read as 0 (T-308).
+ * never asked. It shows as unknown and is never read as 0.
  */
 export type TagCountMap = Record<string, number | null>;
 
@@ -1186,7 +1188,7 @@ export interface TagAnalyticsMeta {
   created_at: string;
   updatedAt: number;
   /**
-   * v9.6: timestamp (ms) of the last refresh of count-only overlays
+   * Timestamp (ms) of the last refresh of count-only overlays
    * (statusCounts + ratingCounts). Surfaced from the cache record so the
    * app layer can compare against the user-configured count-cache TTL
    * and decide whether to re-run the deferred counts on cache hit.
@@ -1199,8 +1201,9 @@ export interface TagAnalyticsMeta {
   /**
    * The time zone whose calendar months `historyData` counts, marked as
    * `MonthlyCountRecord.basis`. A record is used only when it is the
-   * viewer's account zone (`hasAccountHistory`); records without it
-   * predate T-302 and counted the browser's months.
+   * viewer's account zone (`hasAccountHistory`); records without it were
+   * written before the history followed the account's zone, and counted the
+   * browser's months.
    */
   historyBasis?: string;
   /**
@@ -1237,8 +1240,8 @@ export interface TagAnalyticsMeta {
   characterCounts?: Record<string, number>;
   /**
    * Which related-tag pies hold exact counts. A large tag's are related-tag
-   * approximations until the user opens that tab, which counts them
-   * (T-307); a small tag's are counted from its posts. Absent = approximate.
+   * approximations until the user opens that tab, which counts them; a small
+   * tag's are counted from its posts. Absent = approximate.
    */
   relatedCountsExact?: {
     copyright?: boolean;

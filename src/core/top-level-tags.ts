@@ -36,14 +36,14 @@ export const IMPLICATIONS_CACHE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
  * Bump whenever the meaning of a cached `isTopLevel` flag changes (e.g.
  * the URL contract for `/tag_implications.json` is altered). Records
  * stamped with a different version are treated as cache misses on read
- * and re-fetched with the current contract — no Dexie schema bump
+ * and re-fetched with the current contract; no Dexie schema bump
  * required because the version lives in the record body (schemaless).
  *
- * v1 (≤ v9.5): URL did not pass `search[status]=active`, so
+ * v1: URL did not pass `search[status]=active`, so
  *   deleted / declined / retired implications counted toward
- *   "is sub-tag" — incorrectly excluding tags like `ninjago` whose
+ *   "is sub-tag", incorrectly excluding tags like `ninjago` whose
  *   implication chain was later removed.
- * v2 (v9.6+): URL includes `search[status]=active`.
+ * v2: URL includes `search[status]=active`.
  */
 export const IMPLICATIONS_CACHE_SCHEMA_VERSION = 2;
 
@@ -90,7 +90,7 @@ export function parseImplicationsResponse(
 /**
  * Checks whether a persistent implication cache record is still fresh.
  * Records whose embedded `schemaVersion` does not match
- * `IMPLICATIONS_CACHE_SCHEMA_VERSION` are invalid regardless of TTL —
+ * `IMPLICATIONS_CACHE_SCHEMA_VERSION` are invalid regardless of TTL:
  * they carry a stale contract and must be re-fetched.
  * Exported for tests.
  */
@@ -170,9 +170,9 @@ async function writeImplicationCache(
 
 /**
  * Deletes `tag_implications_cache` rows past the TTL by the `fetchedAt`
- * index (T-309). Both key shapes share the TTL: `<tag>` rows from here and
+ * index. Both key shapes share the TTL: `<tag>` rows from here and
  * `consequent:<parent>` rows from `sub-tag-resolver`. Reads already skip
- * such rows, but until now nothing removed them. Returns how many went (0
+ * such rows, but do not remove them. Returns how many went (0
  * on failure).
  */
 export async function pruneImplicationCache(
@@ -197,7 +197,7 @@ export async function pruneImplicationCache(
  * Batched `/tag_implications.json` lookup. Only chunks whose request
  * succeeded appear in the result; a failed chunk's tags are left absent so
  * the caller can default them without caching the unreliable answer. A
- * non-OK status counts as failed — a JSON error body must not parse as "no
+ * non-OK status counts as failed: a JSON error body must not parse as "no
  * implications, everything top-level".
  */
 async function fetchTopLevelTagsBatch(

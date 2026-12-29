@@ -77,9 +77,9 @@ export function parseNewGeneralTags(
  * @return Created tag items sorted by post count descending. Rejects when
  *     Danbooru did not return the reports or the tags.
  */
-// T-26 baseline: complexity 33. Multi-stage pipeline (page fetch ×
-// implication batching × tag-status enrichment × NSFW filter × cache
-// merge). Decomposition candidate.
+// Complexity 33: a multi-stage pipeline (page fetch × implication
+// batching × tag-status enrichment × NSFW filter × cache merge).
+// Decomposition candidate.
 // eslint-disable-next-line complexity
 export async function getCreatedTags(
   manager: AnalyticsDataManager,
@@ -191,7 +191,8 @@ export async function getCreatedTags(
       }
     }
 
-    // Step 3: Check aliases (only for post_count=0 tags — aliased tags have posts moved)
+    // Step 3: Check aliases (only for post_count=0 tags: aliased tags have
+    // posts moved)
     const emptyTagNames = tagNames.filter(name => {
       const status = tagStatusMap.get(name);
       return !status || status.postCount === 0;

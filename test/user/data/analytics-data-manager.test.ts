@@ -98,8 +98,8 @@ describe('getBestThumbnailUrl', () => {
     expect(getBestThumbnailUrl({})).toBe('');
   });
 
-  it('reads the sizes Danbooru sends under media_asset first (T-506)', () => {
-    // The shape `only=…,media_asset[variants]` returns (V-9, 2026-11-16).
+  it('reads the sizes Danbooru sends under media_asset first', () => {
+    // The shape `only=…,media_asset[variants]` returns (2026-11-16).
     const post = {
       preview_file_url: 'http://x/180.jpg',
       variants: [{type: '360x360', file_ext: 'jpg', url: 'http://x/old.jpg'}],
@@ -123,16 +123,15 @@ describe('getBestThumbnailUrl', () => {
 });
 
 // ============================================================
-// Task 4 — Backfill error recovery: threshold + cooldown logic
+// Backfill error recovery: threshold + cooldown logic
 // ============================================================
 //
 // These tests cover the pure functions exported from analytics-data-manager
 // (isBackfillInCooldown, recordFailure, shouldCountHttpAsFailure,
 // backfillFailureStorageKey). They intentionally do NOT exercise the class
-// methods or the Dexie/RateLimiter integration — that would require full
-// mocks for the data layer, which is out of scope for this task. The pure
-// helpers carry the entire decision logic, so testing them is sufficient
-// per the acceptance criterion.
+// methods or the Dexie/RateLimiter integration: that would require full
+// mocks for the data layer, which is out of scope here. The pure
+// helpers carry the entire decision logic, so testing them is sufficient.
 
 describe('isBackfillInCooldown', () => {
   it('returns false when state is null (never failed)', () => {
@@ -239,11 +238,11 @@ describe('backfillFailureStorageKey', () => {
 });
 
 // ============================================================
-// AnalyticsDataManager.syncAllPosts — integration-style tests
+// AnalyticsDataManager.syncAllPosts: integration-style tests
 // ============================================================
 //
 // Uses vi.mock for quota-manager so bulkPutSafe/requestPersistence are
-// fully under test control (option b from T-20 spec). The posts table
+// fully under test control. The posts table
 // uses a purpose-built chain mock that supports the extra Dexie methods
 // syncAllPosts calls: .reverse(), .limit(), .until(), .filter().
 
@@ -303,7 +302,7 @@ function makePostsChain(
     }),
     toArray: vi.fn(async () => [...rows]),
     count: vi.fn(async () => rows.length),
-    // [uploader_id+no] range read of the numbering check (T-404): the row
+    // [uploader_id+no] range read of the numbering check: the row
     // with the highest `no`.
     between: vi.fn(),
     last: vi.fn(async () =>
@@ -482,7 +481,7 @@ function makeSyncDb(
 /**
  * A standard test user for sync tests. Its join date is unknown (an
  * invalid Date), so a sync from the start searches `id:>0` without the
- * first-post lookup (T-508); the T-508 tests give one.
+ * first-post lookup; the tests of that lookup give one.
  */
 function makeSyncUser(overrides: Partial<TargetUser> = {}): TargetUser {
   return {
@@ -635,9 +634,9 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
 
   describe('carryOverThumbs', () => {
     it('reuses cached thumbs so a forced refresh refetches only new tags', async () => {
-      // L-2 guard. A forced refresh rebuilds the distribution with thumb:null,
-      // so enrichThumbnails used to re-derive a representative post for every
-      // top-10 entry — 30-50 requests a sync for pictures that had not changed.
+      // Guard: a forced refresh rebuilds the distribution with thumb:null,
+      // and re-deriving a representative post for every top-10 entry would cost
+      // 30-50 requests a sync for pictures that have not changed.
       const adm = new AnalyticsDataManager(
         makeSyncDb(makePostsTable()) as never,
         makeSyncRateLimiter() as never,
@@ -794,8 +793,8 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       expect(parse(adm)).toBe(48374);
     });
 
-    it('reads the "Uploads" row — not "Upload Limit" or "Deleted Uploads"', () => {
-      // M-4 guard. The profile statistics table also carries an
+    it('reads the "Uploads" row, not "Upload Limit" or "Deleted Uploads"', () => {
+      // Guard: the profile statistics table also carries an
       // "Upload Limit" row; a substring match on 'upload' returned the
       // account's upload allowance (a tiny number) as its total post count,
       // and Number.isFinite happily accepted it.
@@ -813,7 +812,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
 
     it('returns NaN when no row matches and the positional fallback misses', () => {
       // The caller guards with Number.isFinite and falls through to 0
-      // ("could not determine") — never a NaN that poisons isSynced checks.
+      // ("could not determine"), never a NaN that poisons isSynced checks.
       stubTable([row('Favorites', '99')]);
       const adm = new AnalyticsDataManager(
         makeSyncDb(makePostsTable()) as never,
@@ -825,7 +824,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
 
   describe('getTotalPostCount memo', () => {
     it("collapses one interaction's repeated lookups onto a single request", async () => {
-      // L-3 guard. A report click asks for the total from the pre-check, the
+      // Guard: a report click asks for the total from the pre-check, the
       // sync, the header status and three distributions; fetchRemoteCount has no
       // cache, so each was its own 400-900ms count query.
       const rl = makeSyncRateLimiter(async () => ({
@@ -854,7 +853,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     });
 
     it('does not remember a failed lookup', async () => {
-      // 0 means "could not determine", not "this user has no posts" — caching it
+      // 0 means "could not determine", not "this user has no posts": caching it
       // would strand the dashboard on a bad answer for the whole memo window.
       let call = 0;
       const rl = makeSyncRateLimiter(async () => {
@@ -912,7 +911,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
 
     expect(postsTable.where).not.toHaveBeenCalled();
     expect(rl.fetch).not.toHaveBeenCalled();
-    // Nothing ran, so there is no partial data to warn about — callers must be
+    // Nothing ran, so there is no partial data to warn about: callers must be
     // able to tell this apart from a run that fetched some of the pages.
     expect(outcome).toEqual({complete: false, started: false});
     // Lock must remain false (it was never set to true)
@@ -929,7 +928,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     const progress = vi.fn();
     const outcome = await adm.syncAllPosts(makeSyncUser(), progress);
 
-    // Nothing should happen — lock was already held
+    // Nothing should happen: lock was already held
     expect(postsTable.where).not.toHaveBeenCalled();
     expect(rl.fetch).not.toHaveBeenCalled();
     // Blocked before fetching anything: not a partial sync.
@@ -948,8 +947,8 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
 
     // getTotalPostCount: make /counts/posts.json succeed so we get past it
     // (getTotalPostCount catches errors internally, but fetchRemoteCount called
-    //  from getTotalPostCount will throw on HTTP error — so we can make it succeed
-    //  and let the db.posts.where call throw instead)
+    //  from getTotalPostCount will throw on HTTP error, so we can make it
+    //  succeed and let the db.posts.where call throw instead)
     const rl = makeSyncRateLimiter(async (url: string) => {
       if (url.includes('/counts/posts.json')) {
         return {
@@ -972,7 +971,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     expect(AnalyticsDataManager.isGlobalSyncing).toBe(false);
   });
 
-  it('logs the traffic the edge saw during the sync when it ends (T-209)', async () => {
+  it('logs the traffic the edge saw during the sync when it ends', async () => {
     const postsTable = makePostsTable([]);
     postsTable.where.mockImplementation(() => {
       throw new Error('db read error');
@@ -1047,7 +1046,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     expect(AnalyticsDataManager.isGlobalSyncing).toBe(false);
   });
 
-  it('happy path: total=3, single page — normalised records written and metadata set', async () => {
+  it('happy path (total=3, single page): normalised records written and metadata set', async () => {
     // Posts table is empty → no history, startId=0
     const postsTable = makePostsTable([]);
     const db = makeSyncDb(postsTable);
@@ -1155,15 +1154,15 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       c[0].startsWith('danbooru_grass_last_sync_'),
     );
     expect(syncKeySet).toBe(true);
-    // A full sync's fields completion goes to sync_meta since T-403 (see
-    // "fields version 2 and sync_meta"); the old flag is no longer written.
+    // A full sync's fields completion goes to sync_meta (see "fields version 2
+    // and sync_meta"); the old flag is not written.
     const metaKeySet = ls.mock.calls.some(
       (c: string[]) => c[0] === 'di_post_metadata_v2_42',
     );
     expect(metaKeySet).toBe(false);
 
     // refreshCriticalStats was called; other users' cleanup is the app's,
-    // after the dashboard is painted (T-503).
+    // after the dashboard is painted.
     expect(adm2.cleanupStaleData).not.toHaveBeenCalled();
     expect(adm2.refreshCriticalStats).toHaveBeenCalledWith(
       expect.objectContaining({id: '42'}),
@@ -1175,11 +1174,10 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
   });
 
   it('a failed page reports complete:false and skips the completion stamps', async () => {
-    // M-2 guard. A worker that gives up stops quietly and leaves the DB
-    // prefix-consistent, so Promise.all resolves normally. Before, that path
-    // still stamped last-sync + the backfill-complete flag and the caller
-    // painted a green "Synced" — the user saw a full-success UI over partial
-    // data, and the completion stamp meant the resume never happened.
+    // Guard: a worker that gives up stops quietly and leaves the DB
+    // prefix-consistent, so Promise.all resolves normally. Stamping last-sync
+    // and the backfill-complete flag there would paint a green "Synced" over
+    // partial data, and the completion stamp would stop the resume.
     const postsTable = makePostsTable([]);
     const db = makeSyncDb(postsTable);
 
@@ -1203,7 +1201,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     const outcome = await adm.syncAllPosts(makeSyncUser({id: '42'}), vi.fn());
 
     expect(outcome.complete).toBe(false);
-    // It did run and did commit — this is the case that must warn, unlike the
+    // It did run and did commit: this is the case that must warn, unlike the
     // two early returns above.
     expect(outcome.started).toBe(true);
 
@@ -1223,9 +1221,9 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     expect(AnalyticsDataManager.isGlobalSyncing).toBe(false);
   });
 
-  // A 46k-post sync used to die at ~42k on a single HTTP 429: only 5xx
-  // were retried, so the worker gave up on the first attempt and the user
-  // landed on "Resume Sync". These pin the retry classes end to end.
+  // If only 5xx were retried, a single HTTP 429 would stop a 46k-post sync at
+  // ~42k and leave the user on "Resume Sync". These pin the retry classes end
+  // to end.
   const onePost = [
     {
       id: 101,
@@ -1345,7 +1343,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
   });
 
   it('a failed run reports the committed count, not total/total, when preparing', async () => {
-    // The header used to read "46,894 / 46,894 (100%)" over a run that had
+    // The header must not read "46,894 / 46,894 (100%)" over a run that has
     // stopped thousands of posts short.
     const db = makeSyncDb(makePostsTable([]));
     const rl = makeSyncRateLimiter(async (url: string) => {
@@ -1393,10 +1391,10 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     expect(removed).toContain('di_post_metadata_v2_42');
   });
 
-  // T-212: Danbooru answers 410 past the viewer's page limit (1000 below
-  // Gold), which used to end a Member's sync of a >200k-upload account as
-  // incomplete. The sync now re-anchors on `id:>` and counts pages from 1.
-  describe('page-limit segments (T-212)', () => {
+  // Danbooru answers 410 past the viewer's page limit (1000 below Gold),
+  // which would end a Member's sync of a >200k-upload account as incomplete.
+  // The sync re-anchors on `id:>` and counts pages from 1.
+  describe('page-limit segments', () => {
     /**
      * One post per page, ids 1..lastId, so a segment's pages are easy to
      * name. Pages past the limit answer 410 like Danbooru.
@@ -1446,7 +1444,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       );
       vi.spyOn(adm, 'refreshCriticalStats').mockResolvedValue();
       vi.spyOn(adm, 'cleanupStaleData').mockResolvedValue();
-      // One post a page (T-504): a shorter page would end the run.
+      // One post a page: a shorter page would end the run.
       const outcome = await adm.syncAllPosts(
         makeSyncUser({id: '42'}),
         vi.fn(),
@@ -1485,9 +1483,9 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
     });
   });
 
-  // T-402: the sync asks for the fields the local pies need, and a run that
+  // The sync asks for the fields the local pies need, and a run that
   // wrote all of a user's rows records that in sync_meta.
-  describe('fields version 2 and sync_meta (T-402)', () => {
+  describe('fields version 2 and sync_meta', () => {
     const DATE = 'Sat, 14 Nov 2026 13:53:29 GMT';
     const apiPost = {
       id: 7,
@@ -1649,11 +1647,11 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
       const meta = syncMeta.rows.get(42);
       expect(meta?.fieldsVersion).toBeUndefined();
       expect(meta?.changeWatermark).toBeUndefined();
-      // The run completed: no longer marked as under way (T-404).
+      // The run completed: no longer marked as under way.
       expect(meta?.syncStartedAt).toBeUndefined();
     });
 
-    it('numbers a resume after the rows at or below its start (T-502)', async () => {
+    it('numbers a resume after the rows at or below its start', async () => {
       const {rl, asked} = serve();
       // Newest first, as the reverse walk meets them: 500 is the first one
       // older than a month before the newest, so the resume starts after it.
@@ -1685,7 +1683,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
         fieldsVersion: POST_FIELDS_VERSION,
         changeWatermark: Date.parse(DATE),
       });
-      // Other users' cleanup is the app's, after paint (T-503).
+      // Other users' cleanup is the app's, after paint.
       expect(adm.cleanupStaleData).not.toHaveBeenCalled();
     });
   });
@@ -1713,12 +1711,11 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
   });
 
   it('prunes rows the remote no longer returns after a clean run', async () => {
-    // M-3 guard. Sync searches carry no `status:any`, so a post deleted on
-    // Danbooru since the last run simply never appears in the re-fetched
-    // window. Its local row used to survive with is_deleted:false while the
-    // surviving posts were renumbered, so its stale `no` collided with a live
-    // post's — milestones by [uploader_id+no] became ambiguous and the local
-    // count drifted above the remote one.
+    // Guard: a post gone from Danbooru's search since the last run never
+    // appears in the re-fetched window. A local row left behind would keep
+    // is_deleted:false while the surviving posts are renumbered, so its stale
+    // `no` would collide with a live post's: milestones by [uploader_id+no]
+    // turn ambiguous and the local count drifts above the remote one.
     const ghost = {id: 900, uploader_id: 42, no: 7, created_at: '2025-01-02'};
     const live = {id: 901, uploader_id: 42, no: 8, created_at: '2025-01-03'};
     const postsTable = makePostsTable([ghost, live]);
@@ -1767,7 +1764,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
   it('does not prune when the run was incomplete', async () => {
     // A failed run has not seen every page, so a row missing from the seen set
     // may just be one we never asked for. Pruning on that evidence would
-    // delete live data — the whole reason the reconcile runs after the fetch
+    // delete live data: the whole reason the reconcile runs after the fetch
     // rather than as a delete-then-refetch before it.
     const ghost = {id: 900, uploader_id: 42, no: 7, created_at: '2025-01-02'};
     const postsTable = makePostsTable([ghost]);
@@ -1895,7 +1892,7 @@ describe('AnalyticsDataManager.syncAllPosts', () => {
 });
 
 // ============================================================
-// v9.6.2 — Dynamic candidate pool + count rerank (T-RR08)
+// v9.6.2: Dynamic candidate pool + count rerank
 // ============================================================
 //
 // Integration-style smoke tests covering the new behaviour of
@@ -1911,7 +1908,7 @@ interface RelatedTagFixture {
   isTopLevel: boolean;
   /** Per-user (or per-fav) count returned by /counts/posts.json. */
   count: number;
-  /** Optional global post_count carried on tag — only used by char/copy fallback. */
+  /** Optional global post_count on tag, only used by char/copy fallback. */
   postCount?: number;
 }
 
@@ -2001,7 +1998,7 @@ function makeDistAdm(
   return {adm, rl, db, postsTable};
 }
 
-describe('getCharacterDistribution — dynamic pool + filter + rerank', () => {
+describe('getCharacterDistribution: dynamic pool + filter + rerank', () => {
   beforeEach(() => {
     resetTopLevelSessionCache();
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
@@ -2030,7 +2027,7 @@ describe('getCharacterDistribution — dynamic pool + filter + rerank', () => {
         {
           name: 'abigail_williams_(first_ascension)_(fate)',
           frequency: 0.04,
-          isTopLevel: false, // variant — filtered out
+          isTopLevel: false, // variant: filtered out
           count: 500,
         },
         {
@@ -2118,8 +2115,8 @@ describe('getCharacterDistribution — dynamic pool + filter + rerank', () => {
     expect(non[0].tagName).toBe('char_00');
     expect(non[9].tagName).toBe('char_09');
 
-    // charPoolSize returns raw=15 for small users — one batched lookup
-    // covers all 15 (was one request per candidate).
+    // charPoolSize returns raw=15 for small users: one batched lookup
+    // covers all 15.
     const impCalls = rl.fetch.mock.calls.filter((c: [string]) =>
       c[0].startsWith('/tag_implications.json'),
     );
@@ -2172,7 +2169,7 @@ describe('getCharacterDistribution — dynamic pool + filter + rerank', () => {
   });
 });
 
-describe('getCopyrightDistribution — dynamic pool + rerank (method A margin)', () => {
+describe('getCopyrightDistribution: dynamic pool + rerank (method A margin)', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
     vi.stubGlobal('localStorage', {
@@ -2216,11 +2213,10 @@ describe('getCopyrightDistribution — dynamic pool + rerank (method A margin)',
   });
 });
 
-// A 429 on one candidate's count used to leave it at 0: it fell out of the
-// top 10 (Noa missing from a Blue Archive uploader's character pie) and that
-// ranking was cached. Counts now retry once; a count still lost blocks the
-// cache write.
-describe('getCharacterDistribution — lost counts', () => {
+// A 429 on one candidate's count read as 0 would drop it from the top 10
+// (Noa missing from a Blue Archive uploader's character pie) and cache that
+// ranking. Counts retry once; a count still lost blocks the cache write.
+describe('getCharacterDistribution: lost counts', () => {
   beforeEach(() => {
     resetTopLevelSessionCache();
     vi.stubGlobal('window', {
@@ -2358,9 +2354,9 @@ describe('getCharacterDistribution — lost counts', () => {
     expect(save).toHaveBeenCalled();
   });
 
-  it('a null count is not retried and not cached (DA-20)', async () => {
+  it('a null count is not retried and not cached', async () => {
     // Danbooru caches a timed-out count's null for 5 minutes, so a retry
-    // only reads it back; it used to read as 0 and drop Noa from the pie.
+    // only reads it back. Read as 0 it would drop Noa from the pie.
     const base = buildDistFetch(script, 'user');
     const fetchImpl = async (url: string) =>
       url.startsWith('/counts/posts.json') &&
@@ -2382,10 +2378,10 @@ describe('getCharacterDistribution — lost counts', () => {
   });
 });
 
-// A count that cannot be had — 422 over the viewer's tag limit, a null, a
-// lost request — used to read as 0: a slice vanished, or an inclusion-
-// exclusion went on with a fake 0. It is now an `unknown` slice (G-4).
-describe('count distributions — unknown slices (T-204)', () => {
+// A count that cannot be had (422 over the viewer's tag limit, a null, a
+// lost request) is an `unknown` slice. Read as 0, a slice would vanish, or
+// an inclusion-exclusion would go on with a fake 0.
+describe('count distributions: unknown slices', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {
       location: {origin: 'https://danbooru.donmai.us'},
@@ -2448,7 +2444,7 @@ describe('count distributions — unknown slices (T-204)', () => {
     expect(save).toHaveBeenCalledWith('commentary_dist', 42, result);
   });
 
-  // T-408: "Untagged" from three counts instead of one 4-term search, and
+  // "Untagged" from three counts instead of one 4-term search, and
   // a slice over the viewer's tag limit is not asked but shown locked.
   it('commentary: Untagged is has:commentary minus its two tagged parts', async () => {
     const {adm, rl} = makeCountAdm({
@@ -2603,8 +2599,8 @@ describe('count distributions — unknown slices (T-204)', () => {
 
 // Pie slice thumbnails are `user:X <tag> order:score rating:g`: 3 terms, 4
 // for Hair "Bald". Over the viewer's limit they can only 422, so they are
-// not sent (T-204 item 8).
-describe('enrichThumbnails — viewer tag limit', () => {
+// not sent.
+describe('enrichThumbnails: viewer tag limit', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -2660,7 +2656,7 @@ describe('enrichThumbnails — viewer tag limit', () => {
   });
 });
 
-describe('getFavCopyrightDistribution — uses fav: count query', () => {
+describe('getFavCopyrightDistribution: uses fav: count query', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
     vi.stubGlobal('localStorage', {
@@ -2730,7 +2726,7 @@ describe('getFavCopyrightDistribution — uses fav: count query', () => {
     };
     const {adm, rl} = makeDistAdm(buildDistFetch(script, 'fav'), 999_999);
     // Note: getTotalPostCount is stubbed to a large value (999_999) above,
-    // but fav distribution must NOT use that — it must hit /counts/posts.json
+    // but fav distribution must NOT use that: it must hit /counts/posts.json
     // for fav:tester (the script's `totalPostCount` field).
 
     const result = await adm.getFavCopyrightDistribution(
@@ -2749,7 +2745,7 @@ describe('getFavCopyrightDistribution — uses fav: count query', () => {
   });
 });
 
-describe('getFavCopyrightDistribution — no sub-series, recount what failed', () => {
+describe('getFavCopyrightDistribution: no sub-series, recount what failed', () => {
   beforeEach(() => {
     resetTopLevelSessionCache();
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
@@ -2886,7 +2882,7 @@ describe('getFavCopyrightDistribution — no sub-series, recount what failed', (
   });
 });
 
-describe('getArtistDistribution — related_tag category 1 + user: counts', () => {
+describe('getArtistDistribution: related_tag category 1 + user: counts', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
     vi.stubGlobal('localStorage', {
@@ -3023,7 +3019,7 @@ describe('getArtistDistribution — related_tag category 1 + user: counts', () =
   });
 });
 
-describe('getRecentPostsPreview — uploader tag-count (mintag) join', () => {
+describe('getRecentPostsPreview: uploader tag-count (mintag) join', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
     vi.stubGlobal('localStorage', {
@@ -3093,7 +3089,7 @@ describe('getRecentPostsPreview — uploader tag-count (mintag) join', () => {
   });
 });
 
-describe('getRecentUploadWindow — live window for the At a glance pane', () => {
+describe('getRecentUploadWindow: live window for the At a glance pane', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
     vi.stubGlobal('localStorage', {
@@ -3190,7 +3186,7 @@ describe('getRecentUploadWindow — live window for the At a glance pane', () =>
   });
 });
 
-describe('getAbandonedPostIds — v1→v2 gap', () => {
+describe('getAbandonedPostIds: v1→v2 gap', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
     vi.stubGlobal('localStorage', {
@@ -3269,7 +3265,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
 
   /**
    * Wire a posts table whose milestone lookup (`anyOf().toArray()`) returns
-   * `milestonePosts` but whose `.count()` reports `total` — the two are
+   * `milestonePosts` but whose `.count()` reports `total`: the two are
    * decoupled so the stamp (count) can diverge from the returned rows.
    */
   function makeMilestoneDb(total: number) {
@@ -3308,7 +3304,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
 
     const result = await adm.getMilestones(makeSyncUser(), false, 'auto');
 
-    // Recomputed from live posts (3 targets) — not the single stale entry.
+    // Recomputed from live posts (3 targets), not the single stale entry.
     expect(result).toHaveLength(3);
     expect(result.map(m => m.milestone)).toEqual([1, 100, 200]);
     // No missing-thumbnail API calls for modern posts.
@@ -3327,7 +3323,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
 
     const result = await adm.getMilestones(makeSyncUser(), false, 'auto');
 
-    // Returned straight from cache — no recompute, no save.
+    // Returned straight from cache: no recompute, no save.
     expect(result).toEqual([
       {type: '#CACHED', post: {id: 7, no: 1}, milestone: 1},
     ]);
@@ -3350,7 +3346,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
     );
   });
 
-  describe('thumbnail lookup (T-506)', () => {
+  describe('thumbnail lookup', () => {
     /** A milestone row as the sync stores it: no thumbnail at all. */
     const syncedRow = (no: number, extra: Record<string, unknown> = {}) => ({
       id: 1000 + no,
@@ -3410,7 +3406,7 @@ describe('AnalyticsDataManager.getMilestones (count-stamped cache)', () => {
         1100,
         expect.objectContaining({variants: answer(1100).media_asset.variants}),
       );
-      // The card picks the 720 webp (G-3).
+      // The card picks the 720 webp.
       const m100 = result.find(m => m.milestone === 100);
       expect(getBestThumbnailUrl(m100?.post)).toBe('http://x/1100.webp');
 
@@ -3512,11 +3508,10 @@ describe('AnalyticsDataManager.refreshCriticalStats', () => {
     'getRecentPopularPosts',
   ] as const;
 
-  // Heavy tag-distribution / tag-cloud getters that were REMOVED from the
-  // blocking sync path — they now freshen post-paint via the dashboard's
-  // SWR revalidate. getRandomPosts was dropped entirely (result never read).
-  // The whole latency win (audit H-2 / R2 / L-1) depends on these NOT firing
-  // inside refreshCriticalStats.
+  // Getters that stay off the blocking sync path. The heavy tag distributions
+  // and tag cloud freshen post-paint via the dashboard's SWR revalidate, and
+  // the dashboard fetches its own random pick on every open. The latency of an
+  // open depends on these NOT firing inside refreshCriticalStats.
   const DEFERRED_GETTERS = [
     'getCharacterDistribution',
     'getCopyrightDistribution',
@@ -3543,7 +3538,7 @@ describe('AnalyticsDataManager.refreshCriticalStats', () => {
     return spies;
   }
 
-  it('refreshes popular posts on a PARTIAL sync (isFullSync=false) — v9.7.2 contract', async () => {
+  it('refreshes popular posts on a PARTIAL sync (isFullSync=false), the v9.7.2 contract', async () => {
     const adm = new AnalyticsDataManager(
       makeSyncDb(makePostsTable([])) as never,
       makeSyncRateLimiter() as never,
@@ -3553,7 +3548,7 @@ describe('AnalyticsDataManager.refreshCriticalStats', () => {
     await adm.refreshCriticalStats(makeSyncUser(), false);
 
     // The whole point of v9.7.2: these fire with forceRefresh=true even when
-    // it is NOT a full sync (they used to be gated behind isFullSync).
+    // it is NOT a full sync.
     expect(spies.getTopPostsByType).toHaveBeenCalledWith(
       expect.anything(),
       true,
@@ -3594,7 +3589,7 @@ describe('AnalyticsDataManager.refreshCriticalStats', () => {
     }
   });
 
-  it('does NOT refresh heavy tag distributions / random (deferred to SWR — R2/L-1)', async () => {
+  it('does NOT refresh heavy tag distributions / random (deferred to SWR)', async () => {
     const adm = new AnalyticsDataManager(
       makeSyncDb(makePostsTable([])) as never,
       makeSyncRateLimiter() as never,
@@ -3690,7 +3685,7 @@ describe('AnalyticsDataManager.quickSyncAllPosts', () => {
     vi.spyOn(adm, 'cleanupStaleData').mockResolvedValue();
   }
 
-  it('wipes the user rows before re-fetching — the reason ghosts cannot accrue', async () => {
+  it('wipes the user rows before re-fetching, the reason ghosts cannot accrue', async () => {
     // pruneGhostPosts (syncAllPosts) skips this path on the strength of this
     // delete. If it ever stopped happening, Quick Sync would start
     // accumulating remotely-deleted posts with nothing to reconcile them.
@@ -3711,7 +3706,7 @@ describe('AnalyticsDataManager.quickSyncAllPosts', () => {
     // Ordering matters as much as the call: a delete that landed *after* the
     // fetch would throw the freshly written rows away.
     // `/counts/posts.json?` contains `/posts.json?` as a substring, so the
-    // count query has to be excluded explicitly — it legitimately precedes
+    // count query has to be excluded explicitly: it legitimately precedes
     // the wipe and would make this assertion pass for the wrong reason.
     const firstPostsFetch = rl.fetch.mock.calls.findIndex(
       (c: unknown[]) =>
@@ -3803,7 +3798,7 @@ describe('AnalyticsDataManager.quickSyncAllPosts', () => {
       .mocked(quotaManager.bulkPutSafe)
       .mock.calls.flatMap(c => c[1] as Array<{id: number; no: number}>);
     expect(written).toHaveLength(PAGE_LIMIT + 3);
-    // `no` is the user's own upload ordinal — it must run 1..N unbroken
+    // `no` is the user's own upload ordinal: it must run 1..N unbroken
     // across the page boundary, since milestones look up [uploader_id+no].
     expect(written.map(r => r.no)).toEqual(
       Array.from({length: PAGE_LIMIT + 3}, (_, i) => i + 1),
@@ -3864,7 +3859,7 @@ describe('AnalyticsDataManager.quickSyncAllPosts', () => {
     const keys = ls.mock.calls.map((c: string[]) => c[0]);
     expect(keys).toContain('danbooru_grass_last_sync_42');
     // quickSync writes every field straight from the API; that completion is
-    // recorded in sync_meta (T-402 tests), not the old flag (T-403).
+    // recorded in sync_meta (tested above), not in the old flag.
     expect(keys).not.toContain('di_post_metadata_v2_42');
     expect(quotaManager.requestPersistence).toHaveBeenCalled();
   });
@@ -3899,7 +3894,7 @@ describe('AnalyticsDataManager.quickSyncAllPosts', () => {
 
     expect(postsTable._chain.delete).not.toHaveBeenCalled();
     expect(rl.fetch).not.toHaveBeenCalled();
-    // The lock belongs to the run that took it — this one must not clear it.
+    // The lock belongs to the run that took it: this one must not clear it.
     expect(AnalyticsDataManager.isGlobalSyncing).toBe(true);
   });
 
@@ -3930,9 +3925,9 @@ describe('AnalyticsDataManager.quickSyncAllPosts', () => {
   });
 });
 
-// A 429 during the post-sync burst used to be saved as data: the rating pie
-// showed Explicit 0 and Recent Popular "No posts found" for the whole cache
-// TTL. Failed runs must not write the cache.
+// A 429 during the post-sync burst saved as data would show Explicit 0 in the
+// rating pie and "No posts found" in Recent Popular for the whole cache TTL.
+// Failed runs must not write the cache.
 describe('failed fetches are not cached', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
@@ -4107,7 +4102,7 @@ describe('failed fetches are not cached', () => {
   });
 });
 
-describe('getActivityDistribution — suspicious uploads', () => {
+describe('getActivityDistribution: suspicious uploads', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {location: {origin: 'https://danbooru.donmai.us'}});
     vi.stubGlobal('localStorage', {
@@ -4204,7 +4199,7 @@ describe('getActivityDistribution — suspicious uploads', () => {
     ]);
     expect(dist.suspiciousPostIds.sort()).toEqual([1, 2, 4, 5]);
 
-    // One batch lookup carries every signal — no second (OR-tag) request.
+    // One batch lookup carries every signal: no second (OR-tag) request.
     const lookups = urls.filter(u => u.startsWith('/posts.json'));
     expect(lookups).toHaveLength(1);
     expect(lookups[0]).toContain(
@@ -4214,7 +4209,7 @@ describe('getActivityDistribution — suspicious uploads', () => {
   });
 });
 
-// T-403: existing users' rows are brought to fields version 2 by fetching
+// Existing users' rows are brought to fields version 2 by fetching
 // every row again in id ranges, resumable, with the watermark of the first
 // response.
 describe('splitIdRanges', () => {
@@ -4235,7 +4230,7 @@ describe('splitIdRanges', () => {
   });
 });
 
-describe('fields backfill (T-403)', () => {
+describe('fields backfill', () => {
   const DATE = 'Sat, 14 Nov 2026 13:53:29 GMT';
   let storage: Map<string, string>;
 
@@ -4337,7 +4332,7 @@ describe('fields backfill (T-403)', () => {
     expect(
       await setUp(oldRows([1]), rl).adm.needsPostMetadataBackfill(user),
     ).toBe(true);
-    // Version 2 rows lack the tag flags of version 3 (T-703).
+    // Version 2 rows lack the tag flags of version 3.
     expect(
       await setUp(oldRows([1]), rl, {
         fieldsVersion: 2,
@@ -4540,7 +4535,7 @@ describe('fields backfill (T-403)', () => {
     await adm.clearUserData(user);
 
     expect(metaRows.has(42)).toBe(false);
-    // And the counters, under the string id they are stored by (T-505).
+    // And the counters, under the string id they are stored by.
     const userStats = (
       adm as unknown as {db: {user_stats: {delete: ReturnType<typeof vi.fn>}}}
     ).db.user_stats;
@@ -4548,7 +4543,7 @@ describe('fields backfill (T-403)', () => {
   });
 });
 
-// T-404: rows with a numbering gap sync from the start, and a sync that
+// Rows with a numbering gap sync from the start, and a sync that
 // started but did not complete keeps its rows through the cleanup.
 describe('isStaleUser', () => {
   const DAY = 24 * 60 * 60 * 1000;
@@ -4585,7 +4580,7 @@ describe('isStaleUser', () => {
   });
 });
 
-describe('row numbering and the sync mark (T-404)', () => {
+describe('row numbering and the sync mark', () => {
   let storage: Map<string, string>;
 
   beforeEach(() => {
@@ -4670,7 +4665,7 @@ describe('row numbering and the sync mark (T-404)', () => {
       posts: {
         orderBy: () => ({uniqueKeys: async () => [7, 8, 42]}),
         // Each user's rows: ids uid*100+1 and +2, read as index keys and
-        // deleted in one bulk call (T-503).
+        // deleted in one bulk call.
         where: () => ({
           equals: (uid: number) => ({
             primaryKeys: async () => [uid * 100 + 1, uid * 100 + 2],
@@ -4701,10 +4696,10 @@ describe('row numbering and the sync mark (T-404)', () => {
 
     await adm.cleanupStaleData(42);
 
-    // 7: started a minute ago, no completion stamp — kept.
-    // 8: no stamp, no start — zombie rows, deleted. 42: the current user.
+    // 7: started a minute ago, no completion stamp, kept.
+    // 8: no stamp, no start: zombie rows, deleted. 42: the current user.
     expect(deleted).toEqual([801, 802]);
-    // With its sync state (number key) and counters (string key) (T-505).
+    // With its sync state (number key) and counters (string key).
     expect(db.sync_meta.delete).toHaveBeenCalledTimes(1);
     expect(db.sync_meta.delete).toHaveBeenCalledWith(8);
     expect(db.user_stats.delete).toHaveBeenCalledTimes(1);
@@ -4715,10 +4710,10 @@ describe('row numbering and the sync mark (T-404)', () => {
   });
 });
 
-// T-406: with every row at fields version 2, a completed sync and intact
+// With every row at fields version 2, a completed sync and intact
 // numbering, the status, rating, character and copyright pies and the user
 // stats are counted from the local rows instead of /counts/posts.json.
-describe('pies from the local rows (T-406)', () => {
+describe('pies from the local rows', () => {
   let storage: Map<string, string>;
 
   beforeEach(() => {
@@ -4930,8 +4925,8 @@ describe('pies from the local rows (T-406)', () => {
     expect(counted()).toHaveLength(4);
   });
 
-  // T-703: at fields version 3 the rows carry the secondary pies' tag flags.
-  describe('secondary pies from the tag flags (T-703)', () => {
+  // At fields version 3 the rows carry the secondary pies' tag flags.
+  describe('secondary pies from the tag flags', () => {
     const flagged = () => [
       v2({
         tf: tagFlagsOf(
@@ -5206,7 +5201,7 @@ describe('pies from the local rows (T-406)', () => {
   });
 });
 
-// T-407: the local rows catch up with posts changed on Danbooru.
+// The local rows catch up with posts changed on Danbooru.
 describe('catchUpWatermark', () => {
   const ttl = 600_000;
   const now = 10_000_000;
@@ -5235,7 +5230,7 @@ describe('catchUpWatermark', () => {
   });
 });
 
-describe('catchUpChanges (T-407)', () => {
+describe('catchUpChanges', () => {
   const W = Date.parse('2026-11-10T00:00:00Z');
   let storage: Map<string, string>;
 
@@ -5447,7 +5442,7 @@ describe('catchUpChanges (T-407)', () => {
   });
 });
 
-describe('one row scan per dashboard open (T-501)', () => {
+describe('one row scan per dashboard open', () => {
   let storage: Map<string, string>;
 
   beforeEach(() => {
@@ -5736,9 +5731,9 @@ describe('one row scan per dashboard open (T-501)', () => {
   });
 });
 
-// T-504: the full sync's page pool ends on a short page, and stops claiming
+// The full sync's page pool ends on a short page, and stops claiming
 // pages while an earlier one holds up the in-order commit.
-describe('full sync page pool (T-504)', () => {
+describe('full sync page pool', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     AnalyticsDataManager.isGlobalSyncing = false;
@@ -5847,9 +5842,9 @@ describe('full sync page pool (T-504)', () => {
   });
 });
 
-// T-508: a sync from the start searches from the user's first post, found
+// A sync from the start searches from the user's first post, found
 // by date and checked with a count, instead of `id:>0`.
-describe('sync from the first post (T-508)', () => {
+describe('sync from the first post', () => {
   const user = makeSyncUser({joinDate: new Date('2023-09-20T10:00:00Z')});
 
   beforeEach(() => {
@@ -5990,7 +5985,7 @@ describe('sync from the first post (T-508)', () => {
   });
 });
 
-describe('getProfileCard — a card cached while logged out', () => {
+describe('getProfileCard: a card cached while logged out', () => {
   const LOCKED = {
     rule: PROFILE_CARD_RULE,
     // No rows, no sync, 100 uploads.
@@ -6052,7 +6047,7 @@ describe('getProfileCard — a card cached while logged out', () => {
   });
 });
 
-describe('getProfileCard — the character named', () => {
+describe('getProfileCard: the character named', () => {
   const user = makeSyncUser({name: 'tester'});
 
   /** 120 uploads of the producer, 60 of Kotone, whose tag has 100 posts. */

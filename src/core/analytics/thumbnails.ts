@@ -97,7 +97,7 @@ export async function fetchThumbnailWithRetry(
   delay: number,
 ): Promise<{id: number; url: string} | null> {
   // The pie tooltip shows it at 80×80: the 180×180 preview is enough, so
-  // no `media_asset[variants]` here (T-506).
+  // no `media_asset[variants]` here.
   const url = `/posts.json?tags=${encodeURIComponent(tags)}&limit=1&only=id,preview_file_url`;
   const [post] = await manager.fetchThumbnailPosts(url, retries, delay);
   const picture = post ? getBestThumbnailUrl(post) : '';
@@ -122,7 +122,7 @@ export async function fetchThumbnailPosts(
         delay *= 2;
         continue;
       }
-      if (resp.status === 422) return []; // Unprocessable query — no point retrying
+      if (resp.status === 422) return []; // Unprocessable query: no point retrying
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       return Array.isArray(data) ? data : [];
@@ -144,19 +144,19 @@ export async function fetchThumbnailPosts(
  * Copy thumbnails from the previously cached distribution onto a freshly
  * recomputed one, matching on tag.
  *
- * A forced refresh rebuilds the list with `thumb: null`, so `enrichThumbnails`
- * re-fetched a representative post for every top-10 entry — 30-50 requests a
- * sync spent re-deriving pictures that had not changed (audit L-2). The top
- * tags are stable between syncs, so the previous thumb is almost always the
- * same one we would fetch again.
+ * A forced refresh rebuilds the list with `thumb: null`, so without this
+ * `enrichThumbnails` would re-fetch a representative post for every
+ * top-10 entry: 30-50 requests a sync, spent on pictures that have not
+ * changed. The top tags are stable between syncs, so the previous thumb is
+ * almost always the same one we would fetch again.
  *
  * The trade-off is a thumb that lags its tag's current top-scoring post.
  * That is the right side to err on: the picture is decoration, the counts
  * beside it are the data, and a genuinely new tag has no cached thumb to
- * inherit so it still gets fetched, as does one kept from before v10.2,
- * without the post it is of (`thumbPost`).
+ * inherit so it still gets fetched, as does one saved without the post it
+ * is of (`thumbPost`).
  *
- * Must run *before* the caller's `saveStats` — that write replaces the
+ * Must run *before* the caller's `saveStats`: that write replaces the
  * cached record this reads from.
  *
  * @param {string} cacheKey The piestats key for this distribution.
@@ -197,7 +197,7 @@ export async function carryOverThumbs(
 /**
  * The thumbnails of a freshly computed character or copyright pie: fetched
  * now, or kept for {@link enrichDeferredThumbnails} when the caller asked
- * for the counts alone (v10 stage 2: the "At a glance" card reads the
+ * for the counts alone (the "At a glance" card reads the
  * counts, only the pie shows the pictures). `persist` is the caller's
  * (a partial result its caller did not cache is not saved with them).
  */
@@ -310,7 +310,7 @@ export async function enrichThumbnails(
   }
   if (!found || !uploaderId) return;
 
-  // Save updated stats — unless `items` is a partial result its caller
+  // Save updated stats, unless `items` is a partial result its caller
   // declined to cache (see cacheUnlessPartial); the thumbs still reach
   // the open pie through the event below.
   if (persist) await manager.saveStats(cacheKey, uploaderId, items);

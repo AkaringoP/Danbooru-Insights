@@ -37,7 +37,7 @@ export function drawScatterGrid(
     ctx.moveTo(scale.padL, y);
     ctx.lineTo(w - PAD_R, y);
 
-    // Skip the "10" label here in tag count mode — drawn separately in red bold below.
+    // Skip the "10" label here in tag count mode (drawn in red bold below).
     if (!(y10Overlaps && val === 10)) {
       ctx.fillStyle = pal.textMuted;
       ctx.font = '11px Arial';
@@ -238,7 +238,7 @@ export function drawScatterPoints(
   ctx.globalAlpha = 1;
 
   if (y10Active) {
-    // Bold red — visible on both light and dark backgrounds. Shares color
+    // Bold red: visible on both light and dark backgrounds. Shares color
     // with rating:e points, but acceptable because other ratings dim out
     // while the gentags<10 highlight is active.
     ctx.fillStyle = '#e0115f';

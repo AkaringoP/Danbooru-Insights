@@ -8,7 +8,8 @@
  *   - ZERO app dependencies: does not import ProfileContext, Database,
  *     DataManager, or any app class. Uses native indexedDB + raw cursor API
  *     so that diagnostics work even when the app itself is broken.
- *   - Each section wrapped in its own try/catch — one failure doesn't kill the panel.
+ *   - Each section wrapped in its own try/catch: one failure doesn't kill the
+ *     panel.
  *   - Gate: URL hash `#di_diag` or localStorage `di.diag.enabled` === '1'.
  *
  * Activated from main.ts BEFORE the body-class early-return guard.
@@ -102,7 +103,7 @@ function extractTagName(): string | null {
     }
   }
 
-  // /artists/ID — get from body dataset
+  // /artists/ID: get from body dataset
   if (path.startsWith('/artists/')) {
     return document.body.dataset.artistName ?? null;
   }
@@ -611,7 +612,7 @@ function oldCopyTrace(db: IDBDatabase): string {
     traces.push('bubble_data present');
   }
   return traces.length > 0
-    ? `${traces.join(', ')} — remove the older copy from the userscript manager`
+    ? `${traces.join(', ')}: remove the older copy from the userscript manager`
     : 'none';
 }
 
@@ -666,7 +667,7 @@ async function buildSystemSection(
   }
 }
 
-// T-26 baseline: complexity 31. Diagnostic tooling — branches across every
+// Over the complexity limit (31). Diagnostic tooling: branches across every
 // per-metric Dexie store the grass dashboard touches. Isolated dev-only
 // module; not on the hot path.
 // eslint-disable-next-line complexity
@@ -932,7 +933,7 @@ async function addSyncStateLines(
   );
 }
 
-// T-26 baseline: complexity 17. Diagnostic tooling for tag_analytics +
+// Over the complexity limit (17). Diagnostic tooling for tag_analytics +
 // tag_monthly_counts probes. Dev-only.
 // eslint-disable-next-line complexity
 async function buildTagAnalyticsSection(
@@ -1037,7 +1038,7 @@ export async function showDiagnostic(): Promise<void> {
   }
 
   // Start closed so the panel doesn't pop in mid-page-load and startle
-  // the user — `panel.hide()` also reveals the fixed "DI" reopen button
+  // the user: `panel.hide()` also reveals the fixed "DI" reopen button
   // in the corner, so the entry point stays discoverable.
   panel.hide();
 
@@ -1052,7 +1053,7 @@ export async function showDiagnostic(): Promise<void> {
 }
 
 /** Build every section from scratch. Runs on load and on Refresh. */
-// T-26 baseline: complexity 28. Section builder — branches across
+// Over the complexity limit (28). Section builder: branches across
 // URL detection × per-section dispatch × DB open failures.
 // Dev-only.
 // eslint-disable-next-line complexity
@@ -1156,7 +1157,7 @@ async function populatePanel(panel: DiagPanel): Promise<void> {
       }
     }
   } else {
-    // Unknown page type — show whatever we can
+    // Unknown page type: show whatever we can
     if (userId) {
       try {
         await buildGrassSection(panel, db, userId, userName);

@@ -148,7 +148,7 @@ function renderScatterCanvas(
   const {ctx, canvas, canvasContainer, scatterDiv, overlayDiv} = dom;
   if (!scatterDiv.isConnected || !ctx) return;
 
-  // Any re-render invalidates the previous drag selection coordinates —
+  // Any re-render invalidates the previous drag selection coordinates:
   // hide the box and close any open popover so stale UI isn't left behind.
   if (!state.dragStart) {
     dom.selectionDiv.style.display = 'none';
@@ -208,7 +208,7 @@ function renderScatterCanvas(
   const {y10Pos} = drawScatterGrid(ctx, state.scale, w, canvas);
   const finalY10 = drawY10Emphasis(ctx, state.scale, w, y10Pos);
 
-  // Position the clickable Y=10 overlay (formerly updateY10Overlay closure)
+  // Position the clickable Y=10 overlay
   if (state.scale.mode !== 'tags' || finalY10 === null || !options.userStats) {
     dom.y10Hit.style.display = 'none';
   } else {
@@ -242,7 +242,7 @@ function renderScatterCanvas(
 /**
  * Renders the scatter plot widget (canvas-based, with popover).
  *
- * Decomposed (Task 5) into:
+ * Made of:
  * - {@link buildScatterDom}: pure DOM construction (no event handlers)
  * - {@link createInitialScatterState}: state object init
  * - {@link renderScatterCanvas}: canvas rendering, orchestrates 7 sub-helpers
@@ -302,7 +302,7 @@ export function renderScatterPlot(
   });
   dom.lifetime.onRelease(() => twoStepTap.destroy());
 
-  // Centralized Y-threshold reset — invoked by handlers that change scale
+  // Centralized Y-threshold reset: invoked by handlers that change scale
   // (mode toggle, year zoom in/out, drag select) so the highlight doesn't
   // become stale or meaningless after the underlying scale changes.
   const clearYThreshold = () => {

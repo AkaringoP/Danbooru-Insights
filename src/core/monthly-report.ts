@@ -1,7 +1,7 @@
 /**
  * Pure helpers for a tag's monthly post history from Danbooru's reports
  * (`/reports/posts.json` with `search[period]=month`): one request for the
- * whole history instead of one count per month (TASK.md T-301, PLAN.md 4.2).
+ * whole history instead of one count per month.
  *
  * What the server does (danbooru/danbooru `75a7dcc`,
  * `ReportsController#show`, `Report#dataframe`, `Aggregatable#timeseries`):
@@ -10,20 +10,17 @@
  * - The reply is an array of rows `{date: "YYYY-MM-DD", posts: n}`, newest
  *   month first. Every month between `from` and `to` has a row: months
  *   without posts come back as 0 (`generate_series` + `COALESCE`).
- * - Months are calendar months in the viewer's account time zone
- *   (`core/account-time-zone.ts`), and so are `from` and `to`: `from` from
- *   its midnight, `to` up to the end of its day (`from...to.next_day`). The
- *   default `to` is a day ahead of today, in case the browser's clock is
- *   behind; the month that day reaches into can come back as a future
- *   bucket, which {@link trimMonthlyCounts} drops.
+ * - Months are calendar months in the viewer's account time zone (since
+ *   `cb1bf4c`; `core/account-time-zone.ts`), and so are `from` and `to`:
+ *   `from` from its midnight, `to` up to the end of its day
+ *   (`from...to.next_day`). The default `to` is a day ahead of today, in
+ *   case the browser's clock is behind; the month that day reaches into can
+ *   come back as a future bucket, which {@link trimMonthlyCounts} drops.
  * - Searches read a bare date as midnight in the same zone, so the month
  *   a bar counts is `date:YYYY-MM-01...<next month>-01`
  *   ({@link monthPostsQuery}).
  *
- * Until 2026-11-25 (danbooru `cb1bf4c`) months were UTC months and `to`
- * stopped at its 00:00; the history was built for that through v9.13.
- *
- * No network here: the data service (T-302) sends the request through the
+ * No network here: the data service sends the request through the
  * shared rate limiter, where `/reports/` has its own lane.
  */
 import {accountIanaZone, zonedDateString} from './account-time-zone';
@@ -100,7 +97,7 @@ const MONTH_KEY = /^(\d{4})-(0[1-9]|1[0-2])(?:-|$)/;
  * Throws {@link MonthlyReportFormatError} on anything but an array of rows
  * with a dated `date` and a whole, non-negative `posts`. One bad row fails
  * the whole reply rather than leaving its month out: a missing month would
- * later read as a month without posts, a wrong 0 (decision G-4).
+ * later read as a month without posts, a wrong 0.
  */
 export function parseMonthlyReport(body: unknown): MonthlyCounts {
   if (!Array.isArray(body)) {
@@ -127,9 +124,9 @@ export function parseMonthlyReport(body: unknown): MonthlyCounts {
 }
 
 /**
- * Adds up the replies for parts of one range (layer 2 of T-302, which halves
- * a range the server could not finish). A month that two parts both report
- * is summed, never replaced (PLAN.md N-02); the halves of
+ * Adds up the replies for parts of one range (layer 2 of the monthly history,
+ * which halves a range the server could not finish). A month that two parts
+ * both report is summed, never replaced; the halves of
  * {@link splitReportRange} share no day, so each month is in one of them.
  */
 export function mergeMonthlyCounts(parts: MonthlyCounts[]): MonthlyCounts {
@@ -238,8 +235,9 @@ export function monthKeysBetween(from: string, to: string): string[] {
 
 /**
  * Where to halve a report range the server could not finish in time
- * (layer 2 of T-302) at the first day of the month in the middle, or null
- * when either half would cover fewer than `minMonths` months — the
+ * (layer 2 of the monthly history) at the first day of the month in the
+ * middle, or null when either half would cover fewer than `minMonths`
+ * months: the
  * smallest piece worth asking for on its own.
  *
  * The halves are `[from, firstTo]` and `[secondFrom, to]`, `firstTo` the

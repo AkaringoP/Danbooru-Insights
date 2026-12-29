@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe('TagAnalyticsChartRenderer.renderMilestones - thumbnail fallback', () => {
   // Danbooru's CSP (2026-11-11) blocks the inline `onerror` these cards
-  // used to carry; the fallback now comes from ui/thumb-fallback.
+  // would carry, so the fallback comes from ui/thumb-fallback.
   it('falls back to the favicon through a listener, not an inline handler', () => {
     document.body.innerHTML =
       '<div id="tag-analytics-milestones"><div class="milestones-grid"></div></div>';

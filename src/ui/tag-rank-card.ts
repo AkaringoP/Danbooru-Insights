@@ -10,9 +10,9 @@
  * card, follows the link. Escape, a scroll and a tap elsewhere close it.
  *
  * The card is one element (`#di-tag-rank-card`, `role="tooltip"`) put in
- * `cardHost` — the page's `<body>`, or the preview popover, so the pointer
+ * `cardHost` (the page's `<body>`, or the preview popover, so the pointer
  * on the card is still inside the popover, or the open dialog the link is
- * in, which covers everything outside it — at viewport coordinates
+ * in, which covers everything outside it) at viewport coordinates
  * (`position: fixed`). It takes the theme of the summary it belongs to.
  * Built with DOM nodes, never HTML strings.
  */

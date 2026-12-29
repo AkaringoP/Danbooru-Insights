@@ -1,5 +1,5 @@
 /**
- * The fields backfill (T-403): rewrites a user's rows with the fields a newer
+ * The fields backfill: rewrites a user's rows with the fields a newer
  * version of the script stores.
  */
 import {
@@ -22,13 +22,13 @@ import type {AnalyticsDataManager} from '../analytics-data-manager';
 const log = createLogger('Analytics');
 
 // ============================================================
-// Backfill failure tracking (Task 4 — backfill error recovery)
+// Backfill failure tracking (backfill error recovery)
 // ============================================================
 
 /**
  * Persisted failure state for `backfillPostMetadata`. Stored in localStorage
  * under {@link backfillFailureStorageKey} so the cooldown survives page
- * reloads — without persistence, every dashboard open would retry a
+ * reloads: without persistence, every dashboard open would retry a
  * persistently-failing backfill, hammering the API in an infinite loop.
  */
 export interface BackfillFailureState {
@@ -85,7 +85,7 @@ export function recordFailure(
 /**
  * Whether an HTTP status code should count as a hard failure for cooldown
  * purposes. 429 is excluded because the rate-limiter already triggers a
- * global backoff for it — counting 429 as a failure would double-penalize
+ * global backoff for it; counting 429 as a failure would double-penalize
  * the user (rate-limiter cooldown + our cooldown), and the rate-limiter
  * cooldown is the right place to handle it.
  */
@@ -93,7 +93,7 @@ export function shouldCountHttpAsFailure(status: number): boolean {
   return status !== 429;
 }
 
-/** Id ranges a fields backfill walks in parallel (T-403). */
+/** Id ranges a fields backfill walks in parallel. */
 const BACKFILL_RANGES = 3;
 
 /**
@@ -212,16 +212,15 @@ function recordBackfillFailure(uploaderId: number): void {
 /**
  * Whether to run {@link backfillPostMetadata} now: the user has rows but
  * `sync_meta` does not say they hold the current fields version
- * (`POST_FIELDS_VERSION`: 2 from T-403, 3 from T-703, 4 from the v10
- * sources), and the backfill is not in failure cooldown.
+ * (`POST_FIELDS_VERSION`: 2 with the tag fields, 3 with the tag flags, 4
+ * with the sources), and the backfill is not in failure cooldown.
  *
- * Version 2 includes the v9.x metadata (down_score / is_deleted /
- * is_banned) this backfill was first written for, so the old
- * `di_post_metadata_v2_*` flag and its row scan are no longer read.
+ * Version 2 includes the metadata (down_score / is_deleted / is_banned),
+ * so the `di_post_metadata_v2_*` flag of older versions is not read.
  *
  * The cooldown gate lives here (rather than inside `backfillPostMetadata`)
  * so that the scatter widget never sees `needsBackfill: true` during
- * cooldown — avoids the brief 'updating…' label flicker that would
+ * cooldown, which avoids the brief 'updating…' label flicker that would
  * otherwise appear if the backfill function returned immediately.
  */
 export async function needsPostMetadataBackfill(
@@ -242,11 +241,11 @@ export async function needsPostMetadataBackfill(
 }
 
 /**
- * Brings a user's rows to the current fields version (T-403; the tag
- * flags of version 3, T-703). Every row the user
- * had when the backfill started is fetched again — the tag fields and
- * the metadata alike, with the sync's `only=` — and rebuilt by
- * `toPostRecord` under its own `no`, so the numbering stays.
+ * Brings a user's rows to the current fields version (the tag flags
+ * included). Every row the user had when the backfill started is fetched
+ * again (the tag fields and the metadata alike, with the sync's `only=`)
+ * and rebuilt by `toPostRecord` under its own `no`, so the numbering
+ * stays.
  *
  * Not only the rows that lack the fields: the change watermark recorded
  * at the end is the server time of the backfill's first response, so
@@ -264,9 +263,10 @@ export async function needsPostMetadataBackfill(
  * Failures: an HTTP error (except 429) or a network error counts toward
  * the cooldown; a 429 only stops this run (the rate limiter is already
  * pausing). A run stopped by either rejects with
- * {@link BackfillStoppedError}, its progress saved. Meanwhile the dashboard counts what the rows cannot give yet:
- * every pie below version 2, the secondary pies below 3 (T-406, T-703);
- * below 4 the Source pie waits and the Artist pie is counted remotely.
+ * {@link BackfillStoppedError}, its progress saved. Meanwhile the
+ * dashboard counts what the rows cannot give yet: every pie below version
+ * 2, the secondary pies below 3; below 4 the Source pie waits and the
+ * Artist pie is counted remotely.
  *
  * @param userInfo Target user
  * @param onProgress Optional progress callback (current, total)
@@ -522,14 +522,14 @@ async function fetchBackfillPage(
     const resp = await manager.rateLimiter.fetch(url);
     if (!resp.ok) {
       if (shouldCountHttpAsFailure(resp.status)) {
-        log.warn('Backfill HTTP error — pausing backfill', {
+        log.warn('Backfill HTTP error, pausing backfill', {
           status: resp.status,
           url,
         });
         recordBackfillRunFailure(run, uploaderId);
       } else {
         // 429: the rate limiter is already pausing; not our failure.
-        log.warn('Backfill HTTP 429 — stopping this run');
+        log.warn('Backfill HTTP 429, stopping this run');
       }
       return null;
     }
@@ -551,8 +551,7 @@ async function fetchBackfillPage(
  * parallel ranges fail. The cooldown means three failed runs; the
  * ranges' requests are in flight together and tend to fail together,
  * so counting each one could put a single bad moment straight into 24 h
- * of cooldown (a browser check on 2026-11-15 found an account already in
- * cooldown on the build's first day).
+ * of cooldown (seen in a browser check, 2026-11-15).
  */
 function recordBackfillRunFailure(run: BackfillRun, uploaderId: number): void {
   if (run.failureRecorded) return;

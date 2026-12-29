@@ -7,7 +7,7 @@
  * of the script (v5.x–v8, which loaded Dexie unpinned from unpkg and so now
  * runs Dexie 4) opened the database after v9 had upgraded it to schema v13.
  * Dexie 4 opens a database at whatever version it holds, sees that the
- * `posts` indexes the old schema declares are gone (v13 dropped them) and
+ * `posts` indexes the old schema declares are missing (v13 dropped them) and
  * puts them back by raising the native version by one, 130 → 131. Dexie 3
  * then refused to open a database "higher than the version requested", and
  * only deleting the database got the user out.

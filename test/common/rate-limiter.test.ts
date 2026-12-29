@@ -61,7 +61,7 @@ describe('RateLimitedFetch', () => {
     });
   });
 
-  describe('explicit burst (decision G-1)', () => {
+  describe('explicit burst', () => {
     it('starts with `burst` tokens and never refills past it', () => {
       const rl = new RateLimitedFetch(8, [0, 0], 6, 1);
       expect(rl.tokens).toBe(1);
@@ -94,14 +94,14 @@ describe('RateLimitedFetch', () => {
     });
 
     it('is the configured default the app builds with', () => {
-      // 4.5 since T-213 (was 6): at most 47 requests in any 10 s.
+      // 4.5: at most 47 requests in any 10 s.
       expect(CONFIG.RATE_LIMITER).toMatchObject({rps: 4.5, burst: 1});
       expect(10 * CONFIG.RATE_LIMITER.rps + 2).toBeLessThan(50);
     });
   });
 
-  describe('single wakeup (audit DA-13)', () => {
-    // Every refused dispatch used to arm its own timer: 49 here.
+  describe('single wakeup', () => {
+    // A timer per refused dispatch would make 49 here.
     it('keeps one timer however many requests wait for a token', async () => {
       const rl = new RateLimitedFetch(8, [0, 0], 6, 1);
       for (let i = 0; i < 50; i++) void rl.fetch(`/posts.json?page=${i}`);
@@ -299,7 +299,7 @@ describe('server-driven 429 backoff', () => {
     expect(rl.backoffRemainingMs()).toBe(0);
   });
 
-  it('logs how many requests left in the windows before an edge 429 and the busiest ones it let through (T-208, T-209)', async () => {
+  it('logs how many requests left in the windows before an edge 429 and the busiest ones it let through', async () => {
     // The edge's rule is unknown; these counts, gathered over a few 429s,
     // are how to infer its window and limit: the refused request's windows
     // bound it from above, the busiest accepted ones from below.
@@ -380,7 +380,7 @@ describe('per-action lanes', () => {
     return calls;
   }
 
-  it('a 429 with X-Rate-Limit got past the edge: it raises the accepted peak, not the edge count (T-209)', async () => {
+  it('a 429 with X-Rate-Limit got past the edge: it raises the accepted peak, not the edge count', async () => {
     serve({'/counts/': {status: 429, header: header('counts:posts', -9)}});
     const rl = new RateLimitedFetch(8, [0, 0], 10);
 
@@ -487,9 +487,9 @@ describe('per-action lanes', () => {
   });
 
   it('keeps one lane when several replies reveal the same limited path', async () => {
-    // Two requests leave before either reply. Each reply used to create a
-    // fresh lane and replace the last one, so the older, stale header (14
-    // points) wiped out what the newer one had said (0 points).
+    // Two requests leave before either reply. If each reply made a fresh
+    // lane in place of the last one, the older, stale header (14 points)
+    // would wipe out what the newer one had said (0 points).
     const reply: Array<(points: number) => void> = [];
     global.fetch = vi.fn(
       () =>
@@ -525,9 +525,9 @@ describe('per-action lanes', () => {
   });
 });
 
-// After a pause the backlog used to leave as one burst (full bucket + every
-// queued dispatch timer firing together), drawing the next 429 within a
-// second or two. These pin the slow start and the adaptive throttle.
+// Without them the backlog would leave after a pause as one burst (full
+// bucket + every queued dispatch timer firing together), drawing the next 429
+// within a second or two. These pin the slow start and the adaptive throttle.
 describe('post-429 recovery', () => {
   /** fetch double whose responses resolve only when the test says so. */
   function controllableFetch(status = 200) {

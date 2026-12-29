@@ -1716,7 +1716,7 @@ test.describe('UserAnalyticsApp update notice', () => {
     const again = version.getByRole('button', {name: 'Check again'});
     const place = await again.boundingBox();
     await again.click();
-    // The post no longer names it: withdrawn, nothing to install. The
+    // The post does not name it now: withdrawn, nothing to install. The
     // buttons stay where they were, Install disabled.
     await expect(version).toContainText('You have the newest version.');
     await expect(version.getByRole('link')).toHaveText('Up to date');

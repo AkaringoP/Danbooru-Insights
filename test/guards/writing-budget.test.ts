@@ -64,8 +64,9 @@ function countEmDashes(text: string): number {
   return count(text.replace(/(['"`])\u2014\1/g, ''), /\u2014/g);
 }
 
+/** `M-19 39` is an SVG path, not a number of ours. */
 function countTaskNumbers(text: string): number {
-  return count(text, /(?<![\w-])(?:T|G|R|DA|M|L|MM|H|N|D|V)-\d+\b/g);
+  return count(text, /(?<![\w-])(?:T|G|R|DA|M|L|MM|H|N|D|V)-\d+\b(?!\s*-?\d)/g);
 }
 
 const EMOJI = /\p{Extended_Pictographic}|[\u2605\u2713]/gu;
@@ -168,6 +169,7 @@ describe('writing budget', () => {
     expect(countEmDashes('a \u2014 b\u2014c')).toBe(2);
     expect(countEmDashes("n === null ? '\u2014' : n")).toBe(0);
     expect(countTaskNumbers('(T-403, audit DA-13) UTF-8 SHA-1 x-1')).toBe(2);
+    expect(countTaskNumbers('M-19 39l47-2-3-5')).toBe(0);
     expect(countEmoji('🚀 1st upload')).toBe(1);
     expect(countEmoji('📊 ⚙️ 🔒 ★ ↗')).toBe(0);
     const {comments, strings} = partsOf(

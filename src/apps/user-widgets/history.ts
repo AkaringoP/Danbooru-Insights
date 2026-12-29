@@ -143,8 +143,8 @@ export function renderHistoryCard(
 
   // A scrollable timeline, as tall as its row of the dashboard allows.
   // Overflowing rows are made discoverable two ways:
-  //   1. `di-user-history-timeline` — slim custom scrollbar (Chrome/Firefox).
-  //   2. `di-user-history-wrap` + `has-overflow` class — bottom fade gradient
+  //   1. `di-user-history-timeline`: slim custom scrollbar (Chrome/Firefox).
+  //   2. `di-user-history-wrap` + `has-overflow` class: bottom fade gradient
   //      for macOS Safari where overlay scrollbars auto-hide regardless of
   //      custom ::-webkit-scrollbar styles.
   card.classList.add(

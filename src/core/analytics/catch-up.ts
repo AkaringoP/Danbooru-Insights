@@ -1,5 +1,5 @@
 /**
- * The change catch-up (T-407): rewrites the rows of posts changed since the
+ * The change catch-up: rewrites the rows of posts changed since the
  * last look.
  */
 import {
@@ -24,12 +24,12 @@ import type {AnalyticsDataManager} from '../analytics-data-manager';
 
 const log = createLogger('Analytics');
 
-/** Posts per `order:change` page of the change catch-up (T-407). */
+/** Posts per `order:change` page of the change catch-up. */
 const CATCH_UP_PAGE_LIMIT = 200;
 
 /**
  * The watermark a change catch-up starts from, or null when it should not
- * run now (T-407): rows below fields version 2 or without a watermark, a
+ * run now: rows below fields version 2 or without a watermark, a
  * sync under way or failed, a walk already past the page limit, or one
  * completed within `ttlMs`.
  */
@@ -62,12 +62,12 @@ function onRecord(
 
 /**
  * Brings the user's rows up to date with the posts changed on Danbooru
- * since the last sync or catch-up (T-407, decision G-2): reads
- * `user:X order:change` (2 search terms), 200 at a time with the sync's
- * fields, and overwrites the rows it has, each under its own `no`. Posts
- * the rows lack are left to the sync. The walk's decisions — where to
- * stop, how to resume — are in `core/change-catch-up.ts`; progress is
- * saved in `sync_meta.catchUp` after every tail page.
+ * since the last sync or catch-up: reads `user:X order:change` (2 search
+ * terms), 200 at a time with the sync's fields, and overwrites the rows
+ * it has, each under its own `no`. Posts the rows lack are left to the
+ * sync. The walk's decisions (where to stop, how to resume) are in
+ * `core/change-catch-up.ts`; progress is saved in `sync_meta.catchUp`
+ * after every tail page.
  *
  * Runs only for rows of fields version 2 with a watermark, outside a
  * sync, and once per count TTL (`caughtUpAt`). Usually one request. A

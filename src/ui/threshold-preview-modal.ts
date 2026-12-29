@@ -26,7 +26,7 @@ const METRIC_LABEL: Record<Metric, string> = {
 const LEVEL_COLORS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
 
 /**
- * Tuning anchor per level — the source of each row's "New" value.
+ * Tuning anchor per level: the source of each row's "New" value.
  * Mirrors the percentiles used in `computeAutoThresholds`
  * ([src/core/threshold-tuner.ts](../core/threshold-tuner.ts)). Update both
  * sides together if the percentile mapping ever changes.
@@ -34,7 +34,7 @@ const LEVEL_COLORS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
 const LEVEL_TUNING_LABEL = ['≥1', 'P40', 'P70', 'P90'];
 
 /**
- * Shows the preview modal. Returns nothing — the modal manages its own
+ * Shows the preview modal. Returns nothing: the modal manages its own
  * lifecycle (ESC, backdrop click, Apply, Cancel all dismiss it).
  */
 export function showThresholdPreviewModal(args: ThresholdPreviewArgs): void {
@@ -164,7 +164,7 @@ export function showThresholdPreviewModal(args: ThresholdPreviewArgs): void {
   };
   document.addEventListener('keydown', onKey);
 
-  // Stop click events from reaching document — the settings popover's
+  // Stop click events from reaching document: the settings popover's
   // "close on outside click" handler would otherwise dismiss the popover
   // along with the modal.
   backdrop.addEventListener('click', e => {

@@ -26,7 +26,7 @@ afterEach(() => {
 
 const toasts = () => document.querySelectorAll('.di-toast');
 
-describe('showToast — key', () => {
+describe('showToast: key', () => {
   it('shows one toast for repeated calls with the same key', () => {
     showToast({type: 'info', message: 'Wait.', key: 'lock'});
     showToast({type: 'info', message: 'Wait.', key: 'lock'});
@@ -75,7 +75,7 @@ describe('showToast — key', () => {
   });
 });
 
-describe('showToast — for screen readers', () => {
+describe('showToast: for screen readers', () => {
   it('reads an error out at once and the rest politely', () => {
     showToast({type: 'error', message: 'Sync failed.'});
     showToast({type: 'warn', message: 'Slow.'});
@@ -97,7 +97,7 @@ describe('showToast — for screen readers', () => {
   });
 });
 
-describe('showToast — how long it stays', () => {
+describe('showToast: how long it stays', () => {
   /** How long the toast is on screen, to 100 ms (its exit left out). */
   const stays = (options: Parameters<ToastModule['showToast']>[0]): number => {
     showToast(options);
@@ -123,7 +123,7 @@ describe('showToast — how long it stays', () => {
   });
 });
 
-describe('showToast — the timer waits', () => {
+describe('showToast: the timer waits', () => {
   const only = () => document.querySelector<HTMLElement>('.di-toast');
   const setHidden = (hidden: boolean) => {
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);

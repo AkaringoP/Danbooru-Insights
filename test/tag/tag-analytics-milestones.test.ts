@@ -1,5 +1,5 @@
 /**
- * Milestone posts of a tag page (T-304): the month comes from the
+ * Milestone posts of a tag page: the month comes from the
  * history, the post from its place in that month, with a page size that
  * keeps the page number within every account's page limit, three lookups
  * at a time.

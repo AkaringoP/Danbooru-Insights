@@ -8,7 +8,7 @@ import {defineConfig, devices} from '@playwright/test';
  * isolation; API responses are mocked through fixtures (see
  * `test/e2e/helpers/intercept.ts`). The dev server (`npm run dev`) is
  * reused as the static host since Vite already maps the repo root for
- * us — no separate web server needed.
+ * us; no separate web server is needed.
  *
  * Snapshots go in `test/e2e/snapshots/` and are committed alongside the
  * tests; intentional visual changes are accepted by running
@@ -21,7 +21,7 @@ export default defineConfig({
   // can introduce GPU/font contention on the same machine.
   fullyParallel: false,
   workers: 1,
-  // Surface flaky tests immediately — no silent retries during development.
+  // Surface flaky tests immediately: no silent retries during development.
   retries: 0,
   reporter: [['list']],
   timeout: 30_000,

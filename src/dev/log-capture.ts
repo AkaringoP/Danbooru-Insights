@@ -14,7 +14,7 @@
  *     own `[DI:` or `[Perf` prefix (INFO / DEBUG / perf-logger output)
  *
  * The originals are always called through, so DevTools output is unchanged.
- * Like the rest of dev/, this module imports nothing from core/ui/apps — it
+ * Like the rest of dev/, this module imports nothing from core/ui/apps: it
  * wraps console rather than hooking the app logger.
  */
 

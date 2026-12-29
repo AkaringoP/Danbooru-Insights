@@ -3,9 +3,6 @@
  * running total drawn over them as a line (right axis), and, when the bars
  * do not fit the width and scroll, a strip of the whole period above them
  * that shows where the view stands and moves it.
- *
- * Until v10 the running total was a chart of its own at the bottom of the
- * dashboard, on a time axis the bars above it did not share.
  */
 import * as d3 from 'd3';
 import {
@@ -479,7 +476,7 @@ function wireMonths(
     marks.dot.classList.remove('di-history-mark--shown');
     tooltip.classList.remove('di-history-tooltip--shown');
   };
-  // The month's own search (T-305): bare dates, which Danbooru reads in
+  // The month's own search: bare dates, which Danbooru reads in
   // the account's zone, as it counted the bar.
   const open = (i: number) => {
     const query = monthPostsQuery(tagName, data[i].date);

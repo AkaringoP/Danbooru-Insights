@@ -1,8 +1,8 @@
 /**
- * The profile card's DOM (v10 stage 4): drawn at once from what the page
+ * The profile card's DOM: drawn at once from what the page
  * already says (the name and the next milestone; the level, join date and
  * uploads are left to the profile page beside it), then
- * filled when {@link ProfileCardData} arrives — the picture, the top
+ * filled when {@link ProfileCardData} arrives with the picture, the top
  * character and copyright, the ratings, how much of the signature character's
  * posts are the user's (or of their uploads the main one is), the monthly line.
  * The signature character's badges are

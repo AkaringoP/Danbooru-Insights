@@ -99,7 +99,7 @@ export function renderCreatedTagsWidget(
       `style="justify-content:${rightAlign ? 'flex-end' : 'flex-start'};" ` +
       'title="Click to sort (again to flip direction)">' +
       // Label is a bare flex child (the gap separates it from the arrow); no
-      // wrapper span — `.di-cts-th-label` had no CSS and nothing queried it.
+      // wrapper span: nothing would style or query it.
       `${label}` +
       `<span class="di-cts-arrow${isActive ? ' di-cts-arrow--active' : ''}">${glyph}</span>` +
       '</span>'

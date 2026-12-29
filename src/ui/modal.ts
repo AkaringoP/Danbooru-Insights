@@ -1,12 +1,11 @@
 /**
  * Shared chrome for full-screen overlay modals.
  *
- * Both `UserAnalyticsApp` and `TagAnalyticsApp` previously hand-rolled
- * near-identical lifecycle plumbing: history.pushState on open, popstate
- * to close on browser back, Escape key to close, click-outside on the
- * backdrop to close, lockBodyScroll/unlockBodyScroll. The DOM content
- * inside the overlay differs per app (and stays caller-owned via
- * `innerHtml`), but the lifecycle is identical.
+ * `UserAnalyticsApp` and `TagAnalyticsApp` share one lifecycle:
+ * history.pushState on open, popstate to close on browser back, Escape key
+ * to close, click-outside on the backdrop to close,
+ * lockBodyScroll/unlockBodyScroll. The DOM content inside the overlay
+ * differs per app (and stays caller-owned via `innerHtml`).
  *
  * One nuance preserved as a knob: `UserAnalyticsApp` fades the overlay
  * via `.visible` CSS class with a 200ms transition, while `TagAnalyticsApp`

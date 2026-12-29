@@ -1,7 +1,7 @@
 /**
  * Catching up the local rows with posts changed on Danbooru since the last
- * sync or catch-up (T-407, decision G-2) — the page-by-page decisions,
- * pure. The walk reads `user:X order:change` (newest `updated_at` first)
+ * sync or catch-up: the page-by-page decisions, pure. The walk reads
+ * `user:X order:change` (newest `updated_at` first)
  * and overwrites the rows it already has.
  *
  * A fresh run walks from page 1 until a row older than the watermark `W`

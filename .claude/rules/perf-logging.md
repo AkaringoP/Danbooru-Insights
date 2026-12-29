@@ -17,7 +17,7 @@ localStorage.removeItem('di.perf.enabled')
 localStorage.setItem('di.perf.stats', '1')
 ```
 
-**Reload required** after toggling — the flag is read once in the
+**Reload required** after toggling: the flag is read once in the
 `PerfLogger` constructor.
 
 Runtime toggle without reload (in-memory only): `perfLogger.setEnabled(true)`
@@ -45,7 +45,7 @@ perfLogger.dumpStats()                // gated on di.perf.stats=1
 ```
 
 `mark` / `measure` are the canonical names. `start` / `end` are kept as
-aliases (legacy migration path) and share the same internals — mixing them
+aliases (legacy migration path) and share the same internals: mixing them
 is safe.
 
 `mark` / `measure` additionally drive the **User Timing API**
@@ -75,10 +75,10 @@ distinguishes them from any browser-built-in performance entries.
 [Perf #42] dbi:db:sync:quick:page: 234.1ms (abs 1738ms) { page: 3, cursor: 'a12345', fetched: 200 }
 ```
 
-- `#42` — monotonic sequence (helps order interleaved async logs)
-- `234.1ms` — delta (`end - start`)
-- `abs 1738ms` — `performance.now()` at end (relative to page load)
-- trailing object — optional structured meta
+- `#42`: monotonic sequence (helps order interleaved async logs)
+- `234.1ms`: delta (`end - start`)
+- `abs 1738ms`: `performance.now()` at end (relative to page load)
+- trailing object: optional structured meta
 
 ## Stats (p50 / p95 / p99)
 
@@ -86,17 +86,17 @@ Every `measure` / `end` / `event` call also feeds a per-label ring buffer
 (capacity 100, FIFO). Two ways to read it:
 
 ```js
-// Programmatic — returns null if no samples yet.
+// Programmatic: returns null if no samples yet.
 perfLogger.stats('dbi:db:sync:full:bulkPut.w0')
 // → { count: 100, p50: 18.4, p95: 32.1, p99: 41.0 }
 
-// Console dump — gated on di.perf.stats=1; prints a ranked table.
+// Console dump: gated on di.perf.stats=1; prints a ranked table.
 perfLogger.dumpStats()
 ```
 
 Percentiles are nearest-rank approximations (`sorted[ceil(p/100 * n) - 1]`),
 which is accurate enough for tail-latency triage. Average values are
-intentionally not exposed — they hide the long tail.
+intentionally not exposed: they hide the long tail.
 
 `dumpStats()` ranks labels by p95 descending, so the slowest spans surface
 first. It is a no-op when `di.perf.stats` is unset, regardless of whether

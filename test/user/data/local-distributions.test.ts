@@ -1,5 +1,5 @@
 /**
- * Local distributions (T-405): the count-based pies of the user dashboard
+ * Local distributions: the count-based pies of the user dashboard
  * from the `posts` rows, in one pass.
  */
 import {describe, expect, it} from 'vitest';
@@ -140,7 +140,7 @@ it('counts the rows, and an empty set is all zeros', () => {
   expect(empty.characters.size).toBe(0);
 });
 
-describe('tag flags (T-703)', () => {
+describe('tag flags', () => {
   const flagged = (general: string, meta = '') =>
     row({tf: tagFlagsOf(general, meta)});
 

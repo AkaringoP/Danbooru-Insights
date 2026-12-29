@@ -35,7 +35,7 @@ const YEAR_H = 60;
 const YEAR_BAR_W = 7;
 /** Linger before the popover starts fading (cursor may return to it). */
 const HIDE_GRACE_MS = 400;
-/** Fade-out duration — must match the CSS opacity transition. */
+/** Fade-out duration: must match the CSS opacity transition. */
 const FADE_MS = 200;
 
 let el: HTMLDivElement | null = null;
@@ -170,7 +170,7 @@ function deltaHtml(pct: number, against: string, before?: number): string {
  * Inline SVG bar chart of the month's daily counts, sized to sit beside the
  * headline total. Heights are normalised to the month's own peak, so the
  * shape reads as "how this month was distributed" rather than an absolute
- * scale — the numbers underneath carry the magnitude.
+ * scale; the numbers underneath carry the magnitude.
  *
  * The busiest day is tinted a step darker so the eye lands on the same day
  * the "Busiest" row names. Both colours bridge to the active grass palette,
@@ -209,11 +209,11 @@ export function sparklineSvg(stats: MonthStats): string {
   return `<svg class="di-gmp-spark" width="${SPARK_W}" height="${SPARK_H}" viewBox="0 0 ${SPARK_W} ${SPARK_H}" aria-hidden="true">${bars}</svg>`;
 }
 
-/** "July 12 — 34" for the busiest day, or '—' when the month is empty. */
+/** "July 12: 34" for the busiest day, or '—' when the month is empty. */
 function busiestText(stats: MonthStats): string {
   if (!stats.busiest) return '—';
   const day = parseInt(stats.busiest.date.slice(8, 10), 10);
-  return `${monthLongName(stats.month)} ${day} — ${stats.busiest.count.toLocaleString()}`;
+  return `${monthLongName(stats.month)} ${day}: ${stats.busiest.count.toLocaleString()}`;
 }
 
 function renderContent(stats: MonthStats, caretLeft: number): string {
@@ -315,7 +315,7 @@ export function isGrassMonthPopoverVisible(): boolean {
 }
 
 /**
- * True while a dismissal is already scheduled — the linger before the fade, or
+ * True while a dismissal is already scheduled: the linger before the fade, or
  * the fade itself. Still "visible" in both windows, so a caller that only
  * checks {@link isGrassMonthPopoverVisible} cannot tell the popover is on its
  * way out.
@@ -323,7 +323,7 @@ export function isGrassMonthPopoverVisible(): boolean {
  * Matters for anything that shows the popover *late*, after the interaction
  * that opened it: `showGrassMonthPopover` starts with `clearTimers()`, so a
  * re-show landing mid-dismissal cancels the pending hide and strands the
- * popover on screen — the mouseout that scheduled it has long since fired and
+ * popover on screen: the mouseout that scheduled it has long since fired and
  * will not fire again. Such callers should drop their update instead.
  */
 export function isGrassMonthPopoverHidePending(): boolean {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Grass Renderer Harness — DanbooruInsights e2e</title>
+    <title>Grass Renderer Harness (DanbooruInsights e2e)</title>
     <!--
       Isolated visual baseline for GraphRenderer.injectSkeleton +
       GraphRenderer.renderGraph (src/ui/graph-renderer.ts).
@@ -14,7 +14,7 @@
       deterministic fixture data so the heatmap pixels in the snapshot
       depend only on the function under test.
 
-      CalHeatmap is loaded from CDN (real implementation) — the JSDOM
+      CalHeatmap is loaded from CDN (real implementation): the JSDOM
       smoke test in test/grass/graph-renderer.test.ts uses a mock, but the
       visual baseline needs the actual SVG geometry.
     -->
@@ -58,14 +58,14 @@
 
         // Pin the time so the heatmap renders deterministically. CalHeatmap
         // anchors its 12-month range to the current Date when the year
-        // matches today — fixing the seed avoids "month falls on the
+        // matches today: fixing the seed avoids "month falls on the
         // weekend" differences between CI and local runs.
         const FIXED_YEAR = 2024;
 
         const settings = new SettingsManager();
         settings.applyTheme('light');
 
-        // Minimal in-memory data manager — only the two methods
+        // Minimal in-memory data manager: only the two methods
         // injectSkeleton actually calls need to behave.
         const dataManager = {
           getGrassSettings: async () => null,

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Related-tag pies of a tag page count their exact values only when their
- * tab is opened (T-307). They used to send up to 10 counts per pie in the
- * background on every analysis, whether or not the tab was looked at.
+ * tab is opened. Counting in the background on every analysis would send up
+ * to 10 counts per pie, whether or not the tab was looked at.
  */
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {Database} from '../../src/core/database';

@@ -59,7 +59,7 @@ function answer(url: string): {status: number; body: unknown} {
       : {status: 200, body: {post_upload_count: counter}};
   }
   if (url.startsWith('/counts/posts.json')) {
-    // The count of the posts below the first one found (T-508).
+    // The count of the posts below the first one found.
     if (tags.includes('id:<')) return {status: 200, body: {counts: {posts: 0}}};
     return counted === null
       ? {status: 500, body: {}}

@@ -65,7 +65,7 @@ beforeEach(() => {
   );
 });
 
-describe('layout editor — rows', () => {
+describe('layout editor: rows', () => {
   it('lists the widgets in the layout order', () => {
     const {rows, editor} = open({
       state: {order: ['pie', 'cloud', 'glance'], hidden: new Set()},
@@ -108,7 +108,7 @@ describe('layout editor — rows', () => {
   });
 });
 
-describe('layout editor — changes', () => {
+describe('layout editor: changes', () => {
   it('hands on a widget switched off, then on again', () => {
     const {row, changes} = open();
     const sw = row('pie').querySelector<HTMLInputElement>('input')!;
@@ -161,7 +161,7 @@ describe('layout editor — changes', () => {
   });
 });
 
-describe('layout editor — opening and closing', () => {
+describe('layout editor: opening and closing', () => {
   it('closes on a second toggle', () => {
     const {anchor} = open();
     expect(anchor.getAttribute('aria-expanded')).toBe('true');
@@ -222,7 +222,7 @@ describe('layout editor — opening and closing', () => {
   });
 });
 
-describe('layout editor — shown and hidden groups', () => {
+describe('layout editor: shown and hidden groups', () => {
   const ids = (list: Element) =>
     Array.from(list.querySelectorAll<HTMLLIElement>('li')).map(
       li => li.dataset.id,
@@ -285,7 +285,7 @@ describe('layout editor — shown and hidden groups', () => {
   });
 });
 
-describe('layout editor — map of the dashboard', () => {
+describe('layout editor: map of the dashboard', () => {
   const MAP_ITEMS: LayoutEditorItem[] = [
     {
       id: 'glance',
@@ -372,7 +372,7 @@ describe('layout editor — map of the dashboard', () => {
   });
 });
 
-describe('layout editor — drag', () => {
+describe('layout editor: drag', () => {
   /** The shown rows 30px tall from 100px down, as a browser would lay out. */
   const layOut = (editor: HTMLElement) => {
     const list = editor.querySelector('ol')!;

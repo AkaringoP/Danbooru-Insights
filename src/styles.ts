@@ -26,8 +26,8 @@ const MOTION_SCOPE_RULE = [
 const GLOBAL_CSS = `
     /* -- Dark Mode: CSS Variables --
        Light values are provided as var() fallbacks in each rule.
-       Dark overrides are scoped to OUR container elements only — NOT on
-       body or :root — to avoid triggering a full-page style recalculation
+       Dark overrides are scoped to OUR container elements only, NOT on
+       body or :root, to avoid triggering a full-page style recalculation
        on Danbooru's large DOM (thousands of nodes). */
     [data-di-theme="dark"] {
       --di-status-error: #ff8a8b;
@@ -85,7 +85,7 @@ const GLOBAL_CSS = `
       /* Overlay */
       --di-overlay-bg: rgba(0, 0, 0, 0.6);
 
-      /* Ranking row fill (% bar behind each user row) — white wash on
+      /* Ranking row fill (% bar behind each user row): white wash on
          dark, black wash on light. Light fallback lives at the use site. */
       --di-ranking-row-fill: rgba(255, 255, 255, 0.09);
 
@@ -174,7 +174,7 @@ const GLOBAL_CSS = `
       width: 100vw;
       height: 100vh;
       height: 100dvh;
-      /* Opaque backdrop — the underlying Danbooru profile page must not
+      /* Opaque backdrop: the underlying Danbooru profile page must not
          show through. Theme-aware fallback: dark variant uses the dashboard
          background, light variant gets a solid white. */
       background: var(--di-overlay-bg, var(--di-bg, #1a1a2e));
@@ -197,9 +197,9 @@ const GLOBAL_CSS = `
     #danbooru-grass-modal-window {
       width: 80%;
       max-width: 1000px;
-      /* 100% height fills the overlay flex container fully — eliminates the
-         vertical gap that previously let the underlying page bleed through
-         above/below the modal on desktop. */
+      /* 100% height fills the overlay flex container fully: a gap
+         would let the underlying page show above and below the modal on
+         desktop. */
       height: 100%;
       background: var(--di-bg-glass, rgba(255, 255, 255, 0.9));
       border-radius: 12px;
@@ -245,18 +245,16 @@ const GLOBAL_CSS = `
     }
     /* User dashboard shell (apps/user-analytics-app.ts): header, empty,
        resume-sync and quick-sync views, the stale-data bubble, the sync
-       settings popover. Values moved from inline styles unchanged (v10
-       stage 1, step 9). What stays inline there: display on
+       settings popover. What stays inline there: display on
        #analytics-header-controls and #analytics-main-progress (shown by
        JS), the progress bars' width and background (written while syncing),
        the reset button's background / border (its hover handlers write
        them) and the start button's background-color / color / cursor /
        box-shadow (Danbooru's button hover and disabled rules, and the JS
        that disables it). The start button names its element
-       (button.di-…): Danbooru's :focus-visible (0,1,0) sets border-color,
-       which the inline border used to beat. The number inputs name theirs
-       for the same reason. The phone #analytics-header-controls rule has
-       !important and still wins as it did over the inline style. */
+       (button.di-…): Danbooru's :focus-visible (0,1,0) sets border-color
+       and would beat a bare class. The number inputs name theirs
+       for the same reason. */
     .di-dash-placeholder-title {
         margin-top: 0;
         color: var(--di-text, #333333);
@@ -324,7 +322,7 @@ const GLOBAL_CSS = `
         font-size: 12px;
         cursor: pointer;
     }
-    /* The status line's 🧩 (beside ⚙ on the profile, v10 stage 3): the
+    /* The status line's 🧩 (beside ⚙ on the profile): the
        layout editor's button. A span, as the gear is, so Danbooru's button
        rules do not reach it. */
     .di-status-layout-btn {
@@ -487,7 +485,7 @@ const GLOBAL_CSS = `
     .di-analytics-entry-btn:hover {
       background: rgba(128,128,128,0.2);
     }
-    /* Waiting for the contribution graph to load (G-7). */
+    /* Waiting for the contribution graph to load. */
     .di-analytics-entry-btn.di-grass-locked {
       opacity: 0.4;
       cursor: progress;
@@ -505,9 +503,8 @@ const GLOBAL_CSS = `
     /* Standard scrollbar-width/-color only where ::-webkit-scrollbar is not
        supported (Firefox). Chrome 121+ honours the standard properties when
        present and then *ignores* ::-webkit-scrollbar, falling back to macOS
-       overlay scrollbars that stay hidden until you scroll — which is why the
-       scrollbar never showed. Safari/Chrome keep the always-visible custom
-       bar below. */
+       overlay scrollbars that stay hidden until you scroll. Safari/Chrome
+       keep the always-visible custom bar below. */
     @supports not selector(::-webkit-scrollbar) {
       .di-user-history-timeline {
         scrollbar-width: thin;
@@ -722,7 +719,7 @@ const GLOBAL_CSS = `
     /* Tone colours for both plain parts and flag links. Within each theme
        the four share one relative luminance (light ≈0.15 / 5.2:1 on white,
        dark ≈0.47 / 8.5:1 on the dark bg): text sitting side by side reads
-       as the same weight and size only when its brightness matches — a
+       as the same weight and size only when its brightness matches: a
        dimmer colour looks thinner and smaller next to a brighter one. */
     .di-ps-tone--good { color: #1a7f37; font-weight: 600; }
     .di-ps-tone--info { color: #0969da; }
@@ -734,7 +731,7 @@ const GLOBAL_CSS = `
     [data-di-theme="dark"] .di-ps-tone--bad { color: #ff9c95; }
     .di-ps-link:hover,
     .di-ps-flag:hover { text-decoration: underline; }
-    /* At a glance's tag card (v10, ui/tag-rank-card.ts): the tag's
+    /* At a glance's tag card (ui/tag-rank-card.ts): the tag's
        uploader ranking, at viewport coordinates over the summary. */
     .di-trc-card {
         position: fixed;
@@ -819,7 +816,7 @@ const GLOBAL_CSS = `
         border: none;
         cursor: pointer;
         /* Explicit colour: the SVG strokes currentColor, and a bare <button>
-           inherits the UA's black buttontext — invisible on dark themes. */
+           inherits the UA's black buttontext, invisible on dark themes. */
         color: var(--di-text-secondary, #666666);
         opacity: 0.7;
         transition: opacity 0.2s;
@@ -848,7 +845,7 @@ const GLOBAL_CSS = `
     .di-pie-tab:hover { background: var(--di-btn-hover-bg, #dddddd); }
     .di-pie-tab.active, button.di-pie-tab.active:not(:disabled):hover { background: var(--di-btn-active-bg, #005ac3); color: var(--di-btn-active-text, #ffffff); box-shadow: 0 1px 3px var(--di-shadow, rgba(0, 0, 0, 0.2)); }
     .di-pie-tab:not(.active):hover { background: var(--di-btn-hover-bg, #dddddd); }
-    /* "Refreshing counts" pill on the pie header — signals the current tab's
+    /* "Refreshing counts" pill on the pie header: signals the current tab's
        per-tag counts are being revalidated in the background so a briefly
        stale cached value isn't mistaken for final. Toggled via .is-active.
 
@@ -856,7 +853,7 @@ const GLOBAL_CSS = `
        out: as a flex sibling its appearance narrowed the tab column, so every
        toggle re-wrapped the tab rows and the whole header jumped. Out of the
        flow, the tabs keep one arrangement whether it is showing or not. The
-       trade-off is that on narrow widths it can sit over a tab's right edge —
+       trade-off is that on narrow widths it can sit over a tab's right edge:
        it is opaque enough to stay readable, transient, and pointer-events:none
        so the tab underneath still takes the click. */
     .di-pie-updating-badge {
@@ -881,8 +878,7 @@ const GLOBAL_CSS = `
         animation: di-spin 0.9s linear infinite;
     }
 
-    /* Pie widget (apps/user-widgets/pie-render.ts). Values moved from inline
-       styles unchanged (v10 stage 1, step 9). Properties that code writes
+    /* Pie widget (apps/user-widgets/pie-render.ts). Properties that code writes
        later (tab colours, transforms, opacity, the pie content's flex
        alignment, the snapshot's opacity) stay inline. */
     .di-pie-frame {
@@ -1132,7 +1128,7 @@ const GLOBAL_CSS = `
         min-height: 200px;
     }
 
-    /* Tag Cloud (ui/tag-cloud-widget.ts). Values moved from inline styles unchanged (v10 stage 1, step 9). */
+    /* Tag Cloud (ui/tag-cloud-widget.ts). */
     .di-tag-cloud-card {
         background: var(--di-bg, #fff);
         border: 1px solid var(--di-border, #e1e4e8);
@@ -1213,7 +1209,7 @@ const GLOBAL_CSS = `
         font-size: var(--text-sm, 12px);
     }
 
-    /* -- Dashboard layout editor (v10 stage 3) --
+    /* -- Dashboard layout editor --
        A popover on <body> (#di-layout-editor). Its buttons are named through
        the id, which outranks Danbooru's button rules (hover 0,2,1). */
     .di-layout-editor {
@@ -1582,12 +1578,11 @@ const GLOBAL_CSS = `
         border-radius: 8px;
     }
 
-    /* Created Tags (apps/user-widgets/created-tags-render.ts). Values moved
-       from inline styles unchanged (v10 stage 1, step 9). Table-cell rules are
-       scoped under the table so they still beat \`.di-created-tags-table th/td\`
-       (0,1,1), as the inline style did; links list the visited / hover /
-       active states because Danbooru's \`a:visited\`, \`a:hover\` outrank a
-       single class. */
+    /* Created Tags (apps/user-widgets/created-tags-render.ts). Table-cell
+       rules are scoped under the table so they still beat
+       \`.di-created-tags-table th/td\` (0,1,1); links list the visited /
+       hover / active states because Danbooru's \`a:visited\`, \`a:hover\`
+       outrank a single class. */
     .di-created-tags-card {
         background: var(--di-bg, #fff);
         border: 1px solid var(--di-border, #e1e4e8);
@@ -2988,12 +2983,11 @@ const GLOBAL_CSS = `
         }
     }
 
-    /* Monthly Activity (apps/user-widgets/monthly-render.ts). Values moved
-       from inline styles unchanged (v10 stage 1, step 9). */
+    /* Monthly Activity (apps/user-widgets/monthly-render.ts). */
     .di-monthly-chart {
         margin-top: 24px;
     }
-    /* The title and the G / S / Q / E switches (v10). */
+    /* The title and the G / S / Q / E switches. */
     .di-monthly-head {
         display: flex;
         flex-wrap: wrap;
@@ -3187,7 +3181,7 @@ const GLOBAL_CSS = `
        stars' shadow under a gold glow that swells and fades. After
        .di-monthly-star, whose shadow it replaces; the tag dashboard sets
        no inline filter on this star. Without motion it holds a steady
-       glow. Until v10 the shadow hid the glow altogether. */
+       glow. The shadow alone would hide it. */
     .star-shiny,
     .di-monthly-star.star-shiny {
         filter: drop-shadow(0px 1px 1px rgba(0,0,0,0.3))
@@ -3664,10 +3658,9 @@ const GLOBAL_CSS = `
     }
 
     /* -- User dashboard widgets (apps/dashboard-widget.ts, apps/user-widgets/) --
-       Values moved from inline styles unchanged (v10 stage 1, step 9),
-       except font sizes: every user dashboard text size is one of
+       Every user dashboard text size is one of
        Danbooru's steps, var(--text-xxs … --text-xxl), with the step's px as
-       the fallback for a page without Danbooru's stylesheet (step 9b). A
+       the fallback for a page without Danbooru's stylesheet. A
        grid row of half-width widgets; every row goes to one column at
        768px and below (the mobile rules). */
     .di-widget-row {
@@ -3682,8 +3675,7 @@ const GLOBAL_CSS = `
     .di-milestones-host {
         margin-top: 20px;
     }
-    /* User dashboard Milestones (apps/user-widgets/milestones-render.ts).
-       Values moved from inline styles unchanged (v10 stage 1, step 9). The
+    /* User dashboard Milestones (apps/user-widgets/milestones-render.ts). The
        grid keeps its initial max-height inline (the toggle writes it later)
        and the toggle button keeps background / display inline.
        (.di-milestones-header is the tag dashboard's, hence -head.) */
@@ -3844,16 +3836,15 @@ const GLOBAL_CSS = `
         align-items: flex-start;
     }
 
-    /* Popular Post (apps/user-widgets/popular-render.ts). Values moved from
-       inline styles unchanged (v10 stage 1, step 9). background / color of
+    /* Popular Post (apps/user-widgets/popular-render.ts). background / color of
        the tab buttons and of the icon buttons stay inline (Danbooru's
        button hover rule; the tabs are also restyled by updateTabs), and so
        does display on the elements a mode switch shows and hides.
        .di-popular-tabs .di-popular-tab (0,2,0) outranks the phone
-       .top-post-tab rule (0,1,0, no !important) as the inline padding and
-       font-size did. A focusable control's rule names its element
-       (select.di-…, button.di-…): Danbooru's :focus-visible (0,1,0) sets
-       outline and border-color, which the inline style used to beat. */
+       .top-post-tab rule (0,1,0, no !important). A focusable control's
+       rule names its element (select.di-…, button.di-…): Danbooru's
+       :focus-visible (0,1,0) sets outline and border-color and would beat
+       a bare class. */
     .di-popular-header {
         display: flex;
         justify-content: space-between;
@@ -3965,8 +3956,7 @@ const GLOBAL_CSS = `
         border-top: 1px solid var(--di-border-light, #eee);
         padding-top: 6px;
     }
-    /* Scatter plot (apps/user-widgets/scatter-render.ts). Values moved from
-       inline styles unchanged (v10 stage 1, step 9). What stays inline: the
+    /* Scatter plot (apps/user-widgets/scatter-render.ts). What stays inline: the
        display of the downvote bar, reset button, year label, Y=10 hit area
        and tooltip, selection box, range label and popover (all written
        later), the rating dots' colour, the downvote buttons' border /
@@ -3974,10 +3964,9 @@ const GLOBAL_CSS = `
        later), the toggle buttons' and reset button's background and the
        popover's close / load-more button backgrounds (Danbooru's button
        hover rule). Buttons name their element (button.di-…): Danbooru's
-       :focus-visible (0,1,0) sets outline and border-color, which the
-       inline border used to beat. The phone rules on .di-scatter-toggle /
-       -filter / -downvote have !important and still win over these, as
-       they did over the inline style. */
+       :focus-visible (0,1,0) sets outline and border-color and
+       would beat a bare class. The phone rules on .di-scatter-toggle /
+       -filter / -downvote win over these with !important. */
     .di-scatter-wrap {
         margin-top: 24px;
         margin-bottom: 20px;
@@ -4578,7 +4567,7 @@ const GLOBAL_CSS = `
         gap: 15px;
     }
 
-    /* Top Artists + Popular Posts row (apps/tag-widgets/, v10). Two halves
+    /* Top Artists + Popular Posts row (apps/tag-widgets/). Two halves
        after User Rankings; one column at 768px and below (media rule). */
     .di-tag-widget-row {
         display: grid;
@@ -5008,7 +4997,7 @@ const GLOBAL_CSS = `
         padding-top: 50px !important;
       }
 
-      /* Phase 2: Pie chart + legend vertical */
+      /* Pie chart + legend vertical */
       .pie-content {
         flex-direction: column !important;
         align-items: center !important;
@@ -5020,14 +5009,14 @@ const GLOBAL_CSS = `
         width: 100% !important;
       }
 
-      /* Phase 2: Summary cards single column. Every user dashboard row of
+      /* Summary cards single column. Every user dashboard row of
          half-width widgets too, wherever the layout puts it. */
       .di-summary-grid,
       .di-widget-row {
         grid-template-columns: 1fr !important;
       }
 
-      /* Phase 2: Upload card inner vertical stack */
+      /* Upload card inner vertical stack */
       .di-upload-card-inner {
         flex-direction: column !important;
       }
@@ -5041,13 +5030,13 @@ const GLOBAL_CSS = `
         max-height: 160px;
       }
 
-      /* Phase 2: Timeline row word wrap */
+      /* Timeline row word wrap */
       .di-timeline-row {
         white-space: normal !important;
         word-break: break-word !important;
       }
 
-      /* Phase 2: Top posts vertical layout */
+      /* Top posts vertical layout */
       .di-top-post-layout {
         flex-direction: column !important;
         align-items: center !important;
@@ -5057,19 +5046,19 @@ const GLOBAL_CSS = `
         height: 120px !important;
       }
 
-      /* Phase 2: Tag analytics header wrap */
+      /* Tag analytics header wrap */
       .di-tag-header {
         flex-direction: column !important;
         align-items: flex-start !important;
         gap: 10px !important;
       }
 
-      /* Phase 2: Trending thumbnails smaller (exclude milestone cards) */
+      /* Trending thumbnails smaller (exclude milestone cards) */
       .di-nsfw-monitor:not(.di-milestone-card) {
         width: 60px !important;
       }
 
-      /* Phase 2: Scatter plot controls unstacked */
+      /* Scatter plot controls unstacked */
       .di-scatter-toggle {
         position: static !important;
         margin-bottom: 5px !important;
@@ -5085,7 +5074,7 @@ const GLOBAL_CSS = `
         margin: 0 0 5px auto !important;
       }
 
-      /* Phase 3: Rankings horizontal swipe */
+      /* Rankings horizontal swipe */
       #ranking-container {
         display: flex !important;
         overflow-x: auto !important;
@@ -5098,7 +5087,7 @@ const GLOBAL_CSS = `
         flex-shrink: 0 !important;
       }
 
-      /* Phase 4: Created tags table scroll */
+      /* Created tags table scroll */
       .di-created-tags-wrap {
         overflow-x: auto !important;
       }
@@ -5133,12 +5122,12 @@ const GLOBAL_CSS = `
         width: 100% !important;
       }
 
-      /* Phase 4: Grass handles hide on mobile */
+      /* Grass handles hide on mobile */
       .di-grass-handle {
         display: none !important;
       }
 
-      /* Phase 4: Settings flyout reposition */
+      /* Settings flyout reposition */
       #danbooru-grass-flyout {
         left: auto !important;
         right: 10px !important;
@@ -5672,7 +5661,7 @@ const GLOBAL_CSS = `
       outline-offset: 2px;
     }
 
-    /* Sub-tag breakdown tooltip (Copy / Fav_Copy / Char legend hover/tap, v9.6.0+) */
+    /* Sub-tag breakdown tooltip (Copy / Fav_Copy / Char legend hover/tap) */
     .di-subtag-tooltip {
       position: absolute;
       min-width: 180px;
@@ -5683,7 +5672,7 @@ const GLOBAL_CSS = `
       max-width: min(280px, calc(100vw - 16px));
       /* Cap height so a long sub list (gundam: 10+ subs) doesn't flow
        * past the viewport and hide its trailing Others row. Scroll the
-       * list region (di-subtag-tooltip-list) — the heading stays
+       * list region (di-subtag-tooltip-list): the heading stays
        * pinned. 80vh keeps a small margin against the very top/bottom. */
       max-height: 80vh;
       display: flex;
@@ -5705,7 +5694,7 @@ const GLOBAL_CSS = `
       margin-bottom: 5px;
       padding-bottom: 5px;
       border-bottom: 1px solid var(--di-border-light, #2e2e48);
-      /* Pinned above the scrollable list — never participate in the
+      /* Pinned above the scrollable list: never participate in the
        * flex remainder. */
       flex: 0 0 auto;
     }
@@ -5984,7 +5973,7 @@ const GLOBAL_CSS = `
     .di-preview-body {
       padding: 12px;
     }
-    /* Profile card (v10 stage 4): white text over a dark veil on the
+    /* Profile card: white text over a dark veil on the
        user's best rating:g upload, whatever the theme. */
     .di-pcard {
       position: relative;
@@ -6382,7 +6371,7 @@ const GLOBAL_CSS = `
       margin: 0 0 6px;
     }
     /* Section A header: label + "?" legend hug the left, NSFW toggle pushed to
-       the right (margin-left:auto on the toggle) — NOT space-between, which
+       the right (margin-left:auto on the toggle), NOT space-between, which
        would strand the "?" in the dead centre. */
     .di-preview-section-head {
       display: flex;
@@ -6433,7 +6422,7 @@ const GLOBAL_CSS = `
       box-sizing: border-box;
     }
     /* NSFW filter: blur q/e thumbnails (mirrors TagAnalyticsApp). The label
-       below stays readable — only the thumbnail is obscured. */
+       below stays readable: only the thumbnail is obscured. */
     .di-preview-thumb--nsfw {
       filter: blur(10px) grayscale(100%);
       opacity: 0.3;
@@ -6452,7 +6441,7 @@ const GLOBAL_CSS = `
       color: #e5484d;
       font-weight: 700;
     }
-    /* Mintagged: the uploader added few tags. Amber — a milder warning than
+    /* Mintagged: the uploader added few tags. Amber, a milder warning than
        the red --flag (heavily downvoted); readable on light + dark bodies. */
     .di-preview-label--mintag {
       color: #e8950c;
@@ -6678,7 +6667,7 @@ const GLOBAL_CSS = `
       padding: 4px 0;
     }
 
-    /* -- Forced colours (v10 stage 3) --
+    /* -- Forced colours --
        In a high-contrast mode (Windows contrast themes) the browser paints
        our colours over with the system's few. A colour that is the
        meaning, a key matched against a chart that keeps its colours, keeps
@@ -6718,7 +6707,7 @@ const GLOBAL_CSS = `
         input.di-switch:checked::before { background: HighlightText; }
     }
 
-    /* -- Seasonal backdrop (v10, ui/seasonal-backdrop.ts) --
+    /* -- Seasonal backdrop (ui/seasonal-backdrop.ts) --
        While a season runs (core/seasons.ts) the dashboard window shows a
        drawing beside the header (--di-season-art, a background of the
        content box that scrolls with it) and pieces falling in the side
@@ -6922,7 +6911,7 @@ const GLOBAL_CSS = `
         margin: 0;
     }
 
-    /* -- Reduced motion (v10 stage 3) --
+    /* -- Reduced motion --
        For a viewer whose system asks for less motion, every transition and
        animation in our markup (MOTION_SCOPE) ends at once.
        0.01ms, not 0 or none: code that waits for transitionend or

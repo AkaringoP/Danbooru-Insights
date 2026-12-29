@@ -3,16 +3,16 @@
  * month-over-month delta on **January**.
  *
  * Every other month compares against a sibling in the same in-memory year, but
- * January's predecessor sits in the year before — which the heatmap has not
+ * January's predecessor sits in the year before, which the heatmap has not
  * loaded. Rather than pull a whole extra year on hover, this reads the one
  * number the delta needs, and only when a January label is actually hovered.
  *
  * Three tiers, cheapest first:
- *   1. **Cached year** — if that year is marked complete, the daily tables are
+ *   1. **Cached year**: if that year is marked complete, the daily tables are
  *      authoritative and a missing row genuinely means zero. No network.
- *   2. **localStorage memo** — a past December's total never changes, so a
+ *   2. **localStorage memo**: a past December's total never changes, so a
  *      resolved value is kept indefinitely.
- *   3. **Network** — one count query for uploads; a capped page walk for the
+ *   3. **Network**: one count query for uploads; a capped page walk for the
  *      other two metrics, which have no count endpoint.
  *
  * A tier-3 failure returns null and is deliberately *not* memoised: the
@@ -44,7 +44,7 @@ function cacheKeyFor(userId: string, metric: Metric, year: number): string {
 /**
  * December's bounds in Danbooru's range syntax. The upper bound is
  * **exclusive** (`date:A...B` / `search[created_at]=A...B`), which is why it
- * reads as Jan 1 of the following year — the same convention
+ * reads as Jan 1 of the following year, the same convention
  * `fetchAndPersistYear` uses.
  */
 function decemberRange(year: number): string {
@@ -68,7 +68,7 @@ function writeMemo(key: string, value: number): void {
   try {
     localStorage.setItem(key, String(value));
   } catch (e: unknown) {
-    // Private mode / quota — the value is simply re-fetched next time.
+    // Private mode / quota: the value is simply re-fetched next time.
     log.debug('Could not memoise December total', {error: e});
   }
 }
@@ -76,7 +76,7 @@ function writeMemo(key: string, value: number): void {
 /**
  * Counts December rows for a metric that has no count endpoint, by walking
  * pages until one comes back short. Returns null when the month exceeds
- * {@link MAX_PAGES} — a partial count would be a wrong delta, which is worse
+ * {@link MAX_PAGES}: a partial count would be a wrong delta, which is worse
  * than no delta.
  */
 async function countByPaging(
@@ -159,7 +159,7 @@ export async function resolvePrevDecemberTotal(args: {
 
   // Tier 1. Only a *completed* year is authoritative. Partial rows can be the
   // residue of an interrupted sync, where a missing day is indistinguishable
-  // from a quiet one — summing those would invent a confident wrong delta.
+  // from a quiet one, and summing those would invent a confident wrong delta.
   if (await dataManager.checkYearCompletion(userId, metric, year)) {
     return dataManager.sumDailyCounts(
       metric,

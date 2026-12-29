@@ -1,9 +1,9 @@
 /**
- * A tag's monthly history from Danbooru's reports (T-302, PLAN.md 4.2):
+ * A tag's monthly history from Danbooru's reports:
  * one report for the whole range (layer 1), the range in halves while the
  * server times out (layer 2), and one count per month as the last resort
- * (layer 3). Before this, every first visit cost one count per month
- * since the tag's first post, counted in the viewer's time zone.
+ * (layer 3). Counting per month every time would cost a first visit one
+ * count per month since the tag's first post.
  *
  * No page here, so the account's time zone is Danbooru's default, US
  * Eastern (`tz:America/New_York`), unless a test sets one.
@@ -143,7 +143,7 @@ const rangeOf = (url: string) => {
 /** One post a month from 2015-01: 143 months up to 2026-11. */
 const onePerMonthSince2015 = (month: string) => (month >= '2015-01' ? 1 : 0);
 
-describe('fetchMonthlyHistory — layer 1', () => {
+describe('fetchMonthlyHistory: layer 1', () => {
   it('reads the whole history from one report, without the month cache', async () => {
     const {service, monthly, reportCalls, countCalls} = makeService(url => {
       const {from, to} = rangeOf(url);
@@ -197,7 +197,7 @@ describe('fetchMonthlyHistory — layer 1', () => {
   });
 });
 
-describe('fetchMonthlyHistory — layer 2', () => {
+describe('fetchMonthlyHistory: layer 2', () => {
   /** Times out on any range longer than `maxMonths`. */
   const timesOutPast = (maxMonths: number) => (url: string) => {
     if (!url.startsWith('/reports/')) return reply(404);
@@ -304,7 +304,7 @@ describe('fetchMonthlyHistory — layer 2', () => {
   });
 });
 
-describe('fetchMonthlyHistory — layer 3', () => {
+describe('fetchMonthlyHistory: layer 3', () => {
   /** Reports always time out; counts give 2 a month, but August fails. */
   function reportsDown(url: string): Reply {
     if (url.startsWith('/reports/')) return reply(500);
@@ -373,7 +373,7 @@ describe('fetchMonthlyHistory — layer 3', () => {
   });
 });
 
-describe('fetchMonthlyHistory — logged out', () => {
+describe('fetchMonthlyHistory: logged out', () => {
   it('asks nothing and says the history is locked', async () => {
     onPage('Eastern Time (US & Canada)', 0);
     const {service, rl} = makeService(() => reply(200, []));
@@ -401,7 +401,7 @@ describe('hasAccountHistory', () => {
     expect(hasAccountHistory(undefined)).toBe(false);
   });
 
-  it("takes UTC months for a UTC account, the old records' mark", () => {
+  it('takes UTC months for a UTC account, the mark of UTC records', () => {
     onPage('UTC');
     expect(hasAccountHistory({historyBasis: 'utc'})).toBe(true);
     expect(hasAccountHistory({historyBasis: 'tz:Asia/Seoul'})).toBe(false);

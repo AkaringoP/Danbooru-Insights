@@ -1,5 +1,5 @@
 /**
- * Rating and status counts of a tag page from grouped reports (T-306):
+ * Rating and status counts of a tag page from grouped reports:
  * one `search[group]=rating` report instead of four rating counts, and one
  * `search[group]=is_deleted` report instead of the deleted and active
  * counts. The counts remain the fallback.
@@ -132,7 +132,7 @@ describe('fetchRatingCounts', () => {
   });
 });
 
-describe('fetchRatingCounts — logged out', () => {
+describe('fetchRatingCounts: logged out', () => {
   it('counts each rating, with no report', async () => {
     loggedOut();
     const {service, calls} = makeService(() => reply(200, []), {

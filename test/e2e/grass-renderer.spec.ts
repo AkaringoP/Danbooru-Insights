@@ -6,9 +6,9 @@ import type {GraphRenderer} from '../../src/ui/graph-renderer';
  * GraphRenderer.renderGraph (src/ui/graph-renderer.ts).
  *
  * The CalHeatmap dependency is a window-global loaded via @require in
- * production. JSDOM has no equivalent — test/grass/graph-renderer.test.ts
+ * production. JSDOM has no equivalent, so test/grass/graph-renderer.test.ts
  * stubs it out for fast smoke coverage. The Playwright spec below
- * exercises the *real* CalHeatmap library so the T-24 decomposition
+ * exercises the *real* CalHeatmap library so a change to the renderer
  * cannot quietly break the SVG output.
  *
  * Fixture seeds 2024 (a fixed past year) so the heatmap is anchored
@@ -43,7 +43,7 @@ test.describe('GraphRenderer.renderGraph', () => {
     const container = page.locator('#danbooru-grass-container');
     await expect(container).toBeVisible();
 
-    // Structural assertions — CalHeatmap renders per-month groups as
+    // Structural assertions: CalHeatmap renders per-month groups as
     // .ch-domain. Twelve months → twelve groups.
     await expect(container.locator('.ch-domain')).toHaveCount(12);
     await expect(container.locator('h2')).toContainText('contributions in');

@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', localStorageMock);
 });
 
-describe('SettingsManager — per-profile thresholds', () => {
+describe('SettingsManager: per-profile thresholds', () => {
   describe('getThresholdsForView()', () => {
     it('falls back to global when no per-profile entry exists', () => {
       const sm = new SettingsManager();
@@ -51,7 +51,7 @@ describe('SettingsManager — per-profile thresholds', () => {
     it('returns global for unset metric on a profile that has other overrides', () => {
       const sm = new SettingsManager();
       sm.setProfileThresholds('user_42', 'uploads', [1, 5, 12, 30]);
-      // approvals is NOT overridden — should fall through.
+      // approvals is NOT overridden, so should fall through.
       expect(sm.getThresholdsForView('user_42', 'approvals')).toEqual([
         10, 50, 100, 150,
       ]);

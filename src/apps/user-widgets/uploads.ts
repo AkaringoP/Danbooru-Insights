@@ -1,6 +1,6 @@
 /**
- * Uploads card: an animated card cycling through three panes — all-time
- * totals, the last year, upload habits — with a play / pause button.
+ * Uploads card: an animated card cycling through three panes (all-time
+ * totals, the last year, upload habits) with a play / pause button.
  */
 import type {UserResources} from '../user-analytics-data';
 import type {UserWidgetDef} from './shared/context';

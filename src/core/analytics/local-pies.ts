@@ -1,5 +1,5 @@
 /**
- * Pies counted from the synced rows instead of from Danbooru (T-406, T-703).
+ * Pies counted from the synced rows instead of from Danbooru.
  */
 import type {LocalDistributions} from '../local-distributions';
 import {
@@ -17,12 +17,12 @@ import type {AnalyticsDataManager} from '../analytics-data-manager';
 const log = createLogger('Analytics');
 
 /**
- * How long one scan's local distributions serve a dashboard load's pies
- * (T-406): the five callers run together, and a sync or backfill drops it.
+ * How long one scan's local distributions serve a dashboard load's pies:
+ * the five callers run together, and a sync or backfill drops it.
  */
 const LOCAL_DISTRIBUTIONS_MEMO_MS = 10_000;
 
-/** Tags checked per top-level lookup on the local tag pies (T-406). */
+/** Tags checked per top-level lookup on the local tag pies. */
 const LOCAL_TOP_LEVEL_BATCH = 50;
 
 /**
@@ -33,14 +33,14 @@ const LOCAL_TOP_LEVEL_SCAN_LIMIT = 200;
 
 /**
  * The user's distributions counted from the local rows, or null when the
- * rows may not stand for Danbooru's counts (T-406). All of:
+ * rows may not stand for Danbooru's counts. All of:
  *  - `sync_meta.fieldsVersion` ≥ 2: every row holds the tag fields;
  *  - no sync under way or left failed (`syncStartedAt` unset), and a
  *    completed sync on record;
- *  - the rows' numbering is intact (T-404) and there is at least one.
+ *  - the rows' numbering is intact and there is at least one.
  * Otherwise the pies keep counting with `/counts/posts.json`.
  *
- * The counts come from the open's one scan of the rows (T-501), shared
+ * The counts come from the open's one scan of the rows, shared
  * with the summary, the scatter and the monthly chart; the result serves
  * the status, rating, character and copyright pies and the user stats
  * for {@link LOCAL_DISTRIBUTIONS_MEMO_MS} and is dropped whenever the
@@ -88,15 +88,15 @@ async function countLocalDistributions(
     log.debug('Pies count remotely', {uploaderId, reason: notUsed});
     return null;
   }
-  // Counted in the open's one scan of the rows (T-501).
+  // Counted in the open's one scan of the rows.
   const {local} = await manager.getRowSnapshot(uploaderId);
   return local.rows > 0 ? local : null;
 }
 
 /**
- * The local counts when they can serve the secondary pies too (T-703):
+ * The local counts when they can serve the secondary pies too:
  * {@link getLocalDistributions}' conditions, and every row holding the
- * current tag flags — `sync_meta.fieldsVersion` at
+ * current tag flags: `sync_meta.fieldsVersion` at
  * {@link TAG_FLAGS_FIELDS_VERSION}, and no row without them. Otherwise
  * those pies count remotely (during the fields backfill, for one).
  */
@@ -130,10 +130,11 @@ export async function getLocalTagCounts(
  * At that version a row can still lack them: the backfill rewrites only
  * the posts Danbooru returns, so a row whose post is gone from its search
  * (expunged, no longer this uploader's) keeps its old shape, and a copy
- * of the script from before v10 open in another tab writes rows without
- * them. Nothing would ever add them (the backfill runs once per version),
- * so such rows are counted as a source that is not a known site (Others)
- * and without an artist, rather than holding both pies back for good.
+ * of an older version of the script open in another tab writes rows
+ * without them. Nothing would ever add them (the backfill runs once per
+ * version), so such rows are counted as a source that is not a known site
+ * (Others) and without an artist, rather than holding both pies back for
+ * good.
  */
 export async function getLocalSourceCounts(
   manager: AnalyticsDataManager,
@@ -164,7 +165,7 @@ export async function getLocalSourceCounts(
 }
 
 /**
- * Sets every slice's count from the local tag counts (T-703) when the rows
+ * Sets every slice's count from the local tag counts when the rows
  * can stand for them; true when it did, and the caller then sends none of
  * its counts. Shapes, cache keys and thumbnails stay as on the counted path.
  */
@@ -181,7 +182,7 @@ export async function fillFromLocalTags<T extends {count: number}>(
 }
 
 /**
- * The character or copyright pie from local counts (T-406): the same
+ * The character or copyright pie from local counts: the same
  * shape and cache key as the counted path, without `/related_tag.json`
  * or one count per candidate. Tags are ranked by their exact local count;
  * the top-level check (implication cache, {@link getTopLevelFlags}) walks

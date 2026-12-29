@@ -269,7 +269,7 @@ describe('createSettingsPopover - refresh()', () => {
   it('repaints input values from the latest settings', () => {
     const {settingsManager, popover, refresh} = makePopover('uploads');
 
-    // External mutation while popover is "closed" — refresh() must pick it up.
+    // External mutation while popover is "closed": refresh() must pick it up.
     settingsManager.setProfileThresholds(
       TARGET_USER_ID,
       'uploads',

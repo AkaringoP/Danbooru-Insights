@@ -1,5 +1,5 @@
 /**
- * The secondary pies' tag flags on a sync row (T-703).
+ * The secondary pies' tag flags on a sync row.
  */
 import {describe, expect, it} from 'vitest';
 import {TAG_FLAG_NAMES, tagFlagsOf} from '../../../src/core/post-tag-flags';

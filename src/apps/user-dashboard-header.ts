@@ -18,7 +18,7 @@ export type ValidatedProfileContext = ProfileContext & {
 };
 
 // ---------------------------------------------------------------------------
-// renderDashboard sub-functions. Module-private — broken out from the class
+// renderDashboard sub-functions. Module-private: broken out from the class
 // so each phase of the render pipeline has a clear name and is independently
 // testable. The class method still owns orchestration (re-entry guard,
 // perfLogger total span, the isRendering flag, branch sequencing).
@@ -29,7 +29,7 @@ export type ValidatedProfileContext = ProfileContext & {
  * Returns a `ReportProgress` callback so the orchestrator (or just a
  * caller that knows what's happening) can swap the headline/detail text
  * as work progresses. The returned callback is a no-op if the spinner
- * DOM has been replaced (e.g. by the mounted widgets) — that's the
+ * DOM has been replaced (e.g. by the mounted widgets): that's the
  * usual "fetch settled, dashboard rendered" race and is safe.
  */
 export function paintLoadingSpinner(content: HTMLElement): ReportProgress {
@@ -49,7 +49,7 @@ export function paintLoadingSpinner(content: HTMLElement): ReportProgress {
 }
 
 /**
- * Zero-uploads view — renders the header + 📭 empty-state message + footer.
+ * Zero-uploads view: renders the header + 📭 empty-state message + footer.
  * Hit when `preTotal === 0 && preStats.count === 0`. The full dashboard
  * render is skipped (several distribution fetchers hit /posts/random.json
  * which 404s on a user with no posts).
@@ -117,10 +117,8 @@ export interface NsfwBus {
  * button, stale-data bubble). The deferred (setTimeout 0) wiring stays
  * inside this helper so the closure captures `nsfw` and `app` directly.
  *
- * Returns the header element. Caller is responsible for appending it to
- * the modal content host — the original function appends, clears content,
- * then re-appends; we keep that double-append pattern in the caller so
- * the diff stays minimal.
+ * Returns the header element. The caller is responsible for appending it
+ * to the modal content host.
  */
 export function buildDashboardHeader(
   user: ValidatedProfileContext['targetUser'],
@@ -149,12 +147,9 @@ export function buildDashboardHeader(
     `;
   const dBtn = header.querySelector('#analytics-reset-btn') as HTMLElement;
 
-  // Defer event wiring by one tick — original code did the same so the
-  // header is in the DOM by the time the handlers attach. Functionally
-  // equivalent to wiring synchronously (querySelector works on detached
-  // subtrees too), but keeping the cadence preserves the deferred stale-
-  // data bubble which relies on the reset button being in DOM for the
-  // `dBtn.parentNode` offset-anchor trick.
+  // Defer event wiring by one tick, so the header is in the DOM by the time
+  // the handlers attach. The deferred stale-data bubble relies on the reset
+  // button being in DOM for the `dBtn.parentNode` offset-anchor trick.
   setTimeout(() => {
     const nsfwToggle = header.querySelector(
       '#user-analytics-nsfw-toggle',
@@ -201,11 +196,12 @@ export function buildDashboardHeader(
       };
     }
 
-    // Stale Data Check (last sync older than FULL_REFRESH_HINT_DAYS) — shows
+    // Stale Data Check (last sync older than FULL_REFRESH_HINT_DAYS): shows
     // a transient yellow bubble anchored above the reset button, auto-removed
-    // after 10s. Bumped 7d → 30d in v9.7.2: partial syncs now keep counts /
-    // popular posts / milestones fresh, so this only nudges users whose
-    // older-post metadata may have drifted (a low-urgency, monthly cadence).
+    // after 10s. The limit is as long as that because partial syncs keep
+    // counts / popular posts / milestones fresh, so this only nudges users
+    // whose older-post metadata may have drifted (a low-urgency, monthly
+    // cadence).
     const lastSyncKey = `danbooru_grass_last_sync_${app.context.targetUser.id}`;
     const lastSyncStr = localStorage.getItem(lastSyncKey);
     if (lastSyncStr) {

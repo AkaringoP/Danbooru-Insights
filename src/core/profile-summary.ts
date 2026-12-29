@@ -4,7 +4,7 @@
  * The pane only says things the profile page and the neighbouring dashboard
  * cards do not already show as a single number: the recent uploads' health
  * graded against the user's own record, and how recent activity differs from
- * their usual (pace, focus, reception). No DOM, network or DB access — apps/
+ * their usual (pace, focus, reception). No DOM, network or DB access: apps/
  * assembles a {@link ProfileSummaryInput} and ui/ renders the parts.
  */
 import {localYear, periodLookup} from './calendar-period';
@@ -103,7 +103,7 @@ export function formatPct(ratio: number): string {
   return p < 1 ? `${p.toFixed(1)}%` : `${Math.round(p)}%`;
 }
 
-/** UTC "YYYY-MM" — matches the USER HISTORY card's UTC dates. */
+/** UTC "YYYY-MM", which matches the USER HISTORY card's UTC dates. */
 export function formatYearMonth(date: Date): string {
   const m = String(date.getUTCMonth() + 1).padStart(2, '0');
   return `${date.getUTCFullYear()}-${m}`;
@@ -119,7 +119,7 @@ function mean(values: number[]): number {
   return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-/** Browser-local calendar day — "today" is the viewer's today. */
+/** Browser-local calendar day: "today" is the viewer's today. */
 const dayKey = periodLookup(ts => {
   const d = new Date(ts);
   const [year, month, day] = [d.getFullYear(), d.getMonth(), d.getDate()];
@@ -142,7 +142,7 @@ const RECENT_WINDOW_FIELDS =
   'is_deleted,is_banned,tag_string_copyright,tag_string_character,source';
 
 /**
- * The live window request. No `status:` metatag — Danbooru's default post
+ * The live window request. No `status:` metatag: Danbooru's default post
  * search already includes deleted posts (verified 2026-10-18).
  */
 export function buildRecentWindowUrl(userName: string, limit: number): string {
@@ -256,7 +256,7 @@ function deletedCountOf(
 
 /**
  * Banned / flagged / pending counts: the remote status counts when given
- * (lifetime view), else counted from the points — null when the points do
+ * (lifetime view), else counted from the points; null when the points do
  * not carry the field (local fallback rows).
  */
 function statusCounts(
@@ -356,7 +356,7 @@ function peakYear(times: number[]): {year: number; count: number} | null {
   return count >= MIN_EARLIER_SAMPLE ? {year, count} : null;
 }
 
-/** Upload times from both sources — the local sync may lag the live window. */
+/** Upload times from both sources: the local sync may lag the live window. */
 function activityTimes(input: ProfileSummaryInput): number[] {
   const byId = new Map<number, number>();
   for (const p of input.lifetimePoints) byId.set(p.id, p.ts);
@@ -413,7 +413,7 @@ export function deriveActivity(
       peak: null,
     };
   }
-  // One entry per upload — no spread into Math.min/max (see numericExtent).
+  // One entry per upload: no spread into Math.min/max (see numericExtent).
   const span = numericExtent(times);
   const first = input.firstUploadDate?.getTime() ?? span.min;
   const age = now - first;
@@ -660,7 +660,7 @@ const STATUS_FLAG_IDS = new Set([
 ]);
 
 /**
- * "285 banned (0.6%)" — count first, share of `of` (plus an optional note)
+ * "285 banned (0.6%)": count first, share of `of` (plus an optional note)
  * in one bracket; zero reads "none banned".
  */
 function countWithPct(n: number, label: string, of: number, note = ''): string {
@@ -738,7 +738,7 @@ function joinParts(parts: SummaryPart[], sep: string): SummaryPart[] {
 }
 
 /**
- * Line-1 health: a head ("Last 200 uploads are clean —" in green, or
+ * Line-1 health: a head ("Last 200 uploads are clean" in green, or
  * "Across all N uploads:"), the status breakdown, then either the tag note
  * or up to two other concerns (+N more in a title).
  */
@@ -760,7 +760,7 @@ function healthParts(
               : `Last ${n} uploads are clean`,
           severity: 'good',
         },
-        {text: ' — '},
+        {text: ': '},
       ]
     : [
         {
@@ -1269,7 +1269,7 @@ function reactionClause(
       };
     }
   }
-  // Rating drift is a description, not a judgement — left untoned.
+  // Rating drift is a description, not a judgement, so left untoned.
   if (t.nsfwRecent !== null && t.nsfwEarlier !== null) {
     const d = t.nsfwRecent - t.nsfwEarlier;
     if (d >= NSFW_DRIFT) return {text: `${who}more explicit lately`};

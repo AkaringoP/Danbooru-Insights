@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The tag page's Post History chart (T-305; since v10 the running total
- * is a line over the monthly bars, not a chart of its own). The bars count calendar months of
+ * The tag page's Post History chart (the running total is a line over the
+ * monthly bars, not a chart of its own). The bars count calendar months of
  * the viewer's Danbooru account time zone, as Danbooru's reports do; the
  * month a click opens, the year ticks and the milestone stars must follow
  * the same months whatever the browser's time zone. Most tests set the
@@ -106,7 +106,7 @@ describe('monthly chart axis and title', () => {
       ].filter(g => g.textContent);
       expect(labelled.map(g => g.textContent)).toEqual(['2024']);
 
-      // ...and it stands on the January bar (it used to be February's).
+      // ...and it stands on the January bar, not February's.
       const tickX = Number(
         /translate\(([\d.]+)/.exec(labelled[0].getAttribute('transform')!)![1],
       );

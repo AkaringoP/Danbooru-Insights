@@ -68,7 +68,7 @@ describe('installLogCapture', () => {
     console.info = originals.info;
     console.debug = originals.debug;
     installLogCapture();
-    installLogCapture(); // idempotent — must not double-wrap
+    installLogCapture(); // idempotent: must not double-wrap
   });
 
   beforeEach(() => {

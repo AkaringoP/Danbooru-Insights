@@ -1,5 +1,5 @@
 /**
- * The change catch-up's page decisions (T-407), driven over a simulated
+ * The change catch-up's page decisions, driven over a simulated
  * `order:change` list.
  */
 import {describe, expect, it} from 'vitest';

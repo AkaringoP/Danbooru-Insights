@@ -26,7 +26,7 @@ const DANBOORU_READ_LIMITS: Array<{
   pathPrefix: string;
   bucket: BucketConfig;
 }> = [
-  // app/policies/post_query_policy.rb — since 2026-11-05.
+  // app/policies/post_query_policy.rb, since 2026-11-05.
   {
     pathPrefix: '/counts/posts.json',
     bucket: {action: 'counts:posts', rate: 1, burst: 15},
@@ -109,7 +109,7 @@ export interface SimServerOptions {
   latencyMs?: (url: string) => number;
 }
 
-/** Default server times, roughly the audit's live measurements. */
+/** Default server times, roughly as measured live. */
 function defaultLatencyMs(url: string): number {
   if (url.startsWith('/reports/')) return 1000;
   if (url.startsWith('/counts/')) return 150;

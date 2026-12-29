@@ -5,7 +5,7 @@ import {
   viewerTagLimit,
 } from '../../src/core/search-terms';
 
-describe('countSearchTerms — PostQuery#term_count', () => {
+describe('countSearchTerms: PostQuery#term_count', () => {
   it('counts tag names, wildcards and non-free metatags', () => {
     expect(countSearchTerms('user:x 1girl')).toBe(2);
     expect(countSearchTerms('user:x *_text translated')).toBe(3);
@@ -62,7 +62,7 @@ describe('countSearchTerms — PostQuery#term_count', () => {
   });
 });
 
-describe('viewerTagLimit — <body data-current-user-level>', () => {
+describe('viewerTagLimit: <body data-current-user-level>', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });

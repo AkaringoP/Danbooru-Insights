@@ -1,8 +1,8 @@
 /**
  * "At a glance" rendering, shared by two hosts:
- *  - the dashboard card ({@link mountProfileSummaryCard}) — a full-width card
+ *  - the dashboard card ({@link mountProfileSummaryCard}): a full-width card
  *    above the summary grid, built from every synced upload;
- *  - the preview popover's top section — the newest-200 view (the popover
+ *  - the preview popover's top section: the newest-200 view (the popover
  *    calls {@link renderSummaryText} into its own container).
  *
  * Built with DOM nodes (textContent / setAttribute), never HTML strings, so

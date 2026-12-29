@@ -4,8 +4,8 @@
  * slice's tag, as `user:X <tag> order:score rating:g` finds it. A character's
  * is picked otherwise, among the uploads of that character alone
  * (`pickSignaturePictures`). One `id:` lookup then fetches every picture of a
- * pie, where each used to be a search of its own (26 on a first open, half
- * its time).
+ * pie, where a search per slice would take 26 on a first open, half its
+ * time.
  */
 import type {PostRecord} from '../types';
 import {TAG_FLAG_NAMES} from './post-tag-flags';

@@ -1,6 +1,6 @@
 /**
- * The `posts` row a sync writes, built from a `/posts.json` item (T-402).
- * One builder for the Full and the Quick sync, which used to build it twice.
+ * The `posts` row a sync writes, built from a `/posts.json` item. One builder
+ * for both the Full and the Quick sync.
  */
 import type {DanbooruPost, PostRecord} from '../types';
 import {tagFlagsOf} from './post-tag-flags';
@@ -8,16 +8,16 @@ import {sourceHostOf} from './source-sites';
 
 /**
  * What a sync row holds; `sync_meta.fieldsVersion` records it per user once
- * a sync or the fields backfill has written every one of the user's rows
- * (T-402). A user below it gets the backfill (T-403).
+ * a sync or the fields backfill has written every one of the user's rows.
+ * A user below it gets the backfill.
  *   1 (rows from before, no record): scores, deleted / banned, rating,
  *     general tag count.
  *   2: plus `updated_at`, pending / flagged, the total tag count and the
- *     character and copyright tags — what the pies need to be counted
- *     locally (T-405, T-406) and the change catch-up to work (T-407).
- *   3: plus the tag flags of the secondary pies (`tf`, T-703).
+ *     character and copyright tags: what the pies need to be counted
+ *     locally and the change catch-up to work.
+ *   3: plus the tag flags of the secondary pies (`tf`).
  *   4: plus the source's host (`src`) and the artist tags (`art`): the
- *     Source pie and the Artist pie counted locally (v10).
+ *     Source pie and the Artist pie counted locally.
  */
 export const POST_FIELDS_VERSION = 4;
 
@@ -42,13 +42,12 @@ export const TAG_FLAGS_FIELDS_VERSION = 3;
 export const SOURCE_FIELDS_VERSION = 4;
 
 /**
- * `only=` of the sync's `/posts.json` pages. No thumbnail (T-506, audit
- * DA-01): `variants` is not a post field, and `preview_file_url` cost about
- * 100 bytes in every row for the few the milestone cards show — their
- * lookup (`getMilestones`) fetches those, with the larger sizes. The
- * general and meta tag strings are read for the tag flags and not stored
- * (T-703); they make a page about four times larger. Of `source` a row
- * keeps the host (fields version 4).
+ * `only=` of the sync's `/posts.json` pages. No thumbnail: `variants` is not
+ * a post field, and `preview_file_url` would cost about 100 bytes in every
+ * row for the few the milestone cards show; their lookup (`getMilestones`)
+ * fetches those, with the larger sizes. The general and meta tag strings are
+ * read for the tag flags and not stored; they make a page about four times
+ * larger. Of `source` a row keeps the host (fields version 4).
  */
 export const SYNC_POST_FIELDS = [
   'id',

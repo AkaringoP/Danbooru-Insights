@@ -4,8 +4,7 @@
  * Dexie the userscript loads (4.x since v9.13). The other DB tests replace
  * Dexie with hand-written fakes, which agree with whatever the code expects;
  * these check that the queries, the transactions and the error shapes the
- * code relies on hold on the real thing. Added with the Dexie 3 → 4 move
- * (T-803).
+ * code relies on hold on the real thing.
  */
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
@@ -62,7 +61,7 @@ function postsOf(
 
 /**
  * When the browser reports a write over the quota, and so which shape the
- * error takes once Dexie has it (T-809):
+ * error takes once Dexie has it:
  *   - `commit`: every request succeeds, the commit aborts the transaction
  *     with QuotaExceededError;
  *   - `requests`: each put request fails with QuotaExceededError;

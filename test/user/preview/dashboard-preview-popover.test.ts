@@ -138,8 +138,8 @@ describe('calcPopoverPositionBelow', () => {
   });
 
   it('shrinks the width on a viewport narrower than the popover', () => {
-    // Phone portrait: a 440px popover on a 412px screen used to spill past
-    // the right edge even at left=8 (the page blocks horizontal scroll).
+    // Phone portrait: a 440px popover on a 412px screen would spill past the
+    // right edge even at left=8 (the page blocks horizontal scroll).
     const original = window.innerWidth;
     Object.defineProperty(window, 'innerWidth', {
       value: 412,
@@ -161,7 +161,7 @@ describe('calcPopoverPositionBelow', () => {
   });
 });
 
-describe('calcPopoverPositionBelow — viewport width source', () => {
+describe('calcPopoverPositionBelow: viewport width source', () => {
   afterEach(() => {
     // Drop the own-property override so the prototype getter (0) is back.
     delete (document.documentElement as {clientWidth?: number}).clientWidth;
@@ -176,7 +176,7 @@ describe('calcPopoverPositionBelow — viewport width source', () => {
     });
     const el = anchorWithRect({left: 160, bottom: 10, width: 24});
     const {left, width} = calcPopoverPositionBelow(el, 440);
-    expect(width).toBe(412 - 16); // jsdom innerWidth is 1024 — ignored
+    expect(width).toBe(412 - 16); // jsdom innerWidth is 1024, ignored
     expect(left).toBe(8);
   });
 });
@@ -187,7 +187,7 @@ describe('createDashboardPreviewPopover', () => {
   });
   afterEach(() => {
     // Mirror the section-B block: restore any spies and the shared NSFW flag
-    // this block toggles, so state can't leak into later tests (R-16).
+    // this block toggles, so state can't leak into later tests.
     vi.restoreAllMocks();
     setNsfwEnabled(false);
   });
@@ -293,7 +293,7 @@ describe('createDashboardPreviewPopover', () => {
     pop.destroy();
   });
 
-  it('upgrades a mintagged cell to abandoned (red) via the background pass (Phase 2)', async () => {
+  it('upgrades a mintagged cell to abandoned (red) via the background pass', async () => {
     const posts: PostPreview[] = [
       {
         id: 1,
@@ -335,7 +335,7 @@ describe('createDashboardPreviewPopover', () => {
     pop.show();
     await flush();
     await flush();
-    // Only mintagged posts (1, 2) are sent to the abandoned lookup — not 3.
+    // Only mintagged posts (1, 2) are sent to the abandoned lookup, not 3.
     expect([...requested].sort()).toEqual([1, 2]);
     const cells = document.querySelectorAll<HTMLElement>('a.di-preview-cell');
     // post 1 upgraded orange → red.
@@ -631,7 +631,7 @@ describe('createDashboardPreviewPopover', () => {
     vi.useFakeTimers();
     try {
       el.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
-      // During the grace period it stays fully visible — no fade, no hide.
+      // During the grace period it stays fully visible: no fade, no hide.
       expect(el.classList.contains('di-preview-popover--fading')).toBe(false);
       expect(el.style.display).toBe('block');
       // Grace elapses → fade begins, still mounted (not display:none yet).
@@ -675,7 +675,7 @@ describe('createDashboardPreviewPopover', () => {
     pop.destroy();
   });
 
-  it('keepOpen() cancels a scheduled transient hide (R-04)', () => {
+  it('keepOpen() cancels a scheduled transient hide', () => {
     // The icon's mouseenter calls keepOpen() when the cursor returns during
     // the grace/fade window, so a re-hover keeps the open popover alive rather
     // than letting it close and re-load. (Controller-level counterpart to the
@@ -704,7 +704,7 @@ describe('createDashboardPreviewPopover', () => {
     }
   });
 
-  it('does not cache an empty posts result, re-fetching next open (R-05)', async () => {
+  it('does not cache an empty posts result, re-fetching next open', async () => {
     let calls = 0;
     const pop = createDashboardPreviewPopover({
       anchor: anchorWithRect({}),
@@ -729,7 +729,7 @@ describe('createDashboardPreviewPopover', () => {
     pop.destroy();
   });
 
-  it('re-syncs the NSFW checkbox to the shared flag on each open (R-11)', async () => {
+  it('re-syncs the NSFW checkbox to the shared flag on each open', async () => {
     const pop = createDashboardPreviewPopover({
       anchor: anchorWithRect({}),
       fetchPosts: async () => samplePosts,
@@ -804,7 +804,7 @@ describe('createDashboardPreviewPopover', () => {
   });
 });
 
-describe('createDashboardPreviewPopover — section B (activity)', () => {
+describe('createDashboardPreviewPopover: section B (activity)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     // jsdom reports `ontouchstart in window` → default to desktop so the
@@ -1103,7 +1103,7 @@ describe('createDashboardPreviewPopover — section B (activity)', () => {
     expect(active('note')).toBe(false);
 
     // Moving onto a gap inside the legend (bare container, no leave event yet)
-    // also clears — otherwise the bold would stick while :hover already cleared.
+    // also clears, otherwise the bold would stick while :hover already cleared.
     legendItem('note').dispatchEvent(pointerEvent('pointerover'));
     expect(active('note')).toBe(true);
     legend.dispatchEvent(pointerEvent('pointerover')); // target = container
@@ -1260,7 +1260,7 @@ describe('createDashboardPreviewPopover — section B (activity)', () => {
       const item = document.querySelector<HTMLElement>(
         '.di-activity-legend-item[data-type="upload"]',
       )!;
-      // No desktop click handler on touch — a bare click must not navigate.
+      // No desktop click handler on touch: a bare click must not navigate.
       item.click();
       expect(opened).toBe('');
       const tap = () => {
@@ -1282,7 +1282,7 @@ describe('createDashboardPreviewPopover — section B (activity)', () => {
     }
   });
 
-  it('hybrid: a mouse leave-clear resets the touch two-step (R-09)', async () => {
+  it('hybrid: a mouse leave-clear resets the touch two-step', async () => {
     vi.mocked(twoStepTap.isTouchDevice).mockReturnValue(true);
     const origOpen = window.open;
     let opened = '';
@@ -1594,7 +1594,7 @@ describe('createDashboardPreviewPopover — section B (activity)', () => {
   });
 });
 
-describe('preview popover — At a glance (last 200) section', () => {
+describe('preview popover: At a glance (last 200) section', () => {
   const summary = {
     lines: [[{text: 'Last 200 uploads are clean', severity: 'good' as const}]],
     overflow: [],

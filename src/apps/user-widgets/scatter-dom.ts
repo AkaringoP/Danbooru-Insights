@@ -140,7 +140,8 @@ export function paintScatterToggle(btn: HTMLButtonElement, on: boolean): void {
     : 'var(--di-text, #333)';
 }
 
-// T-26 baseline: 263 LOC. Pure DOM scaffolding for header + filters +
+// Over the limit since before the rule: 263 LOC. Pure DOM scaffolding for
+// header + filters +
 // canvas wrapper. Decomposition would split per-section but adds noise
 // for a fundamentally flat structure.
 export function buildScatterDom(signal?: AbortSignal): ScatterDom {
@@ -217,7 +218,7 @@ export function buildScatterDom(signal?: AbortSignal): ScatterDom {
 
   scatterDiv.appendChild(toggleContainer);
 
-  // Downvote filter (Score mode only) — mutually exclusive single selection
+  // Downvote filter (Score mode only): mutually exclusive single selection
   const downvoteThresholds = [0, 2, 5, 10] as const;
 
   const downvoteContainer = document.createElement('div');

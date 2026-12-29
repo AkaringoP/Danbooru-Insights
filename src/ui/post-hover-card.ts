@@ -27,7 +27,7 @@ interface PostDetails {
   tag_string_character?: string;
   preview_file_url?: string;
   file_url?: string;
-  /** The sizes, as `fetchPostDetails` asks for them (T-506). */
+  /** The sizes, as `fetchPostDetails` asks for them. */
   media_asset?: {variants?: PostVariant[]};
   variants?: PostVariant[];
 }
@@ -160,7 +160,7 @@ const positionCard = (
     // Fit on the left
     left = refRect.left + at.left - cardRect.width - gap;
   } else {
-    // Neither side has enough room — pick whichever has more, then clamp
+    // Neither side has enough room: pick whichever has more, then clamp
     if (spaceRight >= spaceLeft) {
       left = refRect.right + at.left + gap;
     } else {

@@ -99,7 +99,7 @@ export async function getRecentPopularPosts(
     uploaderId,
     forceRefresh,
   );
-  // One saved before v10.2 holds an SFW and an NSFW post: asked again.
+  // A cache with an SFW and an NSFW post (the old shape) is asked again.
   if (cached && 'g' in cached) return cached as PostsByRating;
 
   let failed = false; // see cacheUnlessPartial
@@ -150,7 +150,7 @@ export async function getRandomPosts(
   ): Promise<DanbooruPost | null> => {
     try {
       const normalizedName = userInfo.name.replace(/ /g, '_');
-      // status:active excludes banned/deleted posts — without it, random
+      // status:active excludes banned/deleted posts; without it, random
       // could land on a banned post and render an empty card (user report).
       const query = `user:${normalizedName} rating:${rating} status:active`;
       const url = `/posts/random.json?tags=${encodeURIComponent(query)}&only=id,preview_file_url,file_url,media_asset[variants],rating,score,fav_count,created_at,tag_string_artist,tag_string_copyright,tag_string_character`;

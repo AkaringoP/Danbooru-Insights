@@ -1,5 +1,5 @@
 /**
- * A dashboard open's data as named resources (v10 stage 2).
+ * A dashboard open's data as named resources.
  *
  * A resource is made the first time something asks for it, and every later
  * ask in the same open gets the same promise. A widget names the resources it
@@ -8,7 +8,7 @@
  * it loads ({@link ResourceLoadContext.need}).
  *
  * Every load is traced: who asked for it, when it started, how long it took
- * and how it ended. The trace is what the logs show — a debug line per
+ * and how it ended. The trace is what the logs show: a debug line per
  * resource as it starts and ends, a warning naming the resource, the widgets
  * that asked for it and what was still loading when one fails, and a summary
  * when a whole load ends. The spinner follows the same trace: one step per

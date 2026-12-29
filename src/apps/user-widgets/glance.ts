@@ -24,7 +24,7 @@ const log = createLogger('UserAnalytics');
 /**
  * Mounts the card in `parent` and keeps it live: a status-pie revalidate
  * (lifetime deleted / pending / flagged / banned counts) re-renders it in
- * place. Any builder failure only drops the card — the dashboard keeps
+ * place. Any builder failure only drops the card: the dashboard keeps
  * rendering. The listener goes with the dashboard (`listen`).
  */
 export function wireSummaryCard(

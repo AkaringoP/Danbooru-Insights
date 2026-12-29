@@ -4,12 +4,11 @@
  *
  * All values are resolved from the live CSS custom properties defined in
  * styles.ts, so they automatically reflect the current dark/light mode.
- * Call `getPalette()` each time you need colors — the result is a fresh
+ * Call `getPalette()` each time you need colors: the result is a fresh
  * snapshot of the current computed values.
  *
- * Also exposes the dashboard-theme application helpers (previously living
- * in `src/main.ts`). Apps and popovers consume these directly without
- * back-importing from the entry-point.
+ * Also exposes the dashboard-theme application helpers, here so that apps
+ * and popovers can use them without back-importing from the entry-point.
  */
 import {currentSeason} from '../core/seasons';
 import type {SettingsManager} from '../core/settings';

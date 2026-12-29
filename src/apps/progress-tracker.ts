@@ -4,8 +4,8 @@
  * Used by both `UserAnalyticsApp` and `TagAnalyticsApp` to surface what
  * the data layer is currently doing while the dashboard loads. Without
  * this, the spinner shows a static "Analyzing contributions and trends"
- * message — fine when loads were ~1-2 s, surprisingly long after v9.6's
- * count-cache TTL added 5-15 s stale-refresh paths.
+ * message: fine for a load of ~1-2 s, surprisingly long on the 5-15 s
+ * paths that refresh counts past their count-cache TTL.
  *
  * Design:
  *   - The user dashboard's resource store (`dashboard-resources.ts`)
@@ -13,7 +13,7 @@
  *     one step per resource, and the detail line as the resource at work
  *     (`<resource>: <message>`, from the data layer's `reportSubStatus`).
  *   - The spinner consumes a flat `ProgressState` of `{label, detail?}`
- *     — last-wins.
+ *     (last wins).
  */
 
 /** Snapshot of the loading spinner UI state. */

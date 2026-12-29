@@ -4,8 +4,8 @@ import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import type {Mock} from 'vitest';
 
 // Stub heavy DOM-builders and chart renderers so renderDashboard never has
-// to drag in D3, CalHeatmap or the per-widget DOM scaffolding. T-18/T-19
-// cover those in their own specs; here we want the orchestration shell.
+// to drag in D3, CalHeatmap or the per-widget DOM scaffolding. Other
+// specs cover those; here we want the orchestration shell.
 vi.mock('../../../src/apps/user-widgets/pie-render', () => ({
   renderPieWidget: vi.fn(),
 }));
@@ -240,7 +240,7 @@ describe('UserAnalyticsApp.renderDashboard - zero-uploads branch', () => {
     expect(h2?.textContent).toContain('Analytics Dashboard');
     expect(content.textContent).toContain(TARGET_USER.name);
 
-    // Empty-state marker — the 📭 emoji is the canonical signal.
+    // Empty-state marker: the 📭 emoji is the canonical signal.
     expect(content.textContent).toContain('📭');
     expect(content.textContent).toContain('No uploads to analyze');
 
@@ -287,7 +287,7 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
       quickSync: quickSync as unknown as Mock,
     });
 
-    // The dashboard load runs after quickSync — let it throw and assert on
+    // The dashboard load runs after quickSync, so let it throw and assert on
     // the quickSync side effects before the throw.
     stopAtDashboardLoad(app);
     const renderPromise = app.renderDashboard().catch(() => {});
@@ -303,7 +303,7 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
   it('does NOT invoke quickSyncAllPosts when total exceeds MAX_OPTIMIZED_POSTS', async () => {
     const {app} = makeApp();
     const {quickSync} = stubDataManager(app.dataManager, {
-      // Local cache mostly empty but total is > the quick-sync threshold —
+      // Local cache mostly empty but total is > the quick-sync threshold,
       // path falls through to syncSkipped and the dashboard load.
       syncStats: {count: 0, lastDate: null},
       totalCount: 5000,
@@ -330,8 +330,8 @@ describe('UserAnalyticsApp.renderDashboard - quick-sync branch', () => {
 });
 
 describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
-  // "Open without syncing" above the least slack (10) used to be ignored here:
-  // the header called the rows synced and the click met this view.
+  // "Open without syncing" above the least slack (10) has to count here too,
+  // or the header calls the rows synced and the click meets this view.
   it.each([
     {threshold: 50, missing: 50, gate: false},
     {threshold: 50, missing: 51, gate: true},
@@ -358,8 +358,8 @@ describe('UserAnalyticsApp.renderDashboard - resume-sync gate', () => {
   );
 
   it('shows the resume view from the pre-check, before any dashboard fetch', async () => {
-    // A large account left short by a failed sync used to sit through the
-    // whole 14-step count load before this view replaced the spinner.
+    // A large account left short by a failed sync must not sit through the
+    // whole 14-step count load before this view replaces the spinner.
     const {app, content} = makeApp();
     stubDataManager(app.dataManager, {
       syncStats: {count: 41_800, lastDate: '2026-10-28'},
@@ -514,10 +514,10 @@ describe('UserAnalyticsApp.buildMiniReportButton', () => {
 });
 
 // ============================================================
-// 📊 waits for the contribution graph (G-7)
+// 📊 waits for the contribution graph
 // ============================================================
 
-describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
+describe('UserAnalyticsApp report button: Grass first', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -730,7 +730,7 @@ describe('UserAnalyticsApp report button — Grass first (G-7)', () => {
 });
 
 // ============================================================
-// schedulePieRevalidate — eager visible tab / lazy deferred tabs
+// schedulePieRevalidate: eager visible tab / lazy deferred tabs
 // ============================================================
 
 describe('schedulePieRevalidate', () => {
@@ -900,7 +900,7 @@ describe('schedulePieRevalidate', () => {
   });
 });
 
-describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () => {
+describe('UserAnalyticsApp.performPartialSync: sync outcome reporting', () => {
   /** Force the worker-pool branch: quickSync handles <= 1200 posts. */
   const BIG_USER_TOTAL = 5000;
 
@@ -938,7 +938,7 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
   it('stays silent when the run never started', async () => {
     // Blocked by the global lock: nothing was fetched, so "some posts could
     // not be fetched" would be plainly untrue. Both cases report
-    // complete:false — only `started` tells them apart.
+    // complete:false: only `started` tells them apart.
     const {app} = makeApp();
     stubForFullSync(app, {complete: false, started: false});
 
@@ -986,7 +986,7 @@ describe('UserAnalyticsApp.performPartialSync — sync outcome reporting', () =>
   });
 });
 
-describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
+describe('wireSummaryCard: dashboard At a glance (lifetime)', () => {
   /** One dashboard open's lifetime; the next open aborts it. */
   let open: AbortController;
   const listen = (
@@ -1048,7 +1048,7 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
     wireSummaryCard(root, input(), listen);
     expect(root.firstElementChild?.className).toBe('di-ps-card');
     expect(cardText(root)).toContain(
-      'Uploading since 2021-03. All 1,000 uploads are clean — 2 deleted (0.2%)',
+      'Uploading since 2021-03. All 1,000 uploads are clean: 2 deleted (0.2%)',
     );
   });
 
@@ -1094,7 +1094,7 @@ describe('wireSummaryCard — dashboard At a glance (lifetime)', () => {
   });
 });
 
-describe('renderDashboard — one data manager per open', () => {
+describe('renderDashboard: one data manager per open', () => {
   /**
    * The manager the open's resources read the rows with keeps their one
    * scan and drops it when the catch-up or a backfill changes them. A
@@ -1338,7 +1338,7 @@ describe('renderDashboard — one data manager per open', () => {
   });
 });
 
-describe('showSyncSettingsPopover — saves through the page settings', () => {
+describe('showSyncSettingsPopover: saves through the page settings', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     localStorage.clear();

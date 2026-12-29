@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The user dashboard's Uploads and User History cards (split out of the old
- * renderSummaryCards in v10 stage 1) and the dashboard's backfill handle.
+ * The user dashboard's Uploads and User History cards and the dashboard's
+ * backfill handle.
  */
 import {describe, it, expect, vi} from 'vitest';
 import {

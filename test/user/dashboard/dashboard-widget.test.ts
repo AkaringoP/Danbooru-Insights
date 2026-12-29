@@ -49,7 +49,7 @@ beforeEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('mountWidgets — layout', () => {
+describe('mountWidgets: layout', () => {
   it('pairs consecutive half widgets in a row and gives a full one a block', async () => {
     const {lifetime, ctx, parent} = setup();
     const defs = [
@@ -124,7 +124,7 @@ describe('widgetsInLayout', () => {
   });
 });
 
-describe('mountWidgets — locked widgets', () => {
+describe('mountWidgets: locked widgets', () => {
   it('does not draw a widget under its threshold', async () => {
     const {lifetime, ctx, parent} = setup(42);
     const mount = vi.fn();
@@ -152,7 +152,7 @@ describe('mountWidgets — locked widgets', () => {
   });
 });
 
-describe('mountWidgets — order', () => {
+describe('mountWidgets: order', () => {
   it('mounts synchronous widgets before returning, then waits for each async one', async () => {
     const {lifetime, ctx, parent} = setup();
     const seen: string[] = [];
@@ -197,7 +197,7 @@ describe('mountWidgets — order', () => {
   });
 });
 
-describe('mountWidgets — NSFW and lifetime', () => {
+describe('mountWidgets: NSFW and lifetime', () => {
   it('passes an NSFW change to every mounted widget, in order', async () => {
     const {lifetime, ctx, parent} = setup();
     const seen: string[] = [];
@@ -282,7 +282,7 @@ describe('mountWidgets — NSFW and lifetime', () => {
   });
 });
 
-describe("mountWidgets — each widget's lifetime", () => {
+describe("mountWidgets: each widget's lifetime", () => {
   it('gives each widget a signal of its own, ended with the dashboard', async () => {
     const {lifetime, ctx, parent} = setup();
     const signals: AbortSignal[] = [];
@@ -322,7 +322,7 @@ describe("mountWidgets — each widget's lifetime", () => {
   });
 });
 
-describe('mountWidgets — setWidgets', () => {
+describe('mountWidgets: setWidgets', () => {
   it('releases a widget no longer listed and removes its cell', async () => {
     const {lifetime, ctx, parent} = setup();
     const destroyB = vi.fn();
@@ -478,7 +478,7 @@ describe('mountWidgets — setWidgets', () => {
   });
 });
 
-describe('mountWidgets — a widget that fails', () => {
+describe('mountWidgets: a widget that fails', () => {
   const retryIn = (parent: HTMLElement) =>
     parent.querySelector<HTMLButtonElement>('.di-load-failed-retry')!;
   const settle = () => new Promise(r => setTimeout(r, 0));

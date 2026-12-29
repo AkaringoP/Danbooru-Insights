@@ -72,7 +72,7 @@ describe('buildDistributionApprox', () => {
     const others = slices.find(s => s.isOther);
     expect(others).toBeDefined();
     expect(others?.key).toBe('others');
-    // Floor of 1000 × residual — residual is ≈0.1 with float wiggle, so
+    // Floor of 1000 × residual: residual is ≈0.1 with float wiggle, so
     // accept 99 or 100 (both within rounding error of 10%).
     expect(others?.count).toBeGreaterThanOrEqual(99);
     expect(others?.count).toBeLessThanOrEqual(100);

@@ -13,10 +13,10 @@ const log = createLogger('Analytics');
 
 /**
  * Input counts for Untagged translation inclusion-exclusion formula.
- * See PLAN.md §9 for derivation and TC-A~E in test/user/widgets/translation-distribution.test.ts.
+ * See test/user/widgets/translation-distribution.test.ts for the cases.
  */
 export interface UntaggedTranslationCounts {
-  /** |user:X *_text| — all posts with any _text tag */
+  /** |user:X *_text|: all posts with any _text tag */
   t: number;
   /** |user:X english_text| = |T ∩ E| (english_text ⊆ T) */
   a: number;
@@ -36,9 +36,7 @@ export interface UntaggedTranslationCounts {
  *
  * Assumption (Assumption-1): |R ∩ TR| ≈ 0 (translation_request and translated
  * are mutually exclusive states). Necessary because |T ∩ R ∩ TR| requires a
- * 3-tag query which exceeds the Member(Blue) 2-tag limit.
- *
- * See PLAN.md §9 for full derivation.
+ * 4-term search (`user:` counts), one over a Member's limit of 3.
  */
 export function computeUntaggedTranslation(
   counts: UntaggedTranslationCounts,
@@ -48,8 +46,8 @@ export function computeUntaggedTranslation(
 }
 
 /**
- * A pie slice whose search is over the viewer's tag limit (T-408): not
- * asked, shown locked, and — like any unknown count — given no share.
+ * A pie slice whose search is over the viewer's tag limit: not asked,
+ * shown locked and, like any unknown count, given no share.
  */
 function markLocked(slice: DistributionItem): void {
   slice.unknown = true;
@@ -57,13 +55,13 @@ function markLocked(slice: DistributionItem): void {
 }
 
 /**
- * The three counts behind the commentary pie's "Untagged" (T-408, decision
- * G-5): posts with commentary, and those of them tagged `commentary` or
+ * The three counts behind the commentary pie's "Untagged": posts with
+ * commentary, and those of them tagged `commentary` or
  * `commentary_request`. Untagged ≈ total − both, assuming the two tags
- * rarely meet on a post (Translation's Untagged assumes the same). Up to 3
- * search terms: a Member can run them all, an anonymous viewer the first
- * only. The old single query (`has:commentary -commentary
- * -commentary_request`) was 4 terms, over every limit below Gold.
+ * rarely meet on a post (Translation's Untagged assumes the same). Up to
+ * 3 search terms: a Member can run them all, an anonymous viewer the
+ * first only. One query (`has:commentary -commentary
+ * -commentary_request`) would be 4 terms, over every limit below Gold.
  */
 function buildUntaggedCommentaryQueries(prefix: string): {
   total: string;
@@ -92,8 +90,9 @@ function computeUntaggedCommentary(counts: {
  * `user:X` prefix they cost up to 3 search terms (`user:` and the `*_text`
  * wildcard count): fine for a Member (3), a 422 for an anonymous viewer (2).
  *
- * `prefix` is prepended to every subquery — `user:X` for user-side translation
- * distribution, a single tag name (e.g. `sword`) for tag-side. Pass it
+ * `prefix` is prepended to every subquery: `user:X` for user-side
+ * translation distribution, a single tag name (e.g. `sword`) for tag-side.
+ * Pass it
  * already-normalized (spaces → underscores, no trailing whitespace).
  */
 export function buildUntaggedTranslationQueries(prefix: string): {
@@ -163,7 +162,7 @@ export async function getCommentaryDistribution(
       color: '#ffc107',
     },
     {
-      // Three counts (T-408): see buildUntaggedCommentaryQueries.
+      // Three counts: see buildUntaggedCommentaryQueries.
       name: 'Untagged',
       tagName: 'untagged_commentary',
       untagged: true,
@@ -180,8 +179,8 @@ export async function getCommentaryDistribution(
     isOther: false,
     color: cat.color,
   }));
-  // The two tag slices from the rows (T-703). Untagged is `has:commentary`
-  // — whether the post has an artist commentary, not a tag — so it is
+  // The two tag slices from the rows. Untagged is `has:commentary`
+  // (whether the post has an artist commentary, not a tag), so it is
   // always counted.
   const local = await manager.getLocalTagCounts(uploaderId);
 
@@ -297,7 +296,7 @@ export async function getTranslationDistribution(
     color: cat.color,
   }));
 
-  // From the rows (T-703): Untagged exactly, where the counts estimate it.
+  // From the rows: Untagged exactly, where the counts estimate it.
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
     results,
@@ -316,12 +315,12 @@ export async function getTranslationDistribution(
       try {
         if (item.useInclusionExclusion) {
           // Untagged via inclusion-exclusion: max(0, t − a − b − c + ab + ac).
-          // See PLAN.md §9 for derivation. b, c, ab and ac are 3 terms
-          // (the `*_text` wildcard counts), so an anonymous viewer gets a
+          // b, c, ab and ac are 3 terms (the `*_text` wildcard counts),
+          // so an anonymous viewer gets a
           // 422 on them; any lost term throws and leaves Untagged unknown
           // rather than computed from a 0 that is not one.
           const q = buildUntaggedTranslationQueries(`user:${normalizedName}`);
-          // Over the viewer's limit, none of the six is sent (T-408).
+          // Over the viewer's limit, none of the six is sent.
           if (![q.t, q.a, q.b, q.c, q.ab, q.ac].every(fitsViewerTagLimit)) {
             markLocked(results[item.idx]);
             return;
@@ -419,8 +418,8 @@ export async function getGenderDistribution(
 
   // `originalTag` preserves the semantic OR query for click navigation
   // (matches the conceptual count query). On Gold+ accounts this navigates to
-  // the full union of girl/boy/other variants. On Member(Blue) accounts the
-  // 6-tag query exceeds the 2-tag limit and Danbooru returns an error page —
+  // the full union of girl/boy/other variants. Below Gold the 7-term
+  // query is over the tag limit and Danbooru returns an error page,
   // consistent with Translation Untagged click behavior.
   // A group's count is the sum of its tags' counts, on both paths.
   const girls = ['1girl', '2girls', '3girls', '4girls', '5girls', '6+girls'];
@@ -487,7 +486,7 @@ export async function getGenderDistribution(
     color: cat.color,
   }));
 
-  // From the rows (T-703).
+  // From the rows.
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
     results,
@@ -577,7 +576,7 @@ export async function getBreastsDistribution(
     isOther: false,
   }));
 
-  // Calculate Counts — from the rows when they can (T-703).
+  // Calculate Counts, from the rows when they can.
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
     results,
@@ -598,7 +597,7 @@ export async function getBreastsDistribution(
     .filter(r => r.count > 0)
     .sort((a, b) => b.count - a.count);
 
-  // Reuse unchanged thumbs before this write replaces the cache (L-2).
+  // Reuse unchanged thumbs before this write replaces the cache.
   await manager.carryOverThumbs(cacheKey, uploaderId, filtered);
   const shown = await manager.cacheUnlessPartial(
     cacheKey,
@@ -674,7 +673,7 @@ export async function getHairLengthDistribution(
     };
   });
 
-  // From the rows when they can (T-703): "Bald" is `bald` or `bald_female`,
+  // From the rows when they can: "Bald" is `bald` or `bald_female`,
   // with nothing to lock for a logged-out viewer.
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
@@ -687,7 +686,7 @@ export async function getHairLengthDistribution(
   await manager.mapConcurrent(fromRows ? [] : results, 3, async obj => {
     if (reportSubStatus) reportSubStatus(`Fetching Hair Length: ${obj.name}`);
     const query = `user:${normalizedName} ${obj.originalTag}`;
-    // "Bald" is 3 terms: not sent for an anonymous viewer (T-408).
+    // "Bald" is 3 terms: not sent for an anonymous viewer.
     if (!fitsViewerTagLimit(query)) {
       markLocked(obj);
       return;
@@ -703,7 +702,7 @@ export async function getHairLengthDistribution(
   const filtered = results
     .filter(r => r.count > 0 || r.unknown)
     .sort((a, b) => b.count - a.count);
-  // Reuse unchanged thumbs before this write replaces the cache (L-2).
+  // Reuse unchanged thumbs before this write replaces the cache.
   await manager.carryOverThumbs(cacheKey, uploaderId, filtered);
   const shown = await manager.cacheUnlessPartial(
     cacheKey,
@@ -778,7 +777,7 @@ export async function getHairColorDistribution(
     isOther: false,
   }));
 
-  // From the rows when they can (T-703).
+  // From the rows when they can.
   const fromRows = await manager.fillFromLocalTags(
     uploaderId,
     results,
@@ -798,7 +797,7 @@ export async function getHairColorDistribution(
   const filtered = results
     .filter(r => r.count > 0)
     .sort((a, b) => b.count - a.count);
-  // Reuse unchanged thumbs before this write replaces the cache (L-2).
+  // Reuse unchanged thumbs before this write replaces the cache.
   await manager.carryOverThumbs(cacheKey, uploaderId, filtered);
   const shown = await manager.cacheUnlessPartial(
     cacheKey,

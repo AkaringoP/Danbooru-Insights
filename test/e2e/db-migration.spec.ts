@@ -1,7 +1,7 @@
 import {expect, test, type Page} from '@playwright/test';
 
 /**
- * The database incident of v9.12.2 in a real browser IndexedDB (T-805):
+ * The database incident of v9.12.2 in a real browser IndexedDB:
  * an old copy of the script (v5.x–v8, Dexie 4 through an unpinned
  * @require) reopens the database v9 upgraded to schema v13, puts back the
  * `posts` indexes v13 dropped and raises the native version 130 → 131.
@@ -61,7 +61,7 @@ async function openPage(page: Page): Promise<void> {
   await page.waitForSelector('body[data-ready="1"]', {state: 'attached'});
 }
 
-/** One page load of the old copy: opens with its own schema, maybe seeds. */
+/** A page load of the old copy: opens with its own schema, maybe seeds. */
 function oldCopy(page: Page, seed: boolean): Promise<Step> {
   return page.evaluate(
     async ({schema, seed}) => {
