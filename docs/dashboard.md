@@ -378,6 +378,10 @@ Every upload as a dot by date and score (or general tag count), coloured by rati
 ### Median band
 
 Over the points are drawn the median of each month's visible points (score, or general tag count in Tag Count mode) as a line, and their middle half (Q1 to Q3) as a shaded band, in `--di-link`.
+### The line at ten tags
+
+In Tag Count mode the red 10 on the axis opens a box with the uploads under ten tags, by general tags and by tags in all, each a link to its search. Without a year opened the numbers are the account's (`userStats`). With one opened they are that year's, counted from the points (`countUnderTenTags`), and the searches carry `date:<year>-01-01..<year>-12-31`. The count by all tags is the unknown mark when a row of the year was stored before that count was kept.
+
 
 - Months are used while at most 60 are in view, quarters beyond (`bandPeriodFor`; the browser's calendar, as the axis).
 - A period with fewer than 10 points breaks the band.

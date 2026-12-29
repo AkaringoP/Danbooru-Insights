@@ -5662,6 +5662,7 @@ describe('one row scan per dashboard open', () => {
       d: Date.parse('2020-03-02T23:59:00.000+09:00'),
       s: 3,
       t: 8,
+      tc: 13,
       r: 's',
       dn: -1,
       del: true,

@@ -334,7 +334,7 @@ export function renderScatterPlot(
   wireYearReset(state, dom, rerender, clearYThreshold);
 
   // Wire the Y=10 hit affordance (Tag Count mode tooltip)
-  wireY10Tooltip(state, dom, options, context, rerender);
+  wireY10Tooltip(state, dom, options, context, scatterData, rerender);
 
   // Popover renderer (returns the showPopover function captured by drag wire)
   const showPopover = createScatterPopover(state, dom, options);

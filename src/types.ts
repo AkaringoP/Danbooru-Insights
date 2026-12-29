@@ -370,6 +370,8 @@ export interface ScatterDataPoint {
   s: number;
   /** General tag count. */
   t: number;
+  /** Tag count in all. Undefined for a row stored before it was kept. */
+  tc?: number;
   /** Rating (g/s/q/e). */
   r: string;
   /** Down score (negative integer; undefined if not yet backfilled). */

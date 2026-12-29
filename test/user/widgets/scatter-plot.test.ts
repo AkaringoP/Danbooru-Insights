@@ -398,6 +398,34 @@ describe('the scatter plot', () => {
       expect(dots().map(d => d.alpha)).toEqual([1, 1, 1, 1]);
     });
 
+    it('is about the year opened: its own numbers, its searches with the year', () => {
+      const posts = FOUR().map(p => ({...p, tc: p.t + 3}));
+      const {host, button, canvas, mouse} = plot(posts, {userStats});
+      button('Tag Count').click();
+      // 2023: one of its two uploads has 5 general tags, 8 in all.
+      mouse(canvas, 'click', 200, 270);
+      tenOf(host).click();
+      expect(note().textContent).toContain('Uploads with < 10 tags in 2023');
+      const links = [...note().querySelectorAll('a')];
+      expect(links.map(a => a.textContent)).toEqual(['1 →', '1 →']);
+      expect(
+        links.map(a => decodeURIComponent(a.getAttribute('href')!)),
+      ).toEqual([
+        '/posts?tags=user:a_b gentags:<10 date:2023-01-01..2023-12-31',
+        '/posts?tags=user:a_b tagcount:<10 date:2023-01-01..2023-12-31',
+      ]);
+    });
+
+    it('gives no number of all tags when a row of the year has none stored', () => {
+      const {host, button, canvas, mouse} = plot(FOUR(), {userStats});
+      button('Tag Count').click();
+      mouse(canvas, 'click', 200, 270);
+      tenOf(host).click();
+      expect([...note().querySelectorAll('a')].map(a => a.textContent)).toEqual(
+        ['1 →', '\u2014 →'],
+      );
+    });
+
     it('holds a keyboard between its links until Escape', () => {
       const {host, button} = plot(FOUR(), {userStats});
       button('Tag Count').click();
