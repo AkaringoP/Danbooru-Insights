@@ -4,6 +4,21 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.7.1"></a>
+
+## v10.7.1: Whose tag it was
+
+### Fixed
+
+- **Created Tags could list another user's tags**: a short name also got the
+  tags of a longer name that holds it. The reports are now read by the user's
+  id, so an earlier name that someone else has taken since brings none of theirs.
+- **An aliased tag could be shown as "Empty" with 0 posts**, when Danbooru did
+  not say where it was aliased to. Its status is now "Not checked" with "?" for
+  the posts, and the next load asks again.
+
+---
+
 <a id="v10.7.0"></a>
 
 ## v10.7.0: A second look at everything
