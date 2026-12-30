@@ -25,7 +25,7 @@ let formerNames: Array<{original_name: string | null}>;
 let reports: Array<{body: string; created_at?: string}>;
 let tags: Tag[];
 let aliases: Record<string, string>;
-/** The paths that answer an error, with the reply each gives. */
+/** The paths that fail, with what each does in place of its answer. */
 let broken: Record<string, () => {status: number; body: unknown}>;
 let asked: URL[];
 let db: Database;
@@ -95,6 +95,9 @@ const askedFor = (pathname: string, field: string) =>
     .map(url => url.searchParams.get(`search[${field}]`));
 
 const refused = () => ({status: 500, body: {success: false}});
+const unanswered = () => {
+  throw new Error('offline');
+};
 
 beforeEach(() => {
   db = new Database();
@@ -217,12 +220,7 @@ describe('the names the user had', () => {
 
   it.each([
     ['refused', refused],
-    [
-      'not answered',
-      () => {
-        throw new Error('offline');
-      },
-    ],
+    ['not answered', unanswered],
   ])('leave the current one when they are %s', async (_, failure) => {
     broken['/user_name_change_requests.json'] = failure;
     reports = [report('2026-03-01', row('cape', 'Painter'))];
@@ -267,6 +265,35 @@ describe('an empty tag', () => {
       'red_cape',
     ]);
   });
+
+  it.each([
+    ['refused', refused],
+    ['not answered', unanswered],
+  ])(
+    'has no known number of posts while its alias is %s, and is asked again',
+    async (_, failure) => {
+      tags = [
+        {name: 'red_cape', post_count: 0},
+        {name: 'hood', post_count: 7},
+        {name: 'cape', post_count: 500},
+      ];
+      aliases = {red_cape: 'cape'};
+      broken['/tag_aliases.json'] = failure;
+
+      expect(await load()).toMatchObject([
+        {tagName: 'hood', postCount: 7},
+        {tagName: 'red_cape', postCount: null, aliasedTo: null},
+      ]);
+      expect(await db.piestats.count()).toBe(0);
+
+      broken = {};
+      expect(await load()).toMatchObject([
+        {tagName: 'red_cape', postCount: 500, aliasedTo: 'cape'},
+        {tagName: 'hood', postCount: 7},
+      ]);
+      expect(await db.piestats.count()).toBe(1);
+    },
+  );
 });
 
 describe('the progress', () => {

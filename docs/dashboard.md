@@ -406,6 +406,8 @@ The tags this user created, from NNTBot's tag reports, loaded when asked (`creat
 
 A report names the updaters of a tag as links to their profiles. A row is the user's when one of the links has their id: a former name can be another account's today, and a short name is part of longer ones. Without an id on the page the whole name is compared. The reports themselves are found by name, the former names included.
 
+An empty tag may have been aliased, its posts now under another name. When that could not be checked, the tag says "Not checked" with "?" for its posts, and the list is not cached, so the next load asks again.
+
 ## Tag Cloud
 
 The tags this user uploads more often than Danbooru as a whole does, larger the more they stand out, by category: general, artist, copyright, character (`tag-cloud.ts`). It is locked under 100 uploads. A failed load is drawn as in [Failures](#failures).

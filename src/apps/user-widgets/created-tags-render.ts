@@ -59,6 +59,9 @@ export function renderCreatedTagsWidget(
     if (item.isDeprecated) {
       return '<span class="di-created-tags-status di-created-tags-status--deprecated">Deprecated</span>';
     }
+    if (item.postCount === null) {
+      return '<span class="di-created-tags-status di-created-tags-status--empty" title="Danbooru did not say whether this tag was aliased to another">Not checked</span>';
+    }
     if (item.postCount === 0) {
       return '<span class="di-created-tags-status di-created-tags-status--empty">Empty</span>';
     }
@@ -68,7 +71,7 @@ export function renderCreatedTagsWidget(
   const sortItems = () => {
     const dir = sortDir === 'desc' ? -1 : 1;
     if (sortMode === 'posts') {
-      items.sort((a, b) => dir * (a.postCount - b.postCount));
+      items.sort((a, b) => dir * ((a.postCount ?? -1) - (b.postCount ?? -1)));
     } else if (sortMode === 'name') {
       items.sort((a, b) => dir * a.displayName.localeCompare(b.displayName));
     } else if (sortMode === 'date') {
@@ -121,7 +124,7 @@ export function renderCreatedTagsWidget(
       const wikiTarget = encodeURIComponent(item.aliasedTo ?? item.tagName);
       html += `<tr class="di-created-tags-row">
         <td><a href="/wiki_pages/${wikiTarget}" target="_blank" class="di-created-tags-link">${escapeHtml(item.displayName)}</a></td>
-        <td class="di-created-tags-posts">${item.postCount.toLocaleString()}</td>
+        <td class="di-created-tags-posts">${item.postCount?.toLocaleString() ?? '?'}</td>
         <td>${getStatusHtml(item)}</td>
         <td class="di-created-tags-date">${item.reportDate}</td>
       </tr>`;

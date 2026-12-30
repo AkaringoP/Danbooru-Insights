@@ -90,7 +90,8 @@ export function parseNewGeneralTags(
 /**
  * Fetches tags created by a user from NNTBot forum reports.
  * Automatically searches previous usernames via user_name_change_requests API.
- * Results are enriched with current tag status and alias info.
+ * Results are enriched with current tag status and alias info. A list with a
+ * tag whose alias could not be checked is not cached.
  *
  * @param userInfo The target user.
  * @param onProgress Optional progress callback for UI updates.
@@ -227,20 +228,18 @@ export async function getCreatedTags(
       `Checking aliases for ${counted(emptyTagNames.length, 'empty tag')}…`,
     );
     const aliasMap = new Map<string, string>();
+    const aliasUnknown = new Set<string>();
     let aliasChecked = 0;
 
     await manager.mapConcurrent(emptyTagNames, 5, async (name: string) => {
       try {
         const aliasUrl = `/tag_aliases.json?search[antecedent_name]=${encodeURIComponent(name)}&search[status]=active&limit=1`;
-        const aliasResp = await manager.rateLimiter
-          .fetch(aliasUrl)
-          .then(r => r.json());
-        if (Array.isArray(aliasResp) && aliasResp.length > 0) {
-          aliasMap.set(name, aliasResp[0].consequent_name);
-        }
+        const [alias] = await fetchList<{consequent_name: string}>(aliasUrl);
+        if (alias) aliasMap.set(name, alias.consequent_name);
       } catch {
-        // The tag stays in the list as an empty one, without the name it
-        // was aliased to.
+        // The rest of the list stands without it: the tag is shown as one
+        // whose posts are not known, and the list is not kept.
+        aliasUnknown.add(name);
       }
       aliasChecked++;
       if (aliasChecked % 10 === 0 || aliasChecked === emptyTagNames.length) {
@@ -272,9 +271,11 @@ export async function getCreatedTags(
       const status = tagStatusMap.get(raw.tagName);
       const alias = aliasMap.get(raw.tagName) || null;
       // For aliased tags, show the consequent tag's post count
-      const postCount = alias
+      let postCount: number | null = alias
         ? (aliasPostCounts.get(alias) ?? 0)
         : (status?.postCount ?? 0);
+      // Its posts may all be under the name it was aliased to.
+      if (aliasUnknown.has(raw.tagName)) postCount = null;
       return {
         tagName: raw.tagName,
         displayName: raw.tagName.replace(/_/g, ' '),
@@ -285,10 +286,11 @@ export async function getCreatedTags(
       };
     });
 
-    // Sort by post count descending
-    items.sort((a, b) => b.postCount - a.postCount);
+    // Sort by post count descending, the unknown ones last
+    items.sort((a, b) => (b.postCount ?? -1) - (a.postCount ?? -1));
 
-    if (uploaderId) await manager.saveStats(cacheKey, uploaderId, items);
+    if (uploaderId && aliasUnknown.size === 0)
+      await manager.saveStats(cacheKey, uploaderId, items);
     return items;
   } catch (e: unknown) {
     log.warn('Failed to fetch created tags', {error: e});
