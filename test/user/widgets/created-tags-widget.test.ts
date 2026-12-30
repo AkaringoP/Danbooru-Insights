@@ -61,7 +61,7 @@ describe('a load that failed is not "none"', () => {
 describe('the table of created tags', () => {
   const tag = (
     tagName: string,
-    postCount: number,
+    postCount: number | null,
     reportDate: string,
     more: Partial<CreatedTagItem> = {},
   ): CreatedTagItem => ({
@@ -158,6 +158,19 @@ describe('the table of created tags', () => {
       '/wiki_pages/new_%3Cname%3E',
       '/wiki_pages/new_%3Cname%3E',
     ]);
+  });
+
+  it('does not call a tag empty whose alias could not be checked', async () => {
+    const {column, sort} = await setUp([
+      tag('unsure', null, '2024-01-01'),
+      tag('gone', 0, '2024-01-01'),
+      tag('live', 4, '2024-01-01'),
+    ]);
+    expect(column(0)).toEqual(['live', 'gone', 'unsure']);
+    expect(column(1)).toEqual(['4', '0', '?']);
+    expect(column(2)).toEqual(['Active', 'Empty', 'Not checked']);
+    sort('posts').click();
+    expect(column(0)).toEqual(['unsure', 'gone', 'live']);
   });
 
   it('comes in pages of twenty, a new sort starting at the first', async () => {
