@@ -4,6 +4,17 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.7.2"></a>
+
+## v10.7.2: Room for the delete button
+
+### Fixed
+
+- **The tag dashboard's close button covered half of 🗑**: a click there closed
+  the window instead. It is now its own size and stands beside it.
+
+---
+
 <a id="v10.7.1"></a>
 
 ## v10.7.1: Whose tag it was
