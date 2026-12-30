@@ -19,6 +19,7 @@
     "test:e2e": "playwright test",
     "test:e2e:grass": "playwright test grass-renderer profile-layout settings-popover",
     "test:e2e:user": "playwright test user-analytics pie-widget",
+    "test:e2e:tag": "playwright test tag-analytics",
     "test:e2e:a11y": "playwright test a11y",
     "test:e2e:common": "playwright test smoke db-migration",
     "test:e2e:update": "playwright test --update-snapshots",

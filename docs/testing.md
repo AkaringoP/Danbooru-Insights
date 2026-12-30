@@ -65,11 +65,13 @@ run in Node. Tests on a real IndexedDB import `fake-indexeddb/auto`.
 |---|---|---|
 | `npm run test:e2e:grass` | `grass-renderer`, `profile-layout`, `settings-popover` | The graph and the profile page |
 | `npm run test:e2e:user` | `user-analytics`, `user-analytics-full`, `pie-widget` | The user dashboard and the preview popover |
+| `npm run test:e2e:tag` | `tag-analytics` | The tag dashboard's window |
 | `npm run test:e2e:a11y` | `a11y` | Anything a reader sees, in either dashboard |
 | `npm run test:e2e:common` | `smoke`, `db-migration` | The entry point, the database |
 
 All of it is still run once before a merge (Gate 8). The tag dashboard has no
-pictures of its own: `smoke` opens it, and its parts are unit tested.
+pictures of its own: `tag-analytics` opens it and measures its header, and its
+parts are unit tested.
 
 ## Kinds of tests
 

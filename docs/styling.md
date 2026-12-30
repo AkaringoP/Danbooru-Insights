@@ -28,6 +28,7 @@ Danbooru's stylesheet applies to our markup, and a class does not outrank it as 
 
 - A link that sets `color` lists its states (`a.x, a.x:visited, a.x:hover, a.x:active`): Danbooru's are 0,1,1.
 - A rule for a `<button>`, `<select>` or `<input>` names the element (`button.di-x`).
+- A `<button>` without a box of its own sets `padding` too: Danbooru's `0.25em 1em` more than doubles the width of a "×" and lays it over what stands beside it. The e2e harnesses do not show it, since they load no Danbooru stylesheet: add the rule in the test (`tag-analytics.spec.ts`).
 - Our `<style>` is added after Danbooru's sheet, so an equal selector of ours wins.
 - Among our own rules, a new one goes after any equal rule it must beat.
 
