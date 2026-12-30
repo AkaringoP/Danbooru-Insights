@@ -30,11 +30,14 @@ let broken: Record<string, () => {status: number; body: unknown}>;
 let asked: URL[];
 let db: Database;
 
+/** The accounts of the reports. Painter was Sketcher before. */
+const IDS: Record<string, number> = {Painter: 42, Sketcher: 42, Other: 7};
+
 /** One row of a report's table: a tag and who put it on posts. */
 const row = (tag: string, ...names: string[]) =>
   `[tr]
 [td][[${tag}]] "»":[/posts?tags=x] [/td]
-[td]${names.map((name, i) => `"${name}":[/users/${i + 1}]`).join(', ')}[/td]
+[td]${names.map(name => `"${name}":[/users/${IDS[name]}]`).join(', ')}[/td]
 [/tr]`;
 
 const report = (day: string, ...rows: string[]) => ({

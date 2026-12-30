@@ -16,6 +16,27 @@ interface TagStatusRow {
   is_deprecated?: boolean;
 }
 
+/** An account as a report's row is compared with it. */
+interface ReportedUser {
+  /** Null when the page did not tell it. */
+  id: number | null;
+  name: string;
+}
+
+/**
+ * Whether a row's updaters have this account among them. By the id where it
+ * is known: a name someone gave up can be another account's today. A name is
+ * compared whole, since a short one is part of longer ones.
+ */
+function names(updaterCell: string, user: ReportedUser): boolean {
+  const links = updaterCell.matchAll(/"([^"]+)":\[\/users\/(\d+)\]/g);
+  return [...links].some(([, name, id]) =>
+    user.id === null
+      ? name.toLowerCase() === user.name.toLowerCase()
+      : Number(id) === user.id,
+  );
+}
+
 /**
  * Parses NNTBot forum post body to extract "New General Tags" created by a target user.
  * Exported as static for testability.
@@ -25,17 +46,16 @@ interface TagStatusRow {
  *   [td]"Username":[/users/12345][/td]
  *
  * @param body The DText body of a forum post.
- * @param targetUser The username to filter by (case-insensitive).
+ * @param user Whose tags are wanted.
  * @param reportDate The date of the report (YYYY-MM-DD).
  * @return Array of {tagName, reportDate} for tags created by the target user.
  */
 export function parseNewGeneralTags(
   body: string,
-  targetUser: string,
+  user: ReportedUser,
   reportDate: string,
 ): {tagName: string; reportDate: string}[] {
   const results: {tagName: string; reportDate: string}[] = [];
-  const userLower = targetUser.toLowerCase();
 
   // Find "New General Tags" section
   const sectionStart = body.indexOf('New General Tags');
@@ -57,8 +77,7 @@ export function parseNewGeneralTags(
     const tagDisplay = match[1]; // e.g. "gyaru v" or "mite (idolmaster)"
     const updaterCell = match[2]; // e.g. "AkaringoP":[/users/701499]
 
-    // Check if target user is in the updater cell (case-insensitive)
-    if (updaterCell.toLowerCase().includes(userLower)) {
+    if (names(updaterCell, user)) {
       // Convert display name to raw tag name (spaces → underscores)
       const tagName = tagDisplay.trim().replace(/ /g, '_');
       results.push({tagName, reportDate});
@@ -158,7 +177,11 @@ export async function getCreatedTags(
           ? dateMatch[1]
           : (post.created_at || '').slice(0, 10);
 
-        const parsed = parseNewGeneralTags(body, name, reportDate);
+        const parsed = parseNewGeneralTags(
+          body,
+          {id: uploaderId || null, name},
+          reportDate,
+        );
         for (const tag of parsed) {
           if (!seenTags.has(tag.tagName)) {
             seenTags.add(tag.tagName);
