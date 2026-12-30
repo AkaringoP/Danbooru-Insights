@@ -59,7 +59,7 @@ same rules for the author's other repositories: [shared-standards.md](docs/share
 | `npm run test` | Every unit test. One folder: `test:grass`, `test:user`, `test:tag`, `test:common`, `test:guards` |
 | `npm run coverage` | The tests with coverage and its floors |
 | `npm run check:dead` | knip: unused files, exports, dependencies |
-| `npm run test:e2e` | Playwright. One part: `test:e2e:grass`, `:user`, `:a11y`, `:common` |
+| `npm run test:e2e` | Playwright. One part: `test:e2e:grass`, `:user`, `:tag`, `:a11y`, `:common` |
 | `npm run test:e2e:update` | New baselines, for an intended visual change only |
 | `npm run previews:update` | The layout editor's pictures of the widgets, after a visible change to one: look at them, then commit |
 

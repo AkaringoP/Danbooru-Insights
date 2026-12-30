@@ -3535,14 +3535,26 @@ const GLOBAL_CSS = `
         display: flex;
         flex-direction: column;
     }
-    #tag-analytics-close {
+    /* A <button>, as the user dashboard's: the id outranks Danbooru's
+       button rules, whose padding would lay it over the control beside it.
+       It stands in the gap .di-tag-header-controls leaves, clear of a
+       scrollbar. */
+    button#tag-analytics-close {
         position: absolute;
-        top: 10px;
-        right: 10px;
+        top: 14px;
+        right: 17px;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        margin: 0;
         background: none;
-        border: none;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
         color: var(--di-text, #333);
-        font-size: 1.5rem;
+        font-family: inherit;
+        font-size: 24px;
+        line-height: 1;
         cursor: pointer;
         z-index: 10;
     }
@@ -5257,12 +5269,17 @@ const GLOBAL_CSS = `
         min-height: 36px;
       }
       button#danbooru-grass-modal-close,
-      #tag-analytics-close {
+      button#tag-analytics-close {
         min-width: 44px;
         min-height: 44px;
         display: flex;
         align-items: center;
         justify-content: center;
+      }
+      /* Its 44px reach the control beside it from any further in. */
+      button#tag-analytics-close {
+        top: 8px;
+        right: 8px;
       }
       /* Small controls grow to a finger's size (36px). */
       .top-post-tab {
