@@ -1,5 +1,13 @@
 import {describe, it, expect} from 'vitest';
-import {parseNewGeneralTags as parse} from '../../../src/core/analytics/created-tags';
+import {parseNewGeneralTags} from '../../../src/core/analytics/created-tags';
+
+/** The tags of one account, by its name alone unless an id is given. */
+const parse = (
+  body: string,
+  name: string,
+  reportDate: string,
+  id: number | null = null,
+) => parseNewGeneralTags(body, {id, name}, reportDate);
 
 describe('parseNewGeneralTags', () => {
   it('returns empty array for body without New General Tags section', () => {
@@ -77,6 +85,42 @@ h5. Other`;
 
     const result = parse(body, 'AkaringoP', '2024-01-01');
     expect(result).toHaveLength(1);
+  });
+
+  it('does not take a longer name for the one it holds', () => {
+    const body = `h5. New General Tags
+[tr]
+[td][[some tag]] "»":[/posts] [/td]
+[td]"Joanna":[/users/12345][/td]
+[/tr]
+[tr]
+[td][[my tag]] "»":[/posts] [/td]
+[td]"Ann":[/users/777][/td]
+[/tr]
+h5. Other`;
+
+    const mine = [{tagName: 'my_tag', reportDate: '2024-01-01'}];
+    expect(parse(body, 'ann', '2024-01-01')).toEqual(mine);
+    expect(parse(body, 'ann', '2024-01-01', 777)).toEqual(mine);
+    // Part of every link's address.
+    expect(parse(body, 'users', '2024-01-01')).toEqual([]);
+  });
+
+  it('goes by the id where it is known: a name can change hands', () => {
+    const body = `h5. New General Tags
+[tr]
+[td][[earlier tag]] "»":[/posts] [/td]
+[td]"Sketcher":[/users/77][/td]
+[/tr]
+[tr]
+[td][[later tag]] "»":[/posts] [/td]
+[td]"Sketcher":[/users/777][/td]
+[/tr]
+h5. Other`;
+
+    expect(parse(body, 'Sketcher', '2024-01-01', 77)).toEqual([
+      {tagName: 'earlier_tag', reportDate: '2024-01-01'},
+    ]);
   });
 
   it('handles multiple updaters (comma separated)', () => {

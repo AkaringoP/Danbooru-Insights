@@ -16,6 +16,27 @@ interface TagStatusRow {
   is_deprecated?: boolean;
 }
 
+/** An account as a report's row is compared with it. */
+interface ReportedUser {
+  /** Null when the page did not tell it. */
+  id: number | null;
+  name: string;
+}
+
+/**
+ * Whether a row's updaters have this account among them. By the id where it
+ * is known: a name someone gave up can be another account's today. A name is
+ * compared whole, since a short one is part of longer ones.
+ */
+function names(updaterCell: string, user: ReportedUser): boolean {
+  const links = updaterCell.matchAll(/"([^"]+)":\[\/users\/(\d+)\]/g);
+  return [...links].some(([, name, id]) =>
+    user.id === null
+      ? name.toLowerCase() === user.name.toLowerCase()
+      : Number(id) === user.id,
+  );
+}
+
 /**
  * Parses NNTBot forum post body to extract "New General Tags" created by a target user.
  * Exported as static for testability.
@@ -25,17 +46,16 @@ interface TagStatusRow {
  *   [td]"Username":[/users/12345][/td]
  *
  * @param body The DText body of a forum post.
- * @param targetUser The username to filter by (case-insensitive).
+ * @param user Whose tags are wanted.
  * @param reportDate The date of the report (YYYY-MM-DD).
  * @return Array of {tagName, reportDate} for tags created by the target user.
  */
 export function parseNewGeneralTags(
   body: string,
-  targetUser: string,
+  user: ReportedUser,
   reportDate: string,
 ): {tagName: string; reportDate: string}[] {
   const results: {tagName: string; reportDate: string}[] = [];
-  const userLower = targetUser.toLowerCase();
 
   // Find "New General Tags" section
   const sectionStart = body.indexOf('New General Tags');
@@ -57,8 +77,7 @@ export function parseNewGeneralTags(
     const tagDisplay = match[1]; // e.g. "gyaru v" or "mite (idolmaster)"
     const updaterCell = match[2]; // e.g. "AkaringoP":[/users/701499]
 
-    // Check if target user is in the updater cell (case-insensitive)
-    if (updaterCell.toLowerCase().includes(userLower)) {
+    if (names(updaterCell, user)) {
       // Convert display name to raw tag name (spaces → underscores)
       const tagName = tagDisplay.trim().replace(/ /g, '_');
       results.push({tagName, reportDate});
@@ -71,7 +90,8 @@ export function parseNewGeneralTags(
 /**
  * Fetches tags created by a user from NNTBot forum reports.
  * Automatically searches previous usernames via user_name_change_requests API.
- * Results are enriched with current tag status and alias info.
+ * Results are enriched with current tag status and alias info. A list with a
+ * tag whose alias could not be checked is not cached.
  *
  * @param userInfo The target user.
  * @param onProgress Optional progress callback for UI updates.
@@ -158,7 +178,11 @@ export async function getCreatedTags(
           ? dateMatch[1]
           : (post.created_at || '').slice(0, 10);
 
-        const parsed = parseNewGeneralTags(body, name, reportDate);
+        const parsed = parseNewGeneralTags(
+          body,
+          {id: uploaderId || null, name},
+          reportDate,
+        );
         for (const tag of parsed) {
           if (!seenTags.has(tag.tagName)) {
             seenTags.add(tag.tagName);
@@ -204,20 +228,18 @@ export async function getCreatedTags(
       `Checking aliases for ${counted(emptyTagNames.length, 'empty tag')}…`,
     );
     const aliasMap = new Map<string, string>();
+    const aliasUnknown = new Set<string>();
     let aliasChecked = 0;
 
     await manager.mapConcurrent(emptyTagNames, 5, async (name: string) => {
       try {
         const aliasUrl = `/tag_aliases.json?search[antecedent_name]=${encodeURIComponent(name)}&search[status]=active&limit=1`;
-        const aliasResp = await manager.rateLimiter
-          .fetch(aliasUrl)
-          .then(r => r.json());
-        if (Array.isArray(aliasResp) && aliasResp.length > 0) {
-          aliasMap.set(name, aliasResp[0].consequent_name);
-        }
+        const [alias] = await fetchList<{consequent_name: string}>(aliasUrl);
+        if (alias) aliasMap.set(name, alias.consequent_name);
       } catch {
-        // The tag stays in the list as an empty one, without the name it
-        // was aliased to.
+        // The rest of the list stands without it: the tag is shown as one
+        // whose posts are not known, and the list is not kept.
+        aliasUnknown.add(name);
       }
       aliasChecked++;
       if (aliasChecked % 10 === 0 || aliasChecked === emptyTagNames.length) {
@@ -249,9 +271,11 @@ export async function getCreatedTags(
       const status = tagStatusMap.get(raw.tagName);
       const alias = aliasMap.get(raw.tagName) || null;
       // For aliased tags, show the consequent tag's post count
-      const postCount = alias
+      let postCount: number | null = alias
         ? (aliasPostCounts.get(alias) ?? 0)
         : (status?.postCount ?? 0);
+      // Its posts may all be under the name it was aliased to.
+      if (aliasUnknown.has(raw.tagName)) postCount = null;
       return {
         tagName: raw.tagName,
         displayName: raw.tagName.replace(/_/g, ' '),
@@ -262,10 +286,11 @@ export async function getCreatedTags(
       };
     });
 
-    // Sort by post count descending
-    items.sort((a, b) => b.postCount - a.postCount);
+    // Sort by post count descending, the unknown ones last
+    items.sort((a, b) => (b.postCount ?? -1) - (a.postCount ?? -1));
 
-    if (uploaderId) await manager.saveStats(cacheKey, uploaderId, items);
+    if (uploaderId && aliasUnknown.size === 0)
+      await manager.saveStats(cacheKey, uploaderId, items);
     return items;
   } catch (e: unknown) {
     log.warn('Failed to fetch created tags', {error: e});

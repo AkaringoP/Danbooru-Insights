@@ -659,8 +659,11 @@ export interface CreatedTagItem {
   tagName: string;
   /** Display name (underscores replaced with spaces). */
   displayName: string;
-  /** Current post count on Danbooru. */
-  postCount: number;
+  /**
+   * Current post count on Danbooru, of the alias target for an aliased tag.
+   * Null when the tag is empty and its alias could not be checked.
+   */
+  postCount: number | null;
   /** Whether the tag is deprecated. */
   isDeprecated: boolean;
   /** Alias target tag name, or null if not aliased. */
