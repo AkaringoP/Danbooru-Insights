@@ -5914,17 +5914,33 @@ const GLOBAL_CSS = `
     /* Base chrome (bg/border/shadow/padding/width) comes from
        applyPopoverChrome; palette vars from applyPopoverPalette. The 200ms
        here must match FADE_MS in grass-month-popover.ts. */
+    #danbooru-grass-footer {
+        padding: 5px 20px 10px 0;
+    }
+    @media (pointer: coarse) {
+      /* The legend ends where the graph above it does. */
+      #danbooru-grass-footer {
+        padding-right: 0;
+      }
+    }
+    #danbooru-grass-legend {
+        gap: 4px;
+    }
     .di-grass-legend-cell {
         width: 10px;
         height: 10px;
         border-radius: 2px;
     }
-    /* On touch a cell takes a tap in the room around it, unpainted. The
-       radius counts from the padding's edge: 2px of it is the cell's. */
+    /* On touch a cell takes a tap in the room around it, unpainted. That
+       room is also the gap between the cells, 4px as in the hours' legend.
+       The radius counts from the padding's edge: 2px of it is the cell's. */
+    #danbooru-grass-legend.di-grass-legend--touch {
+        gap: 0;
+    }
     .di-grass-legend--touch > .di-grass-legend-cell {
         box-sizing: content-box;
-        padding: 8px 4px;
-        border-radius: 6px / 10px;
+        padding: 8px 2px;
+        border-radius: 4px / 10px;
         background-clip: content-box;
     }
     .di-grass-month-popover {
