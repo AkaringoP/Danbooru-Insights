@@ -330,20 +330,28 @@ describe('the tabs', () => {
   });
   const artist = kind({kind: 'artist', others: [tag('someone', 30, 900)]});
 
-  it('are drawn for the kinds with a tag in a list', () => {
+  it('are drawn for every kind, with a tag in a list or not', () => {
     const host = draw(data({character: characters(), copyright, artist}));
     expect(texts(host, '.di-sig-tabs button')).toEqual([
       'Character',
       'Copyright',
+      'Artist',
     ]);
     expect(
       host.querySelector('.di-sig-tabs button')?.getAttribute('aria-pressed'),
     ).toBe('true');
   });
 
-  it('are left out when only the characters have one', () => {
+  it('show what it takes, and the map, for a kind with nothing listed', async () => {
     const host = draw(data({character: characters(), artist}));
-    expect(host.querySelector('.di-sig-tabs')).toBeNull();
+    host.querySelectorAll<HTMLButtonElement>('.di-sig-tabs button')[1].click();
+    await settle();
+    expect(text(host, '.di-sig-none-title')).toBe('No signature artists yet.');
+    expect(text(host, '.di-sig-none-rule')).toMatch(
+      /^An artist becomes one at .+ An artist of more than 1,000 posts /,
+    );
+    expect(host.querySelector('.di-sig-map-toggle')).not.toBeNull();
+    expect(host.querySelectorAll('.di-sig-map-box [data-dot]')).toHaveLength(1);
   });
 
   it('draw the other kind in its own words', () => {
@@ -385,7 +393,7 @@ describe('the tabs', () => {
         .querySelectorAll('.di-sig-tabs button')[1]
         .getAttribute('aria-pressed'),
     ).toBe('true');
-    // A kind the new data has no list for falls back to the first.
+    // A kind the new data does not hold falls back to the first.
     renderSignature(host, data({character: characters(), artist}), options);
     expect(texts(host, '.di-sig-list-title')[0]).toBe(
       'Signature characters · 5',
@@ -415,7 +423,20 @@ describe('the tabs', () => {
   it('open on the first kind that has a list', () => {
     const host = draw(data({character: kind(), copyright}));
     expect(text(host, '.di-sig-big')).toBe('12%');
-    expect(texts(host, '.di-sig-tabs button')).toEqual(['Copyright']);
+    expect(texts(host, '.di-sig-tabs [aria-pressed="true"]')).toEqual([
+      'Copyright',
+    ]);
+    expect(texts(host, '.di-sig-tabs button')).toEqual([
+      'Character',
+      'Copyright',
+    ]);
+  });
+
+  it('open on the characters when no kind has one', () => {
+    const host = draw(data({character: kind(), artist}));
+    expect(texts(host, '.di-sig-tabs [aria-pressed="true"]')).toEqual([
+      'Character',
+    ]);
   });
 
   it('say "by" for an artist', () => {

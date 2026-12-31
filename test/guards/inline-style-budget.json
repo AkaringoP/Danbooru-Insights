@@ -17,7 +17,7 @@
   "dev/diagnostic.ts": 73,
   "ui/approval-detail-popover.ts": 7,
   "ui/dashboard-preview-popover.ts": 4,
-  "ui/graph-renderer.ts": 202,
+  "ui/graph-renderer.ts": 200,
   "ui/grass-month-popover.ts": 4,
   "ui/modal.ts": 3,
   "ui/popover-utils.ts": 12,

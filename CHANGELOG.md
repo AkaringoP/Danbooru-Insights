@@ -4,6 +4,27 @@ All notable changes to Danbooru Insights are documented here.
 
 ---
 
+<a id="v10.7.3"></a>
+
+## v10.7.3: A map for every tab
+
+### Changed
+
+- **Signature Characters always has its Character, Copyright and Artist tabs**,
+  with nothing listed too. One listed artist used to hide the other two, and
+  their maps with them. A tab with an empty list says what it takes, names the
+  closest tag and shows the map.
+- **The maps of copyrights and artists fill up as the characters' does**: with
+  fewer than 10 tags of 20 uploads or more, the next ones from 5 uploads.
+
+### Fixed
+
+- **The contribution graph's legend on a phone** had its squares three times as
+  far apart as the legend of the hours under it. The two are spaced alike now,
+  and the row ends where the graph does.
+
+---
+
 <a id="v10.7.2"></a>
 
 ## v10.7.2: Room for the delete button
