@@ -1836,7 +1836,6 @@ export class GraphRenderer {
     footer.style.display = 'flex';
     footer.style.justifyContent = 'space-between';
     footer.style.alignItems = 'center';
-    footer.style.padding = '5px 20px 10px 0px';
     footer.style.marginTop = '10px';
     mainContainer.appendChild(footer);
 
@@ -2054,7 +2053,6 @@ export class GraphRenderer {
     legend.style.alignItems = 'center';
     legend.style.fontSize = '10px';
     legend.style.color = 'var(--grass-text, #57606a)';
-    legend.style.gap = '4px';
 
     // Custom Thresholds Logic (Empty + 4 Levels). Colors[0]=Empty (<T1),
     // Colors[1]=L1 (>=T1), … Colors[4]=L4 (>=T4).

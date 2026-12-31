@@ -38,7 +38,7 @@ Why this curve:
 
 ## What the viewer sees
 
-There are tabs Character / Copyright / Artist, a tab only for a kind with a tag in a list, or for the characters with a main one (below). With neither, the characters stand without tabs. The artists need fields version 4.
+There are tabs Character / Copyright / Artist, whether or not a kind has a tag in a list: one without shows its map ("A kind with nothing listed" below). The first tab with a listed tag, or with a main character, is the one opened, else the characters. The artists need fields version 4: below it they have no tab.
 
 From top to bottom:
 
@@ -81,14 +81,14 @@ It says the conditions, with the shares a large tag takes, and names the closest
 
 It keeps its map whatever it holds, to show what it takes and who is on the way. Beside a list the map still takes three dots (`MAP_MIN_DOTS`).
 
-- With fewer than ten characters of 20 uploads, the map is filled up to ten with the next most uploaded ones from 5 uploads (`mapCandidates`).
-- Their post counts are in the same request, asked for the characters alone, the only kind shown without a listed tag.
+- With fewer than ten tags of 20 uploads, the map is filled up to ten with the next most uploaded ones from 5 uploads (`mapCandidates`).
+- Their post counts are in the same request.
 - Its key names the tinted area in place of the two dots.
 - Without a dot its sizes run to 100,000 posts.
 
 ### The main character
 
-Characters with nothing listed show the user's **main character** in the lead's place, on a tab of its own (`SignatureKindData.main`; the [profile card](profile-card.md)'s conditions, `isMain`).
+Characters with nothing listed show the user's **main character** in the lead's place (`SignatureKindData.main`; the [profile card](profile-card.md)'s conditions, `isMain`).
 
 It has the same picture and place among the uploaders, its share of the user's uploads ("29% of the uploads by X are of Hatsune Miku.") and a line saying what makes one and why it is not a signature one.
 

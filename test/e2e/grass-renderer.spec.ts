@@ -169,4 +169,45 @@ test.describe('GraphRenderer.renderGraph', () => {
     }
     await context.close();
   });
+
+  test("on a phone, the graph's legend is spaced as the hours' and ends with the graph", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: {width: 393, height: 800},
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await page.goto('/test/e2e/harness/grass-renderer.html');
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-harness-ready',
+      'grass-renderer',
+      {timeout: 15_000},
+    );
+    await expect(page.locator('.di-grass-legend--touch')).toHaveCount(1);
+    /** The painted squares' lefts from the first one's, less their padding. */
+    const squares = (selector: string) =>
+      page.locator(selector).evaluateAll(cells => {
+        const lefts = cells.map(
+          cell =>
+            cell.getBoundingClientRect().left +
+            parseFloat(getComputedStyle(cell).paddingLeft),
+        );
+        return lefts.map(left => Math.round(left - lefts[0]));
+      });
+    const hours = await squares('#danbooru-grass-summary-legend > div');
+    expect(hours).toHaveLength(5);
+    expect(await squares('#danbooru-grass-legend > div')).toEqual(hours);
+    const right = (selector: string) =>
+      page
+        .locator(selector)
+        .last()
+        .evaluate(e => e.getBoundingClientRect().right);
+    expect(await right('#danbooru-grass-legend > span')).toBeCloseTo(
+      await right('#cal-heatmap-scroll'),
+      0,
+    );
+    await context.close();
+  });
 });

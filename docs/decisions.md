@@ -7,6 +7,7 @@ made twice by accident. A new one is a row here, with its reason. "Account" and
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-31 | Signature Characters has a tab for every kind, listed tags or not; it opens on the first with something listed. | A kind's map says what it takes and what is on the way, and a listed artist hid the characters' map. |
 | 2026-12-29 | The hourly chart is coloured by fifths of the busiest hour, the lowest fifth in the empty colour. | The owner's choice: it shows when someone is active, so the busy hours should stand out. A cell's tooltip has the exact count. |
 | 2026-12-29 | Others opens a search in the Copyright and Character pies and in Taste Timeline, where the viewer's tag limit takes it; the timeline's is of all the years. | The owner's proposal: Gold and above have no limit, so every tag drawn can be left out. All the years, because the other names in that legend open all of theirs. |
 | 2026-12-29 | The tags of both dashboards' Popular Posts keep their underscores and open `/posts` for the tag alone, not for the user's posts of it. | The owner's choice. |

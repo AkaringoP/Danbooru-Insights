@@ -6437,7 +6437,7 @@ describe('Signature Characters (getSignatureTags)', () => {
     [30, 'hero side side_(swimsuit)', 'series', 'painter'],
     [30, 'side', 'series spinoff', 'sketcher'],
     [25, 'extra', 'other_work', 'sketcher'],
-    [10, 'rare', 'other_work', 'unknown_artist'],
+    [10, 'rare', 'small_work', 'unknown_artist'],
   ];
   const rows = groups.flatMap(([n, chr, cpy, art]) =>
     Array.from({length: n}, () => ({chr, cpy, art})),
@@ -6468,6 +6468,7 @@ describe('Signature Characters (getSignatureTags)', () => {
     series: 30000,
     spinoff: 45,
     other_work: 90000,
+    small_work: 700,
     painter: 150,
     sketcher: 2000,
   };
@@ -6663,7 +6664,7 @@ describe('Signature Characters (getSignatureTags)', () => {
     expect(copyright.signature).toEqual([]);
   });
 
-  it('asks the post counts once, for the tags with 20 uploads or more and the next characters', async () => {
+  it('asks the post counts once, for the tags with 20 uploads or more and the next ones', async () => {
     const {adm, asked, urls, user} = setUp();
 
     await adm.getSignatureTags(user);
@@ -6674,17 +6675,18 @@ describe('Signature Characters (getSignatureTags)', () => {
       'hero',
       'other_work',
       'painter',
-      // 10 uploads: the map is filled up to ten characters.
+      // 10 uploads, as `small_work`: a kind's map is filled up to ten tags.
       'rare',
       'series',
       'side',
       'side_(swimsuit)',
       'sketcher',
+      'small_work',
       'spinoff',
     ]);
     const tagUrl = urls.find(u => u.startsWith('/tags.json'))!;
     expect(tagUrl).toContain('only=name,post_count');
-    expect(tagUrl).toContain('limit=10');
+    expect(tagUrl).toContain('limit=11');
   });
 
   it('gives the map the next characters when none is listed', async () => {
@@ -6809,7 +6811,7 @@ describe('Signature Characters (getSignatureTags)', () => {
 
     await adm.getSignatureTags(user);
 
-    expect(asked[0]).toHaveLength(10);
+    expect(asked[0]).toHaveLength(11);
   });
 
   it('fails when Danbooru does not return the counts', async () => {
