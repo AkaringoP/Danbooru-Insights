@@ -41,11 +41,32 @@ const MAP_MIN_DOTS = 3;
 const FRAME_INSET = 30;
 
 const WORDS: Readonly<
-  Record<SignatureKind, {tab: string; one: string; many: string; of: string}>
+  Record<
+    SignatureKind,
+    {tab: string; one: string; a: string; many: string; of: string}
+  >
 > = {
-  character: {tab: 'Character', one: 'character', many: 'characters', of: 'of'},
-  copyright: {tab: 'Copyright', one: 'copyright', many: 'copyrights', of: 'of'},
-  artist: {tab: 'Artist', one: 'artist', many: 'artists', of: 'by'},
+  character: {
+    tab: 'Character',
+    one: 'character',
+    a: 'A character',
+    many: 'characters',
+    of: 'of',
+  },
+  copyright: {
+    tab: 'Copyright',
+    one: 'copyright',
+    a: 'A copyright',
+    many: 'copyrights',
+    of: 'of',
+  },
+  artist: {
+    tab: 'Artist',
+    one: 'artist',
+    a: 'An artist',
+    many: 'artists',
+    of: 'by',
+  },
 };
 
 export interface SignatureViewOptions {
@@ -93,16 +114,14 @@ function bar(share: number, className: string): HTMLElement {
   return track;
 }
 
-/** The title and, with more than the characters to show, the tabs. */
+/** The title and, once there is data, a tab for each kind. */
 function drawHeader(
   tabs: SignatureKind[],
   kind: SignatureKind,
   onKind: (k: SignatureKind) => void,
 ): HTMLElement {
   const head = sectionHead('Signature Characters');
-  if (tabs.length === 0 || (tabs.length === 1 && tabs[0] === 'character')) {
-    return head;
-  }
+  if (tabs.length === 0) return head;
   const box = el('div', 'di-sig-tabs');
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', 'Tags shown');
@@ -554,10 +573,10 @@ function drawNone(
     el(
       'p',
       'di-sig-none-rule',
-      `A ${words.one} becomes one at ${SIGNATURE_MIN_UPLOADS} uploads that are ` +
+      `${words.a} becomes one at ${SIGNATURE_MIN_UPLOADS} uploads that are ` +
         `${percentOf(SIGNATURE_MIN_SHARE)} or more of its posts on Danbooru, or at ` +
         `${NEARLY_ALL_MIN_UPLOADS} uploads that are ${percentOf(NEARLY_ALL_MIN_SHARE)} or more. ` +
-        `A ${words.one} of more than ${formatCount(SIGNATURE_EASES_FROM)} posts needs less than ` +
+        `${words.a} of more than ${formatCount(SIGNATURE_EASES_FROM)} posts needs less than ` +
         `${percentOf(SIGNATURE_MIN_SHARE)}: ${EASED_SHARES}.`,
     ),
   );
@@ -741,18 +760,18 @@ export function renderSignature(
 
   const {data} = state;
   const kinds = SIGNATURE_KINDS.filter(k => data.kinds[k]);
-  const tabs = kinds.filter(
-    k => leadTag(data.kinds[k]!) ?? data.kinds[k]!.main,
-  );
+  // Every kind has its tab, for its map; the first one with a lead tag (or a
+  // main character) is the one opened.
+  const first = kinds.find(k => leadTag(data.kinds[k]!) ?? data.kinds[k]!.main);
   let kind: SignatureKind =
-    view.kind && tabs.includes(view.kind)
+    view.kind && kinds.includes(view.kind)
       ? view.kind
-      : (tabs[0] ?? kinds[0] ?? 'character');
+      : (first ?? kinds[0] ?? 'character');
   const draw = (chosen = false) => {
     const shown = data.kinds[kind];
     fill(
       host,
-      drawHeader(tabs, kind, k => {
+      drawHeader(kinds, kind, k => {
         if (k === kind) return;
         kind = view.kind = k;
         draw(true);
