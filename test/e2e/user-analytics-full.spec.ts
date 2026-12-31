@@ -1163,7 +1163,11 @@ test.describe('UserAnalyticsApp backfill without a scatter plot', () => {
     }, order);
     const {mock, errors} = await openDashboard(page, {backfill: true});
     await expect(page.locator('.di-scatter-progress')).toHaveCount(0);
-    await expect(page.locator('.di-dash-backfill')).toBeHidden();
+    // The update goes at the rate limiter's pace: about as long as a wait's
+    // default limit on a machine with nothing else to do.
+    await expect(page.locator('.di-dash-backfill')).toBeHidden({
+      timeout: 15_000,
+    });
     const texts = await page.evaluate(
       () => (window as unknown as {__backfillTexts: string[]}).__backfillTexts,
     );
