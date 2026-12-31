@@ -266,11 +266,11 @@ describe('the two lists', () => {
 });
 
 describe('without a tag in either list', () => {
-  it('names the tag nearest to the conditions, by uploads and share', () => {
+  it('names the tag with most of the uploads it takes', () => {
     const rows = scan([
-      ...rowsOf(40, {chr: 'small_whole'}), // 40 / 40: weight 40
-      ...rowsOf(90, {chr: 'large_part'}), // 90 / 200 = 45%: weight 40.5
-      ...rowsOf(80, {chr: 'thin'}), // 80 / 8000 → 0.8
+      ...rowsOf(40, {chr: 'small_whole'}), // 40 / 40, takes 50: 80%
+      ...rowsOf(90, {chr: 'large_part'}), // 90 / 200, takes 100: 90%
+      ...rowsOf(80, {chr: 'thin'}), // 80 / 8000, takes 420: 19%
     ]);
     const data = buildSignatureKind(
       'character',
@@ -286,6 +286,24 @@ describe('without a tag in either list', () => {
     expect(data.closest?.name).toBe('large_part');
     expect(data.covered).toBe(0);
     expect(data.pictureIds).toEqual([]);
+  });
+
+  it('does not name a very large tag for its uploads alone', () => {
+    const rows = scan([
+      // The larger uploads × share, and 13,415 uploads to go to.
+      ...rowsOf(3750, {cpy: 'huge_game'}),
+      ...rowsOf(75, {cpy: 'small_group'}), // takes 101
+    ]);
+    const data = buildSignatureKind(
+      'copyright',
+      rows,
+      new Map([
+        ['huge_game', 495_700],
+        ['small_group', 1024],
+      ]),
+      all,
+    );
+    expect(data.closest?.name).toBe('small_group');
   });
 
   it('has a main character: a large part of the uploads, the most uploaded', () => {
@@ -314,7 +332,7 @@ describe('without a tag in either list', () => {
 
   it('holds the next most uploaded tags, but beside a list', () => {
     const few = [
-      ...rowsOf(12, {chr: 'next'}), // 12 / 12: a larger weight than thin's
+      ...rowsOf(12, {chr: 'next'}), // 12 / 12, takes 50
       ...rowsOf(6, {chr: 'last'}),
     ];
     const sizes = new Map([
@@ -330,9 +348,8 @@ describe('without a tag in either list', () => {
     const thin = rowsOf(30, {chr: 'thin'});
     expect(names([...thin, ...few])).toEqual([
       ['thin', 'next', 'last'],
-      'thin',
+      'next',
     ]);
-    // None with 20 uploads: the nearest of those there are.
     expect(names(few)).toEqual([['next', 'last'], 'next']);
     expect(names([...thin, ...few, ...rowsOf(100, {chr: 'sig'})])).toEqual([
       ['thin'],

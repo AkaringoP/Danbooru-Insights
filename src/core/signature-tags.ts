@@ -291,7 +291,7 @@ function isNearlyAll(t: SignatureTag): boolean {
   return t.uploads >= NEARLY_ALL_MIN_UPLOADS && t.share >= NEARLY_ALL_MIN_SHARE;
 }
 
-/** What the lists are ordered by, and the closest tag chosen by. */
+/** What the lists are ordered by. */
 const weight = (t: SignatureTag) => t.uploads * t.share;
 
 const byWeight = (a: SignatureTag, b: SignatureTag) =>
@@ -513,8 +513,10 @@ export function buildSignatureKind(
     pictureIds: [],
   };
   if (!leadTag(data)) {
-    const nearest = (of: SignatureTag[]) => [...of].sort(byWeight)[0] ?? null;
-    data.closest = nearest(others.filter(enoughUploads)) ?? nearest(others);
+    data.closest =
+      [...others].sort(
+        (a, b) => progress(b) - progress(a) || byWeight(a, b),
+      )[0] ?? null;
     if (kind === 'character') {
       data.main = others
         .filter(t => isMain(t.uploads, rows.postIds.length))
@@ -543,4 +545,17 @@ export function shareNeeded(posts: number): number {
     NEARLY_ALL_MIN_UPLOADS / posts,
   );
   return Math.min(1, signature, nearlyAll);
+}
+
+/**
+ * How much of the uploads a tag of its size takes it has. The lists' weight
+ * would not do for the closest tag: it favours a very large tag with
+ * thousands of uploads, however many more that one takes.
+ */
+function progress(t: SignatureTag): number {
+  const needed = Math.max(
+    NEARLY_ALL_MIN_UPLOADS,
+    t.posts * shareNeeded(t.posts),
+  );
+  return t.uploads / needed;
 }

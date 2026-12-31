@@ -30,7 +30,7 @@ Why this curve:
 
 ## Order, counting and which tags are left out
 
-- Both lists are in the order of the uploads times the share (`weight`, which is the closest tag's measure too). By uploads alone `producer_(idolmaster)`, at 15%, led over a character at 36%. A weighted sum of the two hangs on the most uploaded tag.
+- Both lists are in the order of the uploads times the share (`weight`). By uploads alone `producer_(idolmaster)`, at 15%, led over a character at 36%. A weighted sum of the two hangs on the most uploaded tag.
 - The first tag of the first list that has one leads the widget.
 - Deleted uploads count on both sides. A tag's `post_count` keeps its deleted posts (`Post#update_tag_post_counts` follows tag changes only; danbooru `f7128f8`).
 - The share is clamped by `posts = max(post_count, uploads)`.
@@ -77,7 +77,7 @@ The map (`signature-map.ts`, SVG, `aria-hidden`: the lists hold the same tags) s
 
 ## A kind with nothing listed
 
-It says the conditions, with the shares a large tag takes, and names the closest tag (the largest uploads × share, of those with 20 uploads if there is one).
+It says the conditions, with the shares a large tag takes, and names the closest tag: the one with the largest part of the uploads a tag of its size takes (`progress`, by the map's boundary). Uploads × share would name a very large tag with thousands of uploads and thousands more to go.
 
 It keeps its map whatever it holds, to show what it takes and who is on the way. Beside a list the map still takes three dots (`MAP_MIN_DOTS`).
 
